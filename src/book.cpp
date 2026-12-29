@@ -288,7 +288,8 @@ std::string encode_book(const DocumentIR& ir, const Document& doc, std::vector<T
         require(std::ranges::none_of(m.indexes, [&](auto& i) { return i.target == target; }),
                 "duplicate index target");
         auto pages = layout(doc, target);
-        m.indexes.push_back({target, writer.next(), static_cast<unsigned>(pages.pages.size())});
+        m.indexes.push_back(
+            {target, writer.next(), static_cast<unsigned>(pages.pages.size()), pages.media});
         for (auto& page : pages.pages) {
             Record r;
             r.page(page);
@@ -420,6 +421,7 @@ Layout BookReader::page(Target t, unsigned number) {
         }
         require(number > 0 && number <= idx.count, "page out of range");
         Layout result{t, {{}}};
+        result.media = idx.media;
         const unsigned id = idx.first + number - 1;
         auto& recent = impl->recent;
         auto hit = std::find_if(

@@ -11,12 +11,19 @@ struct Target {
     bool operator==(const Target&) const = default;
 };
 
+// Optional physical dimensions in thousandths of a PDF point. Zero uses
+// the corresponding integer target dimension. Targets remain lookup keys.
+struct MediaSize {
+    int width = 0, height = 0;
+};
+
 struct Profile {
     Target target;
     int margin, columns, size;
     int gutter = 0;
     // margin is the top and the fallback for unspecified edges.
     int right = -1, bottom = -1, left = -1;
+    MediaSize media;
 
     int right_margin() const {
         return right < 0 ? margin : right;
@@ -254,6 +261,7 @@ struct Layout {
     std::vector<std::vector<Line>> pages;
     std::vector<FontResource> fonts;
     PaperMetadata paper;
+    MediaSize media;
 };
 
 struct Stylesheet {

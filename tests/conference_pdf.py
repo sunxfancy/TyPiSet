@@ -68,7 +68,11 @@ with fitz.open(path) as doc:
     if review:
         assert "example.org" not in text
     for page in doc:
-        assert (page.rect.width, page.rect.height) == (width, height)
+        if (width, height) == (595, 842):
+            assert abs(page.rect.width - 210*72/25.4) < .0006
+            assert abs(page.rect.height - 297*72/25.4) < .0006
+        else:
+            assert (page.rect.width, page.rect.height) == (width, height)
         words = page.get_text("words")
         assert words
         for x, y, right, bottom, word, *_ in words:

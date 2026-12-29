@@ -1,3 +1,4 @@
+#include "page_units.hpp"
 #include <array>
 #include <algorithm>
 #include <charconv>
@@ -71,9 +72,8 @@ std::string expand(const fs::path& file) {
     return settings + load(partial) + "\n" + body;
 }
 
-// Page geometry and target lookup both use integral PDF points. Normalize
-// CSS absolute lengths once after Sass evaluation, independently of locale.
-int page_length(std::string_view token) {
+// Normalize absolute units once after Sass evaluation, independently of locale.
+int millipoints(std::string_view token) {
     if (token == "0") {
         return 0;
     }
@@ -97,14 +97,18 @@ int page_length(std::string_view token) {
     if (!units.contains(unit)) {
         throw std::runtime_error("expected absolute page length");
     }
-    auto points = std::round(value * units.at(unit));
-    if (points > 20000) {
+    auto points = std::round(value * units.at(unit) * 1000);
+    if (points > 20000000) {
         throw std::runtime_error("page length exceeds 20000pt");
     }
     return static_cast<int>(points);
 }
 
-Target page_size(std::string value) {
+int page_length(std::string_view token) {
+    return page_units::points(millipoints(token));
+}
+
+MediaSize page_size(std::string value) {
     for (char& c : value) {
         if (c >= 'A' && c <= 'Z') {
             c = char(c + 32);
@@ -119,13 +123,14 @@ Target page_size(std::string value) {
     if (first == "landscape" || first == "portrait") {
         std::swap(first, second);
     }
-    static const std::map<std::string, Target> papers{{"a3", {842, 1191}},
-                                                      {"a4", {595, 842}},
-                                                      {"a5", {420, 595}},
-                                                      {"letter", {612, 792}},
-                                                      {"legal", {612, 1008}},
-                                                      {"ledger", {792, 1224}}};
-    Target size{};
+    static const std::map<std::string, MediaSize> papers{
+        {"a3", {millipoints("297mm"), millipoints("420mm")}},
+        {"a4", {millipoints("210mm"), millipoints("297mm")}},
+        {"a5", {millipoints("148mm"), millipoints("210mm")}},
+        {"letter", {612000, 792000}},
+        {"legal", {612000, 1008000}},
+        {"ledger", {792000, 1224000}}};
+    MediaSize size{};
     if (papers.contains(first)) {
         size = papers.at(first);
         if (second == "landscape") {
@@ -134,10 +139,10 @@ Target page_size(std::string value) {
             throw std::runtime_error("invalid paper orientation");
         }
     } else {
-        size.width = page_length(first);
-        size.height = second.empty() ? size.width : page_length(second);
+        size.width = millipoints(first);
+        size.height = second.empty() ? size.width : millipoints(second);
     }
-    if (size.width < 120 || size.height < 120) {
+    if (size.width < 120000 || size.height < 120000) {
         throw std::runtime_error("page too small");
     }
     return size;
@@ -260,11 +265,18 @@ Stylesheet parse(std::string css) {
             !std::regex_match(values.at("column-count"), std::regex("[1-4]"))) {
             throw std::runtime_error("invalid page declarations");
         }
-        profiles.push_back({page_size(values.at("size")),
+        const auto media = page_size(values.at("size"));
+        profiles.push_back({{page_units::points(media.width), page_units::points(media.height)},
                             margins.edges[0],
                             std::stoi(values.at("column-count")),
                             page_length(values.at("font-size"))});
         auto& profile = profiles.back();
+        if (media.width % 1000) {
+            profile.media.width = media.width;
+        }
+        if (media.height % 1000) {
+            profile.media.height = media.height;
+        }
         if (margins.edges[1] != profile.margin) {
             profile.right = margins.edges[1];
         }

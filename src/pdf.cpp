@@ -1,3 +1,4 @@
+#include "page_units.hpp"
 #include "doi.hpp"
 #include "pdf_fonts.hpp"
 #include "pdf_outlines.hpp"
@@ -14,6 +15,26 @@
 namespace typiset {
 std::string pdf(const Layout& doc) {
     using std::to_string;
+    if (!page_units::valid(doc.target.width, doc.media.width) ||
+        !page_units::valid(doc.target.height, doc.media.height)) {
+        throw std::runtime_error("invalid PDF page dimensions");
+    }
+    const int width = doc.media.width ? doc.media.width : doc.target.width * 1000;
+    const int height = doc.media.height ? doc.media.height : doc.target.height * 1000;
+    const int dy = height - doc.target.height * 1000;
+    auto decimal = [](int milli) {
+        if (milli % 1000 == 0) {
+            return to_string(milli / 1000);
+        }
+        const auto magnitude = std::abs(milli);
+        return (milli < 0 ? "-" : "") + to_string(magnitude / 1000) + "." +
+               to_string(1000 + magnitude % 1000).substr(1);
+    };
+    // Keep top-origin layout coordinates stable. Annotations and named
+    // destinations use page coordinates outside the content transform.
+    auto pageY = [&](int y) {
+        return decimal(std::clamp(y, 0, doc.target.height) * 1000 + dy);
+    };
     std::vector<std::string> objects = {
         "<< /Type /Catalog /Pages 2 0 R >>",
         "",
@@ -66,7 +87,7 @@ std::string pdf(const Layout& doc) {
             }
             const int y = std::min(doc.target.height, doc.target.height - line.y + line.size + 2);
             auto destination = "[" + to_string(page_id) + " 0 R /XYZ " +
-                               to_string(std::max(0, line.x - 2)) + " " + to_string(y) + " null]";
+                               to_string(std::max(0, line.x - 2)) + " " + pageY(y) + " null]";
             if (line.headingLevel) {
                 outlines.add(line.headingLevel, line.headingText, destination);
             }
@@ -126,8 +147,9 @@ std::string pdf(const Layout& doc) {
                     continue;
                 }
                 annotations += "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [" +
-                               to_string(x1) + " " + to_string(y1) + " " + to_string(x2) + " " +
-                               to_string(y2) + "]" + action + " >> ";
+                               to_string(x1) + " " + (y1 == 0 ? "0" : pageY(y1)) + " " +
+                               decimal(std::min(width, x2 * 1000)) + " " + pageY(y2) + "]" +
+                               action + " >> ";
             }
         }
         if (!annotations.empty()) {
@@ -137,6 +159,9 @@ std::string pdf(const Layout& doc) {
         objects.emplace_back();
         bool local[4]{};
         std::string stream;
+        if (dy) {
+            stream = "1 0 0 1 0 " + decimal(dy) + " cm\n";
+        }
         size_t image_index = 0;
         for (auto& line : page) {
             if (line.drawWidth) {
@@ -263,11 +288,10 @@ std::string pdf(const Layout& doc) {
                 base_fonts += " /" + std::string(names[i]) + " " + to_string(i + 3) + " 0 R";
             }
         }
-        objects[page_slot] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
-                             to_string(doc.target.width) + " " + to_string(doc.target.height) +
-                             "] /Resources << /Font << " + base_fonts + unicode_fonts + " >> " +
-                             images + ">> /Contents " + to_string(id + 1) + " 0 R" + annotations +
-                             " >>";
+        objects[page_slot] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + decimal(width) + " " +
+                             decimal(height) + "] /Resources << /Font << " + base_fonts +
+                             unicode_fonts + " >> " + images + ">> /Contents " + to_string(id + 1) +
+                             " 0 R" + annotations + " >>";
         for (auto& image : streams) {
             objects.push_back(std::move(image));
         }

@@ -1,3 +1,4 @@
+#include "page_units.hpp"
 #include "doi.hpp"
 #include "drawing.hpp"
 #include "utf8.hpp"
@@ -236,10 +237,10 @@ void validate(const Document& d) {
     std::set<std::pair<int, int>> seen;
     for (auto p : d.profiles) {
         auto [w, h] = p.target;
-        if (w < 120 || h < 120 || w > 20000 || h > 20000 || p.margin < 0 || p.gutter < 0 ||
-            p.gutter > 10000 || p.margin > 10000 || p.size < 6 || p.size > 48 || p.columns < 1 ||
-            p.columns > 4 || p.right < -1 || p.right > 10000 || p.bottom < -1 || p.bottom > 10000 ||
-            p.left < -1 || p.left > 10000 ||
+        if (!page_units::valid(w, p.media.width) || !page_units::valid(h, p.media.height) ||
+            p.margin < 0 || p.gutter < 0 || p.gutter > 10000 || p.margin > 10000 || p.size < 6 ||
+            p.size > 48 || p.columns < 1 || p.columns > 4 || p.right < -1 || p.right > 10000 ||
+            p.bottom < -1 || p.bottom > 10000 || p.left < -1 || p.left > 10000 ||
             (w - p.left_margin() - p.right_margin() - p.gutter - 16 * (p.columns - 1)) / p.columns <
                 3 * p.size ||
             h - p.margin - p.bottom_margin() < 3 * p.size || !seen.emplace(w, h).second) {
@@ -441,7 +442,9 @@ void validate(const Document& d) {
 // Choose the oldest wire format that can represent every feature.
 // The decoder reads cumulative fields using the same version thresholds.
 static int required_version(const Document& doc) {
-    if (std::ranges::any_of(doc.profiles, &Profile::separate_edges)) {
+    if (std::ranges::any_of(doc.profiles, [](const Profile& p) {
+            return p.separate_edges() || p.media.width || p.media.height;
+        })) {
         return 14;
     }
     if (std::ranges::any_of(doc.blocks,
@@ -534,8 +537,8 @@ std::string encode_reflow(const Document& d, size_t limit) {
     }
     put(static_cast<unsigned>(d.profiles.size()));
     for (auto p : d.profiles) {
-        put(p.target.width);
-        put(p.target.height);
+        put(page_units::encode(p.target.width, p.media.width));
+        put(page_units::encode(p.target.height, p.media.height));
         put(p.margin);
         if (p.separate_edges()) {
             put(Profile::edge_marker);
@@ -648,7 +651,7 @@ class DocumentReader {
     const std::string& s;
     size_t pos = 4;
 
-    int get() {
+    int get(unsigned limit = 8388608) {
         if (s.size() - pos < 4) {
             throw std::runtime_error("truncated TYPS");
         }
@@ -656,7 +659,7 @@ class DocumentReader {
         for (int i = 0; i < 4; i++) {
             v |= static_cast<unsigned>(static_cast<unsigned char>(s[pos++])) << (8 * i);
         }
-        if (v > 8388608) {
+        if (v > limit) {
             throw std::runtime_error("oversized field");
         }
         return static_cast<int>(v);
@@ -800,7 +803,12 @@ class DocumentReader {
             throw std::runtime_error("too many profiles");
         }
         while (n--) {
-            Profile p{{get(), get()}, get(), get(), 0};
+            const unsigned dimensionLimit = version >= 14 ? page_units::marker + 20000000 : 20000;
+            Profile p{{get(dimensionLimit), get(dimensionLimit)}, get(), get(), 0};
+            if (version >= 14) {
+                p.target.width = page_units::decode(p.target.width, p.media.width);
+                p.target.height = page_units::decode(p.target.height, p.media.height);
+            }
             if (version >= 14 && p.columns == Profile::edge_marker) {
                 p.right = get();
                 p.bottom = get();

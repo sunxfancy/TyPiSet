@@ -27,6 +27,7 @@ Layout layout(const Document& d, Target t) {
         return typeset(d, p);
     }
     Layout out{t, {{}}};
+    out.media = p.media;
     const int width = (t.width - 2 * p.margin - 16 * (p.columns - 1)) / p.columns;
     int col = 0;
     int y = p.margin;

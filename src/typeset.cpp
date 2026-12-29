@@ -1144,6 +1144,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                            : Appearance{};
     const PageGeometry page(profile, title.columnGap < 0 ? 16 : title.columnGap);
     Layout result{profile.target, {{}}, doc.fonts};
+    result.media = profile.media;
     if (doc.article) {
         auto& paper = result.paper;
         for (const auto& block : doc.blocks) {

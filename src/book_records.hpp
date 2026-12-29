@@ -1,4 +1,5 @@
 #pragma once
+#include "page_units.hpp"
 #include <typiset/book.hpp>
 #include "utf8.hpp"
 #include <bit>
@@ -143,10 +144,21 @@ class Record {
         }
     }
 
+    void dimensions(Target& target, MediaSize& media) {
+        int w = reading ? 0 : page_units::encode(target.width, media.width);
+        int h = reading ? 0 : page_units::encode(target.height, media.height);
+        (*this)(w, h);
+        if (reading) {
+            target.width = page_units::decode(w, media.width);
+            target.height = page_units::decode(h, media.height);
+        }
+    }
+
     void profiles(std::vector<Profile>& items) {
         list(items, 256, [&](Profile& p) {
             int tag = p.separate_edges() ? Profile::edge_marker : p.columns;
-            (*this)(p.target.width, p.target.height, p.margin, tag);
+            dimensions(p.target, p.media);
+            (*this)(p.margin, tag);
             if (tag == Profile::edge_marker) {
                 int right = p.right_margin(), bottom = p.bottom_margin(), left = p.left_margin();
                 (*this)(right, bottom, left, p.columns);
@@ -219,6 +231,7 @@ class Record {
 struct Index {
     Target target{};
     unsigned first = 0, count = 0;
+    MediaSize media;
 };
 
 struct Manifest {
@@ -229,8 +242,10 @@ struct Manifest {
     void transfer(Record& r) {
         r(nodes, lines, doc_start, doc_count, fonts);
         r.profiles(profiles);
-        r.list(
-            indexes, 256, [&](Index& i) { r(i.target.width, i.target.height, i.first, i.count); });
+        r.list(indexes, 256, [&](Index& i) {
+            r.dimensions(i.target, i.media);
+            r(i.first, i.count);
+        });
         r.finish();
     }
 };

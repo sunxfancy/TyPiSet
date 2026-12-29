@@ -61,13 +61,24 @@ with tempfile.TemporaryDirectory() as tmp:
 
     for size, width, height in [
         ("A4", 595, 842), ("210mm 29.7cm", 595, 842),
+        ("A4 landscape", 842, 595), ("595pt 842pt", 595, 842),
+        ("555.501pt 700.21pt", 556, 700),
         ("letter landscape", 792, 612), ("portrait Letter", 612, 792),
         ("8.5in 11in", 612, 792), ("50pc", 600, 600),
     ]:
         build("margin: .5in 3pc 48px 25.4mm;", size=size)
         with export("units.pdf", target=f"{width}x{height}") as doc:
             assert len(doc)==2
-            assert doc[0].rect==fitz.Rect(0, 0, width, height)
+            a4 = (210*72/25.4, 297*72/25.4)
+            expected = {"A4": a4, "210mm 29.7cm": a4, "A4 landscape": a4[::-1],
+                        "555.501pt 700.21pt": (555.501, 700.21)}.get(size, (width, height))
+            for page in doc:
+                assert abs(page.rect.width-expected[0]) < .0006, (size, page.rect)
+                assert abs(page.rect.height-expected[1]) < .0006, (size, page.rect)
+                with export("indexed.pdf", "--page", str(page.number+1),
+                            target=f"{width}x{height}") as indexed:
+                    assert indexed[0].rect == page.rect
+                    assert indexed[0].get_pixmap().digest == page.get_pixmap().digest
             assert doc[0].search_for("Alpha")[0].x0==84
             assert doc[1].search_for("Gamma")[0].x0==72
     for size in ("a4 wide", "100% 22cm", "letter 2in", "10em 20em", "5in 8in 2in"):
