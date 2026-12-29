@@ -1,4 +1,5 @@
 #include "pdf_fonts.hpp"
+#include "pdf_outlines.hpp"
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -50,6 +51,7 @@ std::string pdf(const Layout& doc) {
     // Each page owns its page dictionary, content stream and optional images.
     // Index the final physical positions before emitting forward links.
     std::map<std::string, std::string> destinations;
+    pdf_detail::Outlines outlines;
     size_t page_id = objects.size() + 1;
     for (const auto& page : doc.pages) {
         size_t images = 0;
@@ -57,13 +59,17 @@ std::string pdf(const Layout& doc) {
             if (line.drawWidth) {
                 ++images;
             }
-            if (line.anchor.empty()) {
+            if (line.anchor.empty() && !line.headingLevel) {
                 continue;
             }
             const int y = std::min(doc.target.height, doc.target.height - line.y + line.size + 2);
             auto destination = "[" + to_string(page_id) + " 0 R /XYZ " +
                                to_string(std::max(0, line.x - 2)) + " " + to_string(y) + " null]";
-            if (!destinations.emplace(line.anchor, std::move(destination)).second) {
+            if (line.headingLevel) {
+                outlines.add(line.headingLevel, line.headingText, destination);
+            }
+            if (!line.anchor.empty() &&
+                !destinations.emplace(line.anchor, std::move(destination)).second) {
                 throw std::runtime_error("duplicate PDF destination");
             }
         }
@@ -229,6 +235,7 @@ std::string pdf(const Layout& doc) {
             objects.push_back(std::move(image));
         }
     }
+    outlines.emit(objects);
     objects[1] =
         "<< /Type /Pages /Kids [" + kids + "] /Count " + to_string(doc.pages.size()) + " >>";
     std::string bytes = "%PDF-1.4\n";

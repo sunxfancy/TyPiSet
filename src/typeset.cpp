@@ -808,6 +808,12 @@ Layout typeset(const Document& doc, Profile profile) {
                                 index + 1 == doc.blocks.size() ||
                                     doc.blocks[index + 1].role != Role::tableRow,
                                 doc.fonts);
+        if (doc.article && block.level >= 2 && !rows.empty()) {
+            auto& first = rows.front();
+            auto& line = first.children.empty() ? first.line : first.children.front();
+            line.headingLevel = block.level - 1;
+            line.headingText = block.text;
+        }
         if (!block.component.anchor.empty()) {
             if (rows.empty()) {
                 throw std::runtime_error("empty anchor destination");

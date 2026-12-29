@@ -19,6 +19,13 @@ with fitz.open(path) as doc:
     if ieee:
         assert "A. Timing assumptions" in text and "B. Tightness" in text
         assert "A. Failure outside the bound" in text and "REFERENCES" in text
+    toc = doc.get_toc()
+    assert toc[0][:2] == [1, "I. INTRODUCTION" if ieee else "1 Introduction"]
+    assert toc[-1][1].lower() == "references"
+    assert any(level == 2 for level, _, _ in toc)
+    for level, title, number in toc:
+        assert 1 <= number <= len(doc)
+        assert title in " ".join(doc[number-1].get_text().split()), (title, number)
     assert any(p.get_links() for p in doc), "missing cross-reference links"
     assert ("Anonymous Author(s)" in text) == review
     assert ("ACM Reference Format" in text) == (not ieee and not review)

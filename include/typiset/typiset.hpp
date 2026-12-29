@@ -208,6 +208,9 @@ struct Line {
     std::vector<LinkArea> links;
     int color = -1;
     bool bidi = false;
+    // Transient article navigation, omitted from standalone page records.
+    unsigned headingLevel = 0;
+    std::string headingText;
 };
 
 struct Layout {
