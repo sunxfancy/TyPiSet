@@ -318,6 +318,7 @@ std::vector<Box> unicode_wrap(const Block& b,
     size_t count = units.size();
     // Keep shaping clusters intact. Complex scripts, mixed Han runs and
     // discretionary breaks use the language-aware breaker below.
+    const int hanging = code ? 0 : continuation_indent(b.appearance, ref, base, width, size);
     std::vector<size_t> breaks;
     if (b.appearance.balance && !code && !single_line && count <= 65536 && !rtl) {
         std::string markers;
@@ -341,7 +342,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             breaks = balanced_breaks(
                 markers,
                 (width - indent) * 1000,
-                (width - (ref ? base : 0)) * 1000,
+                (width - hanging) * 1000,
                 space,
                 [&](size_t i) { return units[i].advance * size; },
                 b.appearance.balance == 2,
@@ -371,7 +372,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             ++start;
             continue;
         }
-        int inset = ref && !rows.empty() ? base : 0;
+        int inset = rows.empty() ? 0 : hanging;
 
         if (rows.empty() && !centered && !code) {
             inset = std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));

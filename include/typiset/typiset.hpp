@@ -140,7 +140,8 @@ struct CssDeclaration {
         orphans,
         widows,
         citationRanges,
-        lineNumbers
+        lineNumbers,
+        hangingIndent
     };
 
     Property property;
@@ -183,6 +184,7 @@ struct Appearance {
     int orphans = 2, widows = 2;
     int citationRanges = 0;
     int lineNumbers = 0;
+    int hangingIndent = -1; // Implicit reference indent until text-indent is specified.
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
     void append_rule(StyleRule rule);

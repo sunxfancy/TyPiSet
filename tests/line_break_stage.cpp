@@ -254,3 +254,25 @@ TEST_CASE("hyphenation: compare trie with exhaustive matches across both paper s
         CHECK(actual == expected);
     }
 }
+
+TEST_CASE("hanging text indent cascades together with the first line across targets") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(section { text-indent: hanging 2pc; }
+                    p {text-wrap:pretty;}
+                    @media (max-width: 240pt) {p {text-indent: 7pt;}})";
+    auto doc = decode(encode(
+        compile("@article\n@page 320 420 24 1 10\n@page 220 420 24 1 10\n# Title\n## Section\n"
+                "A long paragraph must wrap across several lines in a narrow column to demonstrate "
+                "that each continuation starts at a consistent horizontal position regardless of "
+                "the spacing selected by the line breaker.",
+                "",
+                sheet)));
+    for (int width : {320, 220}) {
+        auto page = layout(doc, {width, 420}).pages.front();
+        CHECK(page.size() >= 6);
+        CHECK(page.at(2).x == (width == 320 ? 24 : 31));
+        CHECK(page.at(3).x == (width == 320 ? 48 : 24));
+        CHECK(page.at(4).x == page.at(3).x);
+    }
+}

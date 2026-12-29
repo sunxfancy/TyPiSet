@@ -20,6 +20,12 @@ inline int line_height(const Appearance& style, int size, int natural, size_t ro
     return std::max(size + 1, step);
 }
 
+inline int
+continuation_indent(const Appearance& style, bool reference, int base, int width, int size) {
+    const int requested = style.hangingIndent < 0 ? (reference ? base : 0) : style.hangingIndent;
+    return std::min(requested, std::max(0, width - 2 * size));
+}
+
 inline bool justify_text(const Block& b, bool centered, bool reference) {
     return b.appearance.alignment == 4 ||
            (!b.appearance.alignment && !centered && !reference && !b.level);

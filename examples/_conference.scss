@@ -36,12 +36,12 @@ $indent: 10pt !default;
   h2 { margin-top: 8pt; margin-bottom: 4pt; }
   h3 { margin-top: 5pt; margin-bottom: 3pt; }
   section > p:nth-of-type(1), subsection > p:nth-of-type(1) { text-indent: 0; }
-  reference { font-size: 8pt; }
+  reference { font-size: 8pt; text-indent: 16pt hanging; }
 
   @media (max-width: 360pt) {
     h1 { font-size: 17pt; }
     author, affiliation, abstract, keywords { font-size: 11pt; }
-    reference { font-size: 10pt; }
+    reference { font-size: 10pt; text-indent: 20pt hanging; }
     section > p, subsection > p { text-align: auto; line-height: 15pt; widows: 2; margin-bottom: 5pt; }
   }
 }

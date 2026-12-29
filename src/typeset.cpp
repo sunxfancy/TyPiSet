@@ -131,6 +131,7 @@ std::vector<Box> wrap(
     auto at = [&](size_t pos) {
         return faces.empty() ? face : faces[pos];
     };
+    const int hanging = continuation_indent(b.appearance, ref, base, width, size);
     std::vector<size_t> breaks;
     if (b.appearance.balance) {
         const int indent =
@@ -139,7 +140,7 @@ std::vector<Box> wrap(
         breaks = balanced_breaks(
             text,
             (width - indent) * 1000,
-            (width - (ref ? base : 0)) * 1000,
+            (width - hanging) * 1000,
             advance(face, ' ') * size,
             [&](size_t i) {
                 return text[i] == 1 ? size * b.formulas.at(formula++).width
@@ -152,7 +153,7 @@ std::vector<Box> wrap(
     size_t formula_index = 0;
     size_t link_index = 0;
     for (size_t start = 0; start < text.size();) {
-        int inset = ref && start ? base : 0;
+        int inset = start ? hanging : 0;
         if (!start && !centered) {
             inset = std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
         }

@@ -208,7 +208,8 @@ const properties = [
   {key:'orphans', inherit:true},
   {key:'widows', inherit:true},
   {key:'citationRanges', inherit:true},
-  {key:'lineNumbers', inherit:false}
+  {key:'lineNumbers', inherit:false},
+  {key:'hangingIndent', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -296,6 +297,13 @@ function declaration(k,v) {
       return {key:'lineHeight',value:256 + Math.round(ratio * 1000)};
     }
   }
+  if (k === 'text-indent') {
+    const match = /^(?:hanging\s+(\S+)|(\S+)\s+hanging)$/.exec(v);
+    if (match) {
+      const value = lengthInPoints(match[1] || match[2]);
+      if (value >= 0 && value <= 100) return {key:'firstIndent',value:0,hanging:value};
+    }
+  }
   const p = lengths.get(k);
   if (p) {
     const value = lengthInPoints(v);
@@ -315,6 +323,9 @@ export function compute(n,list) {
   let pending = n.parent ? n.parent.pending.filter(r=>byKey.get(r.key).inherit) : [];
   function apply(rule) {
     const {key,value,bounds} = rule;
+    // Cascade both halves together, including explicit zeroes and media overrides.
+    if (key === 'firstIndent')
+      apply({key:'hangingIndent',value:rule.hanging ?? 0,bounds});
     check(!n.inline || (key === 'face' && !bounds), 'Unsupported inline style on ' + n.tag);
     if (bounds) {
       pending.push(rule);

@@ -107,6 +107,20 @@ with fitz.open(path) as doc:
         assert abs(captions[0].y0-captions[1].y0) < 1
     if review:
         assert serial > 30 and sides == ({False} if width == 540 else {False, True})
+    # Compare actual reference baselines, independent of the column origin.
+    for page in doc:
+        lines = [line for block in page.get_text("dict", flags=0)["blocks"]
+                 for line in block["lines"]]
+        for j, line in enumerate(lines[:-1]):
+            if line["spans"][0]["text"].startswith(("[1] J.-Y.", "[2] William")):
+                offset = lines[j+1]["bbox"][0] - line["bbox"][0]
+                assert abs(offset - (20 if width == 280 else 16)) < .1, offset
+                break
+        else:
+            continue
+        break
+    else:
+        raise AssertionError("missing wrapped reference")
     if width == 612:
         assert any(w[0] >= 312 and w[1] > 180 for w in doc[0].get_text("words"))
 

@@ -211,3 +211,7 @@ Use `page` to restart at 1 on each page. Omit the script for a signed draft. In 
 ### Blinding acknowledgments
 
 Write the level-two heading at the start of a line as `## Acknowledgments {#acknowledgments}`. The review script replaces the heading and its contents, including subsections, with a neutral heading and notice. The anchor still works. The next level-two heading resumes normal output. Global `@ref` and footnote definitions are kept so earlier citations continue to resolve. Review those separately. A heading without this ID stays visible. This script cannot guarantee anonymity.
+
+### Hanging indentation
+
+Use `reference { text-indent: 16pt hanging; }` to leave the first line flush and indent every continuation by 16 points. The pocket template uses 20 points. A regular `text-indent: 8pt` indents only the first line. Use `text-indent: 0` to align all lines. Both forms inherit, accept lengths up to 100 points and work in target conditions. On very narrow columns the layout reserves at least two font sizes of available width where possible.
