@@ -84,6 +84,8 @@ Write `A\|B` for a literal bar in a cell. Inline math such as `$|x|$` or `\(P(A|
 
 ## Numbered equations
 
+In standalone display math, `%` starts a comment through the end of that line. Use `\%` for a printed percent sign. Comments do not reserve equation numbers.
+
 Spaces around the key and before the opening brace are optional, as in `\eqref { energy }`. Inside a display, the argument of `\label` can start on the next line. Keys cannot contain whitespace.
 
 Labelled displays and `@align` rows share one sequence in source order. Unlabelled displays do not consume numbers. Use `\eqref{delta}` for a display. For an aligned row named `#position`, use `\eqref{position}` for “(3)” or `[#position]` for “Equation 3”. Row IDs and display labels must be unique across both forms. See [mixed equations](mixed-equations.md).

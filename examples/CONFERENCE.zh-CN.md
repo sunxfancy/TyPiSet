@@ -84,6 +84,8 @@ For a sample period $T$, see [#sizes] and [@queue].
 
 ## 公式编号与引用
 
+独立公式中，`%` 从当前位置注释到行尾。输出百分号请写 `\%`。注释中的标签不占用公式编号。
+
 命令和左花括号之间、标签两侧均可留空格，例如 `\eqref { energy }`。独立公式内的 `\label` 参数可以另起一行。标签名内部不能有空白。
 
 带标签的独立公式与 `@align` 各行按源码顺序连续编号，未标记的独立公式不占号。用 `\eqref{delta}` 引用独立公式。对于标为 `#position` 的推导行，写 `\eqref{position}` 显示“(3)”，写 `[#position]` 显示“公式 3”。推导行 ID 与独立公式标签不可重名。参见[混合公式示例](mixed-equations.md)。

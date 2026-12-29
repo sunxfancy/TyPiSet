@@ -303,3 +303,33 @@ See [#summary].
         source.write_text("$$x" + command + "$$", encoding="utf8")
         result = subprocess.run([cli, "build", source, book], capture_output=True)
         assert result.returncode != 0 and b"equation label" in result.stderr, result.stderr
+
+    # Ignore commented labels and delimiters before counting the aligned rows.
+    clean = mixed.read_text(encoding="utf8").replace(
+        "@article", "@article\n@page 280 540 18 1 10").replace(
+        "$$v(0)=v_0$$", r"$$p=50\%$$")
+    annotated = clean.replace("x(0)=x_0", r"x(0)=x_0 % \label{fake} $$").replace(
+        r"\label{initial}", "% removed line\n\\label{initial} % note").replace(
+        r"$$p=50\%$$", r"$$p=50\%$$ % \label{ignored}").replace(
+        r"\[s(t)", "\\[ % \\]\ns(t)")
+    for name, body in (("clean", clean), ("comments", annotated)):
+        source.write_text(body, encoding="utf8")
+        subprocess.run([cli, "build", source, book, "--style", style], check=True)
+        with export("280x540", name + ".pdf") as doc:
+            rendered = [(p.get_pixmap().digest, p.get_links()) for p in doc]
+            if name == "clean":
+                baseline = rendered
+            else:
+                assert rendered == baseline
+
+    script = root / "display.js"
+    script.write_text(r"""
+const m = typiset.math;
+if (m.stripComment("50\\% % comment") !== "50\\% " ||
+    m.stripComment("x\\\\% tail") !== "x\\\\") throw Error("escape parity");
+markdown + m.display("p=50\\% % estimated", {label:"rate"});
+""", encoding="utf8")
+    source.write_text("@article\n@page 280 540 18 1 10\n# Rate\nSee \\eqref{rate}.", encoding="utf8")
+    subprocess.run([cli, "build", source, book, "--script", script], check=True)
+    with export("280x540", "rate.pdf") as doc:
+        assert doc[0].search_for("See (1)") and len(doc[0].get_links()) == 1

@@ -8,7 +8,7 @@
 Start with \eqref{initial}. The two integrations in [#velocity] and [#position] lead to the displacement in \eqref{delta}.
 
 $$
-x(0)=x_0
+x(0)=x_0 % Initial position at time zero
 \label{initial}
 $$
 

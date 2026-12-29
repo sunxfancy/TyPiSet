@@ -32,6 +32,11 @@ PrivateLab [profile](https://github.com/private)
 ## KeepHeading
 
 KeepBody
+
+$$x=1$$ % author note
+
+## Grants {#acknowledgments}
+PrivateGrant
 """, encoding="utf8")
     subprocess.run([cli, "build", source, book], check=True)
     subprocess.run([cli, "export", book, pdf, "--target", "612x792", "--format", "pdf"], check=True)

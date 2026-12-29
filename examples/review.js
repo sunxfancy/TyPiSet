@@ -11,12 +11,12 @@
       const [raw, content, ending] = rows.exec(body);
       const text = content.trimEnd();
       if (closing) {
-        if (closing.endsWith(':::') ? text === closing : text.endsWith(closing)) closing = '';
+        if (closing.endsWith(':::') ? text === closing : typiset.math.stripComment(text).trimEnd().endsWith(closing)) closing = '';
       } else if (/^\s*:::\s*\w/.test(text)) {
         closing = text.slice(0, text.indexOf(':::') + 3);
       } else if (text.startsWith('$$') || text.startsWith('\\[')) {
         const end = text.startsWith('$$') ? '$$' : '\\]';
-        if (!text.slice(2).endsWith(end)) closing = end;
+        if (!typiset.math.stripComment(text).trimEnd().slice(2).endsWith(end)) closing = end;
       } else if (/^\s*<publication(?=[\s/>])/.test(text)) {
         // XML attributes and preceding custom elements are common in ACM styles.
         if (publication) throw Error('Review preview found nested publication blocks');

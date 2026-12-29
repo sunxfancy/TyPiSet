@@ -154,12 +154,14 @@ export function expandDocument(markdown,css) {
     const at=i+1;
     let line=lines[i];
     if(display){
+      if(line.includes("%"))line=math.stripComment(line).trimEnd();
       if(hasEquationLabel(line))equationNumber++;
       parts.push({text:line,at}); if(line.trimEnd().endsWith(display))display=''; continue;}
     const header=readHeader(line,at);
     line=header.text;
     if(header.name==='article' && i!==first) throw Error('line '+at+': misplaced @article');
     if(line.startsWith('$$')||line.startsWith('\\[')){
+      if(line.includes("%"))line=math.stripComment(line).trimEnd();
       if(hasEquationLabel(line))equationNumber++;
       const end=line.startsWith('$$')?'$$':'\\]';
       if(!line.slice(2).trimEnd().endsWith(end)){display=end;openedAt=at;}

@@ -144,10 +144,18 @@ JSValue options(JSContext* c, host::Cursor cur) {
     return out.release();
 }
 
-enum Method { Header, Options, Tag, Inline, Image, Label };
+enum Method { Header, Options, Tag, Inline, Image, Label, StripComment };
 
 JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int method) {
     return protect(c, [&]() -> JSValue {
+        if (method == StripComment) {
+            if (!argc) {
+                throw std::invalid_argument("Missing equation line");
+            }
+            const auto input = string_arg(c, argv[0]);
+            const auto text = equation_line(input);
+            return JS_NewStringLen(c, text.data(), text.size());
+        }
         if (method == Label) {
             if (!argc) {
                 throw std::invalid_argument("Missing equation source");
@@ -300,6 +308,7 @@ struct Entry {
 constexpr Entry methods[] = {{"readHeader", 2, Header},
                              {"readOptions", 3, Options},
                              {"readTag", 3, Tag},
+                             {"stripEquationComment", 1, StripComment},
                              {"hasEquationLabel", 1, Label},
                              {"readImage", 2, Image},
                              {"scanInline", 3, Inline}};
