@@ -643,6 +643,9 @@ int balanced_height(const flow::VBox& body, size_t at, int capacity, int columns
         auto pos = at;
         for (int c = 0; c < columns && pos < body.size(); ++c) {
             pos = body.fit(pos, height, false);
+            if (body.page_start(pos)) {
+                return false;
+            }
         }
         return pos == body.size();
     };
@@ -701,6 +704,9 @@ void paginate(const flow::VBox& body, const PageGeometry& page, Layout& result, 
                        page.left(result.pages.size()) + c * (page.column_width + page.column_gap),
                        top);
             at = end;
+            if (body.page_start(at)) {
+                break;
+            }
         }
         if (at < body.size()) {
             result.pages.emplace_back();
@@ -890,6 +896,17 @@ Layout typeset(const Document& doc, Profile profile) {
             item.anchor = block.component.anchor;
         }
         if (!front) {
+            if (!rows.empty()) {
+                rows.front().breakBefore = block.appearance.breakBefore;
+                if (block.appearance.breakInside) {
+                    for (size_t r = 1; r < rows.size(); ++r) {
+                        rows[r - 1].avoidAfter = true;
+                    }
+                }
+                if (block.appearance.breakAfter) {
+                    rows.back().avoidAfter = true;
+                }
+            }
             if (!body.size() && !rows.empty() && block.appearance.marginTop >= 0) {
                 bodyGap = block.appearance.marginTop;
             }
@@ -901,6 +918,11 @@ Layout typeset(const Document& doc, Profile profile) {
         place_front_matter(rows, page, result, top, after);
     }
     // A collapsed vertical margin is discardable at a page boundary.
+    if (body.page_start(0) && !result.pages.back().empty()) {
+        result.pages.emplace_back();
+        top = profile.margin;
+        bodyGap = after = 0;
+    }
     const int gap = std::max(bodyGap, after);
     if (top == profile.margin && body.size() &&
         body.fit(0, page.available_height - gap, true) == 0) {

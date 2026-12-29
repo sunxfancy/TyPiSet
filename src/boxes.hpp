@@ -51,7 +51,8 @@ struct Box {
     std::vector<Line> children;
     size_t repeat = 0; // One-based continuation header index.
 
-    int after = 0; // Fold into the next gap, never into the final line's height.
+    int breakBefore = 0; // 1 starts a column, 2 starts a page.
+    int after = 0;       // Fold into the next gap, never into the final line's height.
 
     int extent(bool first) const {
         return height + (first ? 0 : gap);
@@ -117,6 +118,10 @@ class VBox {
         return rows.size();
     }
 
+    bool page_start(size_t index) const {
+        return index < rows.size() && rows[index].breakBefore == 2;
+    }
+
     // Greedily fill one column, backtracking to the latest legal break.
     size_t fit(size_t start, int capacity, bool force) const {
         if (start < rows.size() && rows[start].repeat) {
@@ -126,6 +131,9 @@ class VBox {
         size_t legal = start;
         while (end < rows.size()) {
             auto& r = rows[end];
+            if (end != start && r.breakBefore) {
+                return end;
+            }
             capacity -= r.extent(end == start);
             if (capacity < 0) {
                 break;

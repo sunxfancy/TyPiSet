@@ -107,6 +107,9 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::folio, &Appearance::folio, 0, 1, 0},
     {CssDeclaration::sectionLabel, &Appearance::sectionLabel, 0, 2, 0},
     {CssDeclaration::columnGap, &Appearance::columnGap, 0, 72, -1},
+    {CssDeclaration::breakBefore, &Appearance::breakBefore, 0, 2, 0},
+    {CssDeclaration::breakInside, &Appearance::breakInside, 0, 1, 0},
+    {CssDeclaration::breakAfter, &Appearance::breakAfter, 0, 1, 0},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {
@@ -124,6 +127,16 @@ const PropertySpec& checked_property(CssDeclaration d) {
 
 // v14 blocks and v15 XML records have five fixed fields. Store new defaults as
 // leading, unrestricted declarations, preserving the order of media overrides.
+std::size_t Appearance::wire_rule_count() const {
+    auto count = rules.size();
+    for (const auto& spec : property_specs) {
+        if (spec.property > CssDeclaration::first_indent && this->*spec.slot != spec.initial) {
+            ++count;
+        }
+    }
+    return count;
+}
+
 std::vector<StyleRule> Appearance::wire_rules() const {
     std::vector<StyleRule> encoded;
     encoded.reserve(wire_rule_count());
@@ -150,22 +163,11 @@ void Appearance::append_rule(StyleRule r) {
 }
 
 Appearance Appearance::resolved(Target target) const {
-    Appearance style{size,
-                     face,
-                     inset,
-                     spans,
-                     color,
-                     firstIndent,
-                     {},
-                     lineHeight,
-                     marginTop,
-                     marginBottom,
-                     balance,
-                     alignment,
-                     columnSpan,
-                     folio,
-                     sectionLabel,
-                     columnGap};
+    Appearance style;
+    style.spans = spans;
+    for (const auto& spec : property_specs) {
+        style.*spec.slot = this->*spec.slot;
+    }
     for (const auto& r : rules) {
         if (r.condition.matches(target)) {
             style.*checked_property(r.declaration).slot = r.declaration.value;

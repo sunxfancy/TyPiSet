@@ -103,7 +103,8 @@ Stylesheet parse(std::string css) {
                     name != "margin-top" && name != "margin-bottom" && name != "line-height" &&
                     name != "text-wrap" && name != "text-align" && name != "column-span" &&
                     name != "typiset-folio" && name != "typiset-numbering" &&
-                    name != "column-gap" && name != "typiset-js") {
+                    name != "column-gap" && name != "break-before" && name != "break-inside" &&
+                    name != "break-after" && name != "typiset-js") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();

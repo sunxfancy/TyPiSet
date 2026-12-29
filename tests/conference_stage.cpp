@@ -29,3 +29,22 @@ TEST_CASE("conference: title policy, column abstract and centered Roman section"
     CHECK(centered);
     CHECK(layout(doc, {320, 600}).pages.front().back().text == "1");
 }
+
+TEST_CASE("manuscript page and column starts survive reflow without blank pages") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 45, 2, 10});
+    sheet.css = R"(p:nth-of-type(2){break-before:column;}
+                 p:nth-of-type(3){break-before:page;break-after:avoid;}
+                 p:nth-of-type(4){break-inside:avoid;})";
+    auto d = decode(encode(compile("@article\n# Paper\nOne\n\nTwo\n\nThree\n\nFour", "", sheet)));
+    auto paper = layout(d, {612, 792});
+    CHECK(paper.pages.size() == 2);
+    CHECK(paper.pages.at(0).at(2).text == "Two");
+    CHECK(paper.pages.at(0).at(2).x > 306);
+    CHECK(paper.pages.at(1).front().text == "Three");
+    auto phone = layout(d, {280, 540});
+    CHECK(phone.pages.size() == 3);
+    CHECK(phone.pages.at(1).front().text == "Two");
+    CHECK(phone.pages.at(2).front().text == "Three");
+}

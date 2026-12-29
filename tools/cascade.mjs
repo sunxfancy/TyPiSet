@@ -193,7 +193,10 @@ const properties = [
   {key:'columnSpan', inherit:false},
   {key:'folio', inherit:false},
   {key:'sectionLabel', inherit:false},
-  {key:'columnGap', inherit:false}
+  {key:'columnGap', inherit:false},
+  {key:'breakBefore', inherit:false},
+  {key:'breakInside', inherit:false},
+  {key:'breakAfter', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -207,6 +210,18 @@ function lengthInPoints(value) {
 }
 
 function declaration(k,v) {
+  if (k === 'break-after') {
+    const value = ['auto', 'avoid'].indexOf(v);
+    if (value >= 0) return {key:'breakAfter',value};
+  }
+  if (k === 'break-inside') {
+    const value = ['auto', 'avoid'].indexOf(v);
+    if (value >= 0) return {key:'breakInside',value};
+  }
+  if (k === 'break-before') {
+    const value = ['auto', 'column', 'page'].indexOf(v);
+    if (value >= 0) return {key:'breakBefore',value};
+  }
   if (k === 'column-gap') {
     const value = lengthInPoints(v);
     if (value >= 0 && value <= 72) return {key:'columnGap',value};

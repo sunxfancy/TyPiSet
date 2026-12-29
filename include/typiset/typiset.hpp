@@ -97,7 +97,10 @@ struct CssDeclaration {
         columnSpan,
         folio,
         sectionLabel,
-        columnGap
+        columnGap,
+        breakBefore,
+        breakInside,
+        breakAfter
     };
 
     Property property;
@@ -126,12 +129,10 @@ struct Appearance {
     int sectionLabel = 0;
     int columnGap = -1;
 
-    std::size_t wire_rule_count() const {
-        return rules.size() + (lineHeight != -1) + (marginTop != -1) + (marginBottom != -1) +
-               (balance != 0) + (alignment != 0) + (columnSpan != 0) + (folio != 0) +
-               (sectionLabel != 0) + (columnGap != -1);
-    }
-
+    int breakBefore = 0;
+    int breakInside = 0;
+    int breakAfter = 0;
+    std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
     void append_rule(StyleRule rule);
     void validate_style() const;
