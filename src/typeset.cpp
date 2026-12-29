@@ -70,7 +70,7 @@ std::vector<Box> wrap(
         (b.formulas.empty() || !b.formulas.front().display)) {
         return unicode_wrap(b, width, base, size, face, centered, ref, fonts);
     }
-    const int height = size + (size + 3) / 4;
+    const int height = line_height(b.appearance, size, size + (size + 3) / 4);
     std::vector<Box> rows;
     auto& text = b.text;
     if (!b.formulas.empty() && b.formulas.front().display) {
@@ -402,7 +402,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
             pos += fragment.size();
             rows.push_back(
                 {{inset + hanging * size * 6 / 10, 0, size, std::move(fragment), Face::mono},
-                 size + 3,
+                 line_height(b.appearance, size, size + 3),
                  0,
                  false});
         }
@@ -483,6 +483,12 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
 std::vector<Box>
 block_boxes(const Block& b, int width, int base, int capacity, bool last, const Fonts& fonts) {
     auto rows = make_boxes(b, width, base, capacity, last, fonts);
+    if (!rows.empty()) {
+        if (b.appearance.marginTop >= 0) {
+            rows.front().gap = b.appearance.marginTop;
+        }
+        rows.back().after = std::max(0, b.appearance.marginBottom);
+    }
     for (auto& row : rows) {
         row.line.color = b.appearance.color;
         for (auto& child : row.children) {
@@ -637,13 +643,14 @@ int balanced_height(const flow::VBox& body, size_t at, int capacity, int columns
 void place_front_matter(const std::vector<Box>& rows,
                         const PageGeometry& page,
                         Layout& result,
-                        int& top) {
+                        int& top,
+                        int& after) {
     for (auto& row : rows) {
         if (row.height > page.available_height) {
             throw std::runtime_error("front matter too tall");
         }
         if (top != page.profile.margin) {
-            top += row.gap;
+            top += std::max(row.gap, after);
         }
         if (top + row.height > page.bottom) {
             result.pages.emplace_back();
@@ -651,6 +658,7 @@ void place_front_matter(const std::vector<Box>& rows,
         }
         row.place(result.pages.back(), page.left(result.pages.size()), top);
         top += row.height;
+        after = row.after;
     }
 }
 
@@ -713,6 +721,8 @@ Layout typeset(const Document& doc, Profile profile) {
     const PageGeometry page(profile);
     Layout result{profile.target, {{}}, doc.fonts};
     int top = profile.margin;
+    int after = 0;
+    int bodyGap = profile.size;
     flow::VBox body;
     for (size_t index = 0; index < doc.blocks.size(); ++index) {
         Block scratch{};
@@ -776,14 +786,24 @@ Layout typeset(const Document& doc, Profile profile) {
             item.anchor = block.component.anchor;
         }
         if (!front) {
+            if (!body.size() && !rows.empty() && block.appearance.marginTop >= 0) {
+                bodyGap = block.appearance.marginTop;
+            }
             for (auto& row : rows) {
                 body.append(std::move(row));
             }
             continue;
         }
-        place_front_matter(rows, page, result, top);
+        place_front_matter(rows, page, result, top, after);
     }
-    paginate(body, page, result, top + profile.size);
+    // A collapsed vertical margin is discardable at a page boundary.
+    const int gap = std::max(bodyGap, after);
+    if (top == profile.margin && body.size() &&
+        body.fit(0, page.available_height - gap, true) == 0) {
+        paginate(body, page, result, top);
+    } else {
+        paginate(body, page, result, top + gap);
+    }
     add_page_numbers(result, profile);
     return result;
 }

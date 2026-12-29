@@ -5,6 +5,11 @@
 
 namespace typiset::flow {
 // Horizontal units are 1/1000 pt. Vertical metrics and positioned lines use pt.
+inline int line_height(const Appearance& style, int size, int natural) {
+    // A requested baseline step may remove leading but must leave room for ink.
+    return style.lineHeight < 0 ? natural : std::max(size + 1, style.lineHeight);
+}
+
 struct Glue {
     int natural, stretch, shrink;
 
@@ -46,6 +51,12 @@ struct Box {
     std::vector<Line> children;
     size_t repeat = 0; // One-based continuation header index.
 
+    int after = 0; // Fold into the next gap, never into the final line's height.
+
+    int extent(bool first) const {
+        return height + (first ? 0 : gap);
+    }
+
     void place(std::vector<Line>& page, int x, int top) const {
         auto emit = [&](Line item) {
             item.x += x;
@@ -70,6 +81,9 @@ class VBox {
 
   public:
     void append(Box box) {
+        if (!rows.empty()) {
+            box.gap = std::max(box.gap, rows.back().after);
+        }
         rows.push_back(std::move(box));
     }
 
@@ -112,7 +126,7 @@ class VBox {
         size_t legal = start;
         while (end < rows.size()) {
             auto& r = rows[end];
-            capacity -= r.height + (end == start ? 0 : r.gap);
+            capacity -= r.extent(end == start);
             if (capacity < 0) {
                 break;
             }
@@ -135,11 +149,8 @@ class VBox {
         }
         for (auto i = first; i < end; i++) {
             auto& r = rows[i];
-            if (i != first) {
-                y += r.gap;
-            }
-            r.place(page, x, y);
-            y += r.height;
+            y += r.extent(i == first);
+            r.place(page, x, y - r.height);
         }
     }
 };

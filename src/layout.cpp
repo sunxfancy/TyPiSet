@@ -35,6 +35,9 @@ Layout layout(const Document& d, Target t) {
         // Courier advances by 600 thousandths of an em.
         size_t cap = static_cast<size_t>(width * 5 / (size * 3));
         size_t start = 0;
+        if (!cap) {
+            throw std::runtime_error("column too narrow for text");
+        }
         while (start < b.text.size()) {
             size_t end = std::min(start + cap, b.text.size());
             if (end < b.text.size()) {
@@ -44,22 +47,24 @@ Layout layout(const Document& d, Target t) {
                 }
             }
             int step = size + size / 3;
-            if (y + step > t.height - p.margin) {
+            flow::Box box{{0, 0, size, b.text.substr(start, end - start)},
+                          step,
+                          start ? 0 : p.size / 2,
+                          false};
+            if (y + box.extent(y == p.margin) > t.height - p.margin) {
                 y = p.margin;
                 if (++col == p.columns) {
                     col = 0;
                     out.pages.emplace_back();
                 }
             }
-            flow::Box box{{0, 0, size, b.text.substr(start, end - start)}, step, 0, false};
-            box.place(out.pages.back(), p.margin + col * (width + 16), y);
-            y += step;
+            y += box.extent(y == p.margin);
+            box.place(out.pages.back(), p.margin + col * (width + 16), y - box.height);
             start = end;
             while (start < b.text.size() && b.text[start] == ' ') {
                 ++start;
             }
         }
-        y += p.size / 2;
     }
     return out;
 }
