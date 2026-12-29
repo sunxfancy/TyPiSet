@@ -774,3 +774,54 @@ TEST_CASE("conference: contributions form selectable list items with stable numb
     }
     CHECK(wrapped);
 }
+
+TEST_CASE("conference: mixed nested lists resume counters and resolve target margins") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(ol > li > ul > li {margin-left:20pt;}
+        @media (max-width:300pt) {ol > li > ul > li {margin-left:12pt;}})";
+    const auto doc = decode(
+        encode(compile("@article\n# Test\n3. Prepare\n   - Train\n     7) Run\n     1) Score\n"
+                       "   - Evaluate\n1. Publish\n\n1. Restart",
+                       "",
+                       sheet)));
+    REQUIRE(doc.blocks.size() == 8);
+    CHECK(doc.blocks[3].text == "7) Run");
+    CHECK(doc.blocks[4].text == "8) Score");
+    CHECK(doc.blocks[6].text == "4. Publish");
+    CHECK(doc.blocks[7].text == "1. Restart");
+    for (Target target : {Target{280, 540}, Target{420, 600}}) {
+        const auto result = layout(doc, target);
+        int origin = -1, matched = 0;
+        for (const auto& line : result.pages.front()) {
+            if (line.text == "3. Prepare") {
+                origin = line.x;
+            }
+            if (line.text == "- Train" || line.text == "- Evaluate") {
+                CHECK(line.x == origin + (target.width <= 300 ? 12 : 20));
+                ++matched;
+            }
+            if (line.text == "7) Run" || line.text == "8) Score") {
+                CHECK(line.x == origin + 32);
+                ++matched;
+            }
+            if (line.text == "4. Publish") {
+                CHECK(line.x == origin);
+                ++matched;
+            }
+        }
+        CHECK(origin >= 0);
+        CHECK(matched == 5);
+    }
+    for (const auto& bad :
+         {"- a\n    - b\n  - c",
+          "- a\n - b\n  - c\n   - d\n    - e\n     - f\n      - g\n       - h\n        - i"}) {
+        bool rejected = false;
+        try {
+            (void)compile(bad, "", sheet);
+        } catch (const std::exception& e) {
+            rejected = std::string(e.what()).find("list ") != std::string::npos;
+        }
+        CHECK(rejected);
+    }
+}

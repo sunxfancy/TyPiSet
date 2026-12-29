@@ -22,7 +22,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   }
   const root=add(null,'document');
   let table=false;let parent=root, para=null, group, env, display='';
-  const stack=[], destinations=new Set();
+  const stack=[], lists=[], destinations=new Set();
   const article=chinese||parts.find(p=>p.text.trim())?.text==='@article';
   function destination(n){
     if(!n||!n.attrs.id||!/^[-\w:.]{1,96}$/.test(n.attrs.id))return '';
@@ -82,19 +82,34 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     // Only prose reaches this point. Keep list rows separate in the
     // line stream while preserving the list hierarchy for CSS selectors.
-    const item=/^([-+*]|([0-9]{1,9})[.)])[ \t]+(\S.*)$/.exec(text);
+    const item=/^([ \t]*)([-+*]|([0-9]{1,9})[.)])[ \t]+(\S.*)$/.exec(text);
     if(item){
-      const tag=item[2]?'ol':'ul';
-      const delimiter=item[1].at(-1);
-      let container=para?.parent;
-      if(container?.listDelimiter!==delimiter || container.parent!==parent){
-        const attrs=item[2]?{start:String(Number(item[2]))}:{};
-        container=add(parent,tag,attrs);
-        container.listDelimiter=delimiter;
-        container.next=Number(item[2]||0);
+      const [,space,token,number,body]=item;
+      let indent=0;
+      for(const ch of space)indent+=ch==='\t'?4-indent%4:1;
+      if(!para?.parent?.listDelimiter)lists.length=0;
+      const previous=lists.at(-1);
+      while(lists.length && lists.at(-1).indent>indent)lists.pop();
+      let level=lists.at(-1);
+      check(!previous || indent>=previous.indent || level?.indent===indent,
+            'line '+at+': list indentation does not match an outer item');
+      const delimiter=token.at(-1);
+      if(level?.indent===indent && level.delimiter!==delimiter){
+        lists.pop();
+        level=null;
       }
-      const marker=item[2]?String(container.next++)+delimiter:'-';
-      para=add(container,'li',{},marker+' '+item[3]);
+      if(level?.indent!==indent){
+        check(lists.length<8,'line '+at+': list nesting exceeds eight levels');
+        const attrs=number?{start:String(Number(number))}:{};
+        const container=add(lists.at(-1)?.last || parent,number?'ol':'ul',attrs);
+        container.listDelimiter=delimiter;
+        level={container,delimiter,indent,next:Number(number||0)};
+        lists.push(level);
+      }
+      const marker=number?String(level.next++)+delimiter:'-';
+      para=add(level.container,'li',{},marker+' '+body);
+      para.listDepth=lists.length-1;
+      level.last=para;
       para.target=destination(parent);
       rows.push({raw:''},{n:para,at});
       continue;

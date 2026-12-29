@@ -272,10 +272,12 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 
 ## 贡献列表与实验步骤
 
-每项顶格写。连续使用同一种标记的条目组成一个列表，编号从首项指定的数字开始。有序列表用 `1.` 或 `1)`，无序列表可用 `-`、`+` 或 `*`，统一显示为短横线。空行结束列表。两个模板分别通过 `ol > li` 和 `ul > li` 设置悬挂缩进。缩进的正文续接当前条目，暂不支持嵌套列表。
+顶层条目顶格写。连续使用同一种标记的条目组成一个列表，编号从首项指定的数字开始。有序列表用 `1.` 或 `1)`，无序列表可用 `-`、`+` 或 `*`，统一显示为短横线。空行结束列表。两个模板分别通过 `ol > li` 和 `ul > li` 设置悬挂缩进。缩进的正文续接当前条目。缩进列表标记即可创建子列表，退回之前的缩进位置会继续该层编号。最多支持八层，制表符按四列对齐。每深入一层默认增加 16 pt，最大缩进为栏宽的三分之一。可用 `ol > li > ul > li { margin-left: 12pt; }` 指定相对栏边的总缩进。
 
 ~~~md
 1. Collect measurements.
+   - Record latency.
+   - Record throughput.
 1. Compare the two models.
    Repeat each trial five times.
 

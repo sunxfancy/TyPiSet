@@ -334,7 +334,9 @@ function declaration(k,v) {
 }
 
 export function compute(n,list) {
-  const style = {};
+  // Nested list items are independent flow blocks. Give them a default
+  // left margin before author rules and target-specific overrides.
+  const style = n.listDepth ? {inset:16*n.listDepth} : {};
   // A DSL environment has no physical box of its own. Its immediate rows
   // share span and float settings unless a row explicitly opts out. Do not propagate to
   // inline runs, document sections or unrelated following paragraphs.
