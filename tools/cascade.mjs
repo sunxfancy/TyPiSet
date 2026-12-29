@@ -376,7 +376,8 @@ export function compute(n,list) {
   // A DSL environment has no physical box of its own. Its immediate rows
   // share span and float settings unless a row explicitly opts out. Do not propagate to
   // inline runs, document sections or unrelated following paragraphs.
-  const inherits = key => byKey.get(key).inherit ||
+  // Footnotes start at the target's note size unless styled directly.
+  const inherits = key => (byKey.get(key).inherit && !(n.tag==='footnote' && key==='size')) ||
     ((key==='columnSpan' || key==='floating') && n.parent.packageGroup && !n.inline);
   if (n.parent) {
     for (const [key,value] of Object.entries(n.parent.style))

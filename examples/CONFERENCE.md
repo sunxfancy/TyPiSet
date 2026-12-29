@@ -109,7 +109,9 @@ Pass `--font /path/to/NotoSerif.ttf --font-italic /path/to/NotoSerifItalic.ttf` 
 
 ## Column footnotes
 
-Use `Timing starts at the first sample.[^clock]` in a body paragraph. After a blank line write `[^clock]: Timestamps use one device clock.` Separate definitions with blank lines. Keys accept ASCII letters, digits, underscores, dots and hyphens. The first use assigns the number and reserves space for the note in that column. Later references link to the same note. Inline mathematics is supported. Long notes split between measured lines across columns and pages. The first line remains with the citation. Nested, duplicate, missing or unused notes are rejected. The reference and the opening lines of all notes it cites must fit in one column.
+Use `Timing starts at the first sample.[^clock]` in a body paragraph. After a blank line write `[^clock]: Timestamps use one device clock.` Keys accept ASCII letters, digits, underscores, dots and hyphens. The first use assigns the number and reserves space for the note in that column. Later references link to the same note. Inline mathematics is supported. Long notes split between measured lines across columns and pages. The first line remains with the citation. Nested, duplicate, missing or unused notes are rejected. The reference and the opening lines of all notes it cites must fit in one column.
+
+Definitions may follow each other on consecutive lines. Style one with `footnote[ref="clock"] { font-size: 8pt; }` or use `@media (max-width: 360pt) { footnote { font-size: 10pt; } }`. The default is two points below the page body size, with a minimum of 6 pt. Body paragraph selectors no longer match definitions. Footnote links can wrap and remain clickable in indexed exports.
 
 ## Floating figures and tables
 

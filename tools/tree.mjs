@@ -86,6 +86,12 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     if(!text.trim()||/^@(article|page|ref|cite-style)\b/.test(text)){
       rows.push({raw:text});para=null;continue;
     }
+    const note=article&&/^\[\^([\w.-]{1,90})\]:[ \t]+(\S.*)$/.exec(text);
+    if(note){
+      para=add(parent,'footnote',{ref:note[1]},note[2]);
+      rows.push({raw:''},{n:para,at,prefix:'[^'+note[1]+']: '});
+      continue;
+    }
     // Only prose reaches this point. Keep list rows separate in the
     // line stream while preserving the list hierarchy for CSS selectors.
     const item=/^([ \t]*)([-+*]|([0-9]{1,9})[.)])[ \t]+(\S.*)$/.exec(text);

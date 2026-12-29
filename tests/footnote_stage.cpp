@@ -143,3 +143,45 @@ TEST_CASE("footnotes: proportional leading follows note size and survives archiv
         CHECK(baselines[i] - baselines[i - 1] == 15);
     }
 }
+
+TEST_CASE("footnotes: adjacent definitions have independent selectors and wrapped links") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages = {{{420, 400}, 18, 2, 10}, {{180, 410}, 18, 1, 12}};
+    sheet.css = R"(document {font-size:13pt;} p{font-size:12pt;}
+        footnote[ref=src]{font-size:7pt;}
+        @media(max-width:250pt){footnote[ref=src]{font-size:11pt;}})";
+    const std::string source =
+        "@article\n# Notes\nSee data[^src] and code[^other].\n\n"
+        "[^src]: Read [the full measurement protocol and the detailed instructions for reproducing "
+        "the experiment](https://github.com/elite-lang/Lex).\n"
+        "[^other]: Additional details.";
+    const auto ir = compile_ir(source, "", sheet);
+    int notes = 0;
+    for (const auto& node : ir.nodes) {
+        notes += node.tag == "footnote";
+    }
+    CHECK(notes == 2);
+    const auto doc = decode(encode(lower_ir(ir)));
+    for (auto target : {Target{420, 400}, Target{180, 410}}) {
+        const auto out = layout(doc, target);
+        int anchors = 0, fragments = 0;
+        for (const auto& page : out.pages) {
+            for (const auto& line : page) {
+                if (line.anchor == "fn:src") {
+                    CHECK(line.size == (target.width == 420 ? 7 : 11));
+                    ++anchors;
+                }
+                if (line.anchor == "fn:other") {
+                    CHECK(line.size == (target.width == 420 ? 8 : 10));
+                    ++anchors;
+                }
+                for (const auto& link : line.links) {
+                    fragments += link.target == "https://github.com/elite-lang/Lex";
+                }
+            }
+        }
+        CHECK(anchors == 2);
+        CHECK(fragments >= 2);
+    }
+}

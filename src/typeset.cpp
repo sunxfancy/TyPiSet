@@ -1082,7 +1082,8 @@ static void attach_footnotes(std::vector<Box>& rows,
             Block note = *found->second;
             notes.erase(found);
             note.appearance = note.appearance.resolved(page.profile.target);
-            const auto size = std::max(6, page.profile.size - 2);
+            const auto size =
+                note.appearance.size ? note.appearance.size : std::max(6, page.profile.size - 2);
             note.appearance.size = size;
             note.appearance.firstIndent = 0;
             // Keep inherited ratios relative to the smaller note face. Fixed
