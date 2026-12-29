@@ -139,7 +139,8 @@ struct CssDeclaration {
         slant,
         orphans,
         widows,
-        citationRanges
+        citationRanges,
+        lineNumbers
     };
 
     Property property;
@@ -181,6 +182,7 @@ struct Appearance {
     int weight = -1, slant = -1;
     int orphans = 2, widows = 2;
     int citationRanges = 0;
+    int lineNumbers = 0;
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
     void append_rule(StyleRule rule);
@@ -263,6 +265,7 @@ struct Line {
     unsigned headingLevel = 0;
     std::string headingText;
     size_t headingSource = 0;
+    bool numberedBodyLine = false;
 };
 
 struct PaperMetadata {

@@ -71,7 +71,21 @@ with fitz.open(path) as doc:
             assert left.y1 < right.y0
     if review:
         assert "example.org" not in text
+    serial = 0
+    sides = set()
     for page in doc:
+        spans = [s for block in page.get_text("dict", flags=0)["blocks"]
+                 for row in block.get("lines", []) for s in row["spans"]]
+        for label in (s for s in spans if s["color"] == 0x666666 and s["size"] == 6):
+            serial += 1
+            assert review and label["text"] == str(serial), (serial, label)
+            x, y = label["origin"]
+            second = x > width/2
+            sides.add(second)
+            assert x < 54 or x > width-54
+            assert any(s["size"] > 6 and abs(s["origin"][1]-y) < 1 and
+                       (width == 540 or (s["origin"][0] > width/2) == second)
+                       for s in spans), (page.number, label)
         if (width, height) == (595, 842):
             assert abs(page.rect.width - 210*72/25.4) < .0006
             assert abs(page.rect.height - 297*72/25.4) < .0006
@@ -88,6 +102,8 @@ with fitz.open(path) as doc:
         captions = [page.search_for(label)[0] for label in ("Rising side", "Falling side")]
         assert captions[0].x1 < width/2 <= captions[1].x0
         assert abs(captions[0].y0-captions[1].y0) < 1
+    if review:
+        assert serial > 30 and sides == ({False} if width == 540 else {False, True})
     if width == 612:
         assert any(w[0] >= 312 and w[1] > 180 for w in doc[0].get_text("words"))
 

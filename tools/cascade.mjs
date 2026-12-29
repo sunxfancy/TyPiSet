@@ -207,7 +207,8 @@ const properties = [
   {key:'slant', inherit:true},
   {key:'orphans', inherit:true},
   {key:'widows', inherit:true},
-  {key:'citationRanges', inherit:true}
+  {key:'citationRanges', inherit:true},
+  {key:'lineNumbers', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -248,6 +249,10 @@ function declaration(k,v) {
   if (k === 'column-gap') {
     const value = lengthInPoints(v);
     if (value >= 0 && value <= 72) return {key:'columnGap',value};
+  }
+  if (k === 'typiset-line-numbers') {
+    const value = ['none', 'page', 'continuous'].indexOf(v);
+    if (value >= 0) return {key:'lineNumbers',value};
   }
   if (k === 'typiset-citation-ranges') {
     const value = ['none', 'compact'].indexOf(v);

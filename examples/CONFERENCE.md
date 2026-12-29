@@ -196,3 +196,14 @@ The IEEE example sets `p { typiset-citation-ranges: compact; }`. Three or more c
 ### Unnumbered sections and appendices
 
 Use `## Acknowledgments {#acknowledgments}` or `## Data availability {#data-availability}` for an unnumbered section. Its subheadings remain unnumbered. Give each appendix a unique ID starting with `app-`, for example `## Reproduction {#app-reproduce}`. Cite it with `[#app-reproduce]`. The templates select these headings with `section[id^="app-"] > h2` and apply `typiset-numbering: appendix`. The appendix sequence runs from A through Z, then AA, independently of the main text. Use `typiset-numbering: none` for other unnumbered headings. Both kinds remain in the PDF outline.
+
+### Review line numbers
+
+In a project created with `typiset init`, run
+
+```sh
+typiset build paper.md review.typs --style paper.scss --script review.js --line-numbers continuous
+typiset export review.typs review.pdf --target 612x792 --format pdf
+```
+
+Use `page` to restart at 1 on each page. Omit the script for a signed draft. In SCSS, use `h1 { typiset-line-numbers: page; }` or select `continuous` or `none` (default). The CLI adds a final h1 rule. Numbers follow body paragraphs in reading order after pagination, excluding headings, display equations, tables, captions and notes. Allow 4 pt plus 4 pt per digit in the left margin and, for two columns, in the right margin too. More than two columns are unsupported. Check acknowledgments, links and body text manually for identifying details before anonymous review.

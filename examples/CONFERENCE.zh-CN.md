@@ -196,3 +196,14 @@ IEEE 示例使用 `p { typiset-citation-ranges: compact; }`。以逗号和空格
 ### 无编号章节和附录
 
 使用 `## 致谢 {#acknowledgments}` 或 `## 数据可用性 {#data-availability}`，该节及其子标题均不编号。每个附录使用以 `app-` 开头的唯一标识，例如 `## 复现步骤 {#app-reproduce}`，正文用 `[#app-reproduce]` 引用。模板通过 `section[id^="app-"] > h2` 选中标题，再应用 `typiset-numbering: appendix`。附录从 A 独立编号，到 Z 后接 AA。其他标题可用 `typiset-numbering: none` 取消编号。两类标题都会保留在 PDF 书签中。
+
+### 审稿行号
+
+在 `typiset init` 创建的项目中执行
+
+```sh
+typiset build paper.md review.typs --style paper.scss --script review.js --line-numbers continuous
+typiset export review.typs review.pdf --target 612x792 --format pdf
+```
+
+将 `continuous` 换成 `page` 可逐页从 1 开始。省略脚本即可保留署名。也可在 SCSS 中设置 `h1 { typiset-line-numbers: page; }`，可选值还有 `continuous` 和默认值 `none`。命令行选项会在样式表末尾追加 h1 规则。行号在分页后按阅读顺序标注正文段落，跳过标题、独立公式、表格、图注和脚注。左页边至少需要 4pt 加上每位数字 4pt 的空间，双栏时右页边也要预留相同空间。暂不支持三栏及以上。匿名投稿前请人工检查致谢、链接和正文中的身份信息。

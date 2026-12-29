@@ -166,6 +166,7 @@ int main(int argc, char** args) try {
         std::vector<fs::path> italic_fonts, bold_italic_fonts;
         const fs::path* script = nullptr;
         const fs::path* style = nullptr;
+        std::string numbering;
         for (int i = 4; i < argc; i += 2) {
             const auto flag = path_utf8(argv[i]);
             if (i + 1 == argc) {
@@ -191,6 +192,12 @@ int main(int argc, char** args) try {
                 packages.push_back({std::move(name), read(argv[i + 1])});
             } else if (flag == "--bib") {
                 packages.push_back({path_utf8(argv[i + 1]), read(argv[i + 1]), true});
+            } else if (flag == "--line-numbers" && numbering.empty()) {
+                numbering = path_utf8(argv[i + 1]);
+                if (numbering != "continuous" && numbering != "page" && numbering != "none") {
+                    throw std::runtime_error("expected --line-numbers page, continuous or none");
+                }
+                continue;
             } else if (flag == "--style" && !style) {
                 style = &argv[i + 1];
             } else if (flag == "--script" && !script) {
@@ -214,10 +221,11 @@ int main(int argc, char** args) try {
                 fonts.push_back(std::move(face));
             }
         }
-        auto ir = compile_ir(std::move(markdown),
-                             script ? read(*script) : "",
-                             style ? compile_styles(*style) : Stylesheet{},
-                             packages);
+        auto sheet = style ? compile_styles(*style) : Stylesheet{};
+        if (!numbering.empty()) {
+            sheet.css += "\nh1 { typiset-line-numbers: " + numbering + "; }";
+        }
+        auto ir = compile_ir(std::move(markdown), script ? read(*script) : "", sheet, packages);
         auto doc = lower_ir(ir,
                             fs::absolute(argv[2]).parent_path(),
                             fonts,
@@ -252,7 +260,7 @@ int main(int argc, char** args) try {
                      "bolditalic.ttf] "
                      "[--package parser.mjs] "
                      "[--bib references.bib] "
-                     "[--script build.js] "
+                     "[--script build.js] [--line-numbers page|continuous|none] "
                      "[--style FILE.scss|FILE.sass] [--index WIDTHxHEIGHT]...\n";
 #endif
         std::cerr << "typiset export INPUT.typs OUTPUT.pdf --target WIDTHxHEIGHT "

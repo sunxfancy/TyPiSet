@@ -324,3 +324,34 @@ TEST_CASE("appendices and unnumbered sections keep structural depth and independ
     CHECK(b.at(9).links.size() == 2);
     CHECK(b.at(9).links.at(0).target == "app-data");
 }
+
+TEST_CASE("review numbers restart at each page without changing measured lines") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(@media (min-width: 300pt) { h1 {typiset-line-numbers:page;} })";
+    std::string md = "@article\n# Title\n## Section\n";
+    for (int i = 0; i < 32; ++i) {
+        md += "A sentence with enough words to wrap on a small page.\n\n";
+    }
+    auto plain = layout(compile(md), {320, 360});
+    auto numbered = layout(decode(encode(compile(md, "", sheet))), {320, 360});
+    CHECK(plain.pages.size() > 1);
+    CHECK(plain.pages.size() == numbered.pages.size());
+    for (size_t n = 0; n < plain.pages.size(); ++n) {
+        size_t idx = 0;
+        int number = 0;
+        for (const auto& line : numbered.pages.at(n)) {
+            if (line.color == 0x666666) {
+                ++number;
+                CHECK(line.text == std::to_string(number));
+            } else {
+                const auto& before = plain.pages.at(n).at(idx++);
+                CHECK(line.x == before.x);
+                CHECK(line.y == before.y);
+                CHECK(line.text == before.text);
+            }
+        }
+        CHECK(idx == plain.pages.at(n).size());
+        CHECK(number > 0);
+    }
+}

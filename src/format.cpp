@@ -121,6 +121,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::orphans, &Appearance::orphans, 1, 255, 2},
     {CssDeclaration::widows, &Appearance::widows, 1, 255, 2},
     {CssDeclaration::citationRanges, &Appearance::citationRanges, 0, 1, 0},
+    {CssDeclaration::lineNumbers, &Appearance::lineNumbers, 0, 2, 0},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {

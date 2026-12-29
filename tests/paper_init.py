@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as temp:
         project = root / ("paper with spaces " + name)
         subprocess.run([cli, "init", name, project], check=True)
         for variant in ("author", "review"):
-            options = ["--script", "review.js"] if variant == "review" else []
+            options = ["--script", "review.js", "--line-numbers", "page"] if variant == "review" else []
             subprocess.run([cli, "build", "paper.md", "paper.typs", "--style", "paper.scss",
                             *options], cwd=project, check=True)
             subprocess.run([cli, "export", "paper.typs", "paper.pdf", "--target", "612x792",

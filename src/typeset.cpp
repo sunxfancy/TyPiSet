@@ -1147,6 +1147,41 @@ static void attach_footnotes(std::vector<Box>& rows,
     }
 }
 
+// Append margin labels after column balancing. Neither the measurements nor
+// the order of the original lines changes, including on cached reflows.
+static void add_line_numbers(Layout& layout, const PageGeometry& page, int mode) {
+    if (page.profile.columns > 2) {
+        throw std::runtime_error("line numbers require one or two columns");
+    }
+    size_t number = 0;
+    for (size_t i = 0; i < layout.pages.size(); ++i) {
+        if (mode == 1) {
+            number = 0;
+        }
+        auto& lines = layout.pages[i];
+        const int left = page.left(i + 1);
+        const int right = left + page.content_width;
+        const auto count = lines.size();
+        for (size_t j = 0; j < count; ++j) {
+            const auto& row = lines[j];
+            if (!row.numberedBodyLine) {
+                continue;
+            }
+            const bool second =
+                page.profile.columns == 2 && row.x >= left + page.column_width + page.column_gap;
+            auto digits = std::to_string(++number);
+            const int width = 4 * static_cast<int>(digits.size());
+            const int x = second ? right + 4 : left - 4 - width;
+            if (x < 0 || x + width > page.profile.target.width) {
+                throw std::runtime_error("increase page margins for line numbers");
+            }
+            Line label{x, row.y, 6, std::move(digits), Face::mono};
+            label.color = 0x666666;
+            lines.push_back(std::move(label));
+        }
+    }
+}
+
 static Layout compose_article(const Document& doc, Profile profile, Measurements* cache) {
     // A paper has one title. Its resolved settings govern the entire page sequence.
     const auto title = doc.article && !doc.blocks.empty()
@@ -1345,6 +1380,12 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         };
         auto rows = measure();
         if (is_paragraph(block)) {
+            if (title.lineNumbers && (block.formulas.empty() || !block.formulas.front().display)) {
+                for (auto& row : rows) {
+                    auto& line = row.children.empty() ? row.line : row.children.front();
+                    line.numberedBodyLine = true;
+                }
+            }
             attach_footnotes(rows, notes, doc, page, trackWidth);
         }
         if (doc.article && block.level >= 2 && !rows.empty()) {
@@ -1389,6 +1430,9 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     flush();
     if (!notes.empty()) {
         throw std::runtime_error("unplaced footnote");
+    }
+    if (title.lineNumbers) {
+        add_line_numbers(result, page, title.lineNumbers);
     }
     add_running_heads(result, doc, page, title.runningHead);
     if (!title.folio) {
