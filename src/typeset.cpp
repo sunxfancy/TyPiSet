@@ -353,6 +353,24 @@ std::vector<Box> block_boxes(const Block &b, int width, int base, int capacity,
     auto rows = wrap(b, width - dx, base);
     for (auto &row : rows) {
       row.line.x += dx;
+      // Draw nesting guides as separate vector fragments. Text keeps its own
+      // baseline and reference rectangles, even when a step wraps or moves.
+      if (b.component.command.ends_with(".algorithm") &&
+          b.component.indent > 1 &&
+          (b.component.style == NodeStyle::step ||
+           b.component.style == NodeStyle::emphasis)) {
+        auto &text = row.line;
+        text.y = text.size + row.rise;
+        row.children.push_back(std::move(text));
+        Line guides{0, 0, base, "", Face::roman};
+        for (int depth = 1; depth < b.component.indent; ++depth) {
+          int x = depth * dx / b.component.indent;
+          std::string path = "0.62 0.71 0.75 RG 0.55 w 0 0 m 0 -" +
+                             std::to_string(row.height) + " l S";
+          guides.runs.push_back({double(x), 1, std::move(path)});
+        }
+        row.children.push_back(std::move(guides));
+      }
       if (b.component.style == NodeStyle::heading)
         row.avoidAfter = true;
     }
