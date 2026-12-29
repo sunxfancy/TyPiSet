@@ -84,6 +84,8 @@ Write `A\|B` for a literal bar in a cell. Inline math such as `$|x|$` or `\(P(A|
 
 ## Numbered equations
 
+Labelled displays and `@align` rows share one sequence in source order. Unlabelled displays do not consume numbers. Use `\eqref{delta}` for a display and `[#position]` for an aligned row. See [mixed equations](mixed-equations.md).
+
 Use a unique label inside a display equation. References in prose link to the equation, including forward references. Markdown tables and `@table` also link equation numbers in cells and repeated headers. A single-page export keeps jumps within that page.
 
 ~~~md

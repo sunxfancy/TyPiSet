@@ -1,6 +1,3 @@
-// Keep the counter inside the import factory so independent documents restart at 1.
-let next = 1;
-
 function split(tex) {
   let braces = 0, axis = -1, equal = -1;
   const environments = [];
@@ -39,7 +36,8 @@ function split(tex) {
 export default {
   align: {
     label: 'System', counter: 'system', document: true,
-    parse({title, anchor, body, reference, locale}, node) {
+    parse({title, anchor, body, reference, locale, equationStart}, node) {
+      let next = equationStart;
       const out = [], ids = new Set([anchor]);
       if (anchor || title) out.push(node.heading(reference + (title ? '. ' + title : '')));
       if (!body.trim()) throw Error('Expected one equation per line');

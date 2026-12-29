@@ -129,7 +129,7 @@ export function expandDocument(markdown,css) {
   check(!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(markdown),'Reserved input character');
   const lines=markdown.split(/\r\n?|\n/, 200001), parts=[], labels=new Map(), counts=new Map();
   check(lines.length <= 200000, "too many input lines");
-  let figureNumber=0, section=0, started=false, display='', openedAt=0;
+  let figureNumber=0, equationNumber=0, section=0, started=false, display='', openedAt=0;
   const settings = new Set(), tables = new Map();
   function readTable(id) {
     check(tables.has(id),'Expected a preceding table #'+id);
@@ -153,11 +153,14 @@ export function expandDocument(markdown,css) {
   for(let i=first;i<lines.length;i++){
     const at=i+1;
     let line=lines[i];
-    if(display){parts.push({text:line,at}); if(line.trimEnd().endsWith(display))display=''; continue;}
+    if(display){
+      if(line.includes('\\label{'))equationNumber++;
+      parts.push({text:line,at}); if(line.trimEnd().endsWith(display))display=''; continue;}
     const header=readHeader(line,at);
     line=header.text;
     if(header.name==='article' && i!==first) throw Error('line '+at+': misplaced @article');
     if(line.startsWith('$$')||line.startsWith('\\[')){
+      if(line.includes('\\label{'))equationNumber++;
       const end=line.startsWith('$$')?'$$':'\\]';
       if(!line.slice(2).trimEnd().endsWith(end)){display=end;openedAt=at;}
     }
@@ -243,7 +246,7 @@ export function expandDocument(markdown,css) {
       }
       const reference=[config.label,number].filter(Boolean).join(' ')||title;
       if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
-      const input={locale:chinese?'zh-CN':'en',readTable,form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
+      const input={equationStart:equationNumber+1,locale:chinese?'zh-CN':'en',readTable,form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
       let nodes=cmd.parse(Object.freeze(input),emit);
       check(Array.isArray(nodes)&&nodes.length>0&&nodes.length<=100000,'Parser must return a non-empty node array');
       if(nodes[0]?.panel)nodes=[emit.heading(nodes[0].panel.caption),...nodes];
@@ -260,6 +263,7 @@ export function expandDocument(markdown,css) {
       for(const [index,item] of nodes.entries()){
         check(item && plain(item.text) && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image','aligned'].includes(item.type) &&
           Number.isInteger(item.indent) && item.indent>=0 && item.indent<=8,'Invalid node '+index);
+        if(item.type==='equation'&&item.text.includes('\\label{'))equationNumber++;
         let text=item.type==='equation'?'$$'+item.text+'$$':item.text;
         if(chinese&&(item.type==='heading'||item.type==='image')&&text.startsWith(reference+'. '))
           text=reference+'  '+text.slice(reference.length+2);
@@ -273,6 +277,7 @@ export function expandDocument(markdown,css) {
           check(plain(item.left)&&Number.isInteger(item.number)&&item.number>0&&item.number<=100000,'Invalid equation');
           fields[3]=firstAligned?1:0;
           firstAligned=false;
+          equationNumber=Math.max(equationNumber,item.number);
           fields.push(item.number,item.left);
         }
         if(item.type==='thead'||item.type==='tr'){

@@ -255,3 +255,17 @@ See [#summary].
         with export("280x540", "resources-first.pdf", "--page", "1") as one:
             assert len(one[0].get_links()) == 3
             assert one[0].get_pixmap().digest == page.get_pixmap().digest
+
+    mixed = Path(__file__).resolve().parents[1] / "examples" / "mixed-equations.md"
+    source.write_text(mixed.read_text(encoding="utf8").replace(
+        "@article", "@article\n@page 280 540 18 1 10"), encoding="utf8")
+    subprocess.run([cli, "build", source, book, "--style", style], check=True)
+    with export("280x540", "mixed.pdf") as full:
+        assert len(full) == 2
+        for i, page in enumerate(full):
+            numbers = [w[4] for w in page.get_text("words") if w[0] > 230 and w[4].startswith("(")]
+            assert numbers == [f"({n})" for n in range(1 + i*3, 4 + i*3)], numbers
+        text = " ".join(full[0].get_text().split())
+        assert "Equation 2 and Equation 3" in text and "in (4)." in text, text
+        assert [l["page"] for l in full[0].get_links()] == [0, 0, 0, 1]
+        assert [l["page"] for l in full[1].get_links()] == [1, 0, 1, 1]

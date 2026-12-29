@@ -1,4 +1,5 @@
 #include "inline_math.hpp"
+#include <algorithm>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -26,6 +27,7 @@ std::string key(const std::string& s, size_t start, size_t end) {
 
 void prepare_math(Document& doc) {
     Labels labels;
+    int equationNumber = 0;
     std::map<std::pair<bool, std::string>, Formula> cache;
     size_t bytes = 0;
     for (auto& b : doc.blocks) {
@@ -54,6 +56,7 @@ void prepare_math(Document& doc) {
                 throw std::runtime_error("invalid aligned equation");
             }
             int number = std::stoi(s.substr(0, first));
+            equationNumber = std::max(equationNumber, number);
             append(s.substr(first + 1, second - first - 1), true);
             append(s.substr(second + 1), true, number);
             s = "\x01\x01";
@@ -68,7 +71,7 @@ void prepare_math(Document& doc) {
             if (auto p = tex.find("\\label{"); p != std::string::npos) {
                 auto end = tex.find('}', p + 7);
                 auto name = key(tex, p + 7, end);
-                number = static_cast<int>(labels.size()) + 1;
+                number = ++equationNumber;
                 if (!labels.emplace(name, Equation{number, &b}).second) {
                     throw std::runtime_error("duplicate equation label: " + name);
                 }
