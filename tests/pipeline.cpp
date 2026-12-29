@@ -654,6 +654,26 @@ TEST_CASE("forward and backward links include styled spans and bibliography "
     CHECK(bytes.find("/Link") != std::string::npos);
 }
 
+TEST_CASE("grouped title references preserve numeric suffixes and author order") {
+    auto d = compile("See [#c, #a, #b, #c].\n## Trial 1 {#a}\nA\n## Trial 2 {#b}\nB\n"
+                     "## Trial 3 {#c}\nC");
+    const auto& ref = d.blocks.at(0);
+    CHECK(ref.text == "See Trial 3, Trial 1, and Trial 2.");
+    CHECK(ref.links.size() == 3);
+    CHECK(ref.links.at(0).target == "c");
+    CHECK(ref.links.at(1).target == "a");
+    CHECK(ref.links.at(2).target == "b");
+    auto xml = compile("See [#a, #b].\n<note id=\"a\">Version 1</note>\n"
+                       "<note id=\"b\">Version 2</note>");
+    CHECK(xml.blocks.at(0).text == "See Version 1 and Version 2.");
+    auto zh = compile("@article zh-CN\n# Study\nSee [#b, #a].\n## Trial 1 {#a}\nA\n"
+                      "## Trial 2 {#b}\nB", "", {}, {}, {}, {TYPISET_TEST_FONT});
+    CHECK(zh.blocks.at(1).text == "See Trial 2\u3001Trial 1.");
+    CHECK(zh.blocks.at(1).links.size() == 2);
+    auto bytes = encode(d);
+    CHECK(encode(decode(bytes)) == bytes);
+}
+
 TEST_CASE("grouped references retain visible link endpoints") {
     auto d = compile("## Test\nSee [#c, #b, #a, #d, #b].\n@theorem #a\n  "
                      "A\n@theorem #b\n  B\n@theorem #c\n  C\n@lemma #d\n  D");

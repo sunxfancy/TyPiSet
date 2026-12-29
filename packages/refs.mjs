@@ -43,7 +43,7 @@ function formatGroup(group, render, chinese) {
   return join(fragments, chinese);
 }
 
-export function smartRefs(text, labels, render, chinese=false) {
+export function smartRefs(text, labels, render, chinese=false, literalTitles) {
   if (!/^\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]$/.test(text))
     throw Error('Invalid reference group ' + text);
   const ids = new Set(text.slice(2, -1).split(/\s*,\s*#/));
@@ -52,7 +52,7 @@ export function smartRefs(text, labels, render, chinese=false) {
     if (!labels.has(id)) throw Error('unknown anchor ' + id);
     const label = labels.get(id);
     const match = /^(.+?) (\d{1,9}(?:\.\d{1,9})*)$/.exec(label);
-    if (!match) {
+    if (!match || literalTitles?.has(id)) {
       // Unnumbered titles must remain independent, even when text repeats.
       groups.set(Symbol(), {items:[{id, label}]});
       continue;

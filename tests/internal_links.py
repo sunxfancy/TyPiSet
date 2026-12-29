@@ -849,3 +849,17 @@ markdown;
                 "\n  ".join(f"{i} 1" for i in range(201))):
         source.write_text("@import charts\n@scatter\n  " + bad, encoding="utf8")
         assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
+
+    for venue in ("ieee", "acm"):
+        subprocess.run([cli, "build", mixed.with_name("title-links.md"), book,
+                        "--style", mixed.with_name(venue + ".scss")], check=True)
+        for target in ("612x792", "280x540"):
+            with export(target, "titles.pdf") as doc:
+                links = destinations(doc[0])
+                assert list(links) == ["Trial 3", "Trial 1", "Trial 2"], links
+                positions = [(links[key][0], links[key][1].x, links[key][1].y)
+                             for key in ("Trial 1", "Trial 2", "Trial 3")]
+                assert len(set(positions)) == 3
+                for i, page in enumerate(doc):
+                    with export(target, "title-page.pdf", "--page", str(i+1)) as one:
+                        assert page.get_pixmap().digest == one[0].get_pixmap().digest

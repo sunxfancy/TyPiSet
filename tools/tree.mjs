@@ -16,7 +16,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     check(!labels.has(id),'line '+part.at+': duplicate equation label: '+id);
     labels.set(id,(chinese?'\u516c\u5f0f ':'Equation ')+part.equationNumber);
   }
-  const rows=[], ids=new Set(labels.keys());
+  const rows=[], ids=new Set(labels.keys()), literalTitles=new Set();
   function add(parent,tag,attributes={},text='',inline=false){
     const n={tag,attrs:attributes,parent,text,inline,counts:new Map(),children:[],index:1,ordinal:1};
     if(parent){
@@ -162,6 +162,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       if(!tail || (!single && close?.name===tag && close.end===end+tail.length)){
         const value=tail.slice(0,Math.max(last,0));
         identify(a,value);
+        if(a.id && !a.label)literalTitles.add(a.id);
         const n=add(parent,tag,a,value);
         rows.push({raw:''});
         if(tail){n.target=destination(n);rows.push({n,at});}
@@ -179,6 +180,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       let title=h[2], a={};
       title=title.replace(/\s+\{#([\w:.-]+)\}$/,(_,id)=>{a.id=id;return '';});
       identify(a,title);
+      if(a.id)literalTitles.add(a.id);
       while(parent.level>=level)parent=parent.parent;
       if(level>=2){
         parent=add(parent,level===2?'section':'subsection',a);
@@ -279,7 +281,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         if(all.startsWith('[\u00a7'))return sectionNumbers(all);
         if(!id){
           if(!all.startsWith('[#'))return all;
-          try{return smartRefs(all,labels,render,chinese);}
+          try{return smartRefs(all,labels,render,chinese,literalTitles);}
           catch(error){throw Error('line '+at+': '+error.message);}
         }
         let value;

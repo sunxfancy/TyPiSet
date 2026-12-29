@@ -452,3 +452,7 @@ Import `gantt` and write one row per task under `@gantt`. Optionally start with 
 ### Voltage sources and diodes
 
 Import `circuit` and write `IN -- D1 Si -- OUT` under `@circuit`. A diode's cathode bar faces the second node. For `IN -- V1 5V -- GND` the positive terminal faces the first node. Prefix either component with `reverse` to swap its terminals on the rail or a grounded branch. Use distinct numbered identifiers across the diagram. These symbols describe connectivity and orientation only. See [circuit polarity](polarity.md).
+
+### Linking to titles that end in numbers
+
+Write `[#third, #first, #second]` to link to headings such as `## Trial 3 {#third}` in reading order. Each distinct heading keeps its complete title and link. Repeated IDs appear once. The same applies to XML anchors whose text supplies the label. Automatically numbered objects such as theorems still support range compression. See [three trials](title-links.md).
