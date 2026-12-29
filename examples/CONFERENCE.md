@@ -20,7 +20,7 @@ typiset build paper.md paper.typs --style paper.scss
 typiset export paper.typs paper.pdf --target 612x792 --format pdf
 ~~~
 
-For review add `--script review.js` and write to `review.typs`. Replace citations, contacts and publication details. Give each author an `@author` line followed by `@affiliation` lines for institution and email. Groups share a row when columns are wide enough and stack on narrow screens. Put all groups before the abstract and keywords.
+For review add `--script review.js` and write to `review.typs`. Replace citations, contacts and publication details. Give each author an `@author` line followed by `@affiliation` lines for institution and email. Groups share a row when columns are wide enough and stack on narrow screens. A stacked byline moves to the next page with its affiliations and email if the group fits on a fresh page and has no forced breaks. Put all groups before the abstract and keywords.
 
 ## Build once, inspect several sizes
 

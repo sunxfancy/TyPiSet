@@ -20,7 +20,7 @@ typiset build paper.md paper.typs --style paper.scss
 typiset export paper.typs paper.pdf --target 612x792 --format pdf
 ~~~
 
-在工程内构建匿名稿时添加 `--script review.js`，另存为 `review.typs`。替换示例中的文献、联系方式和出版信息。每位作者单独写一行 `@author`，紧跟单位和邮箱，每行一个 `@affiliation`。版心足够宽时作者组并排显示，窄屏按源码顺序排列。先写完所有作者，再写摘要和关键词。
+在工程内构建匿名稿时添加 `--script review.js`，另存为 `review.typs`。替换示例中的文献、联系方式和出版信息。每位作者单独写一行 `@author`，紧跟单位和邮箱，每行一个 `@affiliation`。版心足够宽时作者组并排显示，窄屏按源码顺序排列。窄屏下，若剩余空间不足，能在新页放下且未设置强制分隔的作者、单位和邮箱会一起移至下一页。先写完所有作者，再写摘要和关键词。
 
 ## 一次编译，多种尺寸
 

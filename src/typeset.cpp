@@ -932,7 +932,7 @@ static size_t author_row(const Document& doc,
             ++end;
         }
     }
-    if (starts.size() < 2) {
+    if (end == first + 1) {
         return first;
     }
     const int columns = static_cast<int>(starts.size());
@@ -945,7 +945,8 @@ static size_t author_row(const Document& doc,
             Block scratch{};
             const auto& block = resolve_style(blocks[i], page.profile.target, scratch);
             // A grouped byline cannot express an internal forced boundary.
-            if (block.appearance.breakBefore || block.appearance.breakAfter >= 2) {
+            if (block.appearance.breakBefore || block.appearance.breakAfter >= 2 ||
+                block.appearance.groupBefore || block.appearance.groupAfter >= 2) {
                 return first;
             }
             auto rows = block_boxes(
@@ -1320,8 +1321,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         const int boundary = std::max({previousBreak, style.breakBefore, style.groupBefore});
         const int afterPolicy = std::max(style.breakAfter, style.groupAfter);
         previousBreak = std::max(0, afterPolicy - 1);
-        if (block.role == Role::author && !body.size() && profile.columns > 1 && !boundary &&
-            !previousBreak) {
+        if (block.role == Role::author && !body.size() && !boundary && !previousBreak) {
             const auto end = author_row(doc, index, page, result, top, after);
             if (end != index) {
                 index = end - 1;

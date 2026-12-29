@@ -188,6 +188,36 @@ TEST_CASE("forced after breaks: combine with before rules, cross spans and omit 
     CHECK(layout(doc, {280, 540}).pages.size() == 1);
 }
 
+TEST_CASE("narrow bylines: keep each contact with its author across page boundaries") {
+    using namespace typiset;
+    for (int height : {360, 420, 540}) {
+        Stylesheet sheet;
+        sheet.pages.push_back({{280, height}, 18, 1, 11});
+        std::string source = "@article\n# Study\n";
+        for (int i = 0; i < 12; ++i) {
+            const auto id = std::to_string(i);
+            source += "@author Researcher" + id + "\n@affiliation Institute" + id +
+                      "\n@affiliation user" + id + "@example.org\n";
+        }
+        auto pages = layout(decode(encode(compile(source, "", sheet))), {280, height}).pages;
+        CHECK(pages.size() > 1);
+        int seen = 0;
+        for (const auto& page : pages) {
+            std::string author;
+            for (const auto& line : page) {
+                if (line.text.starts_with("Researcher")) {
+                    author = line.text.substr(10);
+                } else if (line.text.starts_with("user")) {
+                    CHECK(line.text == "user" + author + "@example.org");
+                    CHECK(author == std::to_string(seen));
+                    ++seen;
+                }
+            }
+        }
+        CHECK(seen == 12);
+    }
+}
+
 TEST_CASE("forced after breaks: a byline boundary survives author grouping") {
     using namespace typiset;
     Stylesheet sheet;
