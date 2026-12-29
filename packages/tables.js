@@ -39,6 +39,8 @@ typiset.module('tables', () => ({
         }
         if (cells.length !== cols) throw Error('Row ' + (i + 1) + ' needs ' + cols + ' columns');
         if (i === 1 && cells.every(c => /^-{3,}$/.test(c))) continue;
+        if (out.length < 3 && cells.includes('^'))
+          throw Error('A row span requires a preceding data row');
         out.push(n.row(cells, i === 0, i === 0 ? widths.join(',') : rule ? 'rule' : ''));
         rule = false;
       }
