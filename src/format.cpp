@@ -70,7 +70,7 @@ static bool needs_links(const Block& b) {
 
 bool extended(const Document& d) {
     if (!d.fonts.empty() || std::any_of(d.profiles.begin(), d.profiles.end(), [](auto& p) {
-            return p.gutter != 0 || p.separate_edges();
+            return p.gutter != 0 || p.separate_edges() || p.columnGap != 16;
         })) {
         return true;
     }
@@ -239,9 +239,11 @@ void validate(const Document& d) {
         auto [w, h] = p.target;
         if (!page_units::valid(w, p.media.width) || !page_units::valid(h, p.media.height) ||
             p.margin < 0 || p.gutter < 0 || p.gutter > 10000 || p.margin > 10000 || p.size < 6 ||
-            p.size > 48 || p.columns < 1 || p.columns > 4 || p.right < -1 || p.right > 10000 ||
-            p.bottom < -1 || p.bottom > 10000 || p.left < -1 || p.left > 10000 ||
-            (w - p.left_margin() - p.right_margin() - p.gutter - 16 * (p.columns - 1)) / p.columns <
+            p.size > 48 || p.columns < 1 || p.columns > 4 || p.columnGap < 0 || p.columnGap > 72 ||
+            p.right < -1 || p.right > 10000 || p.bottom < -1 || p.bottom > 10000 || p.left < -1 ||
+            p.left > 10000 ||
+            (w - p.left_margin() - p.right_margin() - p.gutter - p.columnGap * (p.columns - 1)) /
+                    p.columns <
                 3 * p.size ||
             h - p.margin - p.bottom_margin() < 3 * p.size || !seen.emplace(w, h).second) {
             throw std::runtime_error("invalid or duplicate page profile");
@@ -443,7 +445,7 @@ void validate(const Document& d) {
 // The decoder reads cumulative fields using the same version thresholds.
 static int required_version(const Document& doc) {
     if (std::ranges::any_of(doc.profiles, [](const Profile& p) {
-            return p.separate_edges() || p.media.width || p.media.height;
+            return p.columnGap != 16 || p.separate_edges() || p.media.width || p.media.height;
         })) {
         return 14;
     }
@@ -545,6 +547,10 @@ std::string encode_reflow(const Document& d, size_t limit) {
             put(p.right_margin());
             put(p.bottom_margin());
             put(p.left_margin());
+        }
+        if (p.columnGap != 16) {
+            put(Profile::gap_marker);
+            put(p.columnGap);
         }
         put(p.columns);
         put(p.size);
@@ -814,6 +820,10 @@ class DocumentReader {
                 p.bottom = get();
                 p.left = get();
                 p.columns = get();
+            }
+            if (version >= 14 && p.columns == Profile::gap_marker) {
+                p.columnGap = get(72);
+                p.columns = get(4);
             }
             p.size = get();
             if (version >= 11) {

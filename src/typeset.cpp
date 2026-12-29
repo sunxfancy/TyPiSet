@@ -1142,7 +1142,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     const auto title = doc.article && !doc.blocks.empty()
                            ? doc.blocks.front().appearance.resolved(profile.target)
                            : Appearance{};
-    const PageGeometry page(profile, title.columnGap < 0 ? 16 : title.columnGap);
+    const PageGeometry page(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
     Layout result{profile.target, {{}}, doc.fonts};
     result.media = profile.media;
     if (doc.article) {

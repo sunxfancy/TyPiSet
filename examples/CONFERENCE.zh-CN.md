@@ -99,7 +99,7 @@ section > p { line-height: 12pt; margin-bottom: 2pt; }
 - 长度支持 pt、pc、in、cm、mm、px，按 96 px 对应 72 pt 换算，四舍五入到整数 pt。字号和行高继承。相邻正外边距取较大值，换栏处丢弃。
 - 两套模板的正文使用 `text-wrap: pretty`。行数相同时，优先减少过大的词间距，并尽量避免末行只剩一个短词。使用 `auto` 恢复流式断行。此选项不自动给英文单词加连字符。
 - `text-wrap: balance` 对拉丁文本优先减少行数，再平衡行宽。复杂文字和超预算段落沿用原断行。`text-align` 支持 auto、left、center、right、justify。打印正文使用 justify，在词间空格或允许拉伸的中日韩文字间隙分配剩余宽度，末行保持自然间距。页面宽度不超过 360 pt 时，模板改用 auto 限制过大的间距。
-- 论文标题 h1 控制栏间距 `column-gap` 和页码 `typiset-folio: auto | none`。摘要和关键词使用 `column-span: none` 进入正文栏，通栏内容应写在前面。双栏稿用 `panels > heading, panels > image { column-span: all; }` 通栏并排显示子图，表格可用 `table > heading, table > thead`。前后正文分别平衡栏高。通栏块按文稿顺序放置，不会自动浮动。
+- 在 `@page` 中按纸型设置栏间距 `column-gap`（0–72 pt，默认 16 pt，IEEE 使用 18 pt）。装订线用 `gutter` 单独设置。媒体条件匹配后，`h1` 上显式声明的 `column-gap` 覆盖页面默认值。标题同时控制页码 `typiset-folio: auto | none`。摘要和关键词使用 `column-span: none` 进入正文栏，通栏内容应写在前面。双栏稿用 `panels > heading, panels > image { column-span: all; }` 通栏并排显示子图，表格可用 `table > heading, table > thead`。前后正文分别平衡栏高。通栏块按文稿顺序放置，不会自动浮动。
 - 标题静态编号 `typiset-numbering` 支持 decimal、upper-roman 和 upper-alpha。一级章节采用罗马数字时，参考文献标题沿用其样式。整篇 PDF 带层级书签，单页导出省略书签。文献中 `DOI 10.1093/comjnl/27.2.97` 这样的短标识符链接到 doi.org。
 - 正文段落和标题使用 `break-before: column | page | auto`。用 `break-after: avoid` 让标题与后文相连，`break-inside: avoid` 尽量保留短段落，超过一整栏时允许拆分。
 

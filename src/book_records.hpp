@@ -156,20 +156,28 @@ class Record {
 
     void profiles(std::vector<Profile>& items) {
         list(items, 256, [&](Profile& p) {
-            int tag = p.separate_edges() ? Profile::edge_marker : p.columns;
+            int columns = p.columnGap != 16 ? Profile::gap_marker : p.columns;
+            int tag = p.separate_edges() ? Profile::edge_marker : columns;
             dimensions(p.target, p.media);
             (*this)(p.margin, tag);
             if (tag == Profile::edge_marker) {
                 int right = p.right_margin(), bottom = p.bottom_margin(), left = p.left_margin();
-                (*this)(right, bottom, left, p.columns);
+                (*this)(right, bottom, left, columns);
                 require(right >= 0 && right <= 10000 && bottom >= 0 && bottom <= 10000 &&
                         left >= 0 && left <= 10000);
                 p.right = right;
                 p.bottom = bottom;
                 p.left = left;
             } else {
-                p.columns = tag;
+                columns = tag;
             }
+            if (columns == Profile::gap_marker) {
+                (*this)(p.columnGap, p.columns);
+                require(p.columnGap >= 0 && p.columnGap <= 72);
+            } else {
+                p.columns = columns;
+            }
+            require(p.columns >= 1 && p.columns <= 4);
             (*this)(p.size, p.gutter);
         });
     }

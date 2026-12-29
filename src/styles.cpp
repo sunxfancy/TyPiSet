@@ -255,10 +255,12 @@ Stylesheet parse(std::string css) {
             }
             fields = m.suffix();
         }
-        if (!fields.empty() || values.size() != 3 + marginCount + values.count("gutter") ||
+        if (!fields.empty() ||
+            values.size() !=
+                3 + marginCount + values.count("gutter") + values.count("column-gap") ||
             std::ranges::find(margins.edges, -1) != margins.edges.end()) {
-            throw std::runtime_error(
-                "expected size, all page margins, column-count, font-size and optional gutter");
+            throw std::runtime_error("expected size, all page margins, column-count, font-size and "
+                                     "optional gutter or column-gap");
         }
         if (!values.contains("size") || !values.contains("font-size") ||
             !values.contains("column-count") ||
@@ -285,6 +287,12 @@ Stylesheet parse(std::string css) {
         }
         if (margins.edges[3] != profile.margin) {
             profile.left = margins.edges[3];
+        }
+        if (values.contains("column-gap")) {
+            profile.columnGap = page_length(values.at("column-gap"));
+            if (profile.columnGap > 72) {
+                throw std::runtime_error("page column gap exceeds 72pt");
+            }
         }
         if (values.contains("gutter")) {
             profiles.back().gutter = page_length(values.at("gutter"));

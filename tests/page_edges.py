@@ -17,8 +17,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def build(edges, valid=True, size="420pt 360pt"):
         scss.write_text(
-            "@page paper { size:" + size + "; column-count:2; font-size:10pt; gutter:12pt;"
-            + edges + " } h1 {column-gap:16pt;typiset-running-head:title;}"
+            "@page paper { size:" + size + "; column-count:2; column-gap:0.25in; font-size:10pt; gutter:12pt;"
+            + edges + " } h1 {typiset-running-head:title;}"
             "p:nth-of-type(2),p:nth-of-type(4){break-before:column;}"
             "p:nth-of-type(3){break-before:page;}", encoding="utf8")
         result = subprocess.run([cli, "build", md, book, "--style", scss], capture_output=True)
@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 width = 420 - left - right - 12
                 first, second = [("Alpha", "Beta"), ("Gamma", "Delta")][n]
                 assert positions[first][0] == x, (rule, positions)
-                assert positions[second][0] == x + (width + 16) // 2, (rule, positions)
+                assert positions[second][0] == x + (width + 18) // 2, (rule, positions)
                 assert positions[str(n+1)] == (x + (width - 4) // 2, 360 - bottom // 2)
                 if n:
                     assert positions["Paper"][1] < top

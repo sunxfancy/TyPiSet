@@ -24,6 +24,7 @@ struct Profile {
     // margin is the top and the fallback for unspecified edges.
     int right = -1, bottom = -1, left = -1;
     MediaSize media;
+    int columnGap = 16;
 
     int right_margin() const {
         return right < 0 ? margin : right;
@@ -43,6 +44,7 @@ struct Profile {
 
     // Reserved outside the legal column range. Uniform records stay byte-identical.
     static constexpr int edge_marker = 0x4d47;
+    static constexpr int gap_marker = 0x4741;
 };
 enum class Role {
     normal,

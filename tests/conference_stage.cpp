@@ -151,3 +151,18 @@ TEST_CASE("page margins: content, mirrored binding, running heads and folios fol
     CHECK(pages.at(1).back().y == 333);
     CHECK(pages.at(1).back().x == 216);
 }
+
+TEST_CASE("page gap: each target chooses a gap unless the title overrides it") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{420, 360}, 36, 2, 10});
+    sheet.pages.back().columnGap = 24;
+    sheet.pages.push_back({{400, 360}, 36, 2, 10});
+    sheet.pages.back().columnGap = 0;
+    sheet.css = "p:nth-of-type(2){break-before:column;}";
+    auto doc = decode(encode(compile("@article\n# Paper\nOne\n\nTwo", "", sheet)));
+    CHECK(layout(doc, {420, 360}).pages.at(0).at(2).x == 222);
+    CHECK(layout(doc, {400, 360}).pages.at(0).at(2).x == 200);
+    doc.blocks.front().appearance.columnGap = 12;
+    CHECK(layout(doc, {420, 360}).pages.at(0).at(2).x == 216);
+}

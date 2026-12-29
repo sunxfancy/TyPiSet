@@ -1,8 +1,8 @@
-@use "conference" with ($body: 10pt, $inset: 45pt, $title: 24pt, $indent: 10pt);
+@use "conference" with ($body: 10pt, $gap: 18pt, $inset: 45pt, $title: 24pt, $indent: 10pt);
 @include conference.paper;
 
 h1, h2 { font-weight: normal; }
-h1 { column-gap: 18pt; typiset-folio: none; }
+h1 { typiset-folio: none; }
 h2 { font-size: 10pt; text-align: center; typiset-numbering: upper-roman; }
 h3 { typiset-numbering: upper-alpha; font-style: italic; font-size: 10pt; }
 abstract { font-weight: bold; }

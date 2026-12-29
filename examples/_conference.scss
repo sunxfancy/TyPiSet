@@ -1,4 +1,5 @@
 $body: 10pt !default;
+$gap: 16pt !default;
 $inset: 45pt !default;
 $title: 22pt !default;
 $indent: 10pt !default;
@@ -7,6 +8,7 @@ $indent: 10pt !default;
   size: $width $height;
   margin: $margin;
   column-count: $columns;
+  @if $columns > 1 { column-gap: $gap; }
   font-size: $size;
 }
 
