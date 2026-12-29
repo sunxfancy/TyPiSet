@@ -20,6 +20,8 @@ void prepare_math(Document &doc) {
   std::map<std::pair<bool, std::string>, Formula> cache;
   size_t bytes = 0;
   for (auto &b : doc.blocks) {
+    if (b.component.style == NodeStyle::code)
+      continue;
     auto append = [&](std::string src, bool display, int number = 0) {
       auto id = std::make_pair(display, src);
       auto found = cache.find(id);
@@ -79,6 +81,8 @@ void prepare_math(Document &doc) {
     s = std::move(out);
   }
   for (auto &b : doc.blocks) {
+    if (b.component.style == NodeStyle::code)
+      continue;
     auto &s = b.text;
     for (size_t pos = 0;
          (pos = s.find("\\eqref{", pos)) != std::string::npos;) {

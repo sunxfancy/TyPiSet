@@ -57,6 +57,10 @@ void prepare_article(Document &doc) {
         b.text = label + "   " + b.text;
       }
     }
+    if (b.component.style == NodeStyle::code) {
+      result.push_back(std::move(b));
+      continue;
+    }
     std::string resolved;
     size_t cursor = 0;
     for (;;) {

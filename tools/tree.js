@@ -195,7 +195,7 @@
       if(raw!==undefined)return raw;
       const {face=0,size=0,inset=0}=n.style;
       const mark=size||face||inset?'\x1d'+[size,face,inset].join(' ')+'\t':'';
-      const text=['drawing','equation','reference','thead','tr'].includes(n.tag)?n.text:n.text.replace(
+      const text=['code','drawing','equation','reference','thead','tr'].includes(n.tag)?n.text:n.text.replace(
         /\$[^$]*\$|\\\(.*?\\\)|\[([#@])([\w:.-]+)\]|<ref\s+target=["']([\w:.-]+)["']\s*\/>|<([a-zA-Z_][\w:-]*)([^<>]*)>([^<>]*)<\/\4>/g,
         (all,sigil,id,target,tag,args,value)=>{
           if(!id&&!target&&!tag)return all;

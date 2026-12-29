@@ -1,6 +1,6 @@
 # Tyπ · TyPiSet
 
-[English](README.md) · [简体中文](README.zh-CN.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [Package roadmap](ROADMAP.md)
 
 **Compile a paper once. Keep its print layout and reflow it for smaller screens.**
 
@@ -65,6 +65,58 @@ $unit: 2pt
 LibSass evaluates variables, calculations, functions and mixins. Page rules require complete `@page` blocks with the four fields above. Use whole points and an integer column count. Names are optional labels. Width and height select a profile. Stylesheet rules replace matching Markdown profiles in full. Duplicate dimensions within one source or unsupported declarations fail the build. Media queries are unsupported.
 
 Only resolved numbers enter the existing TYPS profile table. Reading and exporting need neither Node.js nor source styles.
+
+## Engineering diagrams and code
+
+```md
+@import circuit
+@import sequence
+@import gantt
+@import plot
+@import listings
+
+@circuit RC
+  Vin -- R1 10k -- Vout
+  Vout -- C1 100nF -- GND
+
+@sequence Read
+  Client -> API: request
+  API --> Client: result
+
+@timing Signals
+  CLK: 0101 0101
+  EN:  0011 1100
+
+@gantt Plan
+  start 2026-05-04
+  Design: 2d
+  Board: 5d
+  Firmware: 4d after Design
+  Test: 3d after Board, Firmware
+
+@plot Response
+  x: -pi..pi
+  y: -1..1
+  sin(x)
+  cos(x)
+
+:::code Literal text
+  print("<node>$1</node>")
+:::
+```
+
+```sh
+typiset build examples/engineering.md engineering.typs --style examples/engineering.scss
+typiset export engineering.typs engineering.pdf --target 595x842 --format pdf
+```
+
+[Engineering example](examples/engineering.md) · [Literal code example](examples/listings.md)
+
+- Circuit accepts a horizontal chain of named nodes separated by R, C or L components with a value. Add shunts from named nodes to GND. At most five positions. Labels are descriptive, with no simulation.
+- Sequence uses -> for calls and --> for replies, with 2–5 participants and up to 14 messages. Timing supports up to 14 equal-length binary signals of 1–16 slots each. Spaces group bits.
+- Gantt accepts up to 14 tasks over 3660 calendar days. Without start, labels count from D1. Each task follows the previous one by default. Use after with earlier names separated by commas, or at YYYY-MM-DD with a project start. Bars end at the exclusive boundary. Calendar ticks show month and day.
+- Plot accepts one or two expressions, or a single line such as `@plot sin(x)`. The default x range is −5 to 5 and y is fitted. Use explicit multiplication, ^, parentheses, pi, e, sin, cos, tan, sqrt, abs, exp, log (natural) and log10. Fixed sampling (192 intervals) can miss narrow features or discontinuities. Use explicit bounds for poles.
+- Listings use TYPS v7 for literal numbered monospace lines. Tabs expand to four spaces. A standalone ::: ends the block. No syntax highlighting. Other new drawings reuse v6. All examples currently require printable ASCII source text.
 
 ## Algorithms, tables, charts and flowcharts
 

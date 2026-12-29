@@ -178,6 +178,8 @@ Document compile(std::string markdown, const std::string &script,
         meta.style = NodeStyle::step;
       else if (type == "equation")
         meta.style = NodeStyle::equation;
+      else if (type == "code")
+        meta.style = NodeStyle::code;
       else if (type == "drawing")
         meta.style = NodeStyle::drawing;
       else if (type == "thead" || type == "tr") {

@@ -104,13 +104,16 @@ void validate(const Document &d) {
                                    "RSTUVWXYZ0123456789_.:-") !=
             c.anchor.npos ||
         (!c.anchor.empty() && !anchors.insert(c.anchor).second) ||
-        c.indent < 0 || c.indent > 8 || unsigned(c.style) > 5 ||
+        c.indent < 0 || c.indent > 8 || unsigned(c.style) > 6 ||
         (c.command.empty()
              ? (!c.anchor.empty() || c.indent || c.style != NodeStyle::text)
              : (b.level ||
                 (b.role != Role::normal && b.role != Role::tableHead &&
                  b.role != Role::tableRow))))
       throw std::runtime_error("invalid component");
+    if (c.style == NodeStyle::code &&
+        (b.role != Role::normal || !a.spans.empty() || !b.formulas.empty()))
+      throw std::runtime_error("invalid code block");
     if (c.style == NodeStyle::drawing) {
       if (b.role != Role::normal || !b.formulas.empty() || !a.spans.empty())
         throw std::runtime_error("invalid drawing data");
@@ -171,7 +174,10 @@ std::string encode(const Document &d) {
     return b.component.style == NodeStyle::drawing ||
            (!b.component.command.empty() && b.role != Role::normal);
   });
-  put(v6 ? 6 : v5 ? 5 : v4 ? 4 : math ? 3 : d.article ? 2 : 1);
+  bool v7 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
+    return b.component.style == NodeStyle::code;
+  });
+  put(v7 ? 7 : v6 ? 6 : v5 ? 5 : v4 ? 4 : math ? 3 : d.article ? 2 : 1);
   if (math || v4)
     put(d.article);
   put(static_cast<unsigned>(d.profiles.size()));
@@ -251,7 +257,7 @@ Document decode(const std::string &s) {
     return static_cast<int>(v);
   };
   int version = s.starts_with("TYPS") ? get() : 0;
-  if (version < 1 || version > 6)
+  if (version < 1 || version > 7)
     throw std::runtime_error("unsupported TYPS file");
   Document d;
   d.article = version == 2;
@@ -290,6 +296,8 @@ Document decode(const std::string &s) {
       auto &b = d.blocks.back();
       auto &a = b.appearance;
       b.component = {field(), field(), static_cast<NodeStyle>(get()), get()};
+      if (version < 7 && b.component.style == NodeStyle::code)
+        throw std::runtime_error("unsupported code node");
       if (version < 6 &&
           (b.component.style == NodeStyle::drawing ||
            (!b.component.command.empty() && role != Role::normal)))

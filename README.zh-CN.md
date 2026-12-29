@@ -1,6 +1,6 @@
 # Tyπ · TyPiSet
 
-[English](README.md) · [简体中文](README.zh-CN.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [逐包移植路线图](ROADMAP.zh-CN.md)
 
 **论文只编译一次。打印时沿用作者指定的版式，在小屏幕上按可用宽度重新排版。**
 
@@ -65,6 +65,58 @@ $unit: 2pt
 LibSass 负责变量、运算、函数和混入。页面规则需要包含上述四项属性的完整 `@page` 规则。长度用整数磅，栏数用整数。名称是可选标签，实际按宽高选择配置。样式表会整体覆盖 Markdown 中尺寸相同的配置。同一来源重复定义尺寸或使用不支持的属性都会导致编译失败。暂不支持媒体查询。
 
 只有计算后的数值会写入现有的 TYPS 配置表。阅读和导出不依赖 Node.js 或源样式表。
+
+## 工程图与代码清单
+
+```md
+@import circuit
+@import sequence
+@import gantt
+@import plot
+@import listings
+
+@circuit RC
+  Vin -- R1 10k -- Vout
+  Vout -- C1 100nF -- GND
+
+@sequence Read
+  Client -> API: request
+  API --> Client: result
+
+@timing Signals
+  CLK: 0101 0101
+  EN:  0011 1100
+
+@gantt Plan
+  start 2026-05-04
+  Design: 2d
+  Board: 5d
+  Firmware: 4d after Design
+  Test: 3d after Board, Firmware
+
+@plot Response
+  x: -pi..pi
+  y: -1..1
+  sin(x)
+  cos(x)
+
+:::code Literal text
+  print("<node>$1</node>")
+:::
+```
+
+```sh
+typiset build examples/engineering.md engineering.typs --style examples/engineering.scss
+typiset export engineering.typs engineering.pdf --target 595x842 --format pdf
+```
+
+[工程图示例](examples/engineering.md) · [代码清单示例](examples/listings.md)
+
+- 电路首行写命名节点与 R、C、L 元件交替的主线，其余行可从已命名节点引出接地支路。最多五个位置。元件值用于标注，不进行电路仿真。
+- 交互时序用 -> 表示请求，--> 表示返回，支持 2 至 5 个参与者、最多 14 条消息。数字波形最多 14 路，每路 1 至 16 个等长二值时隙，可用空格分组。
+- 甘特图最多 14 个任务，总跨度最多 3660 个自然日。不指定 start 时从 D1 计数。默认接续上一任务。after 后用逗号分隔前置任务，也可在指定项目起始日后用 at YYYY-MM-DD 固定开始日期。条形终点为结束后的首日，日历刻度显示月和日。
+- 函数图支持一至两条表达式或单行 `@plot sin(x)`。默认横轴为 −5 到 5，纵轴自动适配。乘号须显式写出。支持 ^、括号、pi、e、sin、cos、tan、sqrt、abs、exp、log（自然对数）和 log10。固定 192 个采样区间可能遗漏狭窄特征或间断点。有极点时建议指定纵轴范围。
+- 代码清单使用 TYPS v7，等宽字、行号、自动折行，制表符展开为四个空格。顶格单独一行 ::: 结束代码块。尚无语法高亮。其余新绘图复用 v6。目前可排版的正文字符限可打印 ASCII。
 
 ## 算法、表格、统计图和流程图
 

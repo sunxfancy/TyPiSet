@@ -408,3 +408,94 @@ TEST_CASE("algorithm indentation and branching flow") {
   CHECK(rejects([] { compile("@import flow\n@flow\n  A -> B -> A"); }));
   CHECK(rejects([] { compile("@import flow\n@flow\n  A -> "); }));
 }
+
+TEST_CASE("circuit rail, shunts and component diagnostics") {
+  auto d = compile("@import circuit\n@circuit #filter Low pass\n  A -- L1 1mH "
+                   "-- B -- R1 1k -- C\n  C -- C1 1nF -- GND");
+  CHECK(d.blocks.at(0).component.anchor == "filter");
+  auto &drawing = d.blocks.at(1);
+  CHECK(drawing.component.style == NodeStyle::drawing);
+  CHECK(drawing.text.find("C1 1nF") != std::string::npos);
+  CHECK(compile("@import circuit\n@circuit A -- R 1k -- GND").blocks.size() ==
+        2);
+  CHECK(rejects([] { compile("@import circuit\n@circuit A -- X1 5 -- B"); }));
+  CHECK(rejects([] {
+    compile("@import circuit\n@circuit A -- R1 1 -- B -- R1 2 -- C");
+  }));
+  CHECK(rejects([] {
+    compile("@import circuit\n@circuit\n  A -- R 10 -- B\n  Z -- C 12 -- GND");
+  }));
+}
+TEST_CASE("messages, replies and equal length waveforms") {
+  auto d =
+      compile("@import sequence as s\n@s.sequence API\n  User -> App: read\n  "
+              "App --> User: ok\n@s.timing Bus\n  A: 01 10\n  B: 0011");
+  CHECK(d.blocks.at(1).text.find("read") != std::string::npos);
+  CHECK(d.blocks.at(3).text.find("line 154 45 154 28") != std::string::npos);
+  CHECK(rejects([] { compile("@import sequence\n@timing\n  A: 10\n  B: 0"); }));
+  CHECK(rejects(
+      [] { compile("@import sequence\n@sequence\n  A -> A: invalid"); }));
+}
+TEST_CASE("gantt dependencies and calendar boundaries") {
+  auto d = compile("@import gantt\n@gantt Plan\n  start 2024-02-28\n  A: 1d\n  "
+                   "B: 3d\n  C: 1d after A\n  D: 2d after B, C");
+  auto &s = d.blocks.at(1).text;
+  CHECK(s.find("02-29") != std::string::npos);
+  CHECK(s.find("fill 289 111 378 125") != std::string::npos);
+  CHECK(rejects(
+      [] { compile("@import gantt\n@gantt\n  start 2025-02-29\n  A: 1d"); }));
+  CHECK(rejects([] { compile("@import gantt\n@gantt\n  A: 1d after B"); }));
+  CHECK(rejects([] { compile("@import gantt\n@gantt\n  A: 0d"); }));
+}
+TEST_CASE("function grammar, precedence, poles and portable rendering") {
+  auto d = compile("@import plot\n@plot Response\n  x: -pi..pi\n  y: -1..1\n  "
+                   "sin(x)\n  cos(x)");
+  auto bytes = encode(d);
+  CHECK(encode(decode(bytes)) == bytes);
+  CHECK(pdf(layout(decode(bytes), {280, 540})).find("cos") !=
+        std::string::npos);
+  CHECK(compile("@import plot\n@plot -x^2").blocks.at(1).text.find("-25") !=
+        std::string::npos);
+  auto pole = compile("@import plot\n@plot\n  x: -1..1\n  y: -5..5\n  1/x");
+  CHECK(pole.blocks.at(1).text.find("1/x") != std::string::npos);
+  CHECK(rejects([] { compile("@import plot\n@plot globalThis.eval(1)"); }));
+  CHECK(rejects([] { compile("@import plot\n@plot\n  x: 2..1\n  x"); }));
+  CHECK(rejects([] { compile("@import plot\n@plot sqrt(-1)"); }));
+  CHECK(rejects([] { compile("@import plot\n@plot 2x"); }));
+}
+
+TEST_CASE("only occupied namespaces conflict with aliases") {
+  CHECK(rejects([] { compile("@import charts as plot\n@import plot\nText"); }));
+  CHECK(rejects([] { compile("@import plot\n@import charts as plot\nText"); }));
+  CHECK(compile("@import charts as plot\n@import plot as "
+                "functions\n@functions.plot x")
+            .blocks.size() == 2);
+}
+
+TEST_CASE("code listings keep source literal through article and math passes") {
+  auto d = compile(R"(@import listings
+@article
+# Literal
+:::code #example Program
+@import fake
+  <a>$x [#missing] [@missing] \eqref{missing}</a>
+
+end
+:::
+See [#example].)");
+  auto bytes = encode(d);
+  CHECK(bytes[4] == 7);
+  CHECK(d.blocks.at(3).text ==
+        R"(2    <a>$x [#missing] [@missing] \eqref{missing}</a>)");
+  CHECK(d.blocks.at(4).text == "3  ");
+  CHECK(d.blocks.back().text == "See Listing 1.");
+  auto pages = layout(decode(bytes), {180, 540});
+  int count = 0;
+  for (auto &page : pages.pages)
+    for (auto &line : page)
+      if (line.face == Face::mono)
+        count++;
+  CHECK(count > 4);
+  bytes[4] = 6;
+  CHECK(rejects([&] { decode(bytes); }));
+}

@@ -22,6 +22,7 @@
         'Invalid drawing argument');
       return node('drawing',[width+' '+height,...items.map(op=>op.join(' '))].join('|'));
     },
+    code: text => node('code',text),
     equation: tex => node('equation',tex),
   });
   function options(spec) {
@@ -44,7 +45,7 @@
     if(defaults.has(name)){
       check(!imported.has(name),'Duplicate import '+name);
       if(alias){
-        check(!modules.has(alias),'Namespace already used: '+alias);
+        check(!packages.has(alias),'Namespace already used: '+alias);
         register(alias,defaults.get(name),false);
       }
       imported.add(name);return;
@@ -52,7 +53,7 @@
     check(modules.has(name),'Unknown module '+name);
     check(!imported.has(name),'Duplicate import '+name);
     const ns=alias||name;
-    check(!packages.has(ns)&&(!alias||!modules.has(alias)),'Namespace already used: '+ns);
+    check(!packages.has(ns),'Namespace already used: '+ns);
     register(ns,modules.get(name)(),!alias);
     imported.add(name);
   }
@@ -183,7 +184,7 @@
           tables.set(anchor,Object.freeze(rows));
         }
         for(const [index,item] of nodes.entries()){
-          check(item && plain(item.text) && ['heading','text','emphasis','step','equation','drawing','thead','tr'].includes(item.type) &&
+          check(item && plain(item.text) && ['heading','text','emphasis','step','equation','drawing','thead','tr','code'].includes(item.type) &&
             Number.isInteger(item.indent) && item.indent>=0 && item.indent<=8,'Invalid node '+index);
           const text=item.type==='equation'?'$$'+item.text+'$$':item.text;
           parts.push({at,text,group:input,tag:cmd.id.split('.')[1],kind:item.type,prefix:['\x1e'+item.type,cmd.id,index?'':anchor,item.indent,''].join('\t')});

@@ -293,6 +293,25 @@ Box drawing_box(const Block &b, int width, int base, int capacity) {
 }
 std::vector<Box> block_boxes(const Block &b, int width, int base, int capacity,
                              bool last) {
+  if (b.component.style == NodeStyle::code) {
+    int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
+    int inset = std::min(width / 3, b.appearance.inset);
+    int chars = (width - inset) * 10 / (size * 6);
+    if (chars < 1)
+      throw std::runtime_error("listing column too narrow");
+    std::vector<Box> rows;
+    for (size_t pos = 0; pos < b.text.size();) {
+      int hanging = pos ? std::min(4, chars / 3) : 0;
+      auto fragment = b.text.substr(pos, chars - hanging);
+      pos += fragment.size();
+      rows.push_back({{inset + hanging * size * 6 / 10, 0, size,
+                       std::move(fragment), Face::mono},
+                      size + 3,
+                      0,
+                      false});
+    }
+    return rows;
+  }
   if (b.component.style == NodeStyle::drawing)
     return {drawing_box(b, width, base, capacity)};
   if (b.role == Role::tableRow || b.role == Role::tableHead)

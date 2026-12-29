@@ -26,3 +26,5 @@ jobs:
           cmake -E compare_files domains.pdf build/domains-280x540.pdf
           "$exe" export build/methods.typs methods.pdf --target 280x540 --format pdf
           cmake -E compare_files methods.pdf build/methods-280x540.pdf
+          "$exe" export build/engineering.typs engineering.pdf --target 280x540 --format pdf
+          cmake -E compare_files engineering.pdf build/engineering-280x540.pdf
