@@ -36,6 +36,7 @@ struct Box {
   bool avoidAfter;
   int rise = 0;
   std::vector<Line> children;
+  size_t repeat = 0; // One-based continuation header index.
   void place(std::vector<Line> &page, int x, int top) const {
     auto emit = [&](Line item) {
       item.x += x;
@@ -53,12 +54,39 @@ struct Box {
 };
 class VBox {
   std::vector<Box> rows;
+  std::vector<Box> headers;
 
 public:
   void append(Box box) { rows.push_back(std::move(box)); }
+  void appendTable(std::vector<Box> table, int size, int capacity) {
+    if (table.size() < 2)
+      throw std::runtime_error("table needs a data row");
+    Box header = table.front();
+    int firstHeight = header.height;
+    for (auto &item : header.children) {
+      item.anchor.clear();
+      item.y += size + 4;
+    }
+    header.height += size + 4;
+    header.children.push_back({0, size, size, "(continued)", Face::italic});
+    headers.push_back(std::move(header));
+    for (size_t i = 0; i < table.size(); ++i) {
+      if (i > 0) {
+        if (table[i].height + (i == 1 ? firstHeight : headers.back().height) >
+            capacity)
+          throw std::runtime_error(
+              "table row group and header exceed column height");
+        if (i > 1)
+          table[i].repeat = headers.size();
+      }
+      append(std::move(table[i]));
+    }
+  }
   size_t size() const { return rows.size(); }
   // Greedily fill one column, backtracking to the latest legal break.
   size_t fit(size_t start, int capacity, bool force) const {
+    if (start < rows.size() && rows[start].repeat)
+      capacity -= headers[rows[start].repeat - 1].height;
     size_t end = start, legal = start;
     while (end < rows.size()) {
       auto &r = rows[end];
@@ -75,6 +103,11 @@ public:
   }
   void place(std::vector<Line> &page, size_t first, size_t end, int x,
              int y) const {
+    if (first < end && rows[first].repeat) {
+      const auto &header = headers[rows[first].repeat - 1];
+      header.place(page, x, y);
+      y += header.height;
+    }
     for (auto i = first; i < end; i++) {
       auto &r = rows[i];
       if (i != first)

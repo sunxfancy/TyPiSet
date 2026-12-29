@@ -445,8 +445,7 @@ Layout typeset(const Document &doc, Profile p) {
           advanced_grid(doc.blocks, index, end, width, base, bottom - m);
       if (!b.component.anchor.empty())
         table.front().children.front().anchor = b.component.anchor;
-      for (auto &group : table)
-        body.append(std::move(group));
+      body.appendTable(std::move(table), std::max(6, base - 2), bottom - m);
       index = end - 1;
       continue;
     }
