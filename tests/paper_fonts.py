@@ -30,3 +30,24 @@ with tempfile.TemporaryDirectory() as tmp:
                     if not options:
                         assert "References" in text or "REFERENCES" in text
                         assert "Misses" in text if name == "ieee" else "extrema" in text
+
+# Exercise discretionary glyphs with both base PDF faces and shaped fonts.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    source, sheet = root / "word.md", root / "word.scss"
+    word = "characteristically"
+    source.write_text("@article\n# Test\n" + word, encoding="utf8")
+    sheet.write_text("@page test {size:160pt 400pt; margin:44pt; column-count:1; font-size:12pt;}"
+                     "p { hyphens:auto; text-wrap:pretty; }", encoding="utf8")
+    for args in ([], ["--font", fonts / "NotoSerif.ttf"]):
+        book = root / "word.typs"
+        subprocess.run([cli, "build", source, book, "--style", sheet, *args], check=True)
+        for opts in ([], ["--page", "1"]):
+            pdf = root / "word.pdf"
+            subprocess.run([cli, "export", book, pdf, "--target", "160x400",
+                            "--format", "pdf", *opts], check=True)
+            with fitz.open(pdf) as doc:
+                lines = [w for w in doc[0].get_text("words") if w[4] not in ("Test", "1")]
+                assert len(lines) >= 2 and lines[0][4].endswith("-"), lines
+                assert "".join(w[4].rstrip("-") for w in lines) == word, lines
+                assert all(43.9 <= w[0] and w[2] <= 116.1 for w in lines), lines

@@ -101,10 +101,11 @@ Stylesheet parse(std::string css) {
                 if (name != "font-size" && name != "font-style" && name != "font-weight" &&
                     name != "margin-left" && name != "color" && name != "text-indent" &&
                     name != "margin-top" && name != "margin-bottom" && name != "line-height" &&
-                    name != "text-wrap" && name != "text-align" && name != "column-span" &&
-                    name != "typiset-folio" && name != "typiset-numbering" &&
-                    name != "column-gap" && name != "break-before" && name != "break-inside" &&
-                    name != "break-after" && name != "float" && name != "typiset-js") {
+                    name != "hyphens" && name != "text-wrap" && name != "text-align" &&
+                    name != "column-span" && name != "typiset-folio" &&
+                    name != "typiset-numbering" && name != "column-gap" && name != "break-before" &&
+                    name != "break-inside" && name != "break-after" && name != "float" &&
+                    name != "typiset-js") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();

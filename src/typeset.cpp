@@ -3,6 +3,7 @@
 #include "boxes.hpp"
 #include "pagination_memo.hpp"
 #include "line_break.hpp"
+#include "hyphen.hpp"
 #include "shaping.hpp"
 #include "grapheme.hpp"
 extern "C" {
@@ -140,8 +141,10 @@ std::vector<Box> wrap(
                 return text[i] == 1 ? size * b.formulas.at(formula++).width
                                     : size * advance(at(i), text[i]);
             },
-            b.appearance.balance == 2);
+            b.appearance.balance == 2,
+            b.appearance.hyphens);
     }
+    const auto marks = breaks.empty() ? english::opportunities(b) : std::vector<unsigned char>{};
     size_t formula_index = 0;
     size_t link_index = 0;
     for (size_t start = 0; start < text.size();) {
@@ -155,10 +158,15 @@ std::vector<Box> wrap(
         size_t end = start;
         size_t preferred = start;
         size_t separator = start;
+        size_t discretionary = start;
         size_t probe = formula_index;
         const auto planned = breaks.empty() ? text.size() : breaks.at(rows.size());
         while (end < planned) {
             const auto c = text[end];
+            if (!marks.empty() && marks[end] && end >= start + 2 && at(end) == at(end - 1) &&
+                size * advance(at(end - 1), '-') <= limit - h.used) {
+                discretionary = end;
+            }
             Atom atom{c == 1     ? std::min(limit, size * b.formulas.at(probe++).width)
                       : c == ' ' ? glue.natural
                                  : size * advance(at(end), c),
@@ -176,9 +184,12 @@ std::vector<Box> wrap(
         if (end == start) {
             throw std::runtime_error("article column too narrow");
         }
+        bool insert = false;
         if (end < text.size() && text[end] != ' ') {
-            // Move an intact word to the next line before breaking it internally.
-            if (preferred > start) {
+            if (discretionary > preferred && discretionary > separator) {
+                end = discretionary;
+                insert = true;
+            } else if (preferred > start) {
                 end = preferred;
             } else if (separator > start) {
                 end = separator;
@@ -186,6 +197,9 @@ std::vector<Box> wrap(
         }
         size_t offset = start;
         auto s = text.substr(start, end - start);
+        if (insert) {
+            s += '-';
+        }
         while (!s.empty() && s.back() == ' ') {
             s.pop_back();
         }

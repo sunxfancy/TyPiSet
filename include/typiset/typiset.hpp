@@ -102,7 +102,8 @@ struct CssDeclaration {
         breakBefore,
         breakInside,
         breakAfter,
-        floating
+        floating,
+        hyphens
     };
 
     Property property;
@@ -135,6 +136,7 @@ struct Appearance {
     int breakInside = 0;
     int breakAfter = 0;
     int floating = 0;
+    int hyphens = 0;
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
     void append_rule(StyleRule rule);

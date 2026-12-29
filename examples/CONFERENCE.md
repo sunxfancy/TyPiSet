@@ -142,3 +142,9 @@ auto updated = preview.reflow({612, 792});
 The session caches measured body paragraphs for one target with an 8 MiB default budget. Replace a whole lowered paragraph with valid inline offsets and the same anchor. Rebuild the session for structural, numbering or font resource changes. One quarter of the budget stores pagination decisions. Reflow reuses breaks where the inspected rows still match, recalculates displaced floats and rebuilds links. The counters `reused_page_plans()` and `computed_page_plans()` count page fragments within a flow. A spanning figure can split one page into several fragments. BookReader retains up to 32 indexed page records and 4 MiB by default. Use set_page_cache_bytes(0) to disable retention.
 
 Long DOI resolver URLs (up to 512 ASCII bytes including `https://doi.org/`) stay clickable across columns and pages. Each fragment points to the complete URL. Oversized identifiers can wrap after an existing slash, underscore or hyphen.
+
+### English hyphenation
+
+Both templates set `hyphens: auto` on body paragraphs. The inherited default is `manual`. Override it for names or passages in other languages. Automatic breaks use the bundled US English patterns on plain ASCII words of 5–64 letters. Acronyms, mixed-case identifiers, linked labels and code blocks are excluded. With `text-wrap: pretty`, the engine keeps a whole-word plan if the extra spacing stays within one natural space per gap. Otherwise it can break words and reserves room for the visible hyphen.
+
+The manuscript keeps the original spelling. PDF text extraction may include visible line-end hyphens. Use a reader with this property and the same patterns when reflowing the archive. The pattern source and distribution notice are in `third_party/hyphen/en_us.hpp`.

@@ -18,8 +18,13 @@ inline bool separator_break(unsigned left, unsigned right) {
 // An empty result requests the normal streaming breaker: no partial plan
 // survives an oversized word or an exhausted paragraph budget.
 template <class Measure>
-std::vector<size_t> balanced_breaks(
-    std::string_view text, int first, int rest, int space, Measure measure, bool pretty = false) {
+std::vector<size_t> balanced_breaks(std::string_view text,
+                                    int first,
+                                    int rest,
+                                    int space,
+                                    Measure measure,
+                                    bool pretty = false,
+                                    bool hyphenate = false) {
     constexpr size_t word_limit = 2048;
     constexpr size_t probe_limit = 200000;
     if (text.empty() || text.size() > 65536 || text.front() == ' ' || first <= 0 || rest <= 0) {
@@ -104,7 +109,17 @@ std::vector<size_t> balanced_breaks(
     }
     std::vector<size_t> ends;
     for (size_t i = 0; i < n; i = plan[i].next) {
-        ends.push_back(words[plan[i].next - 1].end);
+        const auto next = plan[i].next;
+        if (pretty && hyphenate && next < n) {
+            int slack = i == 0 ? first : rest;
+            for (size_t j = i; j < next; ++j) {
+                slack -= words[j].width + (j + 1 < next ? words[j].following : 0);
+            }
+            if (slack > space * static_cast<std::int64_t>(next - i - 1)) {
+                return {};
+            }
+        }
+        ends.push_back(words[next - 1].end);
     }
     return ends;
 }

@@ -1,3 +1,8 @@
+#include <fstream>
+#include <sstream>
+#include <set>
+#include <map>
+#include "../src/hyphen.hpp"
 #include "../src/line_break.hpp"
 #include <typiset/typiset.hpp>
 #include <zeroerr/assert.h>
@@ -116,4 +121,136 @@ TEST_CASE("DOI limits: only validated resolver links can exceed the anchor limit
     CHECK(doc.blocks.back().links.at(0).target.size() == 512);
     CHECK(compile(source + suffix + "a").blocks.back().links.empty());
     CHECK(compile(source + suffix.substr(0, 120) + "?query").blocks.back().links.empty());
+}
+
+TEST_CASE("English automatic hyphenation: patterns, exceptions and protected terms") {
+    using namespace typiset;
+    Block b{};
+    b.appearance.hyphens = 1;
+    b.text = "Associate projects CPU algorithm_identifier https://example.org computation";
+    const auto cuts = english::opportunities(b);
+    CHECK(cuts.at(2) == 1);
+    CHECK(cuts.at(4) == 1);
+    CHECK(std::count(cuts.begin(), cuts.begin() + b.text.find("computation"), 1) == 2);
+    CHECK(std::count(cuts.begin(), cuts.end(), 1) > 2);
+    b.links.push_back({0, int(b.text.size()), "link"});
+    auto linked = english::opportunities(b);
+    CHECK(std::count(linked.begin(), linked.end(), 1) == 0);
+}
+
+TEST_CASE("automatic hyphenation: fit visible dash and keep source intact") {
+    using namespace typiset;
+    Stylesheet style;
+    style.css = "p { hyphens: auto; text-wrap: pretty; } @media (min-width: 300pt) { p { hyphens: "
+                "manual; } }";
+    style.pages.push_back({{160, 400}, 44, 1, 12});
+    const std::string word = "characteristically";
+    auto doc = decode(encode(compile("@article\n# Test\n" + word, "", style)));
+    CHECK(doc.blocks.back().appearance.resolved({320, 400}).hyphens == 0);
+    CHECK(doc.blocks.back().appearance.resolved({160, 400}).hyphens == 1);
+    auto lines = layout(doc, {160, 400}).pages.front();
+    CHECK(lines.at(1).text.ends_with("-"));
+    CHECK(lines.at(1).text.substr(0, lines.at(1).text.size() - 1) + lines.at(2).text == word);
+    CHECK(doc.blocks.back().text == word);
+}
+
+TEST_CASE("American patterns overlay all matching substrings") {
+    using namespace typiset;
+    for (std::string expected :
+         {"end-points", "there-fore", "char-ac-ter-ize", "syn-thetic", "char-ac-ter-is-ti-cally"}) {
+        Block b{};
+        b.appearance.hyphens = 1;
+        for (char c : expected) {
+            if (c != '-') {
+                b.text += c;
+            }
+        }
+        auto cuts = english::opportunities(b);
+        std::string got;
+        for (size_t i = 0; i < b.text.size(); ++i) {
+            if (cuts[i]) {
+                got += '-';
+            }
+            got += b.text[i];
+        }
+        CHECK(got == expected);
+    }
+}
+
+TEST_CASE("hyphenation: compare trie with exhaustive matches across both paper sources") {
+    using namespace typiset;
+    std::set<std::string> words;
+    for (auto file : {"ieee.md", "acm.md"}) {
+        std::ifstream input(std::string(TYPISET_EXAMPLES) + "/" + file);
+        CHECK(input.good());
+        std::string word;
+        for (char c; input.get(c);) {
+            if (english::letter(c)) {
+                word += char(c < 'a' ? c + 'a' - 'A' : c);
+            } else {
+                if (word.size() >= 5 && word.size() <= 64) {
+                    words.insert(word);
+                }
+                word.clear();
+            }
+        }
+        if (word.size() >= 5 && word.size() <= 64) {
+            words.insert(word);
+        }
+    }
+    CHECK(words.size() > 100);
+    std::map<std::string, std::vector<int>> patterns;
+    std::istringstream rules(english::patterns);
+    for (std::string rule; rules >> rule;) {
+        std::string key;
+        std::vector<int> scores{0};
+        for (char c : rule) {
+            if (c >= '0' && c <= '9') {
+                scores.back() = c - '0';
+            } else {
+                key += c;
+                scores.push_back(0);
+            }
+        }
+        patterns.emplace(key, scores);
+    }
+    std::map<std::string, std::string> exceptions;
+    std::istringstream special(english::exceptions);
+    for (std::string rule; special >> rule;) {
+        auto key = rule;
+        std::erase(key, '-');
+        exceptions[key] = rule;
+        words.insert(key);
+    }
+    for (const auto& word : words) {
+        std::string padded = "." + word + ".";
+        std::vector<int> scores(padded.size() + 1);
+        for (const auto& [key, weights] : patterns) {
+            for (size_t pos = padded.find(key); pos != std::string::npos;
+                 pos = padded.find(key, pos + 1)) {
+                for (size_t k = 0; k < weights.size(); ++k) {
+                    scores[pos + k] = std::max(scores[pos + k], weights[k]);
+                }
+            }
+        }
+        Block b{};
+        b.text = word;
+        b.appearance.hyphens = 1;
+        auto marks = english::opportunities(b);
+        std::string actual, expected;
+        for (size_t i = 0; i < word.size(); ++i) {
+            if (marks[i]) {
+                actual += '-';
+            }
+            if (i >= 2 && i + 3 <= word.size() && scores[i + 1] % 2) {
+                expected += '-';
+            }
+            actual += word[i];
+            expected += word[i];
+        }
+        if (exceptions.contains(word)) {
+            expected = exceptions.at(word);
+        }
+        CHECK(actual == expected);
+    }
 }

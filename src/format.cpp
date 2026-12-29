@@ -112,6 +112,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::breakInside, &Appearance::breakInside, 0, 1, 0},
     {CssDeclaration::breakAfter, &Appearance::breakAfter, 0, 1, 0},
     {CssDeclaration::floating, &Appearance::floating, 0, 3, 0},
+    {CssDeclaration::hyphens, &Appearance::hyphens, 0, 1, 0},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {

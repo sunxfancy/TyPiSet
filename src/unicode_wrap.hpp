@@ -305,9 +305,9 @@ std::vector<Box> unicode_wrap(const Block& b,
                               const std::vector<FontResource>& fonts,
                               bool single_line = false) {
     bool rtl = false;
-    const auto units = cjk::shape(b, face, fonts, rtl);
+    auto units = cjk::shape(b, face, fonts, rtl);
     const bool code = b.component.style == NodeStyle::code;
-    const size_t count = units.size();
+    size_t count = units.size();
     // Keep shaping clusters intact. Complex scripts, mixed Han runs and
     // discretionary breaks use the language-aware breaker below.
     std::vector<size_t> breaks;
@@ -336,8 +336,25 @@ std::vector<Box> unicode_wrap(const Block& b,
                 (width - (ref ? base : 0)) * 1000,
                 space,
                 [&](size_t i) { return units[i].advance * size; },
-                b.appearance.balance == 2);
+                b.appearance.balance == 2,
+                b.appearance.hyphens);
         }
+    }
+    if (b.appearance.hyphens && !rtl && !single_line && !code && breaks.empty()) {
+        const auto marks = english::opportunities(b);
+        std::vector<cjk::Unit> expanded;
+        expanded.reserve(count);
+        for (auto& unit : units) {
+            if (marks[unit.byte] && !expanded.empty() && expanded.back().font >= 0) {
+                const auto& prev = expanded.back();
+                if (auto glyph = cjk::lookup_glyph(fonts[prev.font], '-')) {
+                    expanded.push_back({0xad, unit.byte, prev.font, glyph->advance, prev.face});
+                }
+            }
+            expanded.push_back(std::move(unit));
+        }
+        units = std::move(expanded);
+        count = units.size();
     }
     std::vector<Box> rows;
     size_t link = 0;

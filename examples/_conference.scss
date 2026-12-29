@@ -21,6 +21,7 @@ $indent: 10pt !default;
   abstract, keywords { column-span: none; font-size: 9pt; }
   section > p, subsection > p {
     text-wrap: pretty;
+    hyphens: auto;
     text-align: justify;
     text-indent: $indent;
     line-height: $body + 2pt;
