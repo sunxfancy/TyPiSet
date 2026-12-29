@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <iomanip>
 #include <locale>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
 #include <typiset/typiset.hpp>
 
 namespace typiset::pdf_fonts {
@@ -29,26 +31,38 @@ inline void utf16(std::string &out, unsigned cp) {
   }
 }
 
-// CID 0 is .notdef. Number the remaining CIDs by Unicode scalar, not by
-// glyph index: distinct characters may legitimately share one glyph.
-inline std::string unicode_map(const FontResource &font) {
+// Runs own their cluster strings for the duration of PDF export. The same
+// ligature glyph may represent different input strings or kerned advances.
+struct Coverage {
+  using Key = std::tuple<unsigned, int, std::string_view>;
+  std::map<Key, unsigned> shaped;
+  bool nominal = false;
+
+  static Key key(const Run &run) { return {run.gid, run.advance, run.content}; }
+};
+
+inline std::string unicode_map(const std::vector<std::string> &entries) {
   std::string map =
       "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n"
       "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> "
       "def\n"
       "/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n"
       "1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n";
-  for (size_t first = 0; first < font.glyphs.size(); first += 100) {
-    const auto end = std::min(first + 100, font.glyphs.size());
-    map += to_string(end - first) + " beginbfchar\n";
-    for (size_t i = first; i < end; ++i) {
-      map += '<';
-      hex16(map, unsigned(i + 1));
-      map += "> <";
-      utf16(map, font.glyphs[i].codepoint);
-      map += ">\n";
+  // Continuation glyphs have no independent Unicode value.
+  size_t count = 0;
+  std::string chunk;
+  for (size_t i = 0; i < entries.size(); ++i) {
+    if (!entries[i].empty()) {
+      chunk += '<';
+      hex16(chunk, unsigned(i + 1));
+      chunk += "> <" + entries[i] + ">\n";
+      ++count;
     }
-    map += "endbfchar\n";
+    if (count == 100 || (count && i + 1 == entries.size())) {
+      map += to_string(count) + " beginbfchar\n" + chunk + "endbfchar\n";
+      chunk.clear();
+      count = 0;
+    }
   }
   return map +
          "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
@@ -99,8 +113,12 @@ inline std::string stream(const std::string &data, bool ttf = false) {
 }
 
 inline std::string embed(std::vector<std::string> &objects,
-                         const FontResource &font, size_t index) {
-  if (font.glyphs.empty() || font.glyphs.size() > 65535)
+                         const FontResource &font, size_t index,
+                         Coverage &coverage) {
+  const auto nominal =
+      coverage.nominal || coverage.shaped.empty() ? font.glyphs.size() : 0;
+  if (nominal + coverage.shaped.size() == 0 ||
+      nominal + coverage.shaped.size() > 65535)
     throw std::runtime_error("invalid PDF font coverage");
   std::string name(6, 'A');
   size_t n = index;
@@ -119,14 +137,29 @@ inline std::string embed(std::vector<std::string> &objects,
   if (name.size() == 7)
     name += "TyPiSet";
   std::string widths, gids(2, '\0');
-  for (size_t i = 0; i < font.glyphs.size(); ++i) {
-    const auto &g = font.glyphs[i];
-    if (g.gid > 65535 || g.advance < 0 ||
-        (i && g.codepoint <= font.glyphs[i - 1].codepoint))
+  std::vector<std::string> entries;
+  auto append = [&](unsigned gid, int advance) {
+    if (gid > 65535 || advance < 0)
       throw std::runtime_error("invalid PDF glyph map");
-    gids += char(g.gid >> 8);
-    gids += char(g.gid & 255);
-    widths += to_string(g.advance) + " ";
+    gids += char(gid >> 8);
+    gids += char(gid & 255);
+    widths += to_string(advance) + " ";
+    entries.emplace_back();
+  };
+  // CID zero is .notdef. Keep nominal CIDs in scalar order for legacy runs.
+  for (size_t i = 0; i < nominal; ++i) {
+    const auto &g = font.glyphs[i];
+    if (i && g.codepoint <= font.glyphs[i - 1].codepoint)
+      throw std::runtime_error("invalid PDF glyph order");
+    append(g.gid, g.advance);
+    utf16(entries.back(), g.codepoint);
+  }
+  for (auto &[key, cid] : coverage.shaped) {
+    const auto &[gid, advance, cluster] = key;
+    append(gid, advance);
+    cid = unsigned(entries.size());
+    for (size_t pos = 0; pos < cluster.size();)
+      utf16(entries.back(), next_utf8(cluster, pos));
   }
   auto add = [&](std::string obj) {
     objects.push_back(std::move(obj));
@@ -139,7 +172,7 @@ inline std::string embed(std::vector<std::string> &objects,
           " /Flags 4 /ItalicAngle 0 /StemV 80" + descriptorMetrics +
           " /FontFile2 " + file + " >>");
   const auto mapping = add(stream(gids));
-  const auto unicode = add(stream(unicode_map(font)));
+  const auto unicode = add(stream(unicode_map(entries)));
   const auto descendant =
       add("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /" + name +
           " /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) "
@@ -155,10 +188,12 @@ inline std::string embed(std::vector<std::string> &objects,
 }
 
 inline std::string show(const FontResource &font, const Line &line,
-                        const Run &run, int y) {
+                        const Run &run, int y, const Coverage &coverage) {
   const auto &glyphs = font.glyphs;
   std::string codes;
-  for (size_t pos = 0; pos < run.content.size();) {
+  if (run.gid)
+    hex16(codes, coverage.shaped.at(Coverage::key(run)));
+  for (size_t pos = 0; !run.gid && pos < run.content.size();) {
     unsigned cp = next_utf8(run.content, pos);
     auto it = std::lower_bound(
         glyphs.begin(), glyphs.end(), cp,
@@ -170,6 +205,9 @@ inline std::string show(const FontResource &font, const Line &line,
   const auto style = run.face ? static_cast<Face>(run.face) : line.face;
   std::ostringstream command;
   command.imbue(std::locale::classic());
+  const bool continuation = run.gid && run.content.empty();
+  if (continuation)
+    command << "/Span << /ActualText <FEFF> >> BDC ";
   command << std::fixed << std::setprecision(5) << "q ";
   if (style == Face::bold)
     command << line.size * .027 << " w 1 j ";
@@ -177,8 +215,14 @@ inline std::string show(const FontResource &font, const Line &line,
   if (style == Face::bold)
     command << "2 Tr ";
   command << "1 0 " << (style == Face::italic ? "0.2" : "0") << " 1 "
-          << line.x + run.offset << " " << y << " Tm <" << codes
-          << "> Tj ET Q\n";
+          << line.x + run.offset << " ";
+  if (run.rise)
+    command << (y + run.rise);
+  else
+    command << y;
+  command << " Tm <" << codes << "> Tj ET Q\n";
+  if (continuation)
+    command << "EMC\n";
   return command.str();
 }
 } // namespace typiset::pdf_fonts

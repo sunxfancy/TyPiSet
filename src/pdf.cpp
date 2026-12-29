@@ -20,9 +20,25 @@ std::string pdf(const Layout &doc) {
       "/WinAnsiEncoding >>",
       "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding "
       "/WinAnsiEncoding >>"};
+  std::vector<pdf_fonts::Coverage> coverage(doc.fonts.size());
+  for (const auto &page : doc.pages)
+    for (const auto &line : page)
+      for (const auto &run : line.runs) {
+        if (run.gid && run.font < 0)
+          throw std::runtime_error("missing PDF font for shaped glyph");
+        if (run.font < 0)
+          continue;
+        if (size_t(run.font) >= doc.fonts.size() || run.scale != 0)
+          throw std::runtime_error("invalid PDF text run");
+        auto &used = coverage[run.font];
+        if (run.gid)
+          used.shaped.try_emplace(pdf_fonts::Coverage::key(run), 0);
+        else
+          used.nominal = true;
+      }
   std::string unicodeFonts;
   for (size_t i = 0; i < doc.fonts.size(); ++i)
-    unicodeFonts += pdf_fonts::embed(objects, doc.fonts[i], i);
+    unicodeFonts += pdf_fonts::embed(objects, doc.fonts[i], i, coverage[i]);
   // Each page owns its page dictionary, content stream and optional images.
   // Index the final physical positions before emitting forward links.
   std::map<std::string, std::string> destinations;
@@ -140,10 +156,9 @@ std::string pdf(const Layout &doc) {
         text(0, line.text);
       for (auto &run : line.runs) {
         if (run.font >= 0) {
-          if (size_t(run.font) >= doc.fonts.size() || run.scale != 0)
-            throw std::runtime_error("invalid PDF text run");
-          stream += pdf_fonts::show(doc.fonts[run.font], line, run,
-                                    doc.target.height - line.y);
+          stream +=
+              pdf_fonts::show(doc.fonts[run.font], line, run,
+                              doc.target.height - line.y, coverage[run.font]);
           continue;
         }
         if (run.scale == 0) {
