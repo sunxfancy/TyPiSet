@@ -69,3 +69,17 @@ with tempfile.TemporaryDirectory() as temp:
                         assert page.get_pixmap().digest == one[0].get_pixmap().digest
                         local = [link for link in page.get_links() if link.get("page") == n]
                         assert len(local) == sum(link.get("page") == 0 for link in one[0].get_links())
+
+    # The first link in reading order is the third bibliography entry.
+    css.write_text("h1 { typiset-bib-order: author; }", encoding="utf8")
+    md.write_text(source.replace("A program has", "Read [@knuth1997] first. A program has"),
+                  encoding="utf8")
+    subprocess.run([cli, "build", md, book, "--style", css, "--bib", samples / "references.bib"], check=True)
+    for size in ("595x842", "240x360"):
+        with export("sorted.pdf") as doc:
+            assert "Read [3] first." in " ".join(doc[0].get_text().split())
+            targets = locations(doc)
+            assert targets[0] == targets[3] == targets[-1]
+            assert targets[1] < targets[2] < targets[0]
+            n, y = targets[0]
+            assert any(-4 < box.y0-y < 65 for box in doc[n].search_for("Fundamental"))

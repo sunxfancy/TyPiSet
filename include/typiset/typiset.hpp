@@ -143,7 +143,8 @@ struct CssDeclaration {
         lineNumbers,
         hangingIndent,
         bibNames,
-        bibStyle
+        bibStyle,
+        bibOrder
     };
 
     Property property;
@@ -188,6 +189,7 @@ struct Appearance {
     int lineNumbers = 0;
     int bibNames = 0;
     int bibStyle = 0;
+    int bibOrder = 0;
     int hangingIndent = -1; // Implicit reference indent until text-indent is specified.
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;

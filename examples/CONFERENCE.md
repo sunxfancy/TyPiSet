@@ -240,3 +240,7 @@ The IEEE sample uses `reference { typiset-bib-names: initials; }` and ACM uses `
 ### Bibliography layout
 
 Use `reference { typiset-bib-style: ieee; typiset-bib-names: initials; }` or `reference { typiset-bib-style: acm; typiset-bib-names: full; }`. These static presets arrange English BibTeX articles, conference papers and books. Supply `journal`, `volume`, `number` and `pages` for journals, `booktitle` for proceedings, and `edition` (for example `2nd`), `publisher` and `address` for books. The default style, Chinese manuscripts and other record types retain the general format. Handwritten `@ref` entries retain their supplied text. Citation numbering is independent. Check the resulting draft against your venue’s instructions.
+
+### Ordering references
+
+Add `h1 { typiset-bib-order: author; }` to the manuscript stylesheet. The default `citation` orders works by first use. With `author`, BibTeX entries sort by family names in author order, then year, author text, title and key. Manual entries use their literal text. Comparison uses lowercase Unicode strings without language-specific collation. Numbers reflect bibliography positions. Citation groups retain input order and year suffixes still follow first use. Set this before pagination, outside media rules. Try `typiset build citations.md sorted.typs --style author-order.scss --bib references.bib`.

@@ -240,3 +240,7 @@ IEEE 样例使用 `reference { typiset-bib-names: initials; }`，ACM 使用 `ful
 ### 参考文献格式
 
 使用 `reference { typiset-bib-style: ieee; typiset-bib-names: initials; }` 或 `reference { typiset-bib-style: acm; typiset-bib-names: full; }`。这两种静态预设适用于英文论文中从 BibTeX 导入的期刊文章、会议论文和书籍。期刊填写 `journal`、`volume`、`number` 和 `pages`，会议填写 `booktitle`，书籍可填写 `edition`（例如 `2nd`）、`publisher` 和 `address`。默认样式、中文稿件和其他文献类型沿用通用格式。手写 `@ref` 条目保留原文。正文引用编号独立设置。投稿前请按具体会议的要求核对。
+
+### 文献排序
+
+在论文样式表中加入 `h1 { typiset-bib-order: author; }`。默认值 `citation` 按首次引用排序。使用 `author` 时，依次比较各作者姓氏、年份、作者原文、标题和文献键。手写条目按原文排序。比较使用转为小写后的 Unicode 字符串，不按拼音或特定语言的字典规则排序。文献编号对应文末位置，正文引用组保留输入顺序，年份后缀仍按首次引用分配。此属性在分页前生效，请放在媒体规则之外。可运行 `typiset build citations.md sorted.typs --style author-order.scss --bib references.bib`。

@@ -153,6 +153,7 @@ export function rules(css) {
       const alternatives = stack.at(-1);
       check(key !== 'typiset-js' || !alternatives, 'Conditional style hooks are not allowed');
       check(key !== 'typiset-citation-ranges' || !alternatives, 'Citation ranges must be static');
+      check(key !== 'typiset-bib-order' || !alternatives, 'Bibliography order must be static');
       check(key !== 'typiset-bib-style' || !alternatives, 'Bibliography style must be static');
       check(key !== 'typiset-bib-names' || !alternatives, 'Bibliography names must be static');
       check(key !== 'typiset-numbering' || !alternatives, 'Section labels must be static');
@@ -213,7 +214,8 @@ const properties = [
   {key:'lineNumbers', inherit:false},
   {key:'hangingIndent', inherit:true},
   {key:'bibNames', inherit:false},
-  {key:'bibStyle', inherit:false}
+  {key:'bibStyle', inherit:false},
+  {key:'bibOrder', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -262,6 +264,10 @@ function declaration(k,v) {
   if (k === 'typiset-citation-ranges') {
     const value = ['none', 'compact'].indexOf(v);
     if (value >= 0) return {key:'citationRanges',value};
+  }
+  if (k === 'typiset-bib-order') {
+    const value = ['citation', 'author'].indexOf(v);
+    if (value >= 0) return {key:'bibOrder',value};
   }
   if (k === 'typiset-bib-style') {
     const value = ['default', 'ieee', 'acm'].indexOf(v);

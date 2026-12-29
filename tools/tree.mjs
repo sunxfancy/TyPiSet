@@ -300,5 +300,21 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     for(const child of n.children)apply(child);
   }
   apply(root);
-  return [nodes,emit.map(line=>line())];
+  const lines=emit.map(line=>line());
+  if(rows.some(({n})=>n?.tag==='h1' && n.style.bibOrder===1)) {
+    // Sort only reference slots. The XML retains source order and each
+    // emitted row keeps its original node ID and computed declarations.
+    const slots=[], entries=[];
+    rows.forEach(({n},i)=>{
+      if(n?.tag!=='reference')return;
+      const id=n.attrs.ref, record=bibliography.get(id);
+      const fields=record ? [record.familyNames.join('\x01'),record.year,
+        record.author,record.title] : [n.text];
+      slots.push(i);
+      entries.push({key:fields.join('\x00').toLowerCase(),id,line:lines[i]});
+    });
+    entries.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:a.id<b.id?-1:a.id>b.id?1:0);
+    slots.forEach((slot,i)=>{lines[slot]=entries[i].line;});
+  }
+  return [nodes,lines];
 }

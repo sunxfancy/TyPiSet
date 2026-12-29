@@ -227,10 +227,11 @@ Stylesheet parse(std::string css) {
                     name != "column-span" && name != "typiset-running-head" &&
                     name != "typiset-folio" && name != "typiset-numbering" &&
                     name != "typiset-bib-names" && name != "typiset-bib-style" &&
-                    name != "typiset-citation-ranges" && name != "typiset-line-numbers" &&
-                    name != "column-gap" && name != "break-before" && name != "break-inside" &&
-                    name != "widows" && name != "orphans" && name != "break-after" &&
-                    name != "float" && name != "typiset-js") {
+                    name != "typiset-bib-order" && name != "typiset-citation-ranges" &&
+                    name != "typiset-line-numbers" && name != "column-gap" &&
+                    name != "break-before" && name != "break-inside" && name != "widows" &&
+                    name != "orphans" && name != "break-after" && name != "float" &&
+                    name != "typiset-js") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();

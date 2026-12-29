@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <map>
+#include <set>
 #include <stdexcept>
 #include "compiler_internal.hpp"
 
@@ -44,6 +45,28 @@ static std::string roman_section(int n) {
 }
 
 namespace {
+struct Citation {
+    size_t end;
+    std::string key, locator;
+};
+
+// Numbering and rendering must use the same key even with a page locator.
+Citation read_citation(const std::string& text, size_t start, bool author_year) {
+    const auto end = text.find(']', start + 2);
+    if (end == text.npos) {
+        throw std::runtime_error("unclosed citation");
+    }
+    Citation result{end, text.substr(start + 2, end - start - 2), {}};
+    if (!author_year) {
+        const auto suffix = result.key.find(", p");
+        if (suffix != result.key.npos) {
+            result.locator = result.key.substr(suffix);
+            result.key.resize(suffix);
+        }
+    }
+    return result;
+}
+
 class SectionNumbers {
     std::array<int, 7> counters{};
     int last_level = 1;
@@ -108,6 +131,35 @@ void prepare_article(Document& doc, bool chinese) {
     std::map<std::string, Appearance> appearances;
     std::map<std::string, int> ids;
     std::vector<std::string> order;
+    // For author order the compiler emits reference rows in sorted order.
+    // Reserve numbers only for cited keys, before resolving forward links.
+    if (blocks.front().appearance.bibOrder == 1) {
+        std::set<std::string> cited;
+        std::vector<std::string> keys;
+        for (const auto& block : blocks) {
+            const auto& text = block.text;
+            if (block.level == 0 && block.component.command.empty() && text.starts_with("@ref ")) {
+                keys.push_back(text.substr(5, text.find(' ', 5) - 5));
+                continue;
+            }
+            if (block.component.style == NodeStyle::code) {
+                continue;
+            }
+            size_t cursor = 0;
+            while ((cursor = text.find("[@", cursor)) != text.npos) {
+                auto citation = read_citation(text, cursor, author_year);
+                cited.insert(std::move(citation.key));
+                cursor = citation.end + 1;
+            }
+        }
+        for (const auto& key : keys) {
+            if (!cited.contains(key)) {
+                continue;
+            }
+            order.push_back(key);
+            ids.emplace(key, static_cast<int>(order.size()));
+        }
+    }
     SectionNumbers sections;
     Appearance bibliography_heading;
     bool roman_headings = false;
@@ -180,21 +232,7 @@ void prepare_article(Document& doc, bool chinese) {
                 !(start >= 3 && b.text[start - 3] == '\x05' && b.text[start - 2] == '\x02')) {
                 throw std::runtime_error("author-year citation requires a prose context");
             }
-            auto end = b.text.find(']', start + 2);
-            if (end == std::string::npos) {
-                throw std::runtime_error("unclosed citation");
-            }
-            auto key = b.text.substr(start + 2, end - start - 2);
-            // Numeric page locators belong to the linked label, never to
-            // the identity used for first-use numbering or bibliography order.
-            std::string locator;
-            if (!author_year) {
-                const auto suffix = key.find(", p");
-                if (suffix != key.npos) {
-                    locator = key.substr(suffix);
-                    key.resize(suffix);
-                }
-            }
+            const auto [end, key, locator] = read_citation(b.text, start, author_year);
             if (!ids.contains(key)) {
                 order.push_back(key);
                 ids.emplace(key, static_cast<int>(order.size()));

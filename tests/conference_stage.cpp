@@ -513,3 +513,29 @@ TEST_CASE("conference bibliography presets retain DOI targets and omit absent fi
                                     : "[3] Cam Yu. 2021. Study. In Proceedings, 9."));
     }
 }
+
+TEST_CASE("author ordering assigns dense numeric references independently of source order") {
+    using namespace typiset;
+    PackageSource bib{"works.bib",
+                      R"(@book{z,author={A. Zhang},title={First},year=2024}
+        @book{unused,author={A. Adams},title={Unused},year=2023}
+        @book{l,author={Z. Lee},title={Later},year=2024}
+        @book{e,author={Z. Lee},title={Earlier},year=2021})",
+                      true};
+    Stylesheet sheet;
+    sheet.css = "h1{typiset-bib-order:author;} p{typiset-citation-ranges:compact;}";
+    for (bool year : {false, true}) {
+        std::string source = year ? "@article\n@cite-style author-year\n" : "@article\n";
+        source += "# Title\nSee [@z, p. 9] and [@e; @l; @z].";
+        auto doc = decode(encode(compile(source, "", sheet, {}, {bib})));
+        const auto& b = doc.blocks;
+        CHECK(b.size() == 6);
+        CHECK(b.at(1).text ==
+              (year ? "See (Zhang, 2024, p. 9) and (Lee, 2021; Lee, 2024; Zhang, 2024)."
+                    : "See [3, p. 9] and [1]-[3]."));
+        CHECK(b.at(1).links.at(0).target == "bib:z");
+        CHECK(b.at(3).component.anchor == "bib:e");
+        CHECK(b.at(4).component.anchor == "bib:l");
+        CHECK(b.at(5).component.anchor == "bib:z");
+    }
+}
