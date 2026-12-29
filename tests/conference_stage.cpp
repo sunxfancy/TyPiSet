@@ -953,3 +953,37 @@ TEST_CASE("conference: user XML cannot replace the generated reference title") {
         }
     }
 }
+
+TEST_CASE("conference: numbered section links follow heading styles and forward targets") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "h2{typiset-numbering:upper-roman;}h3{typiset-numbering:upper-alpha;}"
+                "section#app > h2{typiset-numbering:appendix;}ref{font-weight:bold;}";
+    const auto doc =
+        decode(encode(compile("@article\n# Test\nSee [\xc2\xa7method], [\xc2\xa7part], [\xc2\xa7"
+                              "app] and [#method].\n\n"
+                              "## Start\n## Method {#method}\n### Part {#part}\n## Extra {#app}\n",
+                              "",
+                              sheet)));
+    CHECK(doc.blocks.at(1).text == "See Section II, Section II-A, Appendix A and Method.");
+    REQUIRE(doc.blocks.at(1).links.size() == 4);
+    CHECK(doc.blocks.at(1).links[1].target == "part");
+    CHECK(doc.blocks.at(1).links[2].target == "app");
+    for (bool extra : {false, true}) {
+        std::string source = "@article\n# Test\n";
+        if (extra) {
+            source += "## Intro\n";
+        }
+        source += "## Method {#method}\n### Detail {#part}\nSee [§part].";
+        auto decimal = compile(source);
+        CHECK(decimal.blocks.back().text == (extra ? "See Section 2.1." : "See Section 1.1."));
+    }
+    sheet.css = "h2{typiset-numbering:none;}";
+    bool rejected = false;
+    try {
+        (void)compile("@article\n# Test\n## Thanks {#thanks}\nSee [§thanks].", "", sheet);
+    } catch (const std::exception& e) {
+        rejected = std::string(e.what()).find("numbered section") != std::string::npos;
+    }
+    CHECK(rejected);
+}

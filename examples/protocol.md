@@ -5,7 +5,7 @@
 @abstract We describe a procedure for comparing two query engines. Paired requests control for query complexity. Alternating the execution order reduces bias from cache warming.
 @keywords benchmarking, latency, paired samples
 
-## Protocol
+## Protocol {#protocol}
 
 Repeat [#measure] whenever the input changes.
 
@@ -21,4 +21,4 @@ Repeat [#measure] whenever the input changes.
 
 ## Reproducibility
 
-Archive inputs from [#prepare] alongside the result from [#report]. Include the engine versions, clock resolution and number of failed requests.
+To repeat [§protocol], archive inputs from [#prepare] alongside the result from [#report]. Include the engine versions, clock resolution and number of failed requests.

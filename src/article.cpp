@@ -76,6 +76,10 @@ class SectionNumbers {
     bool appendix = false;
 
   public:
+    bool in_appendix() const {
+        return appendix;
+    }
+
     std::string next(int level, int style, bool chinese) {
         if (level < 2 || level > 6 || level > last_level + 1) {
             throw std::runtime_error("skipped section level");
@@ -161,6 +165,8 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         }
     }
     SectionNumbers sections;
+    std::map<std::string, std::string> section_refs;
+    std::array<std::string, 7> section_path;
     const bool roman_headings = bibliography_heading.sectionLabel == 1;
     bool body = false;
     std::vector<Block> result;
@@ -202,6 +208,30 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
             body = true;
             if (b.level >= 2) {
                 const auto label = sections.next(b.level, b.appearance.sectionLabel, chinese);
+                std::string number = label;
+                if (number.ends_with('.')) {
+                    number.pop_back();
+                }
+                const bool appendix = sections.in_appendix();
+                if (appendix && b.level == 2) {
+                    number = label.substr(label.find(' ') + 1);
+                } else if (b.level > 2 && label.ends_with('.')) {
+                    number = section_path[b.level - 1] + "-" + number;
+                }
+                section_path[b.level] = number;
+                const auto anchor = b.text.find('\x07');
+                const auto end = b.text.find('\x08', anchor);
+                if (!number.empty() && end != std::string::npos) {
+                    const auto id = b.text.substr(anchor + 1, end - anchor - 1);
+                    if (appendix) {
+                        section_refs.emplace(id,
+                                             (chinese ? "\u9644\u5f55 " : "Appendix ") + number);
+                    } else {
+                        section_refs.emplace(id,
+                                             (chinese ? "\u7b2c " : "Section ") + number +
+                                                 (chinese ? " \u8282" : ""));
+                    }
+                }
                 if (!label.empty()) {
                     b.text = label + "   " + b.text;
                 }
@@ -295,6 +325,32 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                                   "WXYZ0123456789_.:-") == key.npos) {
             result.back().component.anchor = "bib:" + key;
         }
+    }
+    // Resolve forward links before inline lowering assigns byte offsets.
+    for (auto& block : result) {
+        auto start = block.text.find('\x0e');
+        if (start == std::string::npos || block.component.style == NodeStyle::code) {
+            continue;
+        }
+        std::string resolved;
+        size_t cursor = 0;
+        while (start != std::string::npos) {
+            const auto end = block.text.find('\x0f', start + 1);
+            if (end == std::string::npos || end - start > 97) {
+                throw std::runtime_error("invalid section reference");
+            }
+            const auto key = block.text.substr(start + 1, end - start - 1);
+            const auto it = section_refs.find(key);
+            if (it == section_refs.end()) {
+                throw std::runtime_error("expected a numbered section: " + key);
+            }
+            resolved.append(block.text, cursor, start - cursor);
+            resolved += it->second;
+            cursor = end + 1;
+            start = block.text.find('\x0e', cursor);
+        }
+        resolved.append(block.text, cursor);
+        block.text = std::move(resolved);
     }
     blocks = std::move(result);
 }
