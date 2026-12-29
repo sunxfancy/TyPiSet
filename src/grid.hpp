@@ -4,13 +4,14 @@
 namespace grid {
 struct Cell {
   std::vector<Box> lines;
+  size_t span = 1; // zero denotes a continuation owned by an earlier row
   int height = 0;
 };
 
 struct Row {
   std::vector<Cell> cells;
   int height = 0;
-  bool rule = false;
+  bool rule = false, joins = false;
 };
 
 // The outer rules are heavier than the header and group separators.
@@ -84,6 +85,8 @@ Row measure(const Block &b, const std::vector<int> &edges, int base) {
       b.appearance.size ? b.appearance.size : std::max(6, base - 1);
   const int pad = std::max(2, size / 3);
   Row row;
+  bool populated = false;
+  row.height = 2 * pad + size + (size + 3) / 4;
   row.rule = !header && b.component.grid == "rule";
   size_t cursor = 1, formula = 0;
   for (size_t col = 0; col + 1 < edges.size(); ++col) {
@@ -102,6 +105,14 @@ Row measure(const Block &b, const std::vector<int> &edges, int base) {
       continue;
     Block content{0,
                   value.substr(begin, value.find_last_not_of(' ') - begin + 1)};
+    populated = true;
+    if (content.text == "^") {
+      if (header)
+        throw std::runtime_error("a header cannot continue a body cell");
+      cell.span = 0;
+      row.joins = true;
+      continue;
+    }
     for (char c : content.text)
       if (c == 1)
         content.formulas.push_back(b.formulas.at(formula++));
@@ -118,9 +129,8 @@ Row measure(const Block &b, const std::vector<int> &edges, int base) {
       line.line.x += edges[col] + pad + shift;
       cell.height += line.height;
     }
-    row.height = std::max(row.height, cell.height);
   }
-  if (cursor != b.text.size() || formula != b.formulas.size() || !row.height)
+  if (cursor != b.text.size() || formula != b.formulas.size() || !populated)
     throw std::runtime_error("empty or inconsistent table row");
   return row;
 }
@@ -137,6 +147,57 @@ void place(Box &box, const Cell &cell, int top, int height) {
     y += line.height;
   }
 }
+
+// Assign each continuation to its cell in the first row of the span.
+// A chain of overlapping spans forms one unbreakable group.
+Box group(std::vector<Row> &rows, const std::vector<int> &edges, bool header,
+          bool last, int base, int capacity) {
+  const size_t cols = edges.size() - 1;
+  std::vector<size_t> owners(cols);
+  std::vector<int> offsets{0};
+  for (size_t i = 0; i < rows.size(); ++i) {
+    auto &row = rows[i];
+    int bottom = offsets[i] + row.height;
+    for (size_t c = 0; c < cols; ++c) {
+      if (row.cells[c].span)
+        owners[c] = i;
+      auto &cell = rows[owners[c]].cells[c];
+      if (!row.cells[c].span) {
+        if (!i || cell.lines.empty())
+          throw std::runtime_error("no body cell above ^");
+        ++cell.span;
+      }
+      // Impose the full cell height only at the bottom of the span.
+      if (i + 1 == rows.size() || rows[i + 1].cells[c].span)
+        bottom = std::max(bottom, offsets[owners[c]] + cell.height);
+    }
+    if (bottom > capacity)
+      throw std::runtime_error("table row group too tall for target");
+    offsets.push_back(bottom);
+  }
+  Box box{{}, offsets.back(), header ? base / 2 : 0, header};
+  for (size_t i = 0; i < rows.size(); ++i) {
+    const auto &row = rows[i];
+    for (auto &cell : row.cells)
+      if (cell.span)
+        place(box, cell, offsets[i], offsets[i + cell.span] - offsets[i]);
+    // Draw only the portions of a group rule that do not cross merged cells.
+    if (row.rule) {
+      size_t start = 0;
+      for (size_t c = 0; c < cols; ++c)
+        if (!row.cells[c].span) {
+          rule(box, edges[start], edges[c], offsets[i] + 1, false);
+          start = c + 1;
+        }
+      rule(box, edges[start], edges.back(), offsets[i] + 1, false);
+    }
+  }
+  if (header)
+    rule(box, 0, edges.back(), 1, true);
+  if (header || last)
+    rule(box, 0, edges.back(), box.height, last);
+  return box;
+}
 } // namespace grid
 
 std::vector<Box> advanced_grid(const std::vector<Block> &blocks, size_t first,
@@ -146,19 +207,24 @@ std::vector<Box> advanced_grid(const std::vector<Block> &blocks, size_t first,
     throw std::runtime_error("invalid table bounds");
   auto edges = grid::boundaries(blocks[first], width);
   std::vector<Box> result;
+  std::vector<grid::Row> rows;
+  int minHeight = 0;
   for (size_t i = first; i < end; ++i) {
-    bool header = i == first;
     auto row = grid::measure(blocks[i], edges, base);
-    if (row.height > capacity)
-      throw std::runtime_error("table row too tall for target");
-    Box box{{}, row.height, header ? base / 2 : 0, header};
-    for (auto &cell : row.cells)
-      grid::place(box, cell, 0, row.height);
-    if (header || row.rule)
-      grid::rule(box, 0, edges.back(), 1, header);
-    if (header || i + 1 == end)
-      grid::rule(box, 0, edges.back(), box.height, !header);
-    result.push_back(std::move(box));
+    if (row.joins && i == first + 1)
+      throw std::runtime_error("cannot extend a header into the table body");
+    if (!row.joins && !rows.empty()) {
+      result.push_back(
+          grid::group(rows, edges, result.empty(), false, base, capacity));
+      rows.clear();
+      minHeight = 0;
+    }
+    minHeight += row.height;
+    if (minHeight > capacity)
+      throw std::runtime_error("table row group too tall for target");
+    rows.push_back(std::move(row));
   }
+  result.push_back(
+      grid::group(rows, edges, result.empty(), true, base, capacity));
   return result;
 }
