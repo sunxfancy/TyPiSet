@@ -385,7 +385,8 @@ void validate(const Document& d) {
                      c.grid.find_first_not_of("dlcr") != c.grid.npos ||
                      pipe_count(b.text) != c.grid.size() + 1)
                   : !(b.role == Role::tableHead ? valid_tracks(c.grid)
-                                                : b.role == Role::tableRow && c.grid == "rule")))) {
+                                                : b.role == Role::tableRow &&
+                                                      (c.grid == "rule" || c.grid == "labels"))))) {
             throw std::runtime_error("invalid layout constraints");
         }
         if (c.panelCount || pending) {
@@ -453,6 +454,15 @@ void validate(const Document& d) {
             if (n < 3 || n > 17 || b.text.front() != '|' || b.text.back() != '|' ||
                 (b.role == Role::tableRow && columns != n)) {
                 throw std::runtime_error("invalid table row");
+            }
+            if (c.grid == "labels") {
+                const auto i = static_cast<size_t>(&b - d.blocks.data());
+                if (!i || i + 1 >= d.blocks.size() || d.blocks[i - 1].role != Role::tableHead ||
+                    d.blocks[i + 1].role != Role::tableRow ||
+                    d.blocks[i - 1].component.command != c.command ||
+                    d.blocks[i + 1].component.command != c.command) {
+                    throw std::runtime_error("invalid grouped table header");
+                }
             }
             columns = n;
         } else {

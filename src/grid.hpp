@@ -232,7 +232,9 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
             spec.remove_prefix(comma + 1);
         }
     }
-    for (size_t i = automatic ? first : first + 1; i < end; ++i) {
+    // Group titles span several tracks and do not size any one of them.
+    const auto labels = first + (first + 1 < end && blocks[first + 1].component.grid == "labels");
+    for (size_t i = automatic ? labels : labels + 1; i < end; ++i) {
         const auto& b = blocks[i];
         const int size = styles[i - first].size;
         size_t start = 1, formula = 0;
@@ -245,7 +247,7 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
             auto lo = value.find_first_not_of(' ');
             if (column.automatic) {
                 column.observe_words(value,
-                                     i == first ? Face::bold : Face::roman,
+                                     i == labels ? Face::bold : Face::roman,
                                      size,
                                      std::max(2, size / 3),
                                      b,
@@ -255,7 +257,7 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
             if (automatic && !b.formulas.empty()) {
                 formula += std::count(value.begin(), value.end(), char(1));
             }
-            if (i != first && lo != value.npos) {
+            if (i != labels && lo != value.npos) {
                 column.observe(value.substr(lo, value.find_last_not_of(' ') - lo + 1),
                                size,
                                std::max(2, size / 3),
@@ -378,15 +380,16 @@ Row measure(const Block& b,
             const std::vector<int>& edges,
             const RowStyle& style,
             const std::vector<ColumnMetrics>& numbers,
-            const Fonts& fonts) {
-    const bool header = b.role == Role::tableHead;
+            const Fonts& fonts,
+            bool groups) {
+    const bool header = b.role == Role::tableHead || b.component.grid == "labels";
     const int size = style.size;
     const int pad = std::max(2, size / 3);
     const int vertical = style.vertical;
     Row row;
     bool populated = false;
     row.height = 2 * vertical + size + (size + 3) / 4;
-    row.rule = !header && b.component.grid == "rule";
+    row.rule = b.component.grid == "rule" || b.component.grid == "labels";
     size_t cursor = 1;
     size_t linkIndex = 0;
     size_t formula = 0;
@@ -395,12 +398,31 @@ Row measure(const Block& b,
         if (pitch < 2 * size) {
             throw std::runtime_error("table column too narrow for target");
         }
-        const int room = pitch - 2 * pad;
         auto end = b.text.find('|', cursor);
         if (end == b.text.npos) {
             throw std::runtime_error("missing table cell");
         }
         auto content = table_cell(b, cursor, end, linkIndex);
+        size_t stop = col + 1;
+        if (groups) {
+            if (content.text == ">") {
+                if (!col) {
+                    throw std::runtime_error("missing table group title");
+                }
+                row.cells.emplace_back();
+                cursor = end + 1;
+                continue;
+            }
+            auto rest = std::string_view(b.text).substr(end + 1);
+            while (stop + 1 < edges.size() && rest.starts_with(">|")) {
+                ++stop;
+                rest.remove_prefix(2);
+            }
+        }
+        if (groups || b.component.grid == "labels") {
+            content.appearance.alignment = 2;
+        }
+        const int room = edges[stop] - edges[col] - 2 * pad;
         cursor = end + 1;
         auto& cell = row.cells.emplace_back();
         if (content.text.empty()) {
@@ -429,7 +451,8 @@ Row measure(const Block& b,
                 cell.lines.size() == 1) {
                 const auto number = reading(content.text, size, fonts);
                 shift = pitch - pad - num.after - (number.left + 500) / 1000;
-            } else if (col > 0 && line.line.runs.empty()) {
+            } else if (!groups && b.component.grid != "labels" && col > 0 &&
+                       line.line.runs.empty()) {
                 int measure = 0;
                 for (char c : line.line.text) {
                     measure += advance(line.line.face, c) * size;
@@ -554,17 +577,19 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
     if (cols < 2 || cols > 16) {
         throw std::runtime_error("invalid table column count");
     }
+    const bool grouped = first + 1 < end && blocks[first + 1].component.grid == "labels";
     auto numbers = grid::column_metrics(blocks, first, end, cols, styles, fonts);
     auto edges = grid::boundaries(blocks[first], width, minimum, numbers);
     std::vector<Box> result;
     std::vector<grid::Row> rows;
     int min_height = 0;
     for (size_t i = first; i < end; ++i) {
-        auto row = grid::measure(blocks[i], edges, styles[i - first], numbers, fonts);
-        if (row.joins && i == first + 1) {
+        auto row = grid::measure(
+            blocks[i], edges, styles[i - first], numbers, fonts, grouped && i == first);
+        if (row.joins && i == first + 1 + grouped) {
             throw std::runtime_error("cannot extend a header into the table body");
         }
-        if (!row.joins && !rows.empty()) {
+        if (!row.joins && !rows.empty() && !(grouped && i == first + 1)) {
             result.push_back(grid::group(rows, edges, result.empty(), false, base, capacity));
             rows.clear();
             min_height = 0;

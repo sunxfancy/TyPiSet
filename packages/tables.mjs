@@ -16,6 +16,8 @@ export default {
             throw Error('Invalid width "' + width + '". Expected 80, auto, * or 2*');
         }
       }
+      const groups = /^groups:\s*(.*)$/.exec(lines[0] || '');
+      if (groups) lines.shift();
       const sep = ['\t', '|', ','].find(s => lines[0]?.includes(s));
       if (!sep || lines.length < 2)
         throw Error('Expected a header and at least one data row');
@@ -46,6 +48,15 @@ export default {
       }
       if (rule) throw Error('Missing data row after group rule');
       if (out.length < 3) throw Error('Missing data rows');
+      if (groups) {
+        const labels = groups[1].split(sep).map(cell => cell.trim());
+        if (labels.length !== cols || labels[0] === '>' ||
+            labels.some(cell => !cell || cell === '^' || cell.includes('|')))
+          throw Error('Expected one group per column, with > to extend the previous group');
+        const grid = out[1].grid;
+        out[1] = {...out[1], grid:'labels'};
+        out.splice(1, 0, n.row(labels, true, grid));
+      }
       return out;
     }
   }

@@ -416,3 +416,7 @@ Use `table { table-row-padding: 2pt; }` for Markdown pipe tables and `@table`. T
 ### Responsive table type
 
 Apply `font-size` and `color` on `table` for both Markdown pipe tables and `@table`. The latter also accepts `table > thead` and `table > tr` to distinguish the repeated header and body rows. Each target measures automatic tracks with the resolved font sizes. Build [calibration readings](auto-columns.md) with [IEEE](ieee-table-type.scss) or [ACM](acm-table-type.scss) to see smaller type and a blue header on narrow pages. Use a current reader for conditional table styles.
+
+### Grouped column headings
+
+Place `groups: Input | Serial | > | Parallel | >` after optional `widths:` and before `Batch | Mean | P95 | Mean | P95`. Each `>` extends the preceding heading by one column. Use the same delimiter and column count as the data. Both header rows repeat together. Style them with `table > thead`, or select the groups with `table > thead:first-of-type`. The `auto` calculation uses the lower column names and data. Charts read the lower names, which must be unique for the selected axes. See [timings and chart](grouped-table.md). Grouped headers require a current reader.

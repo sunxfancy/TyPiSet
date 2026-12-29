@@ -208,7 +208,7 @@ Block parse_component(const std::string& line,
         }
         meta.grid = b.text.substr(0, sep);
         b.text.erase(0, sep + 1);
-        b.role = type == "thead" ? Role::tableHead : Role::tableRow;
+        b.role = type == "thead" && meta.grid != "labels" ? Role::tableHead : Role::tableRow;
     } else if (type == "image") {
         parse_image(b, root, remaining, figure);
     } else if (type != "text") {

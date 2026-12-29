@@ -299,7 +299,7 @@ export function expandDocument(markdown,css) {
           fields.push(item.number,item.left);
         }
         if(item.type==='thead'||item.type==='tr'){
-          check(!item.grid || item.grid==='rule' ||
+          check(!item.grid || item.grid==='rule' || (item.type==='thead'&&item.grid==='labels') ||
             item.grid.split(',').every(track=>/^(?:auto|\*|[1-9]\d{0,3}\*?)$/.test(track)),'Invalid grid');
           fields.push(item.grid||'');
         }

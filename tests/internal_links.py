@@ -747,3 +747,36 @@ markdown;
                 assert page.get_pixmap().digest == expected[i].get_pixmap().digest
                 with export(target, "responsive-page.pdf", "--page", str(i+1)) as one:
                     assert page.get_pixmap().digest == one[0].get_pixmap().digest
+
+
+    source.write_text("@import tables\n@article\n@page 280 540 18 1 10\n"
+                      "@page 612 792 45 1 10\n# Timings\n@table #times Results\n"
+                      "  groups: Input | Serial | > | Parallel | >\n"
+                      "  Trial | Mean | P95 | Mean | P95\n" +
+                      "".join(f"  R{i:03d} | 1.23 | 2.2 | 0.3 | 0.4\n" for i in range(100)),
+                      encoding="utf8")
+    subprocess.run([cli, "build", source, book], check=True)
+    for target in ("280x540", "612x792"):
+        with export(target, "groups.pdf") as doc:
+            assert len(doc) > 1
+            ids = []
+            for i, page in enumerate(doc):
+                words = page.get_text("words")
+                ids.extend(w[4] for w in words if w[4].startswith("R0"))
+                assert not any(w[4] == ">" for w in words)
+                labels = [w for w in words if w[4] in ("Mean", "P95")]
+                assert len(labels) == 4
+                for name, j in (("Serial", 0), ("Parallel", 2)):
+                    title, = [w for w in words if w[4] == name]
+                    mid = sum(w[0]+w[2] for w in labels[j:j+2]) / 4
+                    assert abs((title[0]+title[2])/2-mid) < 2 and title[1] < labels[j][1]
+                with export(target, "groups-page.pdf", "--page", str(i+1)) as one:
+                    assert one[0].get_pixmap().digest == page.get_pixmap().digest
+            assert ids == [f"R{i:03d}" for i in range(100)]
+    for groups in ("> | Team", "Team | ", "Team | ^", "Team | > | Other"):
+        source.write_text(f"@import tables\n@table\n  groups: {groups}\n  A|B\n  a|b",
+                          encoding="utf8")
+        assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
+    for venue in ("ieee", "acm"):
+        subprocess.run([cli, "build", mixed.with_name("grouped-table.md"), book,
+                        "--style", mixed.with_name(venue+".scss")], check=True)
