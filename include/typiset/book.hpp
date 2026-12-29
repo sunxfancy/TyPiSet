@@ -11,7 +11,7 @@ struct PageIndex {
 };
 
 struct BookIO {
-    uint64_t bytes_read = 0, bytes_expanded = 0, chunks = 0;
+    uint64_t bytes_read = 0, bytes_expanded = 0, chunks = 0, page_hits = 0;
 };
 
 // v15 preserves the build snapshot and a reflowable document. Indexed targets
@@ -37,6 +37,8 @@ class BookReader {
     FlowLine flow_line(unsigned index);
     DocumentIR ir();
     Document document();
+    // Per reader, up to 32 page records. Zero disables retention.
+    void set_page_cache_bytes(size_t bytes);
     Layout page(Target, unsigned number);
 };
 } // namespace typiset

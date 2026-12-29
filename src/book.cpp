@@ -2,6 +2,7 @@
 #include <zstd.h>
 #include <algorithm>
 #include <fstream>
+#include <list>
 #include <sstream>
 #include <set>
 
@@ -306,6 +307,24 @@ struct BookReader::Impl {
     std::vector<XmlNode> nodes;
     std::vector<FlowLine> lines;
 
+    // Cache validated display-list bytes, not Layout copies with duplicate font data.
+    // Each page chunk ID is unique across all indexed profiles in this reader.
+    struct CachedPage {
+        unsigned chunk;
+        std::string bytes;
+    };
+
+    std::list<CachedPage> recent;
+    size_t retained = 0;
+    size_t budget = 4 * 1024 * 1024;
+
+    void trim() {
+        while (!recent.empty() && (retained > budget || recent.size() > 32)) {
+            retained -= recent.back().bytes.size();
+            recent.pop_back();
+        }
+    }
+
     explicit Impl(const std::filesystem::path& path) : file(path, std::ios::binary), reader(file) {}
 };
 
@@ -386,6 +405,11 @@ Document BookReader::document() {
     return impl->reader.document();
 }
 
+void BookReader::set_page_cache_bytes(size_t bytes) {
+    impl->budget = bytes;
+    impl->trim();
+}
+
 Layout BookReader::page(Target t, unsigned number) {
     using namespace book;
     auto& reader = impl->reader;
@@ -396,7 +420,16 @@ Layout BookReader::page(Target t, unsigned number) {
         }
         require(number > 0 && number <= idx.count, "page out of range");
         Layout result{t, {{}}};
-        Record r(reader.chunk(idx.first + number - 1));
+        const unsigned id = idx.first + number - 1;
+        auto& recent = impl->recent;
+        auto hit = std::find_if(
+            recent.begin(), recent.end(), [id](const auto& p) { return p.chunk == id; });
+        const bool cached = hit != recent.end();
+        if (cached) {
+            recent.splice(recent.begin(), recent, hit);
+            ++reader.stats.page_hits;
+        }
+        Record r(cached ? recent.front().bytes : reader.chunk(id));
         r.page(result.pages.front());
         r.finish();
         bool uses_fonts = false;
@@ -418,6 +451,11 @@ Layout BookReader::page(Target t, unsigned number) {
             for (const auto& run : line.runs) {
                 require(run.font < static_cast<int>(result.fonts.size()), "invalid page font");
             }
+        }
+        if (!cached && r.bytes.size() <= impl->budget) {
+            recent.push_front({id, std::move(r.bytes)});
+            impl->retained += recent.front().bytes.size();
+            impl->trim();
         }
         return result;
     }
