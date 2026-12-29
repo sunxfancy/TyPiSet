@@ -1,3 +1,4 @@
+#include "doi.hpp"
 #include "utf8.hpp"
 #include <charconv>
 #include <cstdlib>
@@ -114,7 +115,9 @@ static std::string single_page(typiset::Layout page) {
         }
     }
     for (auto& line : page.pages.at(0)) {
-        std::erase_if(line.links, [&](const auto& link) { return !anchors.contains(link.target); });
+        std::erase_if(line.links, [&](const auto& link) {
+            return !anchors.contains(link.target) && !typiset::doi_link(link.target);
+        });
     }
     return typiset::pdf(page);
 }

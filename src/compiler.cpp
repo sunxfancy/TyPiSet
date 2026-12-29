@@ -1,3 +1,4 @@
+#include "doi.hpp"
 #include "compiler_internal.hpp"
 #include <typiset/book.hpp>
 #include "utf8.hpp"
@@ -143,6 +144,22 @@ Document lower_ir(const DocumentIR& ir,
     prepare_math(doc);
     for (auto& block : doc.blocks) {
         lower_inline_markers(block);
+        if (block.role == Role::reference && block.links.empty()) {
+            const auto at = block.text.rfind("DOI ");
+            if (at != std::string::npos && (at == 0 || block.text[at - 1] == ' ')) {
+                auto end = block.text.find(' ', at + 4);
+                if (end == std::string::npos) {
+                    end = block.text.size();
+                }
+                if (end > at + 4 && block.text[end - 1] == '.') {
+                    --end;
+                }
+                auto url = "https://doi.org/" + block.text.substr(at + 4, end - at - 4);
+                if (doi_link(url)) {
+                    block.links.push_back({int(at + 4), int(end), std::move(url)});
+                }
+            }
+        }
     }
     embed_fonts(doc, fonts, bold_fonts, italic_fonts);
     validate(doc);

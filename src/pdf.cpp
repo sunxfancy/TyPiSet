@@ -1,3 +1,4 @@
+#include "doi.hpp"
 #include "pdf_fonts.hpp"
 #include "pdf_outlines.hpp"
 #include <algorithm>
@@ -99,7 +100,18 @@ std::string pdf(const Layout& doc) {
         for (const auto& line : page) {
             for (const auto& area : line.links) {
                 const auto dest = destinations.find(area.target);
-                if (dest == destinations.end()) {
+                std::string action;
+                if (doi_link(area.target)) {
+                    static constexpr char hex[] = "0123456789ABCDEF";
+                    action = " /A << /S /URI /URI <";
+                    for (unsigned char c : area.target) {
+                        action += hex[c >> 4];
+                        action += hex[c & 15];
+                    }
+                    action += "> >>";
+                } else if (dest != destinations.end()) {
+                    action = " /Dest " + dest->second;
+                } else {
                     throw std::runtime_error("unresolved PDF link");
                 }
                 int baseline = doc.target.height - line.y;
@@ -112,7 +124,7 @@ std::string pdf(const Layout& doc) {
                 }
                 annotations += "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [" +
                                to_string(x1) + " " + to_string(y1) + " " + to_string(x2) + " " +
-                               to_string(y2) + "] /Dest " + dest->second + " >> ";
+                               to_string(y2) + "]" + action + " >> ";
             }
         }
         if (!annotations.empty()) {

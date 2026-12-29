@@ -1,3 +1,4 @@
+#include "doi.hpp"
 #include "drawing.hpp"
 #include "utf8.hpp"
 #include <algorithm>
@@ -408,7 +409,7 @@ void validate(const Document& d) {
     // Resolve forward references only after collecting the complete anchor set.
     for (const auto& b : d.blocks) {
         for (const auto& link : b.links) {
-            if (!anchors.contains(link.target)) {
+            if (!anchors.contains(link.target) && !doi_link(link.target)) {
                 throw std::runtime_error("missing link target: " + link.target);
             }
         }

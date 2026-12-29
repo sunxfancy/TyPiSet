@@ -48,3 +48,12 @@ TEST_CASE("manuscript page and column starts survive reflow without blank pages"
     CHECK(phone.pages.at(1).front().text == "Two");
     CHECK(phone.pages.at(2).front().text == "Three");
 }
+
+TEST_CASE("bibliography DOI links remain live after reflow and ignore unsafe suffixes") {
+    using namespace typiset;
+    const std::string source = "@article\n# Paper\nSee [@a].\n@ref a D. Knuth. DOI ";
+    const auto doc = decode(encode(compile(source + "10.1093/comjnl/27.2.97.")));
+    CHECK(doc.blocks.back().links.at(0).target == "https://doi.org/10.1093/comjnl/27.2.97");
+    CHECK(pdf(layout(doc, {180, 360})).find("/S /URI") != std::string::npos);
+    CHECK(compile(source + "10.1093/bad?x").blocks.back().links.empty());
+}
