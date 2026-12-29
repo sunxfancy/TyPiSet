@@ -67,6 +67,18 @@ Dart Sass evaluates variables, calculations, functions and mixins. The adapter a
 
 Only resolved numbers enter the existing TYPS profile table. Reading and exporting need neither Node.js nor source styles.
 
+## Journal articles
+
+```sh
+typiset build examples/article.md article.typs
+typiset export article.typs article.pdf --target 595x842 --format pdf
+typiset export article.typs mobile.pdf --target 320x600 --format pdf
+```
+
+Start with `@article` on the first nonblank line. See the [complete source](examples/article.md). After the single `#` title, optional one-line fields `@author`, `@affiliation`, `@abstract` and `@keywords` span all columns. Use `##` for numbered sections and `###` for subsections. Do not skip levels. Cite with `[@key]` and supply one `@ref key Bibliography text` line per work. Entries are numbered in first-use order. Missing citations and duplicate definitions are errors.
+
+Article mode measures proportional Times faces, limits word spacing during justification, prefers to keep headings with text, avoids isolated lines when space permits, balances the last columns and adds page numbers. It writes TYPS v2 with a role integer after each block level. Ordinary sources still emit v1. New readers accept both versions. The sample uses printable ASCII and manually formatted bibliography entries. There is no BibTeX or math parser yet.
+
 ## Architecture
 
 ### 1. Parse and compile · `typiset_compiler`
@@ -98,4 +110,4 @@ The current implementation performs a full layout per call. Real-time resizing i
 
 - **Today** — Single-file Markdown subset (ATX headings and paragraphs), printable ASCII, Courier, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Inline Markdown is literal text.
 - **Next** — Multi-file projects, XML metadata and element-level styles, compressed resources, Unicode shaping and CJK line breaking.
-- **Publication workflow** — Equations, figures, tables, references, pagination constraints, an interactive reader and HTML/EPUB backends.
+- **Publication workflow** — Equations, figures, tables, cross-references and configurable pagination, an interactive reader and HTML/EPUB backends.

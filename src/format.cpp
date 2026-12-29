@@ -15,8 +15,14 @@ void validate(const Document &d) {
         h - 2 * p.margin < 3 * p.size || !seen.emplace(w, h).second)
       throw std::runtime_error("invalid or duplicate page profile");
   }
+  if (d.article && d.blocks.front().level != 1)
+    throw std::runtime_error("article requires a title");
   size_t total = 0;
   for (auto &b : d.blocks) {
+    if (static_cast<unsigned>(b.role) >
+            static_cast<unsigned>(Role::reference) ||
+        (b.role != Role::normal && (!d.article || b.level)))
+      throw std::runtime_error("invalid role");
     total += b.text.size();
     if (b.level < 0 || b.level > 6 || b.text.empty() || total > 8 * 1024 * 1024)
       throw std::runtime_error("invalid block or text limit exceeded");
@@ -34,7 +40,7 @@ std::string encode(const Document &d) {
       v >>= 8;
     }
   };
-  put(1);
+  put(d.article ? 2 : 1);
   put(static_cast<unsigned>(d.profiles.size()));
   for (auto p : d.profiles) {
     put(p.target.width);
@@ -46,6 +52,8 @@ std::string encode(const Document &d) {
   put(static_cast<unsigned>(d.blocks.size()));
   for (auto &b : d.blocks) {
     put(b.level);
+    if (d.article)
+      put(static_cast<unsigned>(b.role));
     put(static_cast<unsigned>(b.text.size()));
     out += b.text;
   }
@@ -64,9 +72,11 @@ Document decode(const std::string &s) {
       throw std::runtime_error("oversized field");
     return static_cast<int>(v);
   };
-  if (!s.starts_with("TYPS") || get() != 1)
+  int version = s.starts_with("TYPS") ? get() : 0;
+  if (version != 1 && version != 2)
     throw std::runtime_error("unsupported TYPS file");
   Document d;
+  d.article = version == 2;
   int n = get();
   if (n > 256)
     throw std::runtime_error("too many profiles");
@@ -77,10 +87,11 @@ Document decode(const std::string &s) {
     throw std::runtime_error("too many blocks");
   while (n--) {
     int level = get();
+    auto role = d.article ? static_cast<Role>(get()) : Role::normal;
     size_t len = get();
     if (len > s.size() - pos)
       throw std::runtime_error("truncated block");
-    d.blocks.push_back({level, s.substr(pos, len)});
+    d.blocks.push_back({level, s.substr(pos, len), role});
     pos += len;
   }
   if (pos != s.size())

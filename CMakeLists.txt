@@ -11,9 +11,9 @@ FetchContent_Declare(quickjs EXCLUDE_FROM_ALL
   URL_HASH SHA256=bae12d2c4daae37afeb7eab563b9cfaa8bfc4b6cda70a1cf2d494116f634814d)
 FetchContent_MakeAvailable(quickjs)
 
-add_library(typiset_engine STATIC src/format.cpp src/layout.cpp src/pdf.cpp)
+add_library(typiset_engine STATIC src/typeset.cpp src/format.cpp src/layout.cpp src/pdf.cpp)
 target_include_directories(typiset_engine PUBLIC include)
-add_library(typiset_compiler STATIC src/compiler.cpp src/styles.cpp)
+add_library(typiset_compiler STATIC src/article.cpp src/compiler.cpp src/styles.cpp)
 target_compile_definitions(typiset_compiler PRIVATE
   TYPISET_STYLE_HELPER="${CMAKE_CURRENT_SOURCE_DIR}/tools/style.mjs")
 target_link_libraries(typiset_compiler PUBLIC typiset_engine PRIVATE qjs)

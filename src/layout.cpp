@@ -10,9 +10,12 @@ Profile resolve(const Document &d, Target t) {
       return p;
   return {t, std::min({36, t.width / 12, t.height / 12}), 1, 12};
 }
+Layout typeset(const Document &, Profile);
 Layout layout(const Document &d, Target t) {
   validate(d);
   auto p = resolve(d, t);
+  if (d.article)
+    return typeset(d, p);
   Layout out{t, {{}}};
   const int width = (t.width - 2 * p.margin - 16 * (p.columns - 1)) / p.columns;
   int col = 0, y = p.margin;

@@ -67,6 +67,18 @@ Dart Sass 负责变量、运算、函数和混入。适配器只接受包含上�
 
 只有计算后的数值会写入现有的 TYPS 配置表。阅读和导出不依赖 Node.js 或源样式表。
 
+## 期刊论文
+
+```sh
+typiset build examples/article.md article.typs
+typiset export article.typs article.pdf --target 595x842 --format pdf
+typiset export article.typs mobile.pdf --target 320x600 --format pdf
+```
+
+首个非空行写 `@article`，完整用法见[示例论文](examples/article.md)。唯一的一级标题 `#` 后可用 `@author`、`@affiliation`、`@abstract`、`@keywords` 分行指定作者、单位、摘要和关键词。这些字段均跨栏。用 `##`、`###` 等标题生成章节编号，不可跳级。正文以 `[@key]` 引用，文末每行用 `@ref key 文献内容` 定义一条文献。文献按首次引用顺序编号，引用未定义或重复定义会报错。
+
+论文模式按 Times 比例字体测量字宽，在词距允许时两端对齐。排版时优先保持标题与正文相邻、避免段落首尾单行落在不同栏，并平衡末页栏高、添加页码。论文写入 TYPS v2，在每个语义块级别后增加一个角色整数。普通文档仍写入 v1，新版阅读端兼容两者。目前限可打印 ASCII，文献条目由作者手工编排，暂不解析 BibTeX 和数学公式。
+
 ## 架构
 
 ### 1. 解析与编译 · `typiset_compiler`
@@ -98,4 +110,4 @@ auto render(const std::string& bytes, typiset::Target target) {
 
 - **已实现**　单文件 Markdown 子集（井号标题与段落）、可打印 ASCII、Courier 字体、1 至 4 栏、宽高各 120 至 20,000 磅。过长单词按字符切分，行内 Markdown 标记按原文显示。
 - **下一阶段**　多文件工程、XML 元数据、元素级样式、资源压缩、Unicode 文字塑形及中日韩文字断行。
-- **论文出版**　公式、插图、表格、交叉引用、分页约束、交互式阅读器以及 HTML 和 EPUB 输出。
+- **论文出版**　公式、插图、表格、交叉引用、可配置分页约束、交互式阅读器以及 HTML 和 EPUB 输出。

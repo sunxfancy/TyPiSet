@@ -50,3 +50,35 @@ TEST_CASE("reject malformed constraints and wire data") {
   CHECK(ok);
   CHECK(rejects([&] { decode(data + "x"); }));
 }
+TEST_CASE("article references follow citation order and survive round trip") {
+  auto a =
+      compile("@article\n# Paper\n@author A\n@abstract Summary\n## "
+              "Results\nSee [@z], [@a], [@z].\n@ref a First\n@ref z Second");
+  auto bytes = encode(a);
+  CHECK(bytes.at(4) == 2);
+  auto b = decode(bytes);
+  CHECK(b.article);
+  CHECK(b.blocks.at(3).text == "1   Results");
+  CHECK(b.blocks.at(4).text == "See [1], [2], [1].");
+  CHECK(b.blocks.at(6).text == "[1] Second");
+  CHECK(b.blocks.at(7).text == "[2] First");
+  CHECK(encode(b) == bytes);
+  auto legacy = encode(compile("# Old"));
+  CHECK(legacy.at(4) == 1);
+  CHECK(!decode(legacy).article);
+  CHECK(rejects([] { compile("@article\n# T\nSee [@unknown]"); }));
+  CHECK(rejects([] { compile("@article\n# T\n@ref a X\n@ref a Y"); }));
+  CHECK(rejects([] { compile("@article\n# T\n### Skip"); }));
+}
+TEST_CASE("article keeps a heading with its first paragraph") {
+  auto doc =
+      compile("@article\n@page 220 140 12 1 10\n# A\n@author B\n@abstract "
+              "C\n@keywords D\n## Method\nThe first sentence goes here and "
+              "should be in this column together with its heading.");
+  auto l = layout(doc, {220, 140});
+  CHECK(l.pages.size() == 2);
+  CHECK(l.pages.at(1).front().text == "1   Method");
+  CHECK(l.pages.at(1).at(1).text.starts_with("The first"));
+  CHECK(l.pages.at(1).back().text == "2");
+  CHECK(pdf(l).find("/Times-Bold") != std::string::npos);
+}

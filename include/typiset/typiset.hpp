@@ -11,17 +11,23 @@ struct Profile {
   Target target;
   int margin, columns, size;
 };
+enum class Role { normal, author, affiliation, abstract, keywords, reference };
 struct Block {
   int level;
   std::string text;
+  Role role = Role::normal;
 };
 struct Document {
   std::vector<Profile> profiles;
   std::vector<Block> blocks;
+  bool article = false;
 };
+enum class Face { mono, roman, bold, italic };
 struct Line {
   int x, y, size;
   std::string text;
+  Face face = Face::mono;
+  double spacing = 0;
 };
 struct Layout {
   Target target;

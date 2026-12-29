@@ -51,6 +51,7 @@ static std::string transform(const std::string &input,
   JS_FreeValue(c, result);
   return out;
 }
+void prepare_article(Document &);
 Document compile(std::string markdown, const std::string &script,
                  const std::vector<Profile> &styles) {
   if (!script.empty())
@@ -59,10 +60,22 @@ Document compile(std::string markdown, const std::string &script,
   std::string line;
   Document doc;
   bool paragraph = false;
+  bool first = true;
   while (std::getline(lines, line)) {
     if (line.ends_with('\r'))
       line.pop_back();
     if (line.find_first_not_of(" \t") == std::string::npos) {
+      paragraph = false;
+      continue;
+    }
+    if (first && line == "@article") {
+      doc.article = true;
+      first = false;
+      continue;
+    }
+    first = false;
+    if (doc.article && line.starts_with("@") && !line.starts_with("@page ")) {
+      doc.blocks.push_back({0, line});
       paragraph = false;
       continue;
     }
@@ -91,6 +104,8 @@ Document compile(std::string markdown, const std::string &script,
       paragraph = true;
     }
   }
+  if (doc.article)
+    prepare_article(doc);
   validate(doc);
   if (!styles.empty()) {
     // A stylesheet replaces a complete matching Markdown profile.
