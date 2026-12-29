@@ -219,3 +219,14 @@ Use `reference { text-indent: 16pt hanging; }` to leave the first line flush and
 ### Software and data links
 
 Build `software-references.md` with either conference stylesheet. Separate links in an `@ref` entry with whitespace. Each DOI or supported HTTPS address gets its own PDF link, even across columns. Write `DOI 10.1093/comjnl/27.2.97`, `doi:10.1093/comjnl/27.2.97` or the full doi.org HTTPS URL. The compiler also recognizes GitHub and GitLab paths, Zenodo `/records/` and arXiv `/abs/` and `/pdf/`. Use plain ASCII paths with letters, digits, slashes, periods, hyphens, underscores or tildes. Other hosts, queries, fragments and addresses longer than 512 bytes stay plain text. This does not check whether a resource exists.
+
+### BibTeX artifacts
+
+Build the fictional multilingual sample with a font covering all names and titles.
+
+```sh
+typiset build artifacts.md artifacts.typs --style acm.scss --bib artifacts.bib --font NotoSerifSC.ttf
+typiset export artifacts.typs artifacts.pdf --target 612x792 --format pdf
+```
+
+Use `software` or `dataset` with `version` and `publisher`. Technical reports use `techreport`, `institution` and `number`. For arXiv preprints use `misc` with `archivePrefix={arXiv}` and `eprint` including any revision suffix. Supply `url` and `urldate` for online sources. Identical canonical DOI and arXiv URLs appear once. Use `organization` for a corporate author. When year is absent, date may supply YYYY, YYYY-MM or YYYY-MM-DD. Fields are plain text. Generated type and version labels are in English.

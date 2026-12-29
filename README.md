@@ -214,7 +214,7 @@ Return to [#intro] or consult [@knuth1984].
 
 - Section IDs and package anchors produce internal PDF destinations. TYPS v8 preserves link ranges and targets. Each visual line of a wrapped reference gets its own link rectangle after reflow. Older TYPS files remain readable. Use the matching reader for v8.
 - Grouped references deduplicate keys and sort numbers within each type. Three or more consecutive numbers under one prefix form a range. Both displayed endpoints are linked. Labels and joining words use English conventions.
-- In article mode repeat `--bib` for additional files. Import supports plain-text article, book and inproceedings entries with author, title and four-digit year. Only cited entries appear, in order of first use. Use unique ASCII keys of 1–92 letters, digits or characters from _ . : - . Reserve the bib: prefix for generated links. No TeX macro expansion or automatic author-year suffixes.
+- In article mode repeat `--bib` for additional files. Import supports UTF-8 article, book, inproceedings, misc, software, dataset, online, techreport and unpublished records. Supply title, author (or organization) and a four-digit year (or ISO date). See [software and data](examples/CONFERENCE.md#bibtex-artifacts). Only cited entries appear, in order of first use. Use unique ASCII keys of 1–92 letters, digits or characters from _ . : - . Reserve the bib: prefix for generated links. No TeX macro expansion or automatic author-year suffixes.
 - Numeric citations are the default. For author-year prose, place `@cite-style author-year` immediately after `@article`. Use `[@key]` for (Knuth, 1984) and `[+@key]` for Knuth (1984). The author-year style requires structured bibliography records. Inline styles such as `ref[target="knuth1984"]` remain available.
 
 ## Engineering diagrams and code
@@ -424,7 +424,7 @@ typiset export article.typs mobile.pdf --target 320x600 --format pdf
 
 Start with `@article` on the first nonblank line. See the [complete source](examples/article.md). After the single `#` title, optional one-line fields `@author`, `@affiliation`, `@abstract` and `@keywords` span all columns. Use `##` for numbered sections and `###` for subsections. Do not skip levels. Cite with `[@key]` and supply one `@ref key Bibliography text` line per work. Entries are numbered in first-use order. Missing citations and duplicate definitions are errors.
 
-Article mode measures proportional Times faces, limits word spacing during justification, prefers to keep headings with text, avoids isolated lines when space permits, balances the last columns and adds page numbers. A text-only article writes TYPS v2 with a role integer after each block level. Ordinary sources still emit v1. New readers accept both versions. The sample uses printable ASCII and manually formatted bibliography entries. BibTeX import is pending.
+Article mode measures proportional Times faces, limits word spacing during justification, prefers to keep headings with text, avoids isolated lines when space permits, balances the last columns and adds page numbers. A text-only article writes TYPS v2 with a role integer after each block level. Ordinary sources still emit v1. New readers accept both versions. The sample uses printable ASCII and manually formatted bibliography entries.
 
 ## TeX math and JavaScript
 

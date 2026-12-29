@@ -379,3 +379,27 @@ TEST_CASE("references: explicit resolver URLs and labelled identifiers use bound
         CHECK(compile(source + bad).blocks.back().links.empty());
     }
 }
+
+TEST_CASE("BibTeX: software, data and preprints preserve artifact identifiers") {
+    using namespace typiset;
+    PackageSource bib{"artifacts.bib",
+                      R"(@software{tool,organization={Tools and Data},title={Engine},
+        version={2.0},date={2024-02-01},doi={https://doi.org/10.1234/a},url={https://github.com/a/b}}
+        @dataset{d,author={A. Tester},year=2023,title={Corpus},publisher={Lab},
+        doi={doi:10.1234/b},url={https://doi.org/10.1234/b}}
+        @misc{m,author={B. Chen},title={Notes},year=2021,archivePrefix={arXiv},
+        eprint={2101.12345v2},url={https://arxiv.org/abs/2101.12345v2}})",
+                      true};
+    auto doc = decode(encode(compile(
+        "@article\n@cite-style author-year\n# Study\nSee [@tool; @d; @m].", "", {}, {}, {bib})));
+    const auto& b = doc.blocks;
+    CHECK(b.at(1).text == "See (Tools and Data, 2024; Tester, 2023; Chen, 2021).");
+    CHECK(b.at(3).text.find("Software, version 2.0") != std::string::npos);
+    CHECK(b.at(3).links.size() == 2);
+    CHECK(b.at(3).links.at(0).target == "https://doi.org/10.1234/a");
+    CHECK(b.at(3).links.at(1).target == "https://github.com/a/b");
+    CHECK(b.at(4).links.size() == 1);
+    CHECK(b.at(4).text.find("Data set, Lab") != std::string::npos);
+    CHECK(b.at(5).links.size() == 1);
+    CHECK(b.at(5).links.at(0).target == "https://arxiv.org/abs/2101.12345v2");
+}

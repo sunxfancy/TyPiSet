@@ -219,3 +219,14 @@ typiset export review.typs review.pdf --target 612x792 --format pdf
 ### 软件和数据链接
 
 使用任一会议样式表编译 `software-references.md`。在同一条 `@ref` 中用空白分隔多个链接。每个 DOI 或支持的 HTTPS 地址都能独立点击，跨栏时仍然有效。可写 `DOI 10.1093/comjnl/27.2.97`、`doi:10.1093/comjnl/27.2.97` 或完整的 doi.org HTTPS 地址。还支持 GitHub、GitLab、Zenodo 的 `/records/` 以及 arXiv 的 `/abs/` 和 `/pdf/`。路径可使用 ASCII 字母、数字、斜杠、点、连字符、下划线和波浪号。其他域名、带查询参数或片段的地址及超过 512 字节的地址保留为纯文本。编译器不会联网检查资源是否存在。
+
+### BibTeX 软件和数据
+
+下面的多语言样例使用虚构记录。请选择覆盖作者名和标题的字体。
+
+```sh
+typiset build artifacts.md artifacts.typs --style acm.scss --bib artifacts.bib --font NotoSerifSC.ttf
+typiset export artifacts.typs artifacts.pdf --target 612x792 --format pdf
+```
+
+软件和数据集使用 `software` 或 `dataset`，可填写 `version` 和 `publisher`。技术报告使用 `techreport`、`institution` 和 `number`。arXiv 预印本可用 `misc`，设置 `archivePrefix={arXiv}` 并在 `eprint` 中写入带版本的编号。在线资源可填写 `url` 和 `urldate`。相同的标准 DOI 和 arXiv 地址只显示一次。机构作者可使用 `organization`。缺少 year 时，date 可写为 YYYY、YYYY-MM 或 YYYY-MM-DD。字段为纯文本，自动生成的类型和版本标签使用英文。

@@ -51,7 +51,8 @@ export function readBib(source) {
   function plain(text) {
     const result = text.replace(/[{}]/g, '').replace(/\\([&%_#"])/g, '$1')
       .replace(/\s+/g, ' ').trim();
-    if (/[^\x20-\x7e]/.test(result)) fail('Expected printable ASCII fields');
+    if (/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(result))
+      fail('Unexpected control character in field');
     return result;
   }
   function names(raw) {
@@ -84,17 +85,34 @@ export function readBib(source) {
     const journal = [r.journal, r.volume && r.volume + (r.number ? '(' + r.number + ')' : '')]
       .filter(Boolean).join(' ');
     const venue = r.type === 'article' ? journal :
-      r.type === 'book' ? r.publisher : r.booktitle;
-    const details = [venue, r.pages && r.pages.replace(/--/g, '-')].filter(Boolean).join(', ');
-    const title = r.title + (/[.!?]$/.test(r.title) ? '' : '.');
-    return [r.author + ' (' + r.year + ').', title, details && details + '.',
-            r.doi && 'DOI ' + r.doi].filter(Boolean).join(' ');
+      r.type === 'book' ? r.publisher :
+      r.type === 'inproceedings' ? r.booktitle :
+      r.type === 'techreport' ? [r.institution, r.number].filter(Boolean).join(', ') :
+      r.howpublished || r.publisher;
+    const kind = r.type === 'software' ? 'Software' : r.type === 'dataset' ? 'Data set' : '';
+    const details = [kind, r.version && 'version ' + r.version, venue,
+      r.pages && r.pages.replace(/--/g, '-')].filter(Boolean).join(', ');
+    const sentence = text => text && (/[.!?]$/.test(text) ? text : text + '.');
+    const doi = (r.doi || '').replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, '');
+    const links = [];
+    if (doi) links.push('DOI ' + doi);
+    const archive = r.archiveprefix || r.eprinttype || '';
+    const arxiv = r.eprint && /^arxiv$/i.test(archive) &&
+      /^(?:\d{4}\.\d{4,5}|[a-z][a-z.-]*\/\d{7})(?:v[1-9]\d*)?$/i.test(r.eprint)
+      ? 'https://arxiv.org/abs/' + r.eprint : '';
+    if (arxiv) links.push(arxiv);
+    else if (r.eprint) links.push([archive, r.eprint].filter(Boolean).join(' '));
+    if (r.url && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi))
+      links.push(r.url);
+    return [r.author + ' (' + r.year + ').', sentence(r.title), sentence(details),
+            sentence(r.note), ...links, r.urldate && '(accessed ' + r.urldate + ')']
+      .filter(Boolean).join(' ');
   }
   spaces();
   while (pos < source.length) {
     expect('@');
     const type = token(/[a-z]+/iy, 'entry type').toLowerCase();
-    if (!['article', 'book', 'inproceedings'].includes(type)) fail('Unsupported type ' + type);
+    if (!['article', 'book', 'inproceedings', 'misc', 'software', 'dataset', 'online', 'techreport', 'unpublished'].includes(type)) fail('Unsupported type ' + type);
     const end = take('{') ? '}' : take('(') ? ')' : null;
     if (!end) fail('Expected { or (');
     const key = token(/[a-z0-9_.:-]+/iy, 'citation key');
@@ -116,6 +134,12 @@ export function readBib(source) {
         break;
       }
     }
+    if (!fields.author && fields.organization) {
+      fields.author = fields.organization;
+      authors = '{' + fields.organization + '}';
+    }
+    if (!fields.year && /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(fields.date || ''))
+      fields.year = fields.date.slice(0, 4);
     for (const required of ['author', 'title', 'year'])
       if (!fields[required]) fail('Missing ' + required + ' in ' + key);
     if (!/^\d{4}$/.test(fields.year)) fail('Expected four-digit year in ' + key);
