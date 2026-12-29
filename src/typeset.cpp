@@ -1,5 +1,6 @@
 #include "boxes.hpp"
 #include "shaping.hpp"
+#include "grapheme.hpp"
 extern "C" {
 #include <SheenBidi.h>
 }

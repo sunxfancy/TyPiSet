@@ -1,3 +1,4 @@
+#include "grapheme.hpp"
 #include "math-api.hpp"
 #include "utf8.hpp"
 #include <algorithm>
@@ -139,11 +140,13 @@ void prepare_math(Document &);
 void prepare_article(Document &, bool);
 using FontPaths = std::vector<std::filesystem::path>;
 std::vector<FontResource> subset_fonts(const FontPaths &,
-                                       const std::set<unsigned> &, int);
+                                       const std::set<unsigned> &, int,
+                                       std::set<std::vector<unsigned>>);
 static void embed_fonts(Document &doc, FontPaths paths,
                         const FontPaths &boldFonts,
                         const FontPaths &italicFonts) {
   std::set<unsigned> points, bold, italic;
+  std::set<std::vector<unsigned>> groups[4];
   bool required = !paths.empty() || !boldFonts.empty() || !italicFonts.empty();
   for (auto &b : doc.blocks) {
     required = required || non_ascii(b.text);
@@ -158,22 +161,33 @@ static void embed_fonts(Document &doc, FontPaths paths,
             ? Face::italic
             : Face::roman;
     auto span = b.appearance.spans.begin();
-    for (size_t pos = 0; pos < b.text.size();) {
+    for (auto [pos, end] : grapheme_ranges(b.text)) {
       while (span != b.appearance.spans.end() && int(pos) >= span->end)
         ++span;
       auto face = span != b.appearance.spans.end() && int(pos) >= span->start
                       ? Face(span->face)
                       : base;
-      auto cp = next_utf8(b.text, pos);
-      if (cp == 0xad)
-        cp = '-';
-      if (cp < 32 || cp == 0x200b || format_control(cp))
-        continue;
-      points.insert(cp);
-      if (face == Face::bold && !boldFonts.empty())
-        bold.insert(cp);
-      if (face == Face::italic && !italicFonts.empty())
-        italic.insert(cp);
+      std::vector<unsigned> cluster;
+      while (pos < end) {
+        auto cp = next_utf8(b.text, pos);
+        if (cp == 0xad)
+          cp = '-';
+        if (cp < 32 || cp == 0x200b || format_control(cp))
+          continue;
+        points.insert(cp);
+        if (end > pos || !cluster.empty())
+          cluster.push_back(cp);
+        if (face == Face::bold && !boldFonts.empty())
+          bold.insert(cp);
+        if (face == Face::italic && !italicFonts.empty())
+          italic.insert(cp);
+      }
+      if (cluster.size() > 1) {
+        groups[0].insert(cluster);
+        if ((face == Face::bold && !boldFonts.empty()) ||
+            (face == Face::italic && !italicFonts.empty()))
+          groups[int(face)].insert(std::move(cluster));
+      }
     }
   }
   if (!required || points.empty())
@@ -207,10 +221,10 @@ static void embed_fonts(Document &doc, FontPaths paths,
   if (paths.empty())
     throw std::runtime_error(
         "Unicode text needs --font FILE.ttf or TYPISET_FONT");
-  doc.fonts = subset_fonts(paths, points, 0);
-  for (auto &font : subset_fonts(boldFonts, bold, 2))
+  doc.fonts = subset_fonts(paths, points, 0, std::move(groups[0]));
+  for (auto &font : subset_fonts(boldFonts, bold, 2, std::move(groups[2])))
     doc.fonts.push_back(std::move(font));
-  for (auto &font : subset_fonts(italicFonts, italic, 3))
+  for (auto &font : subset_fonts(italicFonts, italic, 3, std::move(groups[3])))
     doc.fonts.push_back(std::move(font));
 }
 Document compile(std::string markdown, const std::string &script,
@@ -246,9 +260,8 @@ Document compile(std::string markdown, const std::string &script,
     if (line.starts_with('\x1d')) {
       auto end = line.find('\t');
       std::istringstream fields(line.substr(1, end - 1));
-      if (end == line.npos ||
-          !(fields >> look.size >> look.face >> look.inset >> look.color >>
-            look.firstIndent))
+      if (end == line.npos || !(fields >> look.size >> look.face >>
+                                look.inset >> look.color >> look.firstIndent))
         throw std::runtime_error("invalid style");
       line.erase(0, end + 1);
     }
@@ -343,8 +356,7 @@ Document compile(std::string markdown, const std::string &script,
       auto at = line.find("](");
       Block b{0,
               (chinese ? "图 " : "Figure ") + std::to_string(++figure) +
-              (chinese ? "  " : ". ") +
-                  line.substr(2, at - 2),
+                  (chinese ? "  " : ". ") + line.substr(2, at - 2),
               Role::figure};
       b.image = read_figure(root, line.substr(at + 2, line.size() - at - 3),
                             remaining);

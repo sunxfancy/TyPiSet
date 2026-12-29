@@ -30,7 +30,8 @@ inline unsigned next_utf8(std::string_view text, size_t &pos) {
 inline bool format_control(unsigned cp) {
   return cp == 0x61c || (cp >= 0x200c && cp <= 0x200f) ||
          (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) ||
-         (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef);
+         (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0020 && cp <= 0xe007f) ||
+         (cp >= 0xe0100 && cp <= 0xe01ef);
 }
 inline bool non_ascii(std::string_view s) {
   for (unsigned char c : s)

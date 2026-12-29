@@ -82,7 +82,8 @@ void validate(const Document &d) {
   std::set<unsigned> coverage;
   size_t fontBytes = 0;
   for (const auto &f : d.fonts) {
-    if ((f.style != 0 && f.style != 2 && f.style != 3) || f.name.empty() || f.name.size() > 128 ||
+    if ((f.style != 0 && f.style != 2 && f.style != 3) || f.name.empty() ||
+        f.name.size() > 128 ||
         f.name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrs"
                                  "tuvwxyz0123456789-") != f.name.npos ||
         f.data.size() < 12 || !f.data.starts_with(std::string("\0\1\0\0", 4)) ||
@@ -94,9 +95,10 @@ void validate(const Document &d) {
     for (auto g : f.glyphs) {
       if (g.codepoint <= last || g.codepoint > 0x10ffff ||
           (g.codepoint >= 0xd800 && g.codepoint <= 0xdfff) || !g.gid ||
-          g.gid > 65535 || g.advance < 0 || g.advance > 16000 ||
-          (!f.style && !coverage.insert(g.codepoint).second))
+          g.gid > 65535 || g.advance < 0 || g.advance > 16000)
         throw std::runtime_error("invalid font glyph");
+      if (!f.style)
+        coverage.insert(g.codepoint);
       last = g.codepoint;
     }
   }
@@ -233,7 +235,8 @@ void validate(const Document &d) {
       auto cp = next_utf8(b.text, i);
       if (cp != 1 && ((cp < 32) || (cp >= 127 && cp <= 159)))
         throw std::runtime_error("unsupported control character");
-      if (cp >= 128 && cp != 0x200b && cp != 0xad && !format_control(cp) && !coverage.contains(cp))
+      if (cp >= 128 && cp != 0x200b && cp != 0xad && !format_control(cp) &&
+          !coverage.contains(cp))
         throw std::runtime_error("missing embedded glyph for Unicode text");
     }
     auto boundary = [&](int i) {
@@ -266,7 +269,15 @@ std::string encode(const Document &d) {
   };
   bool math = has_math(d);
   bool v4 = extended(d);
-  bool v12 = std::any_of(d.fonts.begin(), d.fonts.end(), [](auto &f){return f.style != 0;});
+  std::set<unsigned> seenRegular;
+  bool v13 = false;
+  for (const auto &f : d.fonts)
+    if (!f.style)
+      for (auto g : f.glyphs)
+        if (!seenRegular.insert(g.codepoint).second)
+          v13 = true;
+  bool v12 = v13 || std::any_of(d.fonts.begin(), d.fonts.end(),
+                                [](auto &f) { return f.style != 0; });
   bool v11 = !d.fonts.empty() ||
              std::any_of(d.profiles.begin(), d.profiles.end(),
                          [](auto &p) { return p.gutter != 0; }) ||
@@ -294,7 +305,9 @@ std::string encode(const Document &d) {
   bool v7 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
     return b.component.style == NodeStyle::code;
   });
-  put(v12 ? 12 : v11         ? 11
+  put(v13         ? 13
+      : v12       ? 12
+      : v11       ? 11
       : v10       ? 10
       : v9        ? 9
       : v8        ? 8
@@ -310,7 +323,8 @@ std::string encode(const Document &d) {
   if (v11) {
     put(unsigned(d.fonts.size()));
     for (auto &f : d.fonts) {
-      if (v12) put(f.style);
+      if (v12)
+        put(f.style);
       put(unsigned(f.name.size()));
       out += f.name;
       put(unsigned(f.data.size()));
@@ -426,7 +440,7 @@ Document decode(const std::string &s) {
     return static_cast<int>(v);
   };
   int version = s.starts_with("TYPS") ? get() : 0;
-  if (version < 1 || version > 12)
+  if (version < 1 || version > 13)
     throw std::runtime_error("unsupported TYPS file");
   Document d;
   d.article = version == 2;
@@ -450,7 +464,8 @@ Document decode(const std::string &s) {
     };
     while (fonts--) {
       FontResource f;
-      if (version >= 12) f.style = get();
+      if (version >= 12)
+        f.style = get();
       f.name = stringField(128);
       f.data = stringField(8388608);
       int count = get();

@@ -137,11 +137,12 @@ FontResource subset(hb_face_t *face, const std::vector<unsigned> &chars,
 
 std::vector<FontResource>
 subset_fonts(const std::vector<std::filesystem::path> &paths,
-             const std::set<unsigned> &codepoints, int style) {
+             const std::set<unsigned> &codepoints, int style,
+             std::set<std::vector<unsigned>> clusters) {
   std::vector<FontResource> resources;
   auto needed = codepoints;
   for (const auto &path : paths) {
-    if (needed.empty())
+    if (needed.empty() && clusters.empty())
       break;
     auto source = read_font(path);
     Blob blob(hb_blob_create_or_fail(source.data(),
@@ -161,6 +162,23 @@ subset_fonts(const std::vector<std::filesystem::path> &paths,
       if (hb_font_get_nominal_glyph(font.get(), cp, &glyph) && glyph)
         selected.push_back(cp);
     }
+    // Keep the first complete font for each cluster even when an earlier
+    // face already claimed its base or all its individual codepoints.
+    for (auto it = clusters.begin(); it != clusters.end();) {
+      bool whole = std::all_of(it->begin(), it->end(), [&](unsigned cp) {
+        hb_codepoint_t gid = 0;
+        return hb_font_get_nominal_glyph(font.get(), cp, &gid) && gid;
+      });
+      if (whole) {
+        selected.insert(selected.end(), it->begin(), it->end());
+        it = clusters.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    std::sort(selected.begin(), selected.end());
+    selected.erase(std::unique(selected.begin(), selected.end()),
+                   selected.end());
     if (selected.empty())
       continue;
     resources.push_back(subset(face.get(), selected, style));
@@ -171,7 +189,7 @@ subset_fonts(const std::vector<std::filesystem::path> &paths,
     std::ostringstream message;
     message << "no font covers U+" << std::hex << std::uppercase
             << std::setfill('0') << std::setw(4) << *needed.begin()
-            << "; add a fallback TrueType font";
+            << "; add a fallback OpenType font";
     throw std::runtime_error(message.str());
   }
   return resources;
