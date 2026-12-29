@@ -1,10 +1,16 @@
 // Included in font_subset.cpp's private namespace. Convert only the already
-// subsetted CFF1 outlines, preserving glyph IDs and OpenType layout tables.
+// subsetted CFF1 or pinned CFF2 outlines, preserving glyph IDs and OpenType
+// layout tables.
 namespace cff {
+constexpr hb_tag_t cff1 = HB_TAG('C', 'F', 'F', ' ');
+constexpr hb_tag_t cff2 = HB_TAG('C', 'F', 'F', '2');
 bool has_outlines(hb_face_t *face) {
-  Blob table(hb_face_reference_table(face, HB_TAG('C', 'F', 'F', ' ')),
-             hb_blob_destroy);
-  return hb_blob_get_length(table.get()) != 0;
+  for (auto tag : {cff1, cff2}) {
+    Blob table(hb_face_reference_table(face, tag), hb_blob_destroy);
+    if (hb_blob_get_length(table.get()))
+      return true;
+  }
+  return false;
 }
 
 void word(std::string &out, int value) {
@@ -153,7 +159,8 @@ Draw callbacks() {
 
 hb_blob_t *convert(hb_face_t *source) {
   unsigned count = hb_face_get_glyph_count(source);
-  if (!count || count > 65535 || !has_outlines(source))
+  if (!count || count > 65535 || hb_ot_var_get_axis_count(source) ||
+      !has_outlines(source))
     throw std::runtime_error("invalid CFF subset");
   Font font(hb_font_create(source), hb_font_destroy);
   hb_ot_font_set_funcs(font.get());
@@ -192,8 +199,8 @@ hb_blob_t *convert(hb_face_t *source) {
   std::vector<hb_tag_t> tags(total);
   hb_face_get_table_tags(source, 0, &total, tags.data());
   for (auto tag : tags) {
-    if (tag == HB_TAG('C', 'F', 'F', ' ') ||
-        tag == HB_TAG('m', 'a', 'x', 'p') || tag == HB_TAG('V', 'O', 'R', 'G'))
+    if (tag == cff1 || tag == cff2 || tag == HB_TAG('m', 'a', 'x', 'p') ||
+        tag == HB_TAG('V', 'O', 'R', 'G'))
       continue;
     Blob table(hb_face_reference_table(source, tag), hb_blob_destroy);
     if (tag == HB_TAG('h', 'e', 'a', 'd')) {
