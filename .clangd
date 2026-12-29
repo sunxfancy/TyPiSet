@@ -1,0 +1,20 @@
+If:
+  PathMatch: (src|include|tests)/.*\.(cpp|hpp)
+CompileFlags:
+  CompilationDatabase: build-clang
+Diagnostics:
+  ClangTidy:
+    FastCheckFilter: Strict
+  UnusedIncludes: None
+InlayHints:
+  Enabled: Yes
+  ParameterNames: Yes
+  DeducedTypes: No
+---
+If:
+  PathMatch: (third_party|build[^/]*)/.*
+Index:
+  Background: Skip
+Diagnostics:
+  ClangTidy:
+    Remove: '*'

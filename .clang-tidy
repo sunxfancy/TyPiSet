@@ -1,0 +1,36 @@
+---
+InheritParentConfig: false
+Checks: >
+  -*,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.*,
+  bugprone-assert-side-effect,
+  bugprone-dangling-handle,
+  bugprone-infinite-loop,
+  bugprone-narrowing-conversions,
+  bugprone-sizeof-expression,
+  bugprone-string-constructor,
+  bugprone-suspicious-semicolon,
+  bugprone-use-after-move,
+  modernize-use-nullptr,
+  modernize-use-override,
+  modernize-use-using,
+  performance-for-range-copy,
+  performance-unnecessary-copy-initialization,
+  performance-unnecessary-value-param,
+  readability-braces-around-statements,
+  readability-identifier-naming,
+  readability-isolate-declaration
+HeaderFilterRegex: '(^|.*[/\\])(src|include[/\\]typiset)[/\\][^/\\]+\.hpp$'
+ExcludeHeaderFilterRegex: '(^|.*[/\\])(third_party|build[^/\\]*)[/\\]'
+FormatStyle: file
+CheckOptions:
+  readability-identifier-naming.NamespaceCase: lower_case
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.FunctionCase: lower_case
+  readability-identifier-naming.LocalVariableCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.IgnoreMainLikeFunctions: true
+  bugprone-narrowing-conversions.WarnWithinTemplateInstantiation: false
