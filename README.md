@@ -1,0 +1,69 @@
+# Tyπ · TyPiSet
+
+[English](README.md) · [简体中文](README.zh-CN.md)
+
+**Compile a paper once. Keep its print layout and reflow it for smaller screens.**
+
+TyPiSet is a C++20 document compiler and layout engine. A `.typs` file carries reading order, semantic blocks and layout constraints. The reader supplies page dimensions. A publisher can specify an exact two-column profile for a journal while leaving other sizes free to reflow.
+
+**Prototype · 0.1.0** — The sample builds and exports on Windows with MSVC. [CI](.github/workflows/ci.yml) targets Windows, macOS and Linux. The macOS and Linux jobs have yet to be verified. The binary format is experimental.
+
+## Try one paper at two sizes
+
+From the repository root, use CMake 3.28+ and a C/C++ toolchain with C++20 support. The first configure downloads pinned, SHA-256-verified source archives for [QuickJS-NG](https://github.com/quickjs-ng/quickjs) and [ZeroErr](https://github.com/sunxfancy/zeroerr). Set `-DBUILD_TESTING=OFF` to omit tests and ZeroErr.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel 4
+ctest --test-dir build -C Release --output-on-failure
+```
+
+Put the build output directory on PATH or replace `typiset` below with `./build/typiset` (single configuration) or `.\build\Release\typiset.exe` (Visual Studio). Use fresh output paths. Existing output files are replaced.
+
+```sh
+typiset build examples/paper.md paper.typs --script examples/build.js
+typiset export paper.typs print.pdf --target 595x842 --format pdf
+typiset export paper.typs mobile.pdf --target 320x600 --format pdf
+```
+
+The [sample paper](examples/paper.md) starts with `@page 595 842 42 2 10`. The five integers specify width, height, uniform margin, column count and body size. Lengths use points (72 per inch). A 16 pt gutter separates columns.
+
+| Target | Rule | Result for the sample |
+| --- | --- | --- |
+| 595 × 842 pt | Exact match, 42 pt margins, 10 pt body | One page, two columns |
+| 320 × 600 pt | Fallback, 26 pt margins, 12 pt body | Two pages, one column |
+
+Both dimensions must match. A 595 × 841 target uses the fallback unless it has its own profile. Fallback margins are the smallest of 36 pt, width/12 and height/12, rounded down. Duplicate profiles are errors. The output format is independent of page dimensions. PDF is the first backend.
+
+## Architecture
+
+### 1. Parse and compile · `typiset_compiler`
+
+[The compiler](src/compiler.cpp) loads a Markdown file into memory. An optional [build script](examples/build.js) sees the global string `markdown` and must evaluate to a string. Only run trusted scripts. QuickJS-NG is linked on the compiler side. The compiler parses headings and paragraphs, joins soft line breaks, validates page geometry and serializes the result. No script or bytecode enters the package.
+
+[The codec](src/format.cpp) writes the four bytes `TYPS`, version 1, a counted profile table, then a counted sequence of blocks. Each profile contains the five directive fields. Each block stores heading level (0 for paragraphs), byte length and text. Integers are unsigned 32-bit little-endian. The decoder rejects unknown versions, invalid counts, truncated data and trailing bytes.
+
+### 2. Resolve, lay out and render · `typiset_engine`
+
+[Layout](src/layout.cpp) resolves the profile, wraps text, fills columns in reading order and returns positioned lines in page coordinates. [The PDF backend](src/pdf.cpp) consumes those lines. Reader applications can link the engine alone, decode once and reuse the same document across viewport changes. The [public API](include/typiset/typiset.hpp) also supports direct export.
+
+```cpp
+#include <typiset/typiset.hpp>
+
+auto render(const std::string& bytes, typiset::Target target) {
+    auto document = typiset::decode(bytes);
+    return typiset::pdf(typiset::layout(document, target));
+}
+```
+
+## Fidelity and performance
+
+The authoring preview and export should share the same layout function. [Tests](tests/pipeline.cpp) check profile selection, column changes, byte-identical repeat PDF export in one build, script removal and malformed inputs. An exact profile fixes geometry. Reproducing a publication across engine versions and platforms will also require embedded fonts, versioned shaping rules and reference layout tests.
+
+The current implementation performs a full layout per call. Real-time resizing is a design goal. The next steps are to cache measured paragraphs, invalidate affected pages and benchmark resize latency on long papers before claiming an interactive frame rate.
+
+## Scope
+
+- **Today** — Single-file Markdown subset (ATX headings and paragraphs), printable ASCII, Courier, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Inline Markdown is literal text.
+- **Next** — Multi-file projects, XML metadata and SCSS lowered to declarative constraints, compressed resources, Unicode shaping and CJK line breaking.
+- **Publication workflow** — Equations, figures, tables, references, pagination constraints, an interactive reader and HTML/EPUB backends.

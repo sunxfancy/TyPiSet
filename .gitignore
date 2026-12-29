@@ -1,0 +1,5 @@
+/build*/
+*.typs
+*.pdf
+.vs/
+.DS_Store
