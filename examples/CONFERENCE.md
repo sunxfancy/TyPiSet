@@ -186,3 +186,5 @@ Both templates use `orphans: 2; widows: 3;` in print body paragraphs. A split le
 ### Citing several works together
 
 Write `[@knuth1984; @knuth1997]` or use commas between keys. The numeric style displays separate linked numbers such as [1], [2]. With `@cite-style author-year` the same group produces (Knuth, 1984; Knuth, 1997). Repeated keys within one group appear once, in input order. Each work retains its own `ref[target="knuth1984"]` styling and destination. A group accepts up to 256 entries. Keep narrative forms such as `[+@knuth1984]` separate.
+
+Build [the grouped citation example](citation-groups.md) with `typiset build citation-groups.md groups.typs --bib references.bib` from this directory. Change `@cite-style numeric` to `@cite-style author-year` to compare styles.

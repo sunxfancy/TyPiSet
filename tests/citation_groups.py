@@ -1,0 +1,58 @@
+"""Check citation labels, link destinations and standalone page annotations."""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+try:
+    import fitz
+except ImportError:
+    sys.exit(77)
+
+cli, samples = map(Path, sys.argv[1:])
+source = (samples / "citation-groups.md").read_text(encoding="utf8")
+titles = ["Education", "Literate", "Fundamental"]
+order = [0, 1, 2, 1, 0, 1, 2]
+
+
+def locations(doc):
+    result = []
+    for page in doc:
+        for link in page.get_links():
+            if link["kind"] == fitz.LINK_GOTO:
+                dest = link["page"], round(link["to"].y, 2)
+                if not result or result[-1] != dest:
+                    result.append(dest)
+    return result
+
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    for style in ("numeric", "author-year"):
+        md = root / "groups.md"
+        md.write_text(source.replace("@cite-style numeric", "@cite-style " + style), encoding="utf8")
+        book = root / "groups.typs"
+        subprocess.run([cli, "build", md, book, "--bib", samples / "references.bib"], check=True)
+        for size in ("595x842", "240x360"):
+            def export(file, *args):
+                path = root / file
+                subprocess.run([cli, "export", book, path, "--target", size, "--format",
+                                "pdf", *args], check=True)
+                return fitz.open(path)
+
+            with export("full.pdf") as doc:
+                text = " ".join(" ".join(p.get_text() for p in doc).split())
+                assert ("[1], [2], [3]" if style == "numeric" else
+                        "(Hopper, 1952; Knuth, 1984; Knuth, 1997)") in text, text
+                targets = locations(doc)
+                assert len(targets) == len(order), targets
+                assert len(set(targets)) == 3, targets
+                assert targets == [targets[i] for i in order], targets
+                for i, (n, y) in enumerate(targets[:3]):
+                    hits = doc[n].search_for(titles[i])
+                    assert hits and any(-4 < box.y0-y < 65 for box in hits), (targets, hits)
+                for n, page in enumerate(doc):
+                    with export("one.pdf", "--page", str(n+1)) as one:
+                        assert page.get_pixmap().digest == one[0].get_pixmap().digest
+                        local = [link for link in page.get_links() if link.get("page") == n]
+                        assert len(local) == sum(link.get("page") == 0 for link in one[0].get_links())
