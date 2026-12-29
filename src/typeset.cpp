@@ -391,6 +391,33 @@ std::vector<Box> block_boxes(const Block &b, int width, int base, int capacity,
   return out;
 }
 
+// One row of panels is indivisible. At smaller widths reflow into more rows.
+std::vector<Box> panel_rows(const Document &doc, size_t start, int width,
+                            int base, int capacity) {
+  const int count = doc.blocks.at(start).component.panelCount;
+  int columns = std::min(count, std::max(1, (width + base) / (15 * base)));
+  if (count == 4 && columns == 3)
+    columns = 2;
+  std::vector<Box> rows;
+  for (int i = 0; i < count; i += columns) {
+    const int n = std::min(count - i, columns);
+    const int pitch = (width + base) / columns;
+    Box row{{}, 0, base / 2, false};
+    for (int col = 0; col < n; ++col) {
+      auto &panel = doc.blocks.at(start + i + col);
+      auto items = block_boxes(panel, pitch - base, base, capacity, true);
+      auto &box = items.front();
+      box.children.front().anchor = panel.component.anchor;
+      row.height = std::max(row.height, box.height);
+      for (auto &child : box.children) {
+        child.x += col * pitch + (columns - n) * pitch / 2;
+        row.children.push_back(std::move(child));
+      }
+    }
+    rows.push_back(std::move(row));
+  }
+  return rows;
+}
 } // namespace
 Layout typeset(const Document &doc, Profile p) {
   auto [w, h] = p.target;
@@ -406,6 +433,13 @@ Layout typeset(const Document &doc, Profile p) {
     auto &b = doc.blocks[index];
     bool front =
         b.level == 1 || (b.role > Role::normal && b.role < Role::reference);
+    if (b.component.panelCount) {
+      auto rows = panel_rows(doc, index, width, base, bottom - m);
+      for (auto &row : rows)
+        body.append(std::move(row));
+      index += b.component.panelCount - 1;
+      continue;
+    }
     auto rows = block_boxes(b, front ? full : width, base, bottom - m,
                             index + 1 == doc.blocks.size() ||
                                 doc.blocks[index + 1].role != Role::tableRow);

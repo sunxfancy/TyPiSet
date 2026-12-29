@@ -137,7 +137,8 @@
           group=part.group;
           env=add(parent,part.tag,group.anchor?{id:group.anchor,ref:group.anchor}:{});
         }
-        const n=add(env,part.kind==='text'||part.kind==='emphasis'?'p':part.kind,{},text);
+        if(part.sub)destinations.add(part.sub);
+        const n=add(env,part.kind==='text'||part.kind==='emphasis'?'p':part.kind,part.sub?{id:part.sub,ref:part.sub}:{},text);
         rows.push({n,prefix:part.prefix,at});continue;
       }
       if(!text.startsWith('|'))table=false;

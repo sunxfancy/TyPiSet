@@ -24,6 +24,7 @@
     },
     image:(path,text,{width=100,crop=null,top=false}={})=>
       ({...node('image',text),path,width,crop,top}),
+    panel:(path,text,options)=>({...node('image',text),path,width:100,panel:options}),
     code: text => node('code',text),
     equation: tex => node('equation',tex),
   });
@@ -196,8 +197,9 @@
         const reference=[config.label,number].filter(Boolean).join(' ')||title;
         if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
         const input={readTable,form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
-        const nodes=cmd.parse(Object.freeze(input),emit);
+        let nodes=cmd.parse(Object.freeze(input),emit);
         check(Array.isArray(nodes)&&nodes.length>0,'Parser must return a non-empty node array');
+        if(nodes[0]?.panel)nodes=[emit.heading(nodes[0].panel.caption),...nodes];
         if(anchor&&nodes.some(item=>item?.type==='thead')){
           const rows=nodes.filter(item=>['thead','tr'].includes(item?.type))
             .map(item=>Object.freeze(item.text.slice(1,-1).split('|').map(v=>v.trim())));
@@ -210,9 +212,15 @@
           const fields=['\x1e'+item.type,cmd.id,index?'':anchor,item.indent];
           if(item.type==='image'){
             check(plain(item.path),'Expected image path');
-            fields.push(item.path,[item.width,item.top?1:0,0,0,...(item.crop||[0,0,0,0])].join(' '));
+            const p=item.panel;
+            if(p){
+              check(/^[\w:.-]{1,96}$/.test(p.id)&&!labels.has(p.id),'Invalid or duplicate anchor '+p.id);
+              labels.set(p.id,p.reference);
+              fields[2]=p.id;
+            }
+            fields.push(item.path,[item.width,item.top?1:0,p?p.index+1:0,p?p.count:0,...(item.crop||[0,0,0,0])].join(' '));
           }
-          parts.push({at,text,group:input,tag:cmd.id.split('.')[1],kind:item.type,prefix:[...fields,''].join('\t')});
+          parts.push({at,text,sub:item.panel?.id,group:input,tag:cmd.id.split('.')[1],kind:item.type,prefix:[...fields,''].join('\t')});
         }
       }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
     }
