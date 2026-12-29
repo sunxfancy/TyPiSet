@@ -182,3 +182,7 @@ Weight and slant cascade independently. Use `term { font-weight: bold; font-styl
 ### Paragraph breaks
 
 Both templates use `orphans: 2; widows: 3;` in print body paragraphs. A split leaves at least two lines at the foot of the old column and three at the top of the next column or page. At 360 pt and below the templates reduce `widows` to 2. Both properties inherit, default to 2 and accept integers from 1 to 255. When no permitted break fits even an empty column, the engine relaxes these constraints to keep the text moving.
+
+### Citing several works together
+
+Write `[@knuth1984; @knuth1997]` or use commas between keys. The numeric style displays separate linked numbers such as [1], [2]. With `@cite-style author-year` the same group produces (Knuth, 1984; Knuth, 1997). Repeated keys within one group appear once, in input order. Each work retains its own `ref[target="knuth1984"]` styling and destination. A group accepts up to 256 entries. Keep narrative forms such as `[+@knuth1984]` separate.

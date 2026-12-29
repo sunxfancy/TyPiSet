@@ -137,11 +137,17 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   const emit = rows.map(({raw,n,owner,prefix='',at,packageNode})=>{
     if(raw!==undefined)return ()=>[owner?.nodeId??0,'',raw];
     const spans=[];
+    let groupedYear=false;
     function render(id,value,tag='ref',args='',key=id) {
       if(!id && args && Object.hasOwn(args,'id')) {
         check(/^[-\w:.]{1,96}$/.test(args.id),'line '+at+': Invalid XML id');
         check(!ids.has(args.id),'line '+at+': Duplicate anchor '+args.id);
         ids.add(args.id);
+      }
+      if(groupedYear && key==='bib:'+id) {
+        const prefix='[@'+id+']';
+        check(value.startsWith(prefix+'(')&&value.endsWith(')'), 'line '+at+': invalid citation label');
+        value=prefix+value.slice(prefix.length+1,-1);
       }
       const child=add(n,tag,id?{target:id,ref:id}:(args||{}),value,true);
       spans.push({child,value,key});
@@ -174,14 +180,35 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
           }
         return reference(id);
       });
+    // Delegate each item to the ordinary citation renderer. This preserves
+    // first-use numbering, locale, CSS targets and one link per cited work.
+    function groupedProse(source) {
+      if(!source.includes('[@') && !source.includes('[+@'))return prose(source);
+      const groups=/\[\+?@[^\[\]]*\]/g;
+      let out='', cursor=0, match;
+      while((match=groups.exec(source))) {
+        const raw=match[0];
+        if(!/[,;]/.test(raw))continue;
+        const items=raw.slice(1,-1).split(/[,;]/).map(item=>item.trim());
+        check(items.length<=256 && items.every(item=>/^@[\w:.-]{1,92}$/.test(item)),
+              'line '+at+': invalid citation group');
+        out+=prose(source.slice(cursor,match.index));
+        groupedYear=citationStyle==='author-year';
+        const labels=[...new Set(items)].map(item=>prose('['+item+']'));
+        out+=groupedYear?'('+labels.join('; ')+')':labels.join(', ');
+        groupedYear=false;
+        cursor=groups.lastIndex;
+      }
+      return out+prose(source.slice(cursor));
+    }
     const rawText=['aligned','code','drawing','equation','reference','thead','tr'].includes(n.tag);
     // A package has already parsed its body. Do not treat its text as XML input.
-    const text=rawText ? n.text : packageNode ? prose(n.text) :
+    const text=rawText ? n.text : packageNode ? scanInline(n.text,at,false).map(p=>p.math?p.text:groupedProse(p.text)).join('') :
       scanInline(n.text,at,true).map(part => {
         if(part.math)return part.text;
         if(part.reference)return reference(part.text);
         if(part.tag)return render('',part.text,part.tag,part.attrs);
-        return prose(part.text);
+        return groupedProse(part.text);
       }).join('');
     return ()=>{
       const content=text.replace(/\x0b(\d+)\x0c/g,(_,index)=>{

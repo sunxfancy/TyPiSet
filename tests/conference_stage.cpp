@@ -199,3 +199,51 @@ TEST_CASE("forced after breaks: a byline boundary survives author grouping") {
     CHECK(pages.front().at(2).text == "Bob");
     CHECK(pages.back().front().text.find("Method") != std::string::npos);
 }
+
+TEST_CASE("paper citations: groups preserve numbering, links and per-key emphasis") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(ref[target="a"]{font-weight:bold;})";
+    auto doc = decode(encode(compile("@article\n# Title\nSee [@b; @a; @b] and [@a,@c].\n"
+                                     "@ref a Alpha\n@ref b Beta\n@ref c Gamma",
+                                     "",
+                                     sheet)));
+    const auto& line = doc.blocks.at(1);
+    CHECK(line.text == "See [1], [2] and [2], [3].");
+    CHECK(line.links.size() == 4);
+    CHECK(line.links.at(0).target == "bib:b");
+    CHECK(line.links.at(1).target == "bib:a");
+    CHECK(line.links.at(3).target == "bib:c");
+    CHECK(line.appearance.spans.size() == 2);
+    CHECK(doc.blocks.at(3).text == "[1] Beta");
+    CHECK(doc.blocks.at(5).text == "[3] Gamma");
+    CHECK(pdf(layout(doc, {240, 400})).find("/Dest [") != std::string::npos);
+}
+
+TEST_CASE("paper citations: grouped author-year labels have independent link spans") {
+    using namespace typiset;
+    PackageSource bib{"work.bib",
+                      "@book{a,author={Knuth, Donald E.},title={Alpha},year=1984}\n"
+                      "@book{b,author={Hopper, Grace},title={Beta},year=1952}",
+                      true};
+    auto doc = compile(
+        "@article\n@cite-style author-year\n# Test\nSee [@a; @b] and [@b].", "", {}, {}, {bib});
+    const auto& line = doc.blocks.at(1);
+    CHECK(line.text == "See (Knuth, 1984; Hopper, 1952) and (Hopper, 1952).");
+    CHECK(line.links.size() == 3);
+    const auto& second = line.links.at(1);
+    CHECK(line.text.substr(second.start, second.end - second.start) == "Hopper, 1952");
+    for (auto bad : {"[@a;]", "[@a, b]", "[@a; @missing]", "[+@a; @b]", "[@a,,@b]"}) {
+        bool failed = false;
+        try {
+            compile(std::string("@article\n@cite-style author-year\n# Test\n") + bad,
+                    "",
+                    {},
+                    {},
+                    {bib});
+        } catch (const std::runtime_error&) {
+            failed = true;
+        }
+        CHECK(failed);
+    }
+}
