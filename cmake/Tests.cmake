@@ -1,0 +1,86 @@
+# Include at the project root so CTest writes artifacts in the build root.
+set(sample "${PROJECT_SOURCE_DIR}/examples")
+set(TYPISET_CFF_FONTS "" CACHE PATH "Directory with the Adobe CFF sample fonts")
+set(TYPISET_SCRIPT_FONTS "" CACHE PATH "Directory with the Noto script sample fonts")
+set(TYPISET_TEST_FONT "" CACHE FILEPATH "Optional TrueType font for Chinese tests")
+
+add_executable(typiset_tests tests/pipeline.cpp tests/unicode.cpp)
+target_link_libraries(typiset_tests PRIVATE typiset_compiler zeroerr harfbuzz)
+target_compile_definitions(typiset_tests PRIVATE TYPISET_EXAMPLES="${sample}")
+if(MSVC)
+  target_compile_options(typiset_tests PRIVATE /utf-8)
+endif()
+
+# Compile once per document. The fixture also works with filtered or parallel runs.
+function(typiset_test_document name phone)
+  set(compile_test "compile_${name}")
+  if(name STREQUAL "math")
+    set(compile_test math_document)
+  endif()
+  add_test(NAME ${compile_test} COMMAND typiset build
+    "${sample}/${name}.md" "${name}.typs" ${ARGN})
+  set_tests_properties(${compile_test} PROPERTIES FIXTURES_SETUP ${name})
+  foreach(size IN ITEMS 595x842 ${phone})
+    add_test(NAME ${name}_${size} COMMAND typiset export
+      "${name}.typs" "${name}-${size}.pdf" --target ${size} --format pdf)
+    set_tests_properties(${name}_${size} PROPERTIES FIXTURES_REQUIRED ${name})
+  endforeach()
+endfunction()
+
+# Each optional font suite enables both unit and end-to-end coverage.
+if(TYPISET_CFF_FONTS)
+  target_compile_definitions(typiset_tests PRIVATE TYPISET_CFF_FONTS="${TYPISET_CFF_FONTS}")
+  typiset_test_document(outlines 300x640
+    --style "${sample}/outlines.scss"
+    --font "${TYPISET_CFF_FONTS}/SourceHanSansCN-Regular.otf"
+    --font "${TYPISET_CFF_FONTS}/SourceSerif4-Regular.otf"
+    --font-italic "${TYPISET_CFF_FONTS}/SourceSerif4-It.otf")
+endif()
+if(TYPISET_SCRIPT_FONTS)
+  target_compile_definitions(typiset_tests PRIVATE TYPISET_SCRIPT_FONTS="${TYPISET_SCRIPT_FONTS}")
+  typiset_test_document(scripts 300x640
+    --style "${sample}/scripts.scss"
+    --font "${TYPISET_SCRIPT_FONTS}/NotoSerif.ttf"
+    --font "${TYPISET_SCRIPT_FONTS}/NotoSerifSC.ttf"
+    --font "${TYPISET_SCRIPT_FONTS}/NotoSansArabic.ttf"
+    --font "${TYPISET_SCRIPT_FONTS}/NotoSansHebrew.ttf"
+    --font "${TYPISET_SCRIPT_FONTS}/NotoSansDevanagari.ttf"
+    --font-italic "${TYPISET_SCRIPT_FONTS}/NotoSerifItalic.ttf"
+    --font-bold "${TYPISET_SCRIPT_FONTS}/NotoSerif.ttf"
+    --font-bold "${TYPISET_SCRIPT_FONTS}/NotoSerifSC.ttf")
+endif()
+if(TYPISET_TEST_FONT)
+  target_compile_definitions(typiset_tests PRIVATE TYPISET_TEST_FONT="${TYPISET_TEST_FONT}")
+  typiset_test_document(chinese 280x540
+    --style "${sample}/chinese.scss" --font "${TYPISET_TEST_FONT}")
+endif()
+
+add_test(NAME pipeline COMMAND typiset_tests)
+foreach(name IN ITEMS figures grid align proofs steps measurements ions refs listings flow)
+  typiset_test_document(${name} 280x540)
+endforeach()
+foreach(name IN ITEMS engineering methods lab)
+  typiset_test_document(${name} 280x540 --style "${sample}/${name}.scss")
+endforeach()
+typiset_test_document(linked 280x540 --style "${sample}/linked.scss" --bib "${sample}/references.bib")
+typiset_test_document(citations 280x540 --bib "${sample}/references.bib")
+typiset_test_document(domains 280x540 --package "${sample}/stats.js" --style "${sample}/domains.scss")
+typiset_test_document(math 320x600 --script "${sample}/math.js")
+add_test(NAME compile_series COMMAND typiset build "${sample}/series.md" series.typs)
+
+# Compare Sass syntaxes independently of the unstyled paper fixture below.
+foreach(ext IN ITEMS sass scss)
+  add_test(NAME style_${ext} COMMAND typiset build "${sample}/paper.md"
+           ${ext}.typs --style "${sample}/paper.${ext}" --script "${sample}/build.js")
+  set_tests_properties(style_${ext} PROPERTIES FIXTURES_SETUP styles)
+endforeach()
+add_test(NAME style_equivalence COMMAND ${CMAKE_COMMAND} -E compare_files sass.typs scss.typs)
+set_tests_properties(style_equivalence PROPERTIES FIXTURES_REQUIRED styles)
+add_test(NAME compile_sample COMMAND typiset build "${sample}/paper.md"
+         paper.typs --script "${sample}/build.js")
+set_tests_properties(compile_sample PROPERTIES FIXTURES_SETUP paper)
+foreach(size IN ITEMS 595x842 320x600)
+  add_test(NAME export_${size} COMMAND typiset export paper.typs
+           ${size}.pdf --target ${size} --format pdf)
+  set_tests_properties(export_${size} PROPERTIES FIXTURES_REQUIRED paper)
+endforeach()

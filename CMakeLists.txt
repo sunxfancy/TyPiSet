@@ -1,211 +1,60 @@
 cmake_minimum_required(VERSION 3.28)
 project(TyPiSet VERSION 0.1.0 LANGUAGES C CXX)
+
+option(TYPISET_READER_ONLY "Build only the layout engine and export CLI" OFF)
 include(CTest)
-include(FetchContent)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(typiset_engine STATIC src/shaping.cpp src/typeset.cpp src/format.cpp src/layout.cpp src/pdf.cpp)
+include(cmake/Dependencies.cmake)
+
+# Both build modes share the layout engine and the same CLI entry point.
+add_library(typiset_engine STATIC
+  src/format.cpp
+  src/layout.cpp
+  src/pdf.cpp
+  src/shaping.cpp
+  src/typeset.cpp
+)
 target_include_directories(typiset_engine PUBLIC include)
-option(TYPISET_READER_ONLY "Build the standalone renderer and export CLI only" OFF)
-FetchContent_Declare(harfbuzz EXCLUDE_FROM_ALL
-  URL https://codeload.github.com/harfbuzz/harfbuzz/zip/refs/tags/10.4.0
-  URL_HASH SHA256=1af1d03abfef15e556ba7bee2ef3b62643387836affffb66f458ce74dcbeba04)
-if(NOT TYPISET_READER_ONLY)
-  set(HB_BUILD_SUBSET ON CACHE BOOL "" FORCE)
-else()
-  set(HB_BUILD_SUBSET OFF CACHE BOOL "" FORCE)
-endif()
-FetchContent_MakeAvailable(harfbuzz)
-# The core amalgamation already contains these translation units. MSVC
-# extracts both copies when the static subset archive is searched first.
-if(MSVC AND NOT BUILD_SHARED_LIBS AND NOT TYPISET_READER_ONLY)
-  get_target_property(hb_subset_src harfbuzz-subset SOURCES)
-  list(FILTER hb_subset_src EXCLUDE REGEX "(hb-number|hb-ot-cff[12]-table)[.]cc$")
-  set_property(TARGET harfbuzz-subset PROPERTY SOURCES "${hb_subset_src}")
-endif()
-FetchContent_Declare(sheenbidi
-  URL https://codeload.github.com/Tehreer/SheenBidi/zip/refs/tags/v2.6
-  URL_HASH SHA256=52469e167978370e9e27cd9f817ea5aaab70405096036988fa97d06cdeaffe43)
-FetchContent_MakeAvailable(sheenbidi)
-add_library(typiset_bidi STATIC "${sheenbidi_SOURCE_DIR}/Source/SheenBidi.c")
-target_include_directories(typiset_bidi PUBLIC "${sheenbidi_SOURCE_DIR}/Headers")
-target_compile_definitions(typiset_bidi PRIVATE SB_CONFIG_UNITY)
 target_link_libraries(typiset_engine PRIVATE harfbuzz typiset_bidi)
 
+add_executable(typiset src/main.cpp)
 if(TYPISET_READER_ONLY)
-  add_executable(typiset src/main.cpp)
   target_compile_definitions(typiset PRIVATE TYPISET_READER_ONLY)
   target_link_libraries(typiset PRIVATE typiset_engine)
   return()
 endif()
 
-FetchContent_Declare(quickjs EXCLUDE_FROM_ALL
-  URL https://codeload.github.com/quickjs-ng/quickjs/zip/6a9fe9af5ca0bf7c49ae697edef44864272317d1
-  URL_HASH SHA256=bae12d2c4daae37afeb7eab563b9cfaa8bfc4b6cda70a1cf2d494116f634814d)
-FetchContent_MakeAvailable(quickjs)
+# Only the compiler parses Markdown, executes scripts and embeds fonts.
+include(cmake/Native.cmake)
+include(cmake/Resources.cmake)
+typiset_embed_scripts()
+typiset_embed_fonts()
 
-include(Native.cmake)
-add_library(typiset_compiler STATIC src/font_subset.cpp src/article.cpp src/figure.cpp src/math_render.cpp src/math.cpp src/compiler.cpp src/styles.cpp)
-set(MATH_API "")
-foreach(module tools/math-api.js tools/tree.js tools/dsl.js packages/academic.js packages/algorithms.js
-               packages/chemistry.js packages/units.js packages/statistics.js
-               packages/tables.js packages/charts.js packages/flow.js
-               packages/circuit.js packages/sequence.js packages/gantt.js packages/plot.js packages/listings.js packages/refs.js
-               packages/bibliography.js packages/citations.js packages/figures.js packages/align.js)
-  file(READ "${module}" code)
-  string(APPEND MATH_API "${code}\n)TYPISET\" R\"TYPISET(")
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${module}")
-endforeach()
-configure_file(src/math-api.hpp.in generated/math-api.hpp @ONLY)
-target_include_directories(typiset_compiler PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(typiset_compiler PUBLIC typiset_engine PRIVATE qjs native_tex native_sass harfbuzz harfbuzz-subset)
-target_include_directories(typiset_compiler PRIVATE "${stb_SOURCE_DIR}")
+add_library(typiset_compiler STATIC
+  src/article.cpp
+  src/compiler.cpp
+  src/figure.cpp
+  src/font_subset.cpp
+  src/math.cpp
+  src/math_render.cpp
+  src/styles.cpp
+)
+target_include_directories(typiset_compiler PRIVATE
+  "${CMAKE_CURRENT_BINARY_DIR}/generated"
+  "${stb_SOURCE_DIR}"
+)
+target_link_libraries(typiset_compiler
+  PUBLIC typiset_engine
+  PRIVATE qjs native_tex native_sass harfbuzz harfbuzz-subset
+)
 if(MSVC)
   target_compile_options(typiset_compiler PRIVATE /utf-8)
 endif()
-add_executable(typiset src/main.cpp)
 target_link_libraries(typiset PRIVATE typiset_compiler)
 
 if(BUILD_TESTING)
-  FetchContent_Declare(zeroerr EXCLUDE_FROM_ALL
-    URL https://codeload.github.com/sunxfancy/ZeroErr/zip/7f3aa7d09560220ac93a554cbd17e030a5244346
-    URL_HASH SHA256=1f780988d6131e2a6e555f7ad9054bbbd487c460889519feb7b643a3160ff3aa)
-  FetchContent_MakeAvailable(zeroerr)
-  add_executable(typiset_tests tests/pipeline.cpp tests/unicode.cpp)
-  if(MSVC)
-    target_compile_options(typiset_tests PRIVATE /utf-8)
-  endif()
-  set(TYPISET_CFF_FONTS "" CACHE PATH "Directory with the Adobe CFF sample fonts")
-  if(TYPISET_CFF_FONTS)
-    set(f "${TYPISET_CFF_FONTS}")
-    set(ex "${CMAKE_CURRENT_SOURCE_DIR}/examples")
-    target_compile_definitions(typiset_tests PRIVATE TYPISET_CFF_FONTS="${f}")
-    add_test(NAME compile_outlines COMMAND typiset build "${ex}/outlines.md" outlines.typs
-      --style "${ex}/outlines.scss" --font "${f}/SourceHanSansCN-Regular.otf"
-      --font "${f}/SourceSerif4-Regular.otf" --font-italic "${f}/SourceSerif4-It.otf")
-    set_tests_properties(compile_outlines PROPERTIES FIXTURES_SETUP outlines)
-    foreach(size IN ITEMS 595x842 300x640)
-      add_test(NAME outlines_${size} COMMAND typiset export outlines.typs outlines-${size}.pdf --target ${size} --format pdf)
-      set_tests_properties(outlines_${size} PROPERTIES FIXTURES_REQUIRED outlines)
-    endforeach()
-  endif()
-  set(TYPISET_SCRIPT_FONTS "" CACHE PATH "Directory with the Noto script sample fonts")
-  if(TYPISET_SCRIPT_FONTS)
-    set(f "${TYPISET_SCRIPT_FONTS}")
-    set(ex "${CMAKE_CURRENT_SOURCE_DIR}/examples")
-    target_compile_definitions(typiset_tests PRIVATE TYPISET_SCRIPT_FONTS="${f}")
-    add_test(NAME compile_scripts COMMAND typiset build "${ex}/scripts.md" scripts.typs
-      --style "${ex}/scripts.scss" --font "${f}/NotoSerif.ttf" --font "${f}/NotoSerifSC.ttf"
-      --font "${f}/NotoSansArabic.ttf" --font "${f}/NotoSansHebrew.ttf" --font "${f}/NotoSansDevanagari.ttf"
-      --font-italic "${f}/NotoSerifItalic.ttf" --font-bold "${f}/NotoSerif.ttf" --font-bold "${f}/NotoSerifSC.ttf")
-    set_tests_properties(compile_scripts PROPERTIES FIXTURES_SETUP scripts)
-    foreach(size IN ITEMS 595x842 300x640)
-      add_test(NAME scripts_${size} COMMAND typiset export scripts.typs scripts-${size}.pdf --target ${size} --format pdf)
-      set_tests_properties(scripts_${size} PROPERTIES FIXTURES_REQUIRED scripts)
-    endforeach()
-  endif()
-  set(TYPISET_TEST_FONT "" CACHE FILEPATH "Optional TrueType font for Chinese tests")
-  if(TYPISET_TEST_FONT)
-    target_compile_definitions(typiset_tests PRIVATE TYPISET_TEST_FONT="${TYPISET_TEST_FONT}")
-    add_test(NAME compile_chinese COMMAND typiset build "${CMAKE_CURRENT_SOURCE_DIR}/examples/chinese.md" chinese.typs
-      --style "${CMAKE_CURRENT_SOURCE_DIR}/examples/chinese.scss" --font "${TYPISET_TEST_FONT}")
-    set_tests_properties(compile_chinese PROPERTIES FIXTURES_SETUP chinese)
-    foreach(size IN ITEMS 595x842 280x540)
-      add_test(NAME chinese_${size} COMMAND typiset export chinese.typs chinese-${size}.pdf --target ${size} --format pdf)
-      set_tests_properties(chinese_${size} PROPERTIES FIXTURES_REQUIRED chinese)
-    endforeach()
-  endif()
-  target_link_libraries(typiset_tests PRIVATE typiset_compiler zeroerr harfbuzz)
-  add_test(NAME pipeline COMMAND typiset_tests)
-  set(sample "${CMAKE_CURRENT_SOURCE_DIR}/examples")
-  target_compile_definitions(typiset_tests PRIVATE TYPISET_EXAMPLES="${sample}")
-  foreach(paper IN ITEMS figures grid align proofs steps measurements ions)
-    add_test(NAME compile_${paper} COMMAND typiset build "${sample}/${paper}.md" ${paper}.typs)
-    set_tests_properties(compile_${paper} PROPERTIES FIXTURES_SETUP ${paper})
-    foreach(size IN ITEMS 595x842 280x540)
-      add_test(NAME ${paper}_${size} COMMAND typiset export ${paper}.typs ${paper}-${size}.pdf --target ${size} --format pdf)
-      set_tests_properties(${paper}_${size} PROPERTIES FIXTURES_REQUIRED ${paper})
-    endforeach()
-  endforeach()
-  add_test(NAME compile_linked COMMAND typiset build "${sample}/linked.md" linked.typs --style "${sample}/linked.scss" --bib "${sample}/references.bib")
-  set_tests_properties(compile_linked PROPERTIES FIXTURES_SETUP linked)
-  foreach(size IN ITEMS 595x842 280x540)
-    add_test(NAME linked_${size} COMMAND typiset export linked.typs linked-${size}.pdf --target ${size} --format pdf)
-    set_tests_properties(linked_${size} PROPERTIES FIXTURES_REQUIRED linked)
-  endforeach()
-  add_test(NAME compile_citations COMMAND typiset build "${sample}/citations.md" citations.typs --bib "${sample}/references.bib")
-  set_tests_properties(compile_citations PROPERTIES FIXTURES_SETUP citations)
-  foreach(size IN ITEMS 595x842 280x540)
-    add_test(NAME citations_${size} COMMAND typiset export citations.typs citations-${size}.pdf --target ${size} --format pdf)
-    set_tests_properties(citations_${size} PROPERTIES FIXTURES_REQUIRED citations)
-  endforeach()
-  add_test(NAME compile_refs COMMAND typiset build "${sample}/refs.md" refs.typs)
-  set_tests_properties(compile_refs PROPERTIES FIXTURES_SETUP refs)
-  foreach(size IN ITEMS 595x842 280x540)
-    add_test(NAME refs_${size} COMMAND typiset export refs.typs refs-${size}.pdf --target ${size} --format pdf)
-    set_tests_properties(refs_${size} PROPERTIES FIXTURES_REQUIRED refs)
-  endforeach()
-  add_test(NAME compile_listings COMMAND typiset build "${sample}/listings.md" listings.typs)
-  set_tests_properties(compile_listings PROPERTIES FIXTURES_SETUP listings)
-  foreach(size IN ITEMS 595x842 280x540)
-    add_test(NAME listings_${size} COMMAND typiset export listings.typs listings-${size}.pdf --target ${size} --format pdf)
-    set_tests_properties(listings_${size} PROPERTIES FIXTURES_REQUIRED listings)
-  endforeach()
-  add_test(NAME compile_engineering COMMAND typiset build "${sample}/engineering.md" engineering.typs --style "${sample}/engineering.scss")
-  set_tests_properties(compile_engineering PROPERTIES FIXTURES_SETUP engineering)
-  foreach(size IN ITEMS 595x842 280x540)
-    add_test(NAME engineering_${size} COMMAND typiset export engineering.typs engineering-${size}.pdf --target ${size} --format pdf)
-    set_tests_properties(engineering_${size} PROPERTIES FIXTURES_REQUIRED engineering)
-  endforeach()
-  add_test(NAME compile_methods COMMAND typiset build "${sample}/methods.md" methods.typs --style "${sample}/methods.scss")
-  set_tests_properties(compile_methods PROPERTIES FIXTURES_SETUP methods)
-  foreach(size IN ITEMS 595x842 280x540)
-    add_test(NAME methods_${size} COMMAND typiset export methods.typs methods-${size}.pdf --target ${size} --format pdf)
-    set_tests_properties(methods_${size} PROPERTIES FIXTURES_REQUIRED methods)
-  endforeach()
-  add_test(NAME compile_lab COMMAND typiset build "${sample}/lab.md" lab.typs --style "${sample}/lab.scss")
-  add_test(NAME compile_series COMMAND typiset build "${sample}/series.md" series.typs)
-  set_tests_properties(compile_lab PROPERTIES FIXTURES_SETUP lab)
-  foreach(size IN ITEMS 595x842 280x540)
-    add_test(NAME lab_${size} COMMAND typiset export lab.typs lab-${size}.pdf --target ${size} --format pdf)
-    set_tests_properties(lab_${size} PROPERTIES FIXTURES_REQUIRED lab)
-  endforeach()
-  add_test(NAME compile_domains COMMAND typiset build "${sample}/domains.md" domains.typs
-           --package "${sample}/stats.js" --style "${sample}/domains.scss")
-  set_tests_properties(compile_domains PROPERTIES FIXTURES_SETUP domains)
-  foreach(size IN ITEMS 595x842 280x540)
-    add_test(NAME domains_${size} COMMAND typiset export domains.typs domains-${size}.pdf --target ${size} --format pdf)
-    set_tests_properties(domains_${size} PROPERTIES FIXTURES_REQUIRED domains)
-  endforeach()
-  add_test(NAME compile_flow COMMAND typiset build "${sample}/flow.md" flow.typs)
-  set_tests_properties(compile_flow PROPERTIES FIXTURES_SETUP flow)
-  foreach(size IN ITEMS 595x842 280x540)
-    add_test(NAME flow_${size} COMMAND typiset export flow.typs flow-${size}.pdf --target ${size} --format pdf)
-    set_tests_properties(flow_${size} PROPERTIES FIXTURES_REQUIRED flow)
-  endforeach()
-  add_test(NAME math_document COMMAND typiset build "${sample}/math.md"
-           math.typs --script "${sample}/math.js")
-  set_tests_properties(math_document PROPERTIES FIXTURES_SETUP math)
-  foreach(size IN ITEMS 595x842 320x600)
-    add_test(NAME math_${size} COMMAND typiset export math.typs
-             math-${size}.pdf --target ${size} --format pdf)
-    set_tests_properties(math_${size} PROPERTIES FIXTURES_REQUIRED math)
-  endforeach()
-  foreach(ext IN ITEMS sass scss)
-    add_test(NAME style_${ext} COMMAND typiset build "${sample}/paper.md"
-             ${ext}.typs --style "${sample}/paper.${ext}" --script "${sample}/build.js")
-    set_tests_properties(style_${ext} PROPERTIES FIXTURES_SETUP styles)
-  endforeach()
-  add_test(NAME style_equivalence COMMAND ${CMAKE_COMMAND} -E compare_files sass.typs scss.typs)
-  set_tests_properties(style_equivalence PROPERTIES FIXTURES_REQUIRED styles)
-  add_test(NAME compile_sample COMMAND typiset build "${sample}/paper.md"
-           paper.typs --script "${sample}/build.js")
-  set_tests_properties(compile_sample PROPERTIES FIXTURES_SETUP paper)
-  foreach(size IN ITEMS 595x842 320x600)
-    add_test(NAME export_${size} COMMAND typiset export paper.typs
-             ${size}.pdf --target ${size} --format pdf)
-    set_tests_properties(export_${size} PROPERTIES FIXTURES_REQUIRED paper)
-  endforeach()
+  include(cmake/Tests.cmake)
 endif()
