@@ -19,7 +19,35 @@ function numericAxis(values, start, end) {
   return {project, ticks:ticks.map((v,i) => [project(v), names[i]])};
 }
 
-function scatter(points, comparison, n) {
+function logAxis(values, start, end) {
+  if (values.some(value => !(value > 0)))
+    throw Error('Logarithmic scatter coordinates must be positive');
+  const logs = values.map(value => Math.log10(value));
+  let low = Math.min(...logs), high = Math.max(...logs);
+  if (low === high) {
+    if (Math.min(...values) !== Math.max(...values)) throw Error('Scatter range requires rescaling');
+    low -= 1;
+    high += 1;
+  }
+  const narrow = high-low < 1;
+  if (!narrow) {
+    low = Math.floor(low);
+    high = Math.ceil(high);
+  }
+  const count = narrow ? 4 : Math.min(5, high-low);
+  const position = exponent => Math.round(start + (end-start)*(exponent-low)/(high-low));
+  const ticks = Array.from({length:count+1}, (_,i) => {
+    const exponent = low + (narrow ? i*(high-low)/count : Math.round(i*(high-low)/count));
+    const label = !narrow && Math.abs(exponent)>3 ? '1e'+exponent
+      : String(Number((10 ** exponent).toPrecision(4)));
+    return [position(exponent), label];
+  });
+  if (new Set(ticks.map(t => t[1])).size !== ticks.length)
+    throw Error('Scatter ticks require rescaling');
+  return {project:value => position(Math.log10(value)), ticks};
+}
+
+function scatter(points, comparison, n, scale) {
   const xs = points.map(([token]) => {
     const value = Number(token);
     if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(token) ||
@@ -28,8 +56,10 @@ function scatter(points, comparison, n) {
     return value;
   });
   const ys = points.map(point => point[1]);
-  const x = numericAxis(xs, 64, 368);
-  const y = numericAxis(comparison ? ys.concat(comparison.values) : ys, 158, 16);
+  const horizontal = scale === 'log-x' || scale === 'log-log' ? logAxis : numericAxis;
+  const vertical = scale === 'log-y' || scale === 'log-log' ? logAxis : numericAxis;
+  const x = horizontal(xs, 64, 368);
+  const y = vertical(comparison ? ys.concat(comparison.values) : ys, 158, 16);
   const draw = [];
   for (const [pos,label] of x.ticks)
     draw.push(['grid',pos,16,pos,158], ['text',pos,174,48,label]);
@@ -55,6 +85,14 @@ function scatter(points, comparison, n) {
 function series(kind){
   return {label:'Chart',counter:'chart',document:true,
     parse({body,title,reference,readTable,readTableGroups},n){
+      let scale = 'linear';
+      if (kind === 'scatter' && /^scale\s*:/i.test(body.trim())) {
+        const lines = body.trim().split('\n');
+        scale = lines.shift().split(/^[^:]*:/)[1].trim().toLowerCase();
+        if (!['linear','log-x','log-y','log-log'].includes(scale))
+          throw Error('Expected scatter scale: linear, log-x, log-y or log-log');
+        body = lines.join('\n');
+      }
       const source=/^from\s+#([\w:.-]+?)\s*:\s*(.+?)\s*->\s*(.+)$/.exec(body.trim());
       let rows=body.trim().split(/\n+/);
       let comparison, tablePoints;
@@ -93,7 +131,7 @@ function series(kind){
       });
       if(kind==='scatter'){
         if(!points.length || points.length>200) throw Error('Expected 1 to 200 scatter points');
-        return [n.heading(reference+(title?'. '+title:'')),scatter(points,comparison,n)];
+        return [n.heading(reference+(title?'. '+title:'')),scatter(points,comparison,n,scale)];
       }
       if(points.length<(kind==='line'?2:1)||points.length>12)throw Error('Expected up to 12 categories and at least two points for a line');
       const values=points.map(p=>p[1]);

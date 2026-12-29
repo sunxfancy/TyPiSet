@@ -834,7 +834,18 @@ markdown;
             assert len(marks) == len(points.splitlines())
             if points.startswith("-2"):
                 assert marks[0].x0 == marks[1].x0 and marks[0].y0 > marks[1].y0
-    for bad in ("A 1", "1e999 1", "1 NaN", "1 2 3", "1 1\n  1.00000000000001 2",
+    for scale in ("log-x", "log-y", "log-log"):
+        source.write_text(f"@import charts\n@scatter\n  scale: {scale}\n  1 1\n  10 10\n  100 100", encoding="utf8")
+        subprocess.run([cli, "build", source, book, "--style", mixed.with_name("ieee.scss")], check=True)
+        with export("280x540", "log.pdf") as doc:
+            a, b, c = [op["rect"] for op in doc[0].get_drawings() if op["type"] == "f"]
+            for axis, logarithmic in (("x0", scale != "log-y"), ("y0", scale != "log-x")):
+                lo, mid, hi = [getattr(r, axis) for r in (a, b, c)]
+                assert abs((mid-lo)/(hi-lo) - (0.5 if logarithmic else 1/11)) < .01
+            with export("280x540", "log-page.pdf", "--page", "1") as one:
+                assert one[0].get_pixmap().digest == doc[0].get_pixmap().digest
+    for bad in ("scale: log-x\n  0 1", "scale: log-y\n  1 -2", "scale: ln\n  1 2",
+                "A 1", "1e999 1", "1 NaN", "1 2 3", "1 1\n  1.00000000000001 2",
                 "\n  ".join(f"{i} 1" for i in range(201))):
         source.write_text("@import charts\n@scatter\n  " + bad, encoding="utf8")
         assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
