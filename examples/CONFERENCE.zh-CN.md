@@ -426,3 +426,7 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 导入 `tables` 和 `charts`，在 `@bars` 或 `@line` 中写 `from #times: Batch -> Serial.P50, Parallel.P50`。两组数据共用纵轴，分别显示图例标记。列名重复时用 `组名.列名`，完全匹配的列名优先。单系列也能按组名取列。两列必须不同且为数值列。横轴按表中类别的顺序等距排列。折线图支持 2 至 12 个类别，柱状图支持 1 至 12 个类别。见[耗时对比](compare-series.md)。
 
 JavaScript 解析器可调用 `readTableGroups(id)` 获取与数据列一一对应的只读组名数组。没有分组时返回 `undefined`。`readTable(id)` 的第一行仍为列名。
+
+### 散点图
+
+导入 `charts`，在 `@scatter` 下缩进书写 `x y` 坐标，每行一对。也可用 `from #samples: Time -> Probe A, Probe B` 从前面的表格取一组或两组数值。两轴均为线性坐标，所有系列共用坐标范围。横坐标可以重复。需要等距类别时使用 `@line`。建议在标题或图注里标明单位。每组支持 1 至 200 个点。若数据跨度相对偏移量太小，或刻度文字太宽，请换算单位或减去基准值。参见[不等间隔采样](scatter.md)。

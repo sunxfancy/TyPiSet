@@ -806,3 +806,35 @@ markdown;
         source.write_text(comparison.read_text(encoding="utf8").replace(
             "Serial.P50, Parallel.P50", invalid), encoding="utf8")
         assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
+
+
+    # Numeric positions, unlike category slots, preserve irregular sample intervals.
+    for venue in ("ieee", "acm"):
+        subprocess.run([cli, "build", mixed.with_name("scatter.md"), book,
+                        "--style", mixed.with_name(venue + ".scss")], check=True)
+        for target in ("612x792", "280x540"):
+            with export(target, "scatter.pdf") as doc:
+                marks = [op["rect"] for page in doc for op in page.get_drawings()
+                         if op["type"] in ("f", "fs") and op["rect"].height > 2]
+                assert len(marks) == 17, marks
+                for series in (marks[:5], marks[7:12], marks[12:]):
+                    x = [rect.x0 for rect in series]
+                    for pos, seconds in zip(x, (0, 1, 2, 5, 10)):
+                        assert abs(pos - (x[0] + (x[-1]-x[0])*seconds/10)) < 1
+                assert marks[4].contains(marks[11])
+                assert abs(marks[13].y0 - marks[14].y0) < 0.1
+                for i, page in enumerate(doc):
+                    with export(target, "scatter-page.pdf", "--page", str(i+1)) as one:
+                        assert page.get_pixmap().digest == one[0].get_pixmap().digest
+    for points in ("-2 -4\n  -2 4", "1e-3,0\n  2e-3,0", "0 0"):
+        source.write_text("@import charts\n@scatter\n  " + points, encoding="utf8")
+        subprocess.run([cli, "build", source, book], check=True)
+        with export("280x540", "constant.pdf") as doc:
+            marks = [op["rect"] for op in doc[0].get_drawings() if op["type"] == "f"]
+            assert len(marks) == len(points.splitlines())
+            if points.startswith("-2"):
+                assert marks[0].x0 == marks[1].x0 and marks[0].y0 > marks[1].y0
+    for bad in ("A 1", "1e999 1", "1 NaN", "1 2 3", "1 1\n  1.00000000000001 2",
+                "\n  ".join(f"{i} 1" for i in range(201))):
+        source.write_text("@import charts\n@scatter\n  " + bad, encoding="utf8")
+        assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0

@@ -426,3 +426,7 @@ Place `groups: Input | Serial | > | Parallel | >` after optional `widths:` and b
 Import `tables` and `charts`. Inside `@bars` or `@line`, write `from #times: Batch -> Serial.P50, Parallel.P50`. The two series share a vertical scale and have separate legend markers. Use `Group.Column` when column labels repeat. An exact column name takes precedence. One series also accepts qualified names. Both measures must be numeric and refer to different columns. Categories follow table order at equal horizontal intervals. A line requires 2–12 categories, bars 1–12. See [runtime comparison](compare-series.md).
 
 A JavaScript parser receives `readTableGroups(id)` alongside `readTable(id)`. The former returns a frozen array with one expanded group name per column, or `undefined` without a grouping row. The latter still starts with column names.
+
+### Scatter plots
+
+Import `charts` and write `@scatter` followed by indented `x y` pairs, one per line. Alternatively use `from #samples: Time -> Probe A, Probe B` for one or two numeric series from a preceding table. The axes are linear and share the full data range. Repeated x values are valid. Use `@line` for equally spaced categories. Include units in the title or caption. Each series accepts 1–200 points. Rescale the input if the range is too small relative to its offset or tick labels are too wide. See [irregular sampling](scatter.md).

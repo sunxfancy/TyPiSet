@@ -1,3 +1,56 @@
+// Bound the tick count even when the data are nearly constant at a large offset.
+function numericAxis(values, start, end) {
+  let min = Math.min(...values), max = Math.max(...values);
+  if (min === max) {
+    const radius = Math.abs(min) * .1 || 1;
+    min -= radius;
+    max += radius;
+  }
+  const rough = (max - min) / 4;
+  const unit = 10 ** Math.floor(Math.log10(rough));
+  const step = unit * [1, 2, 2.5, 5, 10].find(factor => factor * unit >= rough);
+  const low = Math.floor(min / step), high = Math.ceil(max / step);
+  if (!Number.isSafeInteger(low) || !Number.isSafeInteger(high) || high <= low || high-low > 6)
+    throw Error('Scatter range requires rescaling');
+  const ticks = Array.from({length:high-low+1}, (_,i) => (low+i)*step);
+  const names = ticks.map(value => String(Number(value.toPrecision(10))));
+  if (new Set(names).size !== names.length) throw Error('Scatter ticks require rescaling');
+  const project = value => Math.round(start + (end-start)*(value/step-low)/(high-low));
+  return {project, ticks:ticks.map((v,i) => [project(v), names[i]])};
+}
+
+function scatter(points, comparison, n) {
+  const xs = points.map(([token]) => {
+    const value = Number(token);
+    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(token) ||
+        !Number.isFinite(value) || Math.abs(value)>1e100)
+      throw Error('Expected numeric scatter coordinate: '+token);
+    return value;
+  });
+  const ys = points.map(point => point[1]);
+  const x = numericAxis(xs, 64, 368);
+  const y = numericAxis(comparison ? ys.concat(comparison.values) : ys, 158, 16);
+  const draw = [];
+  for (const [pos,label] of x.ticks)
+    draw.push(['grid',pos,16,pos,158], ['text',pos,174,48,label]);
+  for (const [pos,label] of y.ticks)
+    draw.push(['grid',64,pos,368,pos], ['text',29,pos,54,label]);
+  draw.push(['line',64,16,64,158], ['line',64,158,368,158]);
+  function marks(values, kind, radius) {
+    values.forEach((v,i) => {
+      const a=x.project(xs[i]), b=y.project(v);
+      draw.push([kind,a-radius,b-radius,a+radius,b+radius]);
+    });
+  }
+  if (comparison) {
+    marks(comparison.values,'diamond',6);
+    draw.push(['fill',55,195,63,203], ['text',140,199,142,comparison.keys[0]],
+              ['diamond',224,193,236,205], ['text',310,199,142,comparison.keys[1]]);
+  }
+  marks(ys,'fill',3);
+  return n.drawing(400,comparison ? 214 : 188,draw);
+}
+
 // Coordinates are in a local viewport. Only geometry and labels reach the reader.
 function series(kind){
   return {label:'Chart',counter:'chart',document:true,
@@ -38,6 +91,10 @@ function series(kind){
           throw Error('Expected label: number in '+line);
         return [m[1].trim(),Number(m[2])];
       });
+      if(kind==='scatter'){
+        if(!points.length || points.length>200) throw Error('Expected 1 to 200 scatter points');
+        return [n.heading(reference+(title?'. '+title:'')),scatter(points,comparison,n)];
+      }
       if(points.length<(kind==='line'?2:1)||points.length>12)throw Error('Expected up to 12 categories and at least two points for a line');
       const values=points.map(p=>p[1]);
       const extent=comparison?values.concat(comparison.values):values;
@@ -97,4 +154,4 @@ function series(kind){
     }
   };
 }
-export default {bars:series('bars'),line:series('line')};
+export default {bars:series('bars'),line:series('line'),scatter:series('scatter')};
