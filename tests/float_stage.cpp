@@ -74,3 +74,27 @@ TEST_CASE("float deferral fills a hole but never crosses a forced break") {
     body.place(lines, 2, 3, 0, 0, 100, 200);
     CHECK(lines.back().text == "Graph");
 }
+
+TEST_CASE("composite table carries its conditional trailing break to the next paragraph") {
+    using namespace typiset;
+    Stylesheet styles;
+    styles.css = R"(table { break-after:page; }
+        @media (max-width:300pt) {table {break-after:auto; break-inside:avoid;}})";
+    const auto doc = decode(encode(compile("@import tables\n@article\n# Test\nBefore.\n\n@table #t "
+                                           "Counts\n  Name|Rank\n  A|1\n  B|2\n\nFollowing.",
+                                           "",
+                                           styles)));
+    for (Target target : {Target{280, 540}, Target{420, 600}}) {
+        const auto out = layout(doc, target);
+        CHECK(out.pages.size() == (target.width > 300 ? 2u : 1u));
+        bool lastCell = false, following = false;
+        for (const auto& line : out.pages.front()) {
+            lastCell |= line.text == "B";
+        }
+        for (const auto& line : out.pages.back()) {
+            following |= line.text.starts_with("Following");
+        }
+        CHECK(lastCell);
+        CHECK(following);
+    }
+}

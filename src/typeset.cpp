@@ -1318,6 +1318,17 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             caption = body.size();
             caption_command = doc.blocks[index].component.command;
         }
+        // Composite renderers consume several source blocks at once. The
+        // environment boundary lives on the last one, even after packing.
+        auto finish_group = [&](size_t last) {
+            Block tailScratch{};
+            const auto& tail =
+                resolve_style(doc.blocks[last], profile.target, tailScratch).appearance;
+            const int policy = std::max({afterPolicy, tail.breakAfter, tail.groupAfter});
+            previousBreak = std::max(0, policy - 1);
+            body.avoid_breaks(groupStart, style.groupKeep != 0, policy == 1 || tail.groupKeep == 2);
+            index = last;
+        };
         const int trackWidth = spanning ? page.content_width : page.column_width;
         if (block.component.style == NodeStyle::aligned) {
             auto end = index + 1;
@@ -1327,7 +1338,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                 ++end;
             }
             aligned_boxes(body, doc.blocks, index, end, trackWidth, page.profile.size);
-            index = end - 1;
+            finish_group(end - 1);
             continue;
         }
         if (block.role == Role::tableHead && !block.component.command.empty()) {
@@ -1349,7 +1360,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             body.append_table(
                 std::move(table), std::max(6, page.profile.size - 2), page.available_height);
             body.float_group(groupStart, block.appearance.floating, page.available_height);
-            index = end - 1;
+            finish_group(end - 1);
             continue;
         }
         if (block.component.panelCount) {
@@ -1359,7 +1370,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                 body.append(std::move(row));
             }
             body.float_group(groupStart, block.appearance.floating, page.available_height);
-            index += block.component.panelCount - 1;
+            finish_group(index + block.component.panelCount - 1);
             continue;
         }
         auto measure = [&] {

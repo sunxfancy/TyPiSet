@@ -168,6 +168,17 @@ class VBox {
         pendingBreak = std::max(pendingBreak, kind);
     }
 
+    void avoid_breaks(size_t first, bool inside, bool after) {
+        if (inside) {
+            for (size_t i = first; i + 1 < rows.size(); ++i) {
+                rows[i].avoidAfter = true;
+            }
+        }
+        if (after && first < rows.size()) {
+            rows.back().avoidAfter = true;
+        }
+    }
+
     void append(Box box) {
         box.breakBefore = std::max(box.breakBefore, std::exchange(pendingBreak, 0));
         if (!rows.empty()) {
@@ -212,6 +223,7 @@ class VBox {
         group.gap = std::max(3, rows[first].gap);
         group.breakBefore = rows[first].breakBefore;
         group.placement = placement;
+        group.avoidAfter = rows.back().avoidAfter;
         for (size_t i = first; i < rows.size(); ++i) {
             const auto& part = rows[i];
             if (part.noteHeight || (i != first && part.breakBefore)) {

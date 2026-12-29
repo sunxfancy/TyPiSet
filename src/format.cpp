@@ -293,7 +293,10 @@ void validate(const Document& d) {
         if (std::ranges::any_of(a.rules,
                                 [](const StyleRule& r) {
                                     return r.declaration.property != CssDeclaration::columnSpan &&
-                                           r.declaration.property != CssDeclaration::floating;
+                                           r.declaration.property != CssDeclaration::floating &&
+                                           r.declaration.property != CssDeclaration::groupKeep &&
+                                           r.declaration.property != CssDeclaration::groupBefore &&
+                                           r.declaration.property != CssDeclaration::groupAfter;
                                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || b.role == Role::figure || c.style == NodeStyle::drawing)) {
