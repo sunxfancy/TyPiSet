@@ -3,111 +3,12 @@ import {readTag, inlineTags} from './grammar.mjs';
 import {cite} from '../packages/citations.mjs';
 import {smartRefs} from '../packages/refs.mjs';
 
-const hooks = new Map();
+import {compute, rules, marker} from './cascade.mjs';
+export {style} from './cascade.mjs';
+
 function check(ok,msg){if(!ok)throw Error(msg);}
-export function style(name,fn){
-  check(/^[\w-]+$/.test(name)&&typeof fn==='function'&&!hooks.has(name),'Invalid style hook '+name);
-  hooks.set(name,fn);
-}
-const attr=/^\[([\w:-]+)(?:=(?:"([^"]*)"|'([^']*)'|([\w.:-]+)))?\]/;
-function selector(src){
-  let score=[0,0,0], path=[];
-  for(let token of src.trim().replace(/>/g,' > ').split(/\s+/)){
-    if(token==='>'){check(path.length&&path.at(-1),src);path.push(null);continue;}
-    const tests=[];
-    const tag=/^([\w-]+|\*)/.exec(token);
-    if(tag){
-      if(tag[1]!=='*'){score[2]++;tests.push(n=>n.tag===tag[1]);}
-      token=token.slice(tag[0].length);
-    }
-    while(token){
-      const m=/^([#.])([\w-]+)/.exec(token), a=attr.exec(token);
-      const nth=/^:nth-(child|of-type)\((\d+|odd|even)\)/.exec(token);
-      if(m){
-        if(m[1]==='#'){score[0]++;tests.push(n=>n.attrs.id===m[2]);}
-        else {score[1]++;tests.push(n=>(n.attrs.class||'').split(/\s+/).includes(m[2]));}
-      }else if(a){
-        score[1]++;
-        const v=a[2]??a[3]??a[4];
-        tests.push(n=>Object.hasOwn(n.attrs,a[1])&&(v===undefined||n.attrs[a[1]]===v));
-      }else if(nth){
-        score[1]++;
-        tests.push(n=>{
-          const i=nth[1]==='child'?n.index:n.ordinal;
-          return nth[2]==='odd'?i%2:nth[2]==='even'?!(i%2):i===Number(nth[2]);
-        });
-      }else throw Error('Unsupported selector '+src);
-      token=token.slice((m||a||nth)[0].length);
-    }
-    path.push(n=>tests.every(f=>f(n)));
-  }
-  check(path.at(-1)&&path.length<=64,'Invalid selector '+src);
-  function matches(n,i=path.length-1){
-    if(!n||!path[i](n))return false;
-    if(!i)return true;
-    if(!path[i-1])return matches(n.parent,i-2);
-    for(let p=n.parent;p;p=p.parent)if(matches(p,i-1))return true;
-    return false;
-  }
-  return {matches,score};
-}
-function rules(css){
-  const list=[];
-  for(const [,selectors,body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)){
-    const props={};
-    for(const d of body.split(';')){
-      if(!d.trim())continue;
-      const i=d.indexOf(':');
-      props[d.slice(0,i).trim()]=d.slice(i+1).trim();
-    }
-    for(const s of selectors.split(','))list.push({...selector(s),props});
-  }
-  return list.sort((a,b)=>a.score[0]-b.score[0]||a.score[1]-b.score[1]||a.score[2]-b.score[2]);
-}
-function textColor(value){
-  const v=String(value).toLowerCase();
-  const names={black:0,silver:0xc0c0c0,gray:0x808080,grey:0x808080,white:0xffffff,
-    maroon:0x800000,red:0xff0000,purple:0x800080,fuchsia:0xff00ff,green:0x008000,
-    lime:0x00ff00,olive:0x808000,yellow:0xffff00,navy:0x000080,blue:0x0000ff,
-    teal:0x008080,aqua:0x00ffff,orange:0xffa500,rebeccapurple:0x663399};
-  if(Object.hasOwn(names,v))return names[v];
-  if(/^#[\da-f]{3}$/.test(v))return parseInt(v.slice(1).replace(/./g,'$&$&'),16);
-  if(/^#[\da-f]{6}$/.test(v))return parseInt(v.slice(1),16);
-  const rgb=/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/.exec(v);
-  if(rgb&&rgb.slice(1).every(c=>+c<256))return rgb.slice(1).reduce((n,c)=>256*n+(+c),0);
-  throw Error('Unsupported text color '+value);
-}
-function compute(n,list){
-  const props={};
-  for(const rule of list)if(rule.matches(n))Object.assign(props,rule.props);
-  const name=props['typiset-js'];
-  if(name){
-    check(hooks.has(name),'Missing style hook '+name);
-    const result=hooks.get(name)(Object.freeze({tag:n.tag,attrs:Object.freeze({...n.attrs}),
-      index:n.index,ordinal:n.ordinal,text:n.text||''}));
-    check(result&&Object.getPrototypeOf(result)===Object.prototype,'Expected style object');
-    Object.assign(props,result);
-    delete props['typiset-js'];
-  }
-  const s={...n.parent?.style};
-  for(const [k,v] of Object.entries(props)){
-    if(k==='font-weight'&&['normal','bold'].includes(v))s.face=v==='bold'?2:1;
-    else if(k==='font-style'&&['italic','normal'].includes(v))s.face=v==='italic'?3:1;
-    else if(k==='color'&&!n.inline)s.color=textColor(v);
-    else if(k==='text-indent'&&!n.inline&&/^(?:0|\d{1,3}pt)$/.test(v)){
-      check(parseInt(v)<=100,'Invalid text-indent '+v);
-      s.firstIndent=parseInt(v);
-    }
-    else if((k==='font-size'||k==='margin-left')&&/^\d{1,3}pt$/.test(v)&&!n.inline){
-      const num=parseInt(v);
-      check(k==='font-size'?num>=6&&num<=72:num<=256,'Invalid length '+v);
-      s[k==='font-size'?'size':'inset']=num;
-    }else throw Error('Unsupported style on '+n.tag+': '+k+'='+v);
-  }
-  n.style=s;
-}
 export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
-  const list=rules(css), rows=[], ids=new Set(labels.keys());
+  const rows=[], ids=new Set(labels.keys());
   function add(parent,tag,attributes={},text='',inline=false){
     const n={tag,attrs:attributes,parent,text,inline,counts:new Map(),children:[],index:1,ordinal:1};
     if(parent){
@@ -130,7 +31,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   }
   function identify(a,text){
     if(a.ref&&!a.id)a.id=a.ref;
-    if(!a.id)return;
+    if(!Object.hasOwn(a,'id'))return;
+    check(/^[-\w:.]{1,96}$/.test(a.id),'Invalid XML id '+a.id);
     check(!ids.has(a.id),'Duplicate anchor '+a.id);
     ids.add(a.id);labels.set(a.id,a.label||text||a.id);
     a.ref=a.id;
@@ -155,10 +57,10 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     if(!text.startsWith('|'))table=false;
     if(text.startsWith('|')&&text.endsWith('|')){
-      if(!table)add(parent,'table');
+      if(!table)add(parent,'table').rawBlock=true;
       table=true;rows.push({raw:text});para=null;continue;
     }
-    if(text.startsWith('!['))add(parent,'figure');
+    if(text.startsWith('!['))add(parent,'figure').rawBlock=true;
     const bib=/^@ref (\S+) (.+)$/.exec(text);
     if(bib){
       if(article&&/^[\w:.-]{1,92}$/.test(bib[1]))destinations.add('bib:'+bib[1]);
@@ -170,6 +72,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     const start=text.search(/\S/);
     const element=readTag(text,at,start);
+    if(!element && text.startsWith('</',start))throw Error('line '+at+': malformed XML close');
     if(element?.close){
       check(!text.slice(element.end).trim() && stack.at(-1)?.tag===element.name,
             'line '+at+': mismatched XML close '+element.name);
@@ -223,18 +126,19 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     para=null;rows.push({n,prefix,at});
   }
   check(!stack.length,'line '+stack.at(-1)?.line+': unclosed XML element '+stack.at(-1)?.tag);
-  function apply(n){compute(n,list);for(const child of n.children)apply(child);}
-  apply(root);
-  return rows.map(({raw,n,prefix='',at,packageNode})=>{
-    if(raw!==undefined)return raw;
-    const {face=0,size=0,inset=0,color=-1,firstIndent=0}=n.style;
-    const mark=size||face||inset||color!==-1||firstIndent?'\x1d'+[size,face,inset,color,firstIndent].join(' ')+'\t':'';
+  // Construct and validate inline children before any style hook can run.
+  const emit = rows.map(({raw,n,prefix='',at,packageNode})=>{
+    if(raw!==undefined)return ()=>raw;
+    const spans=[];
     function render(id,value,tag='ref',args='',key=id) {
+      if(!id && args && Object.hasOwn(args,'id')) {
+        check(/^[-\w:.]{1,96}$/.test(args.id),'line '+at+': Invalid XML id');
+        check(!ids.has(args.id),'line '+at+': Duplicate anchor '+args.id);
+        ids.add(args.id);
+      }
       const child=add(n,tag,id?{target:id,ref:id}:(args||{}),value,true);
-      compute(child,list);
-      const f=child.style.face;
-      const shown=value&&f&&f!==face?'\x02'+f+value+'\x03':value;
-      return key&&destinations.has(key)?'\x04'+key+'\x05'+shown+'\x06':shown;
+      spans.push({child,value,key});
+      return '\x0b'+(spans.length-1)+'\x0c';
     }
     function reference(id){
       check(labels.has(id),'line '+at+': unknown anchor '+id);
@@ -267,6 +171,24 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     // A package has already parsed its body. Do not treat its text as XML input.
     const text=rawText ? n.text : packageNode ? prose(n.text) :
       inlineTags(n.text,at,prose,render,reference);
-    return mark+prefix+(n.target||'')+text;
-  }).join('\n');
+    return ()=>{
+      const content=text.replace(/\x0b(\d+)\x0c/g,(_,index)=>{
+        const {child,value,key}=spans[index];
+        const f=child.style.face;
+        const explicit=n.pending.some(r=>r.key==='face') && !child.pending.some(r=>r.key==='face');
+        const shown=value&&f&&(f!==n.style.face||explicit)?'\x02'+f+value+'\x03':value;
+        return key&&destinations.has(key)?'\x04'+key+'\x05'+shown+'\x06':shown;
+      });
+      return marker(n)+prefix+(n.target||'')+content;
+    };
+  });
+  const list=rules(css);
+  function apply(n) {
+    compute(n,list);
+    if(n.rawBlock && n.pending.length)
+      throw Error('Conditional styles unsupported on raw '+n.tag);
+    for(const child of n.children)apply(child);
+  }
+  apply(root);
+  return emit.map(line=>line()).join('\n');
 }

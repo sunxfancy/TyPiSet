@@ -4,6 +4,7 @@ function(typiset_embed_scripts)
   set(modules
     tools/math-api.mjs
     tools/grammar.mjs
+    tools/cascade.mjs
     tools/tree.mjs
     tools/dsl.mjs
     packages/index.mjs
