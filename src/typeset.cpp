@@ -854,6 +854,70 @@ struct Measurements {
 };
 } // namespace
 
+// Labels and table cells can originate outside the body shaper. Preserve
+// their measured width and column alignment when using an embedded face.
+static void embed_labels(Layout& layout) {
+    if (layout.fonts.empty()) {
+        return;
+    }
+    auto select = [&](Run& run, Face base) {
+        if (run.font >= 0 || run.scale || run.content.empty()) {
+            return;
+        }
+        const auto face = run.face ? static_cast<Face>(run.face) : base;
+        if (face < Face::mono || face > Face::italic) {
+            return;
+        }
+        int64_t width = 0;
+        for (unsigned char c : run.content) {
+            if (c < 32 || c > 126) {
+                return;
+            }
+            width += face == Face::mono ? 600 : advance(face, static_cast<char>(c));
+        }
+        if (width <= 0 || width > 1000000) {
+            return;
+        }
+        for (int style : {int(face), 0}) {
+            for (size_t i = 0; i < layout.fonts.size(); ++i) {
+                auto& font = layout.fonts[i];
+                if (font.style != style) {
+                    continue;
+                }
+                int64_t natural = 0;
+                for (unsigned char c : run.content) {
+                    const auto* g = cjk::lookup_glyph(font, c);
+                    if (!g) {
+                        natural = 0;
+                        break;
+                    }
+                    natural += g->advance;
+                }
+                if (natural > 0) {
+                    run.font = static_cast<int>(i);
+                    run.advance = static_cast<int>(width);
+                    return;
+                }
+            }
+        }
+    };
+    for (auto& page : layout.pages) {
+        for (auto& line : page) {
+            if (line.runs.empty() && !line.text.empty() && !line.drawWidth) {
+                Run run{0, 0, line.text};
+                select(run, line.face);
+                if (run.font >= 0) {
+                    line.runs.push_back(std::move(run));
+                }
+            } else {
+                for (auto& run : line.runs) {
+                    select(run, line.face);
+                }
+            }
+        }
+    }
+}
+
 static Layout compose_article(const Document& doc, Profile profile, Measurements* cache) {
     // A paper has one title. Its resolved settings govern the entire page sequence.
     const auto title = doc.article && !doc.blocks.empty()
@@ -1000,6 +1064,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     if (!title.folio) {
         add_page_numbers(result, profile);
     }
+    embed_labels(result);
     return result;
 }
 

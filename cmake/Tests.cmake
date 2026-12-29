@@ -153,3 +153,10 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME paper_init COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/paper_init.py" "$<TARGET_FILE:typiset>")
 endif()
+
+if(Python3_Interpreter_FOUND AND TYPISET_SCRIPT_FONTS)
+  add_test(NAME paper_fonts COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/paper_fonts.py" "$<TARGET_FILE:typiset>"
+    "${sample}" "${TYPISET_SCRIPT_FONTS}")
+  set_tests_properties(paper_fonts PROPERTIES SKIP_RETURN_CODE 77)
+endif()

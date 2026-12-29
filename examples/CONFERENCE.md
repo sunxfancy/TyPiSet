@@ -102,6 +102,10 @@ section > p { line-height: 12pt; margin-bottom: 2pt; }
 - Static `typiset-numbering` accepts decimal, upper-roman or upper-alpha. Roman sections also style the bibliography heading. Full PDF exports include hierarchical bookmarks. Individual page exports omit them. Short reference identifiers such as `DOI 10.1093/comjnl/27.2.97` link to doi.org.
 - Body paragraphs and headings accept `break-before: column | page | auto`. Use `break-after: avoid` to keep headings with following text and `break-inside: avoid` for short paragraphs. Content taller than one column can still split.
 
+## Embedded font check
+
+Pass `--font /path/to/NotoSerif.ttf --font-italic /path/to/NotoSerifItalic.ttf` to build with your own font files. Supply a matching bold file with `--font-bold` if available. The compiler subsets fonts for text, including generated labels. PDF export can fit ASCII labels to the reserved width. Without suitable input fonts the output may still use standard PDF fonts. Inspect the final PDF for embedded faces, code alignment and conference requirements.
+
 ## Editor preview
 
 ~~~cpp

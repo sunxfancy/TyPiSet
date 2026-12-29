@@ -207,6 +207,7 @@ inline std::string
 show(const FontResource& font, const Line& line, const Run& run, int y, const Coverage& coverage) {
     const auto& glyphs = font.glyphs;
     std::string codes;
+    int64_t nominal_width = 0;
     if (run.gid) {
         hex16(codes, coverage.shaped.at(Coverage::key(run)));
     }
@@ -219,6 +220,7 @@ show(const FontResource& font, const Line& line, const Run& run, int y, const Co
         if (it == glyphs.end() || it->codepoint != cp) {
             throw std::runtime_error("character missing from embedded PDF font");
         }
+        nominal_width += it->advance;
         hex16(codes, unsigned(it - glyphs.begin() + 1));
     }
     const auto style = run.face ? static_cast<Face>(run.face) : line.face;
@@ -229,15 +231,18 @@ show(const FontResource& font, const Line& line, const Run& run, int y, const Co
         command << "/Span << /ActualText <FEFF> >> BDC ";
     }
     command << std::fixed << std::setprecision(5) << "q ";
-    if (style == Face::bold) {
+    if (style == Face::bold && font.style != 2) {
         command << line.size * .027 << " w 1 j ";
     }
     command << "BT /U" << run.font << " " << line.size << " Tf 0 Tw ";
-    if (style == Face::bold) {
+    if (style == Face::bold && font.style != 2) {
         command << "2 Tr ";
     }
-    command << "1 0 " << (style == Face::italic ? "0.2" : "0") << " 1 " << line.x + run.offset
-            << " ";
+    if (!run.gid && run.advance > 0 && nominal_width > 0) {
+        command << 100.0 * run.advance / nominal_width << " Tz ";
+    }
+    command << "1 0 " << (style == Face::italic && font.style != 3 ? "0.2" : "0") << " 1 "
+            << line.x + run.offset << " ";
     if (run.rise != 0.0) {
         command << (y + run.rise);
     } else {

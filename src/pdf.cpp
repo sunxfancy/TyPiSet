@@ -77,6 +77,8 @@ std::string pdf(const Layout& doc) {
         page_id += 2 + images;
     }
     std::string kids;
+    static constexpr const char* names[] = {"F", "R", "B", "I"};
+    bool used[4]{};
     for (auto& page : doc.pages) {
         auto id = objects.size() + 1;
         kids += to_string(id) + " 0 R ";
@@ -130,12 +132,9 @@ std::string pdf(const Layout& doc) {
         if (!annotations.empty()) {
             annotations = " /Annots [" + annotations + "]";
         }
-        objects.push_back("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
-                          to_string(doc.target.width) + " " + to_string(doc.target.height) +
-                          "] /Resources << /Font << /F 3 0 R /R 4 0 R /B 5 0 R /I "
-                          "6 0 R" +
-                          unicode_fonts + " >> " + images + ">> /Contents " + to_string(id + 1) +
-                          " 0 R" + annotations + " >>");
+        auto page_slot = objects.size();
+        objects.emplace_back();
+        bool local[4]{};
         std::string stream;
         size_t image_index = 0;
         for (auto& line : page) {
@@ -160,10 +159,15 @@ std::string pdf(const Layout& doc) {
                 }
                 stream += "q " + rgb.str() + "rg " + rgb.str() + "RG\n";
             }
-            static constexpr const char* names[] = {"F", "R", "B", "I"};
+
             auto text = [&](double offset, const std::string& fragment, int face = 0) {
                 stream += "BT /";
-                stream += names[face ? face : static_cast<int>(line.face)];
+                const auto slot = face ? face : static_cast<int>(line.face);
+                if (slot < 0 || slot >= 4) {
+                    throw std::runtime_error("invalid PDF font face");
+                }
+                used[slot] = local[slot] = true;
+                stream += names[slot];
                 stream += " " + to_string(line.size) + " Tf ";
                 if (line.face != Face::mono) {
                     std::ostringstream tw;
@@ -243,8 +247,24 @@ std::string pdf(const Layout& doc) {
         }
         objects.push_back("<< /Length " + to_string(stream.size()) + " >>\nstream\n" + stream +
                           "endstream");
+        std::string base_fonts;
+        for (int i = 0; i < 4; ++i) {
+            if (local[i]) {
+                base_fonts += " /" + std::string(names[i]) + " " + to_string(i + 3) + " 0 R";
+            }
+        }
+        objects[page_slot] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
+                             to_string(doc.target.width) + " " + to_string(doc.target.height) +
+                             "] /Resources << /Font << " + base_fonts + unicode_fonts + " >> " +
+                             images + ">> /Contents " + to_string(id + 1) + " 0 R" + annotations +
+                             " >>";
         for (auto& image : streams) {
             objects.push_back(std::move(image));
+        }
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (!used[i]) {
+            objects[2 + i] = "null";
         }
     }
     outlines.emit(objects);

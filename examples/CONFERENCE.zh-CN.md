@@ -102,6 +102,10 @@ section > p { line-height: 12pt; margin-bottom: 2pt; }
 - 标题静态编号 `typiset-numbering` 支持 decimal、upper-roman 和 upper-alpha。一级章节采用罗马数字时，参考文献标题沿用其样式。整篇 PDF 带层级书签，单页导出省略书签。文献中 `DOI 10.1093/comjnl/27.2.97` 这样的短标识符链接到 doi.org。
 - 正文段落和标题使用 `break-before: column | page | auto`。用 `break-after: avoid` 让标题与后文相连，`break-inside: avoid` 尽量保留短段落，超过一整栏时允许拆分。
 
+## 检查嵌入字体
+
+在构建命令中加入 `--font /path/to/NotoSerif.ttf --font-italic /path/to/NotoSerifItalic.ttf`，替换为本机字体路径。有配套粗体文件时用 `--font-bold` 指定。编译器会对正文及生成的标签进行字体子集化。导出 PDF 时，ASCII 标签可按预留宽度调整。缺少适用字体时，仍可能使用 PDF 标准字体。请检查最终文件中的字体嵌入状态、代码对齐及会议要求。
+
 ## 编辑器预览
 
 ~~~cpp

@@ -145,7 +145,8 @@ FontResource subset(hb_face_t* face, const std::vector<unsigned>& chars, int sty
 std::vector<FontResource> subset_fonts(const std::vector<std::filesystem::path>& paths,
                                        const std::set<unsigned>& codepoints,
                                        int style,
-                                       std::set<std::vector<unsigned>> clusters) {
+                                       std::set<std::vector<unsigned>> clusters,
+                                       bool labels) {
     std::vector<FontResource> resources;
     auto needed = codepoints;
     for (const auto& path : paths) {
@@ -174,6 +175,18 @@ std::vector<FontResource> subset_fonts(const std::vector<std::filesystem::path>&
             if (hb_font_get_nominal_glyph(font.get(), cp, &glyph) && glyph) {
                 selected.push_back(cp);
             }
+        }
+        // Pagination, equation numbering and continued tables generate additional ASCII.
+        // Optional glyphs must never make a specialist font fail coverage validation.
+        if (labels && style == 0 && !selected.empty() && resources.empty()) {
+            for (unsigned cp = 32; cp <= 126; ++cp) {
+                hb_codepoint_t glyph = 0;
+                if (!needed.contains(cp) && hb_font_get_nominal_glyph(font.get(), cp, &glyph) &&
+                    glyph) {
+                    selected.push_back(cp);
+                }
+            }
+            std::sort(selected.begin(), selected.end());
         }
         // Keep the first complete font for each cluster even when an earlier
         // face already claimed its base or all its individual codepoints.

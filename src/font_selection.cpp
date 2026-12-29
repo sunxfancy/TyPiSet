@@ -6,8 +6,11 @@
 #include <utility>
 
 namespace typiset {
-std::vector<FontResource>
-subset_fonts(const FontPaths&, const std::set<unsigned>&, int, std::set<std::vector<unsigned>>);
+std::vector<FontResource> subset_fonts(const FontPaths&,
+                                       const std::set<unsigned>&,
+                                       int,
+                                       std::set<std::vector<unsigned>>,
+                                       bool = false);
 
 void embed_fonts(Document& doc,
                  FontPaths paths,
@@ -100,7 +103,7 @@ void embed_fonts(Document& doc,
     if (paths.empty()) {
         throw std::runtime_error("Unicode text needs --font FILE.ttf or TYPISET_FONT");
     }
-    doc.fonts = subset_fonts(paths, points, 0, std::move(groups[0]));
+    doc.fonts = subset_fonts(paths, points, 0, std::move(groups[0]), doc.article);
     for (auto& font : subset_fonts(bold_fonts, bold, 2, std::move(groups[2]))) {
         doc.fonts.push_back(std::move(font));
     }
