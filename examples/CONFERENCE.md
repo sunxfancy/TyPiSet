@@ -84,6 +84,8 @@ Write `A\|B` for a literal bar in a cell. Inline math such as `$|x|$` or `\(P(A|
 
 ## Numbered equations
 
+Spaces around the key and before the opening brace are optional, as in `\eqref { energy }`. Inside a display, the argument of `\label` can start on the next line. Keys cannot contain whitespace.
+
 Labelled displays and `@align` rows share one sequence in source order. Unlabelled displays do not consume numbers. Use `\eqref{delta}` for a display. For an aligned row named `#position`, use `\eqref{position}` for “(3)” or `[#position]` for “Equation 3”. Row IDs and display labels must be unique across both forms. See [mixed equations](mixed-equations.md).
 
 Use a unique label inside a display equation. References in prose link to the equation, including forward references. Markdown tables and `@table` also link equation numbers in cells and repeated headers. A single-page export keeps jumps within that page.

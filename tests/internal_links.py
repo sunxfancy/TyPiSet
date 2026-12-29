@@ -285,3 +285,21 @@ See [#summary].
         source.write_text("@import align\n@article\n# Test\n" + body, encoding="utf8")
         result = subprocess.run([cli, "build", source, book], capture_output=True)
         assert result.returncode != 0 and b"duplicate equation label: row" in result.stderr
+
+    spaced = mixed.read_text(encoding="utf8").replace(
+        "@article", "@article\n@page 280 540 18 1 10").replace(
+        r"\label{initial}", "\\label\n { initial }").replace(
+        r"\label{delta}", "\\label\t{ delta }").replace(
+        r"\eqref{position}", r"\eqref  { position }").replace(
+        r"\eqref{delta}", r"\eqref {delta}")
+    source.write_text(spaced, encoding="utf8")
+    subprocess.run([cli, "build", source, book, "--style", style], check=True)
+    with export("280x540", "spaced.pdf") as actual, fitz.open(root / "mixed.pdf") as expected:
+        assert len(actual) == len(expected)
+        for a, e in zip(actual, expected):
+            assert a.get_pixmap().digest == e.get_pixmap().digest
+            assert a.get_links() == e.get_links()
+    for command in (r"\label { }", r"\label {a b}", r"\label {x} \label{y}", r"\label {x"):
+        source.write_text("$$x" + command + "$$", encoding="utf8")
+        result = subprocess.run([cli, "build", source, book], capture_output=True)
+        assert result.returncode != 0 and b"equation label" in result.stderr, result.stderr

@@ -1,4 +1,4 @@
-import {readHeader, readOptions} from 'typiset:native';
+import {readHeader, readOptions, hasEquationLabel} from 'typiset:native';
 import {grammar} from './syntax-api.mjs';
 // A registry belongs to one build and never survives into the reader.
 import {loadPackage} from 'typiset:native';
@@ -154,13 +154,13 @@ export function expandDocument(markdown,css) {
     const at=i+1;
     let line=lines[i];
     if(display){
-      if(line.includes('\\label{'))equationNumber++;
+      if(hasEquationLabel(line))equationNumber++;
       parts.push({text:line,at}); if(line.trimEnd().endsWith(display))display=''; continue;}
     const header=readHeader(line,at);
     line=header.text;
     if(header.name==='article' && i!==first) throw Error('line '+at+': misplaced @article');
     if(line.startsWith('$$')||line.startsWith('\\[')){
-      if(line.includes('\\label{'))equationNumber++;
+      if(hasEquationLabel(line))equationNumber++;
       const end=line.startsWith('$$')?'$$':'\\]';
       if(!line.slice(2).trimEnd().endsWith(end)){display=end;openedAt=at;}
     }
@@ -263,7 +263,7 @@ export function expandDocument(markdown,css) {
       for(const [index,item] of nodes.entries()){
         check(item && plain(item.text) && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image','aligned'].includes(item.type) &&
           Number.isInteger(item.indent) && item.indent>=0 && item.indent<=8,'Invalid node '+index);
-        if(item.type==='equation'&&item.text.includes('\\label{'))equationNumber++;
+        if(item.type==='equation'&&hasEquationLabel(item.text))equationNumber++;
         let text=item.type==='equation'?'$$'+item.text+'$$':item.text;
         if(chinese&&(item.type==='heading'||item.type==='image')&&text.startsWith(reference+'. '))
           text=reference+'  '+text.slice(reference.length+2);

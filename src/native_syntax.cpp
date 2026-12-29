@@ -1,3 +1,4 @@
+#include "equation_syntax.hpp"
 #include "image_syntax.hpp"
 #include "host_grammar.hpp"
 #include <typiset/syntax.hpp>
@@ -143,10 +144,16 @@ JSValue options(JSContext* c, host::Cursor cur) {
     return out.release();
 }
 
-enum Method { Header, Options, Tag, Inline, Image };
+enum Method { Header, Options, Tag, Inline, Image, Label };
 
 JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int method) {
     return protect(c, [&]() -> JSValue {
+        if (method == Label) {
+            if (!argc) {
+                throw std::invalid_argument("Missing equation source");
+            }
+            return JS_NewBool(c, equation_command(string_arg(c, argv[0]), "label") != View::npos);
+        }
         if (argc < ((method == Header || method == Image) ? 2 : 3)) {
             throw std::invalid_argument("Missing host arguments");
         }
@@ -293,6 +300,7 @@ struct Entry {
 constexpr Entry methods[] = {{"readHeader", 2, Header},
                              {"readOptions", 3, Options},
                              {"readTag", 3, Tag},
+                             {"hasEquationLabel", 1, Label},
                              {"readImage", 2, Image},
                              {"scanInline", 3, Inline}};
 } // namespace

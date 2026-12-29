@@ -1,3 +1,4 @@
+#include "equation_syntax.hpp"
 #include "inline_math.hpp"
 #include <algorithm>
 #include <map>
@@ -15,13 +16,20 @@ struct Equation {
 
 using Labels = std::map<std::string, Equation>;
 
-std::string key(const std::string& s, size_t start, size_t end) {
-    if (end == std::string::npos || end <= start ||
-        s.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-",
-                            start) < end) {
+std::pair<std::string, size_t> equation_argument(std::string_view text, size_t start) {
+    constexpr std::string_view space = " \t\r\n";
+    const auto open = text.find_first_not_of(space, start);
+    if (open == text.npos || text[open] != '{') {
+        throw std::runtime_error("expected equation label in braces");
+    }
+    const auto begin = text.find_first_not_of(space, open + 1);
+    const auto end = text.find_first_not_of(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-", begin);
+    const auto close = text.find_first_not_of(space, end);
+    if (close == text.npos || text[close] != '}' || begin == end) {
         throw std::runtime_error("invalid equation label");
     }
-    return s.substr(start, end - start);
+    return {std::string(text.substr(begin, end - begin)), close};
 }
 } // namespace
 
@@ -76,13 +84,12 @@ void prepare_math(Document& doc) {
             }
             auto tex = s.substr(2, s.size() - 4);
             int number = 0;
-            if (auto p = tex.find("\\label{"); p != std::string::npos) {
-                auto end = tex.find('}', p + 7);
-                auto name = key(tex, p + 7, end);
+            if (auto p = equation_command(tex, "label"); p != std::string::npos) {
+                const auto [name, end] = equation_argument(tex, p + 6);
                 number = ++equationNumber;
                 register_label(name, number, b);
                 tex.erase(p, end - p + 1);
-                if (tex.find("\\label{") != std::string::npos) {
+                if (equation_command(tex, "label") != std::string::npos) {
                     throw std::runtime_error("multiple equation labels");
                 }
             }
@@ -131,13 +138,17 @@ void prepare_math(Document& doc) {
     size_t next = 0;
     for (auto& b : doc.blocks) {
         auto& s = b.text;
-        if (b.component.style == NodeStyle::code || s.find("\\eqref{") == s.npos) {
+        if (b.component.style == NodeStyle::code) {
+            continue;
+        }
+        auto nextRef = equation_command(s, "eqref");
+        if (nextRef == s.npos) {
             continue;
         }
         std::string out;
         bool linked = false;
         for (size_t pos = 0; pos < s.size();) {
-            if (!std::string_view(s).substr(pos).starts_with("\\eqref{")) {
+            if (pos != nextRef) {
                 if (s[pos] == '\x04') {
                     linked = true;
                 }
@@ -147,8 +158,8 @@ void prepare_math(Document& doc) {
                 out += s[pos++];
                 continue;
             }
-            const auto end = s.find('}', pos + 7);
-            const auto name = key(s, pos + 7, end);
+            const auto [name, end] = equation_argument(s, pos + 6);
+            nextRef = equation_command(s, "eqref", end + 1);
             const auto it = labels.find(name);
             if (it == labels.end()) {
                 throw std::runtime_error("undefined equation: " + name);
