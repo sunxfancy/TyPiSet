@@ -73,8 +73,17 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         identify(attrs,(chinese?'\u56fe ':'Figure ')+part.figureNumber);
         destinations.add(part.imageId);
       }
-      const owner=add(parent,'figure',attrs,text);
-      rows.push({raw:text,owner});para=null;continue;
+      // Only the caption is inline prose. Keep the outer image path out of
+      // citation and hyperlink expansion, including paths with brackets.
+      let depth=1, split=-1;
+      for(let i=2;i<text.length;i++){
+        if(text[i]==='[')++depth;
+        if(text[i]===']'&&!--depth){split=i;break;}
+      }
+      check(split>=2&&text.startsWith('](',split)&&text.endsWith(')'),
+            'line '+at+': expected ![caption](path)');
+      const n=add(parent,'figure',attrs,text.slice(2,split));
+      rows.push({n,at,imagePath:text.slice(split)});para=null;continue;
     }
     const bib=/^@ref (\S+) (.+)$/.exec(text);
     if(bib){
@@ -208,8 +217,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     works.get(id).uses.push({child,end});
   }
-  const emit = rows.map(({raw,n,owner,rowText,prefix='',at,packageNode})=>{
-    if(raw!==undefined)return ()=>[owner?.nodeId??0,'',raw];
+  const emit = rows.map(({raw,n,imagePath,rowText,prefix='',at,packageNode})=>{
+    if(raw!==undefined)return ()=>[0,'',raw];
     const spans=[];
     let groupedYear=false, locator='';
     function render(id,value,tag='ref',args='',key=id) {
@@ -386,6 +395,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         const shown=value&&f&&(f!==n.style.face||explicit)?'\x02'+f+value+'\x03':value;
         return key&&(child.tag==='a'||destinations.has(key))?'\x04'+key+'\x05'+shown+'\x06':shown;
       });
+      if(imagePath)return [n.nodeId,'','!['+content+imagePath];
       return [n.nodeId,prefix+(n.target||''),n.linkedEntry??content];
     };
   });

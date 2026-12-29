@@ -197,3 +197,34 @@ Repeat [@knuth1984].
                 box = calls[i]["from"]
                 assert any(abs(link["to"].x + 2 - box.x0) < 1.01 and
                            abs(link["to"].y - destination_y(box)) < 1 for link in returns), (i, box, returns)
+
+    # Inline destinations belong to the caption, never to the image path.
+    (root / "plot[raw](1).png").write_bytes((samples / "profile.png").read_bytes())
+    for style in ("numeric", "author-year"):
+        md.write_text(r"""@article
+@cite-style """ + style + r"""
+@page 280 540 18 1 10
+# Captions
+
+$$x=1\label{limit}$$
+
+![Plot of \eqref{limit}. See [source](https://github.com/elite-lang/Lex) and [@knuth1984].](plot[raw](1).png) {#trace}
+
+See [#trace].
+""", encoding="utf8")
+        subprocess.run([cli, "build", md, book, "--bib", samples / "references.bib"], check=True)
+        size = "280x540"
+        with export("caption.pdf") as doc:
+            page = doc[0]
+            assert len(page.get_image_info()) == 1
+            text = " ".join(page.get_text().split())
+            assert "Figure 1. Plot of (1)." in text and "See Figure 1." in text, text
+            links = page.get_links()
+            for label, uri in (("source", "https://github.com/elite-lang/Lex"),
+                               ("[1]" if style == "numeric" else "Knuth,", None)):
+                mark = page.search_for(label)[0]
+                hit, = [l for l in links if l["from"].contains((mark.tl + mark.br) / 2)]
+                assert hit.get("uri") == uri
+                if not uri:
+                    assert hit["to"].y > mark.y1
+            assert sum(l["kind"] == fitz.LINK_GOTO for l in links) >= 4, links

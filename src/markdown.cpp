@@ -228,8 +228,19 @@ Token classify(std::string_view line, bool article, bool in_table) {
         return {Kind::page};
     }
     if (line.starts_with("![")) {
-        const auto split = line.find("](");
-        if (split == line.npos || !line.ends_with(')') || split + 3 >= line.size()) {
+        // A lowered author-year citation contains [@key](Author, year).
+        // Only the outer caption bracket can introduce the file path.
+        size_t depth = 1, split = 2;
+        for (; split < line.size(); ++split) {
+            if (line[split] == '[') {
+                ++depth;
+            }
+            if (line[split] == ']' && --depth == 0) {
+                break;
+            }
+        }
+        if (!line.substr(split).starts_with("](") || !line.ends_with(')') ||
+            split + 3 >= line.size()) {
             throw std::runtime_error("expected ![caption](path)");
         }
         return {Kind::image, split};
