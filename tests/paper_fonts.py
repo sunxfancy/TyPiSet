@@ -129,3 +129,35 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert [w[4] for w in words] == expected, words
                     if number == 1:
                         assert sum(w[0] < 108 for w in words) == 6
+
+
+# Shaped labels and mixed formula cells must reserve space before pagination.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    source = root / "mixed.md"
+    source.write_text(r"""@import tables
+@article
+# Readings
+@table #values Observations
+  widths: 8*,auto,auto
+  Series | Name | Reading
+  $x$ | Mikrogröße | échelle $x_1$
+  $y$ | Température | $y_2$
+""", encoding="utf8")
+    for name in ("ieee", "acm"):
+        book = root / "mixed.typs"
+        subprocess.run([cli, "build", source, book, "--style", examples / (name + ".scss"),
+                        "--font", fonts / "NotoSerif.ttf"], check=True)
+        for target in ("612x792", "280x540"):
+            for args in ([], ["--page", "1"]):
+                pdf = root / "mixed.pdf"
+                subprocess.run([cli, "export", book, pdf, "--target", target,
+                                "--format", "pdf", *args], check=True)
+                with fitz.open(pdf) as doc:
+                    words = [w[4] for w in doc[0].get_text("words")]
+                    for label in ("Mikrogröße", "Température", "échelle"):
+                        assert label in words, (name, target, words)
+                    if not args:
+                        expected = doc[0].get_pixmap().digest
+                    else:
+                        assert doc[0].get_pixmap().digest == expected

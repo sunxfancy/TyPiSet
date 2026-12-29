@@ -35,16 +35,57 @@ void rule(Box& box, int left, int right, int y, bool heavy) {
 struct ColumnMetrics {
     int before = 0, after = 0, word = 0;
 
-    void observe_words(std::string_view value, Face face, int size, int pad) {
+    bool automatic = false;
+
+    void observe_words(std::string_view value,
+                       Face face,
+                       int size,
+                       int pad,
+                       const Block& row,
+                       size_t formula,
+                       const Fonts& fonts) {
         long long run = 0;
-        for (unsigned char ch : value) {
-            if (ch < 33 || ch > 126) {
-                run = 0;
-                continue;
-            }
-            run += advance(face, static_cast<char>(ch)) * size;
+        auto add = [&](long long units) {
+            run += units * size;
             word =
                 std::max(word, 2 * pad + static_cast<int>(std::min(20000LL, (run + 999) / 1000)));
+        };
+        if (!fonts.empty() && std::ranges::any_of(value, [](unsigned char c) { return c > 127; })) {
+            Block cell{};
+            cell.text = value;
+            // Shaping consumes formula advances, not their potentially large outlines.
+            for (char ch : value) {
+                if (ch == 1) {
+                    cell.formulas.emplace_back().width = row.formulas.at(formula++).width;
+                }
+            }
+            bool rtl = false;
+            unsigned previous = 0;
+            for (const auto& unit : cjk::shape(cell, face, fonts, rtl)) {
+                const auto cp = unit.cp;
+                if (cp == ' ' || cjk::discretionary(cp)) {
+                    run = 0;
+                    previous = 0;
+                    continue;
+                }
+                if (previous && !cjk::prohibited(previous, cp) && cjk::boundary(previous, cp)) {
+                    run = 0;
+                } else if (previous && cjk::mixed(previous, cp)) {
+                    add(100);
+                }
+                add(unit.advance);
+                previous = cp;
+            }
+            return;
+        }
+        for (unsigned char ch : value) {
+            if (ch == 1) {
+                add(row.formulas.at(formula++).width);
+            } else if (ch < 33 || ch > 126) {
+                run = 0;
+            } else {
+                add(advance(face, static_cast<char>(ch)));
+            }
         }
     }
 
@@ -80,14 +121,29 @@ struct ColumnMetrics {
     }
 };
 
-std::vector<ColumnMetrics>
-column_metrics(const std::vector<Block>& blocks, size_t first, size_t end, size_t cols, int base) {
+std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
+                                          size_t first,
+                                          size_t end,
+                                          size_t cols,
+                                          int base,
+                                          const Fonts& fonts) {
     std::vector<ColumnMetrics> info(cols);
     const bool automatic = blocks[first].component.grid.find("auto") != std::string::npos;
+    if (automatic) {
+        std::string_view spec = blocks[first].component.grid;
+        for (auto& column : info) {
+            auto comma = spec.find(',');
+            column.automatic = spec.substr(0, comma) == "auto";
+            if (comma == spec.npos) {
+                break;
+            }
+            spec.remove_prefix(comma + 1);
+        }
+    }
     for (size_t i = automatic ? first : first + 1; i < end; ++i) {
         const auto& b = blocks[i];
         int size = b.appearance.size ? b.appearance.size : std::max(6, base - 1);
-        size_t start = 1;
+        size_t start = 1, formula = 0;
         for (auto& column : info) {
             auto stop = b.text.find('|', start);
             if (stop == b.text.npos) {
@@ -95,9 +151,17 @@ column_metrics(const std::vector<Block>& blocks, size_t first, size_t end, size_
             }
             auto value = b.text.substr(start, stop - start);
             auto lo = value.find_first_not_of(' ');
-            if (automatic) {
-                column.observe_words(
-                    value, i == first ? Face::bold : Face::roman, size, std::max(2, size / 3));
+            if (column.automatic) {
+                column.observe_words(value,
+                                     i == first ? Face::bold : Face::roman,
+                                     size,
+                                     std::max(2, size / 3),
+                                     b,
+                                     formula,
+                                     fonts);
+            }
+            if (automatic && !b.formulas.empty()) {
+                formula += std::count(value.begin(), value.end(), char(1));
             }
             if (i != first && lo != value.npos) {
                 column.observe(value.substr(lo, value.find_last_not_of(' ') - lo + 1),
@@ -394,7 +458,7 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
     if (cols < 2 || cols > 16) {
         throw std::runtime_error("invalid table column count");
     }
-    auto numbers = grid::column_metrics(blocks, first, end, cols, base);
+    auto numbers = grid::column_metrics(blocks, first, end, cols, base, fonts);
     auto edges = grid::boundaries(blocks[first], width, minimum, numbers);
     std::vector<Box> result;
     std::vector<grid::Row> rows;

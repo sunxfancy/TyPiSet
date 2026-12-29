@@ -32,3 +32,29 @@ TEST_CASE("automatic column minima survive archives and yield to fixed tracks") 
         }
     }
 }
+
+TEST_CASE("auto tracks reserve natural inline math widths after preceding formulas") {
+    using namespace typiset;
+    const auto doc = decode(encode(compile(R"(@import tables
+@page 280 540 18 1 11
+@table
+  widths: 6*,auto,auto
+  Term | A | B
+  $x$ | $\frac{1}{n}\sum_{i=1}^{n}x_i$ | $a^2+b^2=c^2$
+  $y$ | $\sqrt{x^2+y^2}$ | $1+2+3+4$
+)")));
+    auto pages = layout(doc, {280, 540});
+    int formulas = 0;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            for (const auto& run : line.runs) {
+                // Grid rules use a one-point drawing line.
+                if (line.size > 1 && run.scale > 0) {
+                    CHECK(run.scale == line.size / 1000.);
+                    ++formulas;
+                }
+            }
+        }
+    }
+    CHECK(formulas == 6);
+}
