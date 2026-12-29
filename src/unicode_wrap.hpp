@@ -51,6 +51,32 @@ bool boundary(unsigned a, unsigned b) {
          a == '/' || a == 0x2019 || a == 0x201d || b == 0x2018 || b == 0x201c;
 }
 
+// Insert a small optical gap at a direct Han/Latin boundary, never across
+// explicit spaces. Keep quotes, punctuation pairs and combining marks tight.
+bool mixed(unsigned a, unsigned b) {
+  auto latin = [](unsigned c) {
+    return c == 1 || (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+           (c >= 'a' && c <= 'z');
+  };
+  auto han = [](unsigned c) {
+    return ideograph(c) && c != 0x3000 && !opening(c) && !closing(c);
+  };
+  return (latin(a) && han(b)) || (han(a) && latin(b));
+}
+double weight(unsigned a, unsigned b) {
+  if (b == ' ' || prohibited(a, b))
+    return 0;
+  if (a == ' ')
+    return 2.5;
+  if (mixed(a, b))
+    return .5;
+  return ideograph(a) && ideograph(b) ? 1. : 0.;
+}
+bool hangs(unsigned cp) {
+  return cp == 0x3001 || cp == 0x3002 || cp == 0xff0c || cp == 0xff1a ||
+         cp == 0xff1b;
+}
+
 std::vector<Unit> decode_units(const Block &b, Face face,
                                const std::vector<FontResource> &fonts) {
   std::vector<Unit> units;
@@ -106,7 +132,16 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
       continue;
     }
     int inset = ref && !rows.empty() ? base : 0;
+
+    if (rows.empty() && !centered && !code)
+      inset = std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
     const double limit = width - inset;
+    const bool justify = !code && !centered && !ref && !b.level;
+    auto tracking = [&](size_t i) {
+      return i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp)
+                 ? size * .1
+                 : 0.;
+    };
     auto measure = [&](size_t i) {
       const auto &u = units[i];
       double w = u.advance * (size / 1000.);
@@ -128,8 +163,13 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
             preferred = scan;
         }
       }
-      used += measure(scan);
-      if (used > limit + 1e-7)
+      used += tracking(scan) + measure(scan);
+      // Allow a fraction of a terminal punctuation's blank side bearing
+      // outside the measure, without changing the ink position or advance.
+      double hang = justify && width >= 8 * size && cjk::hangs(cp)
+                        ? std::min(size * .35, measure(scan) * .4)
+                        : 0.;
+      if (used > limit + hang + 1e-7)
         break;
       visible = scan + 1;
     }
@@ -147,8 +187,17 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
       while (end > start && units[end - 1].cp == ' ')
         --end;
     used = 0;
-    for (size_t i = start; i < end; ++i)
-      used += measure(i);
+    double elasticity = 0;
+    for (size_t i = start; i < end; ++i) {
+      used += tracking(i) + measure(i);
+      if (i > start)
+        elasticity += cjk::weight(units[i - 1].cp, units[i].cp);
+    }
+    // Keep the last line ragged. Avoid exaggerated gaps in short columns,
+    // and use actual glyph offsets instead of PDF word-space adjustments.
+    double stretch = 0;
+    if (justify && next < count && elasticity > 0 && limit > used)
+      stretch = std::min(size * .10, (limit - used) / elasticity);
     if (centered)
       inset += std::max(0, int((limit - used) / 2));
     auto offset = [&](size_t i) {
@@ -161,6 +210,11 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
     size_t active = b.links.size();
     for (size_t i = start; i < end; ++i) {
       const auto &u = units[i];
+      const double dx =
+          tracking(i) + (i > start && stretch
+                             ? stretch * cjk::weight(units[i - 1].cp, u.cp)
+                             : 0.);
+      x += dx;
       const double w = measure(i);
       if (u.font < 0) {
         auto &f = b.formulas.at(-1 - u.font);
@@ -169,7 +223,7 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
         up = std::max(up, int(std::ceil(scale * f.ascent)) + 1);
         down = std::max(down, int(std::ceil(scale * f.descent)) + 1);
       } else {
-        if (line.runs.empty() || line.runs.back().font != u.font ||
+        if (dx != 0 || line.runs.empty() || line.runs.back().font != u.font ||
             line.runs.back().face != int(u.face))
           line.runs.push_back({x, 0, {}, int(u.face), u.font});
         line.runs.back().content.append(b.text, u.byte, offset(i + 1) - u.byte);
