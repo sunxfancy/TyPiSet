@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(typiset_engine STATIC src/typeset.cpp src/format.cpp src/layout.cpp src/pdf.cpp)
+add_library(typiset_engine STATIC src/shaping.cpp src/typeset.cpp src/format.cpp src/layout.cpp src/pdf.cpp)
 target_include_directories(typiset_engine PUBLIC include)
 option(TYPISET_READER_ONLY "Build the standalone renderer and export CLI only" OFF)
 FetchContent_Declare(harfbuzz EXCLUDE_FROM_ALL

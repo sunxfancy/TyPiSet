@@ -1,4 +1,9 @@
 #include "boxes.hpp"
+#include "shaping.hpp"
+extern "C" {
+#include <SheenBidi.h>
+}
+#include <numeric>
 #include "drawing.hpp"
 #include "utf8.hpp"
 #include <algorithm>

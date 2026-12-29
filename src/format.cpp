@@ -95,7 +95,7 @@ void validate(const Document &d) {
       if (g.codepoint <= last || g.codepoint > 0x10ffff ||
           (g.codepoint >= 0xd800 && g.codepoint <= 0xdfff) || !g.gid ||
           g.gid > 65535 || g.advance < 0 || g.advance > 16000 ||
-          !coverage.insert(g.codepoint).second)
+          (!f.style && !coverage.insert(g.codepoint).second))
         throw std::runtime_error("invalid font glyph");
       last = g.codepoint;
     }

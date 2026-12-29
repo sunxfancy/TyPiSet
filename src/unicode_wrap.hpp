@@ -9,6 +9,8 @@ struct Unit {
   int font; // negative indices refer to inline formulae, starting at -1
   int advance;
   Face face;
+  unsigned level = 0;
+  std::vector<ShapedGlyph> glyphs;
 };
 
 bool discretionary(unsigned cp) { return cp == 0x200b || cp == 0xad; }
@@ -106,16 +108,24 @@ std::vector<Unit> decode_units(const Block &b, Face face,
     // Soft hyphens need the real fallback face and width of a visible hyphen.
     const unsigned lookup = cp == 0xad ? '-' : cp;
     bool found = false;
-    for (size_t index = 0; index < fonts.size(); ++index) {
-      const auto &glyphs = fonts[index].glyphs;
-      auto glyph = std::lower_bound(
-          glyphs.begin(), glyphs.end(), lookup,
-          [](auto &g, unsigned key) { return g.codepoint < key; });
-      if (glyph != glyphs.end() && glyph->codepoint == lookup) {
-        units.push_back({cp, begin, int(index), glyph->advance, current});
-        found = true;
-        break;
+    for (int style : {int(current), 0}) {
+      if (style == 1)
+        continue;
+      for (size_t index = 0; index < fonts.size(); ++index) {
+        if (fonts[index].style != style)
+          continue;
+        const auto &glyphs = fonts[index].glyphs;
+        auto glyph = std::lower_bound(
+            glyphs.begin(), glyphs.end(), lookup,
+            [](auto &g, unsigned key) { return g.codepoint < key; });
+        if (glyph != glyphs.end() && glyph->codepoint == lookup) {
+          units.push_back({cp, begin, int(index), glyph->advance, current});
+          found = true;
+          break;
+        }
       }
+      if (found)
+        break;
     }
     if (!found)
       throw std::runtime_error("no embedded glyph for " +
@@ -123,13 +133,96 @@ std::vector<Unit> decode_units(const Block &b, Face face,
   }
   return units;
 }
+// Resolve the paragraph once. Reorder clusters only after line fitting.
+std::vector<Unit> shape(const Block &b, Face face, const Fonts &fonts,
+                        bool &rtl) {
+  auto src = decode_units(b, face, fonts);
+  if (src.empty())
+    return {};
+  std::vector<SBUInt32> cps;
+  for (auto &u : src)
+    cps.push_back(u.font < 0 ? 0xfffc : u.cp);
+  SBCodepointSequence seq{SBStringEncodingUTF32, cps.data(), cps.size()};
+  auto algo = SBAlgorithmCreate(&seq);
+  if (!algo)
+    throw std::runtime_error("invalid bidi input");
+  auto para =
+      SBAlgorithmCreateParagraph(algo, 0, cps.size(), SBLevelDefaultLTR);
+  SBAlgorithmRelease(algo);
+  if (!para)
+    throw std::runtime_error("cannot resolve paragraph direction");
+  rtl = SBParagraphGetBaseLevel(para) % 2;
+  for (size_t k = 0; k < SBParagraphGetLength(para); ++k)
+    src[k].level = SBParagraphGetLevelsPtr(para)[k];
+  SBParagraphRelease(para);
+  std::vector<Unit> out;
+  size_t link = 0;
+  for (size_t i = 0; i < src.size();) {
+    const auto &a = src[i];
+    if (a.font < 0 || discretionary(a.cp)) {
+      out.push_back(a);
+      ++i;
+      continue;
+    }
+    while (link < b.links.size() && size_t(b.links[link].end) <= a.byte)
+      ++link;
+    size_t stop = b.text.size();
+    if (link < b.links.size()) {
+      auto &l = b.links[link];
+      stop = a.byte < size_t(l.start) ? l.start : l.end;
+    }
+    size_t j = i + 1;
+    while (j < src.size() && src[j].byte < stop && src[j].level == a.level &&
+           src[j].font == a.font && src[j].face == a.face &&
+           !discretionary(src[j].cp))
+      ++j;
+    size_t limit = j < src.size() ? src[j].byte : b.text.size();
+    auto text = std::string_view(b.text).substr(a.byte, limit - a.byte);
+    size_t k = i;
+    for (auto &c : shape_text(fonts[a.font], text, a.level % 2)) {
+      while (k + 1 < j && src[k + 1].byte <= a.byte + c.byte)
+        ++k;
+      auto u = src[k];
+      u.advance = 0;
+      for (auto &g : c.glyphs)
+        u.advance += g.advance;
+      u.glyphs = std::move(c.glyphs);
+      out.push_back(std::move(u));
+    }
+    i = j;
+  }
+  return out;
+}
+std::vector<size_t> visual(const std::vector<Unit> &units, size_t start,
+                           size_t end) {
+  std::vector<size_t> order(end - start);
+  std::iota(order.begin(), order.end(), start);
+  unsigned high = 0;
+  for (auto i : order)
+    high = std::max(high, units[i].level);
+  for (unsigned level = high; level; --level) {
+    for (auto i = order.begin(); i != order.end();) {
+      if (units[*i].level < level) {
+        ++i;
+        continue;
+      }
+      auto j = i;
+      while (j != order.end() && units[*j].level >= level)
+        ++j;
+      std::reverse(i, j);
+      i = j;
+    }
+  }
+  return order;
+}
 } // namespace cjk
 
 std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
                               Face face, bool centered, bool ref,
                               const std::vector<FontResource> &fonts,
                               bool singleLine = false) {
-  const auto units = cjk::decode_units(b, face, fonts);
+  bool rtl = false;
+  const auto units = cjk::shape(b, face, fonts, rtl);
   const bool code = b.component.style == NodeStyle::code;
   const size_t count = units.size();
   std::vector<Box> rows;
@@ -201,13 +294,13 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
     // on a line of its own. Only borrow a legal adjacent CJK break.
     if (justify && next >= start + 5 && next < count && count - next <= 2 &&
         (next + 1 == count || cjk::closing(units.back().cp)) &&
-        cjk::ideograph(units[next].cp) &&
-        cjk::ideograph(units[next - 1].cp) &&
+        cjk::ideograph(units[next].cp) && cjk::ideograph(units[next - 1].cp) &&
         !cjk::closing(units[next - 1].cp) &&
         !cjk::prohibited(units[next - 2].cp, units[next - 1].cp) &&
         cjk::boundary(units[next - 2].cp, units[next - 1].cp) &&
         measure(next - 1) + measure(next) +
-                (next + 1 < count ? measure(next + 1) : 0.) <= width)
+                (next + 1 < count ? measure(next + 1) : 0.) <=
+            width)
       --next;
     size_t end = next;
     if (!code)
@@ -238,12 +331,21 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
     auto offset = [&](size_t i) {
       return i < count ? units[i].byte : b.text.size();
     };
+    if (rtl && !centered)
+      inset = std::max(0, int(std::round(limit - used - stretch * elasticity)));
     Line line{inset, 0, size, {}, face};
     line.text.reserve(offset(end) - offset(start));
     int up = size, down = (size + 3) / 4;
     double x = 0;
     size_t active = b.links.size();
-    for (size_t i = start; i < end; ++i) {
+    for (size_t i = start; i < end; ++i)
+      if (!hidden(i)) {
+        if (units[i].cp == 0xad)
+          line.text += '-';
+        else
+          line.text.append(b.text, offset(i), offset(i + 1) - offset(i));
+      }
+    for (size_t i : cjk::visual(units, start, end)) {
       const auto &u = units[i];
       if (hidden(i))
         continue;
@@ -251,7 +353,7 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
           u.cp == 0xad
               ? std::string_view("-")
               : std::string_view(b.text).substr(u.byte, offset(i + 1) - u.byte);
-      line.text.append(literal);
+
       const double dx =
           tracking(i) + (i > start && stretch
                              ? stretch * cjk::weight(units[i - 1].cp, u.cp)
@@ -264,12 +366,27 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
         line.runs.push_back({x, scale, f.paths});
         up = std::max(up, int(std::ceil(scale * f.ascent)) + 1);
         down = std::max(down, int(std::ceil(scale * f.descent)) + 1);
-      } else {
-        if (dx != 0 || line.runs.empty() || line.runs.back().font != u.font ||
+      } else if (!u.glyphs.empty()) {
+        double pen = x;
+        bool first = true;
+        for (auto &g : u.glyphs) {
+          line.runs.push_back(
+              {pen + g.x * size / 1000., 0,
+               first ? std::string(literal) : std::string{},
+               fonts[u.font].style ? int(Face::roman) : int(u.face), u.font,
+               g.gid, g.y * size / 1000., g.advance});
+          first = false;
+          pen += g.advance * size / 1000.;
+        }
+      } else if (u.cp == 0xad) {
+        if (line.runs.empty() || line.runs.back().gid || dx != 0 ||
+            line.runs.empty() || line.runs.back().font != u.font ||
             line.runs.back().face != int(u.face))
           line.runs.push_back({x, 0, {}, int(u.face), u.font});
         line.runs.back().content.append(literal);
       }
+      while (link && size_t(b.links[link - 1].end) > u.byte)
+        --link;
       while (link < b.links.size() && size_t(b.links[link].end) <= u.byte)
         ++link;
       if (link < b.links.size() && u.byte >= size_t(b.links[link].start)) {
@@ -278,7 +395,8 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
           active = link;
         }
         line.links.back().right = x + w;
-      }
+      } else
+        active = b.links.size();
       x += w;
     }
     const int gap = code || !rows.empty() ? 0 : (b.level ? base : base / 2);
