@@ -651,3 +651,100 @@ TEST_CASE("weighted grids and block-spanning rows repeat headers without "
            {280, 540});
   }));
 }
+
+TEST_CASE("aligned rows share an axis and reflow with a single linked number") {
+  auto d = compile(
+      "@import align\nSee [#a].\n@align #system Model\n  #a z = "
+      "1+2+3+4+5+6+7+8+9+10+11+12+13+14+15+16+17+18+19\n  #b f(x) &= x^2");
+  auto bytes = encode(d);
+  CHECK(bytes.at(4) == 10);
+  CHECK(encode(decode(bytes)) == bytes);
+  CHECK(d.blocks.at(0).links.at(0).target == "a");
+  CHECK(d.blocks.at(3).formulas.at(1).number == 2);
+  int counts[2] = {};
+  for (int i = 0; i < 2; i++) {
+    auto pages = layout(d, {i ? 180 : 595, 540});
+    int labels = 0;
+    double axis = -1;
+    for (auto &page : pages.pages)
+      for (auto &l : page) {
+        if (!l.runs.empty() && l.runs.front().scale > 0)
+          counts[i]++;
+        if (l.anchor == "a" || l.anchor == "b") {
+          if (axis < 0)
+            axis = l.runs.at(1).offset;
+          CHECK(axis == l.runs.at(1).offset);
+        }
+        for (auto &run : l.runs)
+          if (!run.scale && run.content == "(1)")
+            ++labels;
+      }
+    CHECK(labels == 1);
+  }
+  CHECK(counts[1] > counts[0]);
+  bytes[4] = 9;
+  CHECK(rejects([&] { decode(bytes); }));
+  CHECK(rejects([] { compile("@import align\n@align\n  a & = & b"); }));
+  CHECK(rejects([] { compile("@import align\n@align\n  #a a=b\n  #a b=c"); }));
+}
+TEST_CASE("proof endings remain in the last content node") {
+  auto d =
+      compile("@proof\n  Follows.\n@proof Substitution\n  Since\n  $$ x=x $$");
+  CHECK(d.blocks.at(1).formulas.at(0).tex.find("\\square") !=
+        std::string::npos);
+  CHECK(d.blocks.back().formulas.size() == 1);
+  CHECK(d.blocks.back().formulas.front().display == 1);
+  CHECK(d.blocks.back().formulas.front().tex.find("\\square") !=
+        std::string::npos);
+  CHECK(rejects([] { compile("@proof\n  $$ unfinished"); }));
+}
+TEST_CASE("pseudocode targets survive pagination and comments do not count") {
+  std::string source =
+      "See [#done].\n@algorithm #scan Scan\n  repeat\n    // comment\n";
+  for (int i = 0; i < 30; ++i)
+    source += "    next\n";
+  auto d = compile(source + "    #done stop");
+  CHECK(d.blocks.front().text == "See Algorithm 1, line 32.");
+  auto pages = layout(decode(encode(d)), {220, 220});
+  CHECK(pages.pages.size() > 1);
+  int targets = 0;
+  for (auto &l : pages.pages.back())
+    if (l.anchor == "done")
+      targets++;
+  CHECK(targets == 1);
+  CHECK(pdf(pages).find("/Subtype /Link") != std::string::npos);
+  CHECK(rejects([] { compile("@algorithm\n  #x first\n  #x again"); }));
+}
+TEST_CASE("measurement precision and numeric column alignment") {
+  auto d = compile("@import units\n@measure Voltage\n  12.340(15) V\n  12.340 "
+                   "+/- 0.015 V\n  1.234(5)e-3 A");
+  CHECK(d.blocks.at(1).formulas.at(0).tex == d.blocks.at(2).formulas.at(0).tex);
+  CHECK(d.blocks.at(1).formulas.at(0).tex.find("12.340") != std::string::npos);
+  CHECK(d.blocks.at(3).formulas.at(0).tex.find("10^{-3}") != std::string::npos);
+  CHECK(rejects([] { compile("@import units\n@measure 1(2) +/- 3 V"); }));
+  auto t = compile("@import tables\n@page 280 540 20 1 11\n@table Data\n  "
+                   "ID|Value\n  A|1.234\n  B|123.4\n  C|12");
+  auto pages = layout(t, {280, 540});
+  int a = -1, b = -1, c = -1;
+  for (auto &line : pages.pages.front()) {
+    if (line.text == "1.234")
+      a = line.x + 5;
+    if (line.text == "123.4")
+      b = line.x + 15;
+    if (line.text == "12")
+      c = line.x + 10;
+  }
+  CHECK(a > 0);
+  CHECK(a == b);
+  CHECK(b == c);
+}
+TEST_CASE("ionic equations conserve charge and accept conditions") {
+  auto d = compile("@import chemistry\n@reaction Fe^3+ + e^- -> "
+                   "Fe^2+\n@reaction Cu^2+(aq) + 2e^- ->[cathode] Cu(s)");
+  CHECK(d.blocks.back().formulas.front().tex.find("cathode") !=
+        std::string::npos);
+  CHECK(
+      rejects([] { compile("@import chemistry\n@reaction Fe^3+ -> Fe^2+"); }));
+  CHECK(rejects(
+      [] { compile("@import chemistry\n@reaction Cu^2+ + e^- -> Cu"); }));
+}

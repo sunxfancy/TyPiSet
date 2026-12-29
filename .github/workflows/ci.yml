@@ -30,7 +30,7 @@ jobs:
           cmake -E compare_files engineering.pdf build/engineering-280x540.pdf
           "$exe" export build/linked.typs linked.pdf --target 280x540 --format pdf
           cmake -E compare_files linked.pdf build/linked-280x540.pdf
-          for doc in figures grid; do
+          for doc in figures grid align proofs steps measurements ions; do
             "$exe" export "build/$doc.typs" "$doc.pdf" --target 280x540 --format pdf
             cmake -E compare_files "$doc.pdf" "build/$doc-280x540.pdf"
           done
