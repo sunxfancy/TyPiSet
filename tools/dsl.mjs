@@ -29,9 +29,9 @@ const emit = Object.freeze({
       'Invalid drawing argument');
     return node('drawing',[width+' '+height,...items.map(op=>op.join(' '))].join('|'));
   },
-  image:(path,text,{width=100,crop=null,top=false}={})=>
-    ({...node('image',text),path,width,crop,top}),
-  panel:(path,text,options)=>({...node('image',text),path,width:options.width??100,crop:options.crop,top:options.top,panel:options}),
+  image:(path,text,{width=100,crop=null,top=false,rotate=0}={})=>
+    ({...node('image',text),path,width,crop,top,rotate}),
+  panel:(path,text,options)=>({...node('image',text),path,width:options.width??100,crop:options.crop,top:options.top,rotate:options.rotate??0,panel:options}),
   code: text => node('code',text),
   aligned:(left,right,{id,number,reference})=>({
     ...node('aligned',right),left,number,id,reference
@@ -310,7 +310,9 @@ export function expandDocument(markdown,css) {
             labels.set(p.id,p.reference);
             fields[2]=p.id;
           }
-          fields.push(item.path,[item.width,item.top?1:0,p?p.index+1:0,p?p.count:0,...(item.crop||[0,0,0,0])].join(' '));
+          const rotation=item.rotate??0;
+          check(Number.isInteger(rotation)&&Math.abs(rotation)<=270&&rotation%90===0,'Invalid image rotation');
+          fields.push(item.path,[item.width,item.top?1:0,p?p.index+1:0,p?p.count:0,...(item.crop||[0,0,0,0]),rotation].join(' '));
         }
         check(parts.length<200000,'too many expanded lines');
         parts.push({at,text,sub:item.panel?.id||item.id,group:input,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});

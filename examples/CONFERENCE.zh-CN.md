@@ -380,3 +380,7 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 在方括号内加上 `highlight=103` 或 `highlight=102-103,105` 即可突出指定的**显示行号**。区间不能重叠，也不能超出摘录范围。两套会议模板默认将这些行显示为蓝色。用 `code.highlight { color: #773311; }` 可同时改变原行和续行的颜色。
 
 使用 `wide-` 开头的 ID，例如 `:::code #wide-merge 合并统计量`，可让代码清单横跨纸张双栏，结束后恢复分栏。两套模板会尽量将同一源码行的折行内容放在同一栏，并将标题与前两行、末尾两行分别保持在一起。超过整栏高度时允许拆分。参见[合并统计量](wide-listing.md)。
+
+## 旋转插图与子图
+
+用 `@import figures` 导入后，在 `@figure` 或 `@panels` 的图片行添加 `| rotate=90`。正数表示顺时针，可用角度为 0、±90、±180、±270。编译器先按原图像素坐标裁剪，再无插值旋转 RGB 像素，最后由排版引擎确定显示尺寸。图注始终保持正向。自定义解析器也可向 `node.image` 或 `node.panel` 的选项传入 `{rotate: -90}`。参见[扫描方向示例](rotated-panels.md)。

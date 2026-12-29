@@ -112,6 +112,7 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
     int w;
     int h;
     int top;
+    int rotation;
     integers(options,
              "invalid image parameters",
              meta.widthPercent,
@@ -121,24 +122,45 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
              x,
              y,
              w,
-             h);
+             h,
+             rotation);
+    if (rotation < -270 || rotation > 270 || rotation % 90 != 0) {
+        throw std::runtime_error("invalid image rotation");
+    }
     if (top != 0 && top != 1) {
         throw std::runtime_error("invalid caption position");
     }
     meta.captionTop = top;
     b.image = read_figure(root, path, remaining);
-    if (x || y || w || h) {
-        auto& src = b.image;
-        if (x < 0 || y < 0 || w < 1 || h < 1 || x > src.width - w || y > src.height - h) {
-            throw std::runtime_error("crop exceeds source dimensions: " + path);
-        }
-        Raster cropped{w, h, {}};
-        cropped.rgb.reserve(3ULL * w * h);
+    auto& src = b.image;
+    if (!x && !y && !w && !h) {
+        w = src.width;
+        h = src.height;
+    }
+    if (x < 0 || y < 0 || w < 1 || h < 1 || x > src.width - w || y > src.height - h) {
+        throw std::runtime_error("crop exceeds source dimensions: " + path);
+    }
+    if (rotation || w != src.width || h != src.height) {
+        // Crop in source coordinates. Write straight into the final RGB buffer.
+        const int turn = (rotation + 360) % 360;
+        const bool transpose = turn == 90 || turn == 270;
+        Raster result{transpose ? h : w, transpose ? w : h, {}};
+        result.rgb.resize(3ULL * w * h);
         for (int row = 0; row < h; ++row) {
-            cropped.rgb.append(src.rgb, 3ULL * ((y + row) * src.width + x), 3ULL * w);
+            const auto* input = src.rgb.data() + 3ULL * ((y + row) * src.width + x);
+            if (!turn) {
+                std::copy_n(input, 3ULL * w, result.rgb.data() + 3ULL * row * w);
+                continue;
+            }
+            for (int col = 0; col < w; ++col) {
+                const int dx = turn == 90 ? h - 1 - row : turn == 180 ? w - 1 - col : row;
+                const int dy = turn == 90 ? col : turn == 180 ? h - 1 - row : w - 1 - col;
+                std::copy_n(
+                    input + 3 * col, 3, result.rgb.data() + 3ULL * (dy * result.width + dx));
+            }
         }
-        remaining += src.rgb.size() - cropped.rgb.size();
-        src = std::move(cropped);
+        remaining += src.rgb.size() - result.rgb.size();
+        src = std::move(result);
     }
     b.text = std::move(caption);
     b.role = Role::figure;

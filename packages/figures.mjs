@@ -13,9 +13,9 @@ function fields(line) {
 
 function settings(options) {
   const seen = new Set();
-  let width = 100, crop = null, top = false;
+  let width = 100, crop = null, top = false, rotate = 0;
   for (const option of options) {
-    const match = /^(width|crop|caption)\s*=\s*(.+)$/.exec(option);
+    const match = /^(width|crop|caption|rotate)\s*=\s*(.+)$/.exec(option);
     if (!match) throw Error('Invalid figure option ' + option);
     const [,key,value] = match;
     if (seen.has(key)) throw Error('Duplicate figure option ' + key);
@@ -24,6 +24,10 @@ function settings(options) {
       if (!/^(?:[1-9]\d?|100)%$/.test(value))
         throw Error('Expected width from 1% to 100%');
       width = Number(value.slice(0,-1));
+    } else if (key === 'rotate') {
+      if (!/^(?:0|-?(?:90|180|270))$/.test(value))
+        throw Error('Expected rotate=0, 90, 180 or 270 with optional minus sign');
+      rotate = Number(value);
     } else if (key === 'crop') {
       const parts = value.split(',').map(s => s.trim());
       if (parts.length !== 4 || parts.some(s => !/^\d+$/.test(s) || Number(s) > 8192))
@@ -36,7 +40,7 @@ function settings(options) {
       top = value === 'top';
     }
   }
-  return {width,crop,top};
+  return {width,crop,top,rotate};
 }
 
 const figure = {
@@ -45,8 +49,8 @@ const figure = {
     const line = body.trim();
     if (line.includes('\n')) throw Error('Expected one image line');
     const [path, ...options] = fields(line);
-    const {width,crop,top}=settings(options);
-    return [node.image(path, caption(reference,title), {width,crop,top})];
+    const {width,crop,top,rotate}=settings(options);
+    return [node.image(path, caption(reference,title), {width,crop,top,rotate})];
   }
 };
 

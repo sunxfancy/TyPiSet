@@ -490,3 +490,40 @@ markdown;
                     assert positions["Listing"][:2] == positions["begin001"][:2] == positions["begin002"][:2]
                     assert positions["begin079"][:2] == positions["begin080"][:2]
                     assert positions["After."] > positions["end080"]
+
+    # An asymmetric, non-square source window detects both crop order and orientation.
+    image = mixed.with_name("profile.png")
+    (root / image.name).write_bytes(image.read_bytes())
+    raw = fitz.Pixmap(str(image))
+    manuscript = mixed.with_name("rotated-panels.md").read_text(encoding="utf8")
+    source.write_text(manuscript.replace("@article", "@article\n@page 280 540 18 1 10\n"
+                                         "@page 612 792 45 2 10"), encoding="utf8")
+    subprocess.run([cli, "build", source, book], check=True)
+    rows = [[bytes(raw.pixel(x, y)[:3]) for x in range(210, 630)] for y in range(248)]
+    expected = set()
+    for _ in range(3):
+        rows = list(zip(*reversed(rows)))
+        expected.add((len(rows[0]), len(rows), b"".join(b"".join(row) for row in rows)))
+    assert len(expected) == 3
+    for size in ("612x792", "280x540"):
+        with export(size, "rotation.pdf") as doc:
+            found = set()
+            for i, page in enumerate(doc):
+                # Render before extracting raw pixmaps so both caches start cold.
+                with export(size, "rotation-index.pdf", "--page", str(i + 1)) as one:
+                    assert page.get_pixmap().digest == one[0].get_pixmap().digest
+                    def pixels(pdf, sheet):
+                        result = []
+                        for entry in sheet.get_images():
+                            raster = fitz.Pixmap(pdf, entry[0])
+                            result.append((raster.width, raster.height, raster.samples))
+                        return result
+                    images = pixels(doc, page)
+                    assert images == pixels(one, one[0])
+                    found.update(images)
+            assert found == expected
+            assert sum(len(page.get_links()) for page in doc) == 3
+    for value in ("45", "90deg", "90 | rotate=180", "360", "9e1", "-450"):
+        source.write_text(manuscript.replace("rotate=90", "rotate=" + value), encoding="utf8")
+        result = subprocess.run([cli, "build", source, book], capture_output=True)
+        assert result.returncode != 0 and b"rotate" in result.stderr, result.stderr

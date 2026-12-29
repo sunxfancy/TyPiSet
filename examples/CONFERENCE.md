@@ -380,3 +380,7 @@ Use `[#mean]` for the listing, `[#mean:103]` for the numbered line or `[the upda
 Add `highlight=103` or `highlight=102-103,105` inside the brackets to emphasize **displayed** line numbers. Ranges must be disjoint and lie within the excerpt. Both conference styles color these lines blue. Override `code.highlight { color: #773311; }` to change the color, including wrapped fragments.
 
 Use a `wide-` ID such as `:::code #wide-merge Merge two summaries` to span both columns on paper. Normal columns resume after the listing. Both templates try to keep each wrapped source line intact, the heading with the first two lines and the last two lines together. Groups taller than a column may split. See [merging summaries](wide-listing.md).
+
+## Rotating figures and panels
+
+With `@import figures`, add `| rotate=90` to an image line in `@figure` or `@panels`. Positive degrees turn clockwise. Use 0, ±90, ±180 or ±270. The compiler crops in original pixel coordinates, rotates the RGB samples without interpolation, then leaves sizing to layout. Captions stay upright. Custom parsers can pass `{rotate: -90}` in the options for `node.image` or `node.panel`. See [scan orientations](rotated-panels.md).
