@@ -81,6 +81,14 @@
   function configure(name, config) {
     Object.assign(lookup(name).config,options(config));
   }
+  const bibliography=new Map();
+  globalThis.__addBib=text=>{
+    for(const item of __readBib(text)){
+      check(!bibliography.has(item.key),'Duplicate bibliography key '+item.key);
+      check(plain(item.entry),'Invalid bibliography text for '+item.key);
+      bibliography.set(item.key,item);
+    }
+  };
   function expand(markdown,css) {
     check(typeof markdown==='string','Build script must yield a Markdown string');
     check(!/[\x02-\x08\x1d\x1e]/.test(markdown),'Reserved input character');
@@ -190,6 +198,11 @@
           parts.push({at,text,group:input,tag:cmd.id.split('.')[1],kind:item.type,prefix:['\x1e'+item.type,cmd.id,index?'':anchor,item.indent,''].join('\t')});
         }
       }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
+    }
+    if(bibliography.size){
+      check(parts.find(p=>p.text.trim())?.text==='@article','--bib requires @article');
+      for(const {key,entry} of bibliography.values())
+        parts.push({text:'@ref '+key+' '+entry,at:lines.length+1});
     }
     return __tree(parts,labels,css);
   }

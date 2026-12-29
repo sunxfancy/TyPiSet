@@ -526,3 +526,21 @@ TEST_CASE("grouped references retain visible link endpoints") {
   CHECK(b.links.at(2).target == "d");
   CHECK(rejects([] { compile("[#a, #b]\n@lemma #a\n  Text"); }));
 }
+
+TEST_CASE("BibTeX inputs are data and only cited records appear") {
+  PackageSource bib{
+      "paper.bib",
+      R"(@book{a,author={Doe, Jane},title={A {Nested} Title},year=1984}
+ @article{b,author="R. Roe",title="Unused",year="1999"})",
+      true};
+  auto d = compile("@article\n# Test\nSee [@a] twice [@a].", "", {}, {}, {bib});
+  CHECK(d.blocks.at(1).text == "See [1] twice [1].");
+  CHECK(d.blocks.at(1).links.at(1).target == "bib:a");
+  CHECK(d.blocks.back().text.find("A Nested Title") != std::string::npos);
+  CHECK(encode(d).find("Unused") == std::string::npos);
+  CHECK(rejects([&] { compile("@article\n# Test", "", {}, {}, {bib, bib}); }));
+  CHECK(rejects([] {
+    compile("@article\n# T", "", {}, {},
+            {{"bad.bib", "@book{bad,title={No year}}", true}});
+  }));
+}

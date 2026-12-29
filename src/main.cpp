@@ -36,6 +36,8 @@ int main(int argc, char **argv) try {
         throw std::runtime_error("missing option value");
       if (flag == "--package")
         packages.push_back({argv[i + 1], read(argv[i + 1])});
+      else if (flag == "--bib")
+        packages.push_back({argv[i + 1], read(argv[i + 1]), true});
       else if (flag == "--style" && !style)
         style = argv[i + 1];
       else if (flag == "--script" && !script)
@@ -64,6 +66,7 @@ int main(int argc, char **argv) try {
   } else {
 #ifndef TYPISET_READER_ONLY
     std::cerr << "typiset build INPUT.md OUTPUT.typs [--package parser.js] "
+                 "[--bib references.bib] "
                  "[--script build.js] "
                  "[--style FILE.scss|FILE.sass]\n";
 #endif

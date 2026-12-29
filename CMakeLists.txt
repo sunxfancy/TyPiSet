@@ -27,7 +27,8 @@ set(MATH_API "")
 foreach(module tools/math-api.js tools/tree.js tools/dsl.js packages/academic.js packages/algorithms.js
                packages/chemistry.js packages/units.js packages/statistics.js
                packages/tables.js packages/charts.js packages/flow.js
-               packages/circuit.js packages/sequence.js packages/gantt.js packages/plot.js packages/listings.js packages/refs.js)
+               packages/circuit.js packages/sequence.js packages/gantt.js packages/plot.js packages/listings.js packages/refs.js
+               packages/bibliography.js)
   file(READ "${module}" code)
   string(APPEND MATH_API "${code}\n)TYPISET\" R\"TYPISET(")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${module}")
