@@ -1,0 +1,6 @@
+$limit: 360pt;
+section { color: navy; }
+p { font-size: 12pt; }
+@media (max-width: $limit) {
+  #intro > p:nth-of-type(2) { font-size: 10pt; color: red; }
+}
