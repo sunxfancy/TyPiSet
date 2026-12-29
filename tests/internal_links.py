@@ -269,3 +269,19 @@ See [#summary].
         assert "Equation 2 and Equation 3" in text and "in (4)." in text, text
         assert [l["page"] for l in full[0].get_links()] == [0, 0, 0, 1]
         assert [l["page"] for l in full[1].get_links()] == [1, 0, 1, 1]
+
+        # The long and short forms must land on exactly the same row.
+        assert "into (3)" in " ".join(full[1].get_text().split())
+        assert full[0].get_links()[2]["to"] == full[1].get_links()[1]["to"]
+        for i, sequence in enumerate(((1, 2, 3, 4), (5, 3, 4, 6))):
+            for link, number in zip(full[i].get_links(), sequence):
+                page = full[link["page"]]
+                marker, = [w for w in page.get_text("words")
+                           if w[0] > 230 and w[4] == f"({number})"]
+                assert 0 <= marker[1] - link["to"].y < 12, (number, marker, link)
+
+    for body in (r"$$y=2\label{row}$$" + "\n\n@align\n  #row x=1",
+                 "@align\n  #row x=1\n\n" + r"$$y=2\label{row}$$"):
+        source.write_text("@import align\n@article\n# Test\n" + body, encoding="utf8")
+        result = subprocess.run([cli, "build", source, book], capture_output=True)
+        assert result.returncode != 0 and b"duplicate equation label: row" in result.stderr

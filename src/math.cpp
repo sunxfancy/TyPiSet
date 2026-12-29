@@ -27,6 +27,11 @@ std::string key(const std::string& s, size_t start, size_t end) {
 
 void prepare_math(Document& doc) {
     Labels labels;
+    auto register_label = [&](const std::string& name, int number, Block& block) {
+        if (!labels.emplace(name, Equation{number, &block}).second) {
+            throw std::runtime_error("duplicate equation label: " + name);
+        }
+    };
     int equationNumber = 0;
     std::map<std::pair<bool, std::string>, Formula> cache;
     size_t bytes = 0;
@@ -57,6 +62,9 @@ void prepare_math(Document& doc) {
             }
             int number = std::stoi(s.substr(0, first));
             equationNumber = std::max(equationNumber, number);
+            if (!b.component.anchor.empty()) {
+                register_label(b.component.anchor, number, b);
+            }
             append(s.substr(first + 1, second - first - 1), true);
             append(s.substr(second + 1), true, number);
             s = "\x01\x01";
@@ -72,9 +80,7 @@ void prepare_math(Document& doc) {
                 auto end = tex.find('}', p + 7);
                 auto name = key(tex, p + 7, end);
                 number = ++equationNumber;
-                if (!labels.emplace(name, Equation{number, &b}).second) {
-                    throw std::runtime_error("duplicate equation label: " + name);
-                }
+                register_label(name, number, b);
                 tex.erase(p, end - p + 1);
                 if (tex.find("\\label{") != std::string::npos) {
                     throw std::runtime_error("multiple equation labels");

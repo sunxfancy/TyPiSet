@@ -26,4 +26,4 @@ $$v(0)=v_0$$
   #speed v_0 = 0
   #rest s(t) = \frac{1}{2}at^2
 
-Substitute [#speed] into [#position] and apply \eqref{delta} to obtain [#rest].
+Substitute [#speed] into \eqref{position} and apply \eqref{delta} to obtain [#rest].
