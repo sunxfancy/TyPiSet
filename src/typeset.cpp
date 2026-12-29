@@ -735,6 +735,66 @@ static const Block& resolve_style(const Block& source, Target target, Block& scr
     return scratch;
 }
 
+// A byline owns the affiliations up to the next author. Keep each group
+// intact, using another column only when both groups have room.
+static size_t author_row(const Document& doc,
+                         size_t first,
+                         const PageGeometry& page,
+                         Layout& result,
+                         int& top,
+                         int& after) {
+    const auto& blocks = doc.blocks;
+    const int gap = page.column_gap;
+    const int count =
+        std::max(1,
+                 std::min(page.profile.columns,
+                          (page.content_width + gap) / (18 * page.profile.size + gap)));
+    size_t end = first;
+    std::vector<size_t> starts;
+    while (end < blocks.size() && blocks[end].role == Role::author &&
+           starts.size() < static_cast<size_t>(count)) {
+        starts.push_back(end++);
+        while (end < blocks.size() && blocks[end].role == Role::affiliation) {
+            ++end;
+        }
+    }
+    if (starts.size() < 2) {
+        return first;
+    }
+    const int columns = static_cast<int>(starts.size());
+    const int width = (page.content_width + gap) / columns - gap;
+    starts.push_back(end);
+    Box group{};
+    for (int col = 0; col < columns; ++col) {
+        int y = 0, previous = 0;
+        for (size_t i = starts[col]; i < starts[col + 1]; ++i) {
+            Block scratch{};
+            const auto& block = resolve_style(blocks[i], page.profile.target, scratch);
+            auto rows = block_boxes(
+                block, width, page.profile.size, page.available_height, true, doc.fonts);
+            for (auto& row : rows) {
+                if (y == 0) {
+                    group.gap = std::max(group.gap, row.gap);
+                } else {
+                    y += std::max(previous, row.gap);
+                }
+                if (y + row.height > page.available_height) {
+                    return first;
+                }
+                row.place(group.children, col * (width + gap), y);
+                y += row.height;
+                previous = row.after;
+            }
+        }
+        group.height = std::max(group.height, y);
+        group.after = std::max(group.after, previous);
+    }
+    std::vector<Box> rows;
+    rows.push_back(std::move(group));
+    place_front_matter(rows, page, result, top, after);
+    return end;
+}
+
 Layout typeset(const Document& doc, Profile profile) {
     // A paper has one title. Its resolved settings govern the entire page sequence.
     const auto title = doc.article && !doc.blocks.empty()
@@ -749,6 +809,13 @@ Layout typeset(const Document& doc, Profile profile) {
     for (size_t index = 0; index < doc.blocks.size(); ++index) {
         Block scratch{};
         const auto& block = resolve_style(doc.blocks[index], profile.target, scratch);
+        if (block.role == Role::author && !body.size() && profile.columns > 1) {
+            const auto end = author_row(doc, index, page, result, top, after);
+            if (end != index) {
+                index = end - 1;
+                continue;
+            }
+        }
         bool front =
             block.level == 1 || (block.role > Role::normal && block.role < Role::reference);
         if (block.role == Role::abstract || block.role == Role::keywords) {

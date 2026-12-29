@@ -5,9 +5,14 @@
 @article
 
 # Sizing a Sensor Buffer for Periodic Radio Access
-@author Mira Rao and Eli Chen
-@affiliation Embedded Systems Group, Example Institute, Portland, OR, USA
-@affiliation mira.rao@example.org, eli.chen@example.org
+@author Mira Rao
+@affiliation Embedded Systems Group, Example Institute
+@affiliation Portland, OR, USA
+@affiliation mira.rao@example.org
+@author Eli Chen
+@affiliation Network Systems Lab, Example College
+@affiliation Austin, TX, USA
+@affiliation eli.chen@example.org
 @abstract A sensor that uploads data in bursts needs enough memory to survive a missed radio slot. We derive a capacity bound for periodic sampling, then check it against four deterministic traces. At a sampling period of 5 ms and a slot interval of 40 ms, tolerating two consecutive misses requires 24 records. A trace with a third miss exposes the precise point of failure. The calculation separates payload storage from implementation overhead.
 @keywords embedded systems, buffer sizing, periodic sampling, radio scheduling
 

@@ -29,9 +29,16 @@ with fitz.open(path) as doc:
     assert any(p.get_links() for p in doc), "missing cross-reference links"
     assert ("Anonymous Author(s)" in text) == review
     assert ("ACM Reference Format" in text) == (not ieee and not review)
-    for identity in (("Mira Rao", "Eli Chen", "Example Institute") if ieee else
+    for identity in (("Mira Rao", "Eli Chen", "Example Institute", "Example College") if ieee else
                      ("Noor Patel", "Lin Wu", "Example University")):
         assert (identity in text) != review, identity
+    if ieee and not review:
+        left = doc[0].search_for("Mira Rao")[0]
+        right = doc[0].search_for("Eli Chen")[0]
+        if width >= 595:
+            assert left.x1 < width/2 < right.x0 and abs(left.y0-right.y0) < 1
+        else:
+            assert left.y1 < right.y0
     if review:
         assert "example.org" not in text
     for page in doc:
