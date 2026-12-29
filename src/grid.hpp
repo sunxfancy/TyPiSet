@@ -30,9 +30,51 @@ std::vector<int> boundaries(const Block &header, int width) {
   int cols = int(std::count(header.text.begin(), header.text.end(), '|')) - 1;
   if (cols < 2 || cols > 16)
     throw std::runtime_error("invalid table column count");
+  // Positive lengths are fixed in points. Negative lengths encode weights.
+  std::vector<int> sizes(cols, -1);
+  int fixed = 0, weights = 0;
+  const auto &spec = header.component.grid;
+  size_t begin = 0;
+  for (int i = 0; i < cols; ++i) {
+    if (!spec.empty()) {
+      auto end = spec.find(',', begin);
+      if ((end == spec.npos) != (i == cols - 1))
+        throw std::runtime_error("table width count mismatch");
+      auto token = spec.substr(begin, end - begin);
+      bool flex = token.ends_with('*');
+      if (flex)
+        token.pop_back();
+      if (flex && token.empty())
+        token = "1";
+      if (token.empty() || token.size() > 4 ||
+          token.find_first_not_of("0123456789") != token.npos)
+        throw std::runtime_error("expected 1..9999 pt or a column weight");
+      int n = std::stoi(token);
+      if (!n)
+        throw std::runtime_error("zero table column width");
+      sizes[i] = flex ? -n : n;
+      if (end != spec.npos)
+        begin = end + 1;
+    }
+    if (sizes[i] < 0)
+      weights -= sizes[i];
+    else
+      fixed += sizes[i];
+  }
+  if (fixed > width)
+    throw std::runtime_error("fixed columns exceed target width");
+  // Round cumulative shares to avoid leaking points across many columns.
   std::vector<int> edges{0};
-  for (int col = 1; col <= cols; ++col)
-    edges.push_back(col * width / cols);
+  int absolute = 0;
+  long long share = 0;
+  for (int size : sizes) {
+    if (size > 0)
+      absolute += size;
+    else
+      share -= size;
+    int variable = weights ? int((width - fixed) * share / weights) : 0;
+    edges.push_back(absolute + variable);
+  }
   return edges;
 }
 
