@@ -303,7 +303,7 @@ Box drawing_box(const Block &b, int width, int base, int capacity,
                           int(std::round(13 * scale)));
       for (; size >= 5; --size) {
         auto lines = unicode_wrap(temp, slot, size, size, Face::roman, true,
-                                  false, fonts);
+                                  false, fonts, true);
         if (lines.size() != 1)
           continue;
         auto &line = lines.front().line;

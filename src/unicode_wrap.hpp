@@ -127,7 +127,8 @@ std::vector<Unit> decode_units(const Block &b, Face face,
 
 std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
                               Face face, bool centered, bool ref,
-                              const std::vector<FontResource> &fonts) {
+                              const std::vector<FontResource> &fonts,
+                              bool singleLine = false) {
   const auto units = cjk::decode_units(b, face, fonts);
   const bool code = b.component.style == NodeStyle::code;
   const size_t count = units.size();
@@ -185,6 +186,8 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
         break;
       visible = scan + 1;
     }
+    if (singleLine && scan < count)
+      return {};
     if (scan == start)
       throw std::runtime_error("column too narrow for a Unicode character");
     size_t next = scan;
