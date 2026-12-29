@@ -231,20 +231,21 @@ show(const FontResource& font, const Line& line, const Run& run, int y, const Co
         command << "/Span << /ActualText <FEFF> >> BDC ";
     }
     command << std::fixed << std::setprecision(5) << "q ";
-    if ((style == Face::bold || style == Face::boldItalic) && font.style != 2) {
+    const bool synthesizeBold =
+        (style == Face::bold || style == Face::boldItalic) && font.style != 2 && font.style != 4;
+    const bool synthesizeItalic =
+        (style == Face::italic || style == Face::boldItalic) && font.style != 3 && font.style != 4;
+    if (synthesizeBold) {
         command << line.size * .027 << " w 1 j ";
     }
     command << "BT /U" << run.font << " " << line.size << " Tf 0 Tw ";
-    if ((style == Face::bold || style == Face::boldItalic) && font.style != 2) {
+    if (synthesizeBold) {
         command << "2 Tr ";
     }
     if (!run.gid && run.advance > 0 && nominal_width > 0) {
         command << 100.0 * run.advance / nominal_width << " Tz ";
     }
-    command << "1 0 "
-            << ((style == Face::italic || style == Face::boldItalic) && font.style != 3 ? "0.2"
-                                                                                        : "0")
-            << " 1 " << line.x + run.offset << " ";
+    command << "1 0 " << (synthesizeItalic ? "0.2" : "0") << " 1 " << line.x + run.offset << " ";
     if (run.rise != 0.0) {
         command << (y + run.rise);
     } else {

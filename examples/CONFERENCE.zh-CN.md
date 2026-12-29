@@ -174,3 +174,7 @@ ACM 阅读版采用 `margin: 48pt 54pt 60pt`。等边距配置沿用原有编码
 ### PDF 兼容性检查
 
 安装 Python 包 `pikepdf` 和 `pypdfium2` 后，在构建目录运行 `ctest -R paper_pdf_compat -C Release --output-on-failure`。CTest 会生成两套论文及其匿名评审版本，关闭自动修复检查 PDF 结构，再用 PDFium 逐页渲染并提取正文。缺少这些可选包时将跳过该检查。若接收方缺少兼容字体，可在构建时添加 `--font NotoSerif.ttf --font-italic NotoSerifItalic.ttf` 嵌入字体子集。更换字体可能改变断行。
+
+### 粗斜体
+
+字重和倾斜分别级联。可用 `term { font-weight: bold; font-style: italic; }` 强调术语，单独设置 `font-style: normal` 只会取消斜体。使用 PDF 基础字体时，粗斜体采用 Times-BoldItalic。嵌入字体时可在 `--font`、`--font-bold`、`--font-italic` 之外添加 `--font-bold-italic BoldItalic.ttf`。静态字体需提供对应字面。可变字体子集请求 700 字重以及斜体或倾斜轴。缺失的样式可由渲染器模拟。编译时会为条件块样式预留所需字符，阅读器选择目标后再应用。

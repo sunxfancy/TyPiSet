@@ -163,7 +163,7 @@ int main(int argc, char** args) try {
         std::vector<PackageSource> packages;
         std::vector<fs::path> fonts;
         std::vector<fs::path> bold_fonts;
-        std::vector<fs::path> italic_fonts;
+        std::vector<fs::path> italic_fonts, bold_italic_fonts;
         const fs::path* script = nullptr;
         const fs::path* style = nullptr;
         for (int i = 4; i < argc; i += 2) {
@@ -179,6 +179,8 @@ int main(int argc, char** args) try {
                 fonts.emplace_back(argv[i + 1]);
             } else if (flag == "--font-bold") {
                 bold_fonts.emplace_back(argv[i + 1]);
+            } else if (flag == "--font-bold-italic") {
+                bold_italic_fonts.emplace_back(argv[i + 1]);
             } else if (flag == "--font-italic") {
                 italic_fonts.emplace_back(argv[i + 1]);
             } else if (flag == "--package") {
@@ -205,7 +207,8 @@ int main(int argc, char** args) try {
         if (content.starts_with("\xef\xbb\xbf")) {
             content.remove_prefix(3);
         }
-        if (fonts.empty() && (non_ascii(content) || !bold_fonts.empty() || !italic_fonts.empty())) {
+        if (fonts.empty() && (non_ascii(content) || !bold_fonts.empty() || !italic_fonts.empty() ||
+                              !bold_italic_fonts.empty())) {
             auto face = default_font(argv[0]);
             if (!face.empty()) {
                 fonts.push_back(std::move(face));
@@ -215,8 +218,12 @@ int main(int argc, char** args) try {
                              script ? read(*script) : "",
                              style ? compile_styles(*style) : Stylesheet{},
                              packages);
-        auto doc =
-            lower_ir(ir, fs::absolute(argv[2]).parent_path(), fonts, bold_fonts, italic_fonts);
+        auto doc = lower_ir(ir,
+                            fs::absolute(argv[2]).parent_path(),
+                            fonts,
+                            bold_fonts,
+                            italic_fonts,
+                            bold_italic_fonts);
         data = encode_book(ir, doc, targets);
     } else
 #endif
@@ -241,7 +248,8 @@ int main(int argc, char** args) try {
 #ifndef TYPISET_READER_ONLY
         std::cerr << "typiset init ieee|acm NEW_DIRECTORY\n"
                   << "typiset build INPUT.md OUTPUT.typs [--font face.ttf] "
-                     "[--font-bold bold.ttf] [--font-italic italic.ttf] "
+                     "[--font-bold bold.ttf] [--font-italic italic.ttf] [--font-bold-italic "
+                     "bolditalic.ttf] "
                      "[--package parser.mjs] "
                      "[--bib references.bib] "
                      "[--script build.js] "

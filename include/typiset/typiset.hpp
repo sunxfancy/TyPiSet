@@ -214,7 +214,7 @@ struct FontGlyph {
 struct FontResource {
     std::string name, data;
     std::vector<FontGlyph> glyphs;
-    int style = 0; // 0 regular, 2 bold, 3 italic
+    int style = 0; // 0 regular, 2 bold, 3 italic, 4 bold italic
 };
 
 struct Document {
@@ -321,7 +321,8 @@ Document lower_ir(const DocumentIR& ir,
                   const std::filesystem::path& root = {},
                   const std::vector<std::filesystem::path>& fonts = {},
                   const std::vector<std::filesystem::path>& bold_fonts = {},
-                  const std::vector<std::filesystem::path>& italic_fonts = {});
+                  const std::vector<std::filesystem::path>& italic_fonts = {},
+                  const std::vector<std::filesystem::path>& bold_italic_fonts = {});
 
 Stylesheet compile_styles(const std::filesystem::path& path);
 Document compile(std::string markdown,
@@ -331,7 +332,8 @@ Document compile(std::string markdown,
                  const std::vector<PackageSource>& packages = {},
                  const std::vector<std::filesystem::path>& fonts = {},
                  const std::vector<std::filesystem::path>& bold_fonts = {},
-                 const std::vector<std::filesystem::path>& italic_fonts = {});
+                 const std::vector<std::filesystem::path>& italic_fonts = {},
+                 const std::vector<std::filesystem::path>& bold_italic_fonts = {});
 void validate(const Document&);
 std::string encode(const Document&);
 Document decode(const std::string&);

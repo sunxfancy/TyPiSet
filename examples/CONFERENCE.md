@@ -174,3 +174,7 @@ Use `line-height: 1.2` to inherit a factor, `line-height: 14pt` for fixed leadin
 ### PDF compatibility checks
 
 With Python packages `pikepdf` and `pypdfium2` installed, run `ctest -R paper_pdf_compat -C Release --output-on-failure` from the build directory. CTest generates both paper families and their review variants. The test checks PDF syntax with recovery disabled, then renders every page and reads the text through PDFium. Without these optional packages the check is skipped. For recipients who lack compatible local fonts, build with `--font NotoSerif.ttf --font-italic NotoSerifItalic.ttf` to embed subsets. Changing the font may change line breaks.
+
+### Bold italic text
+
+Weight and slant cascade independently. Use `term { font-weight: bold; font-style: italic; }` for emphasized terms. Reset only the slant with `font-style: normal`. With base PDF fonts, combined text uses Times-BoldItalic. With embedded fonts, pass `--font-bold-italic BoldItalic.ttf` alongside `--font`, `--font-bold` and `--font-italic`. Supply the matching face for a static font. Variable font subsets request weight 700 and the italic or slant axis. Missing styles may be synthesized. Subsets include characters needed by conditional block styles before the reader selects a target.

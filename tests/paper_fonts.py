@@ -75,3 +75,32 @@ with tempfile.TemporaryDirectory() as tmp:
                              if "measured" in span["text"]})
                 assert len(ys) > 10, ys
                 assert all(abs(y - ys[0] - i * 10.8) <= .5 for i, y in enumerate(ys)), ys
+
+# A conditional combined face must survive subsetting before the target is known.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    source, sheet = root / "face.md", root / "face.scss"
+    source.write_text("@article\n# Title\nConditional emphasis", encoding="utf8")
+    sheet.write_text("@page small {size:240pt 400pt; margin:24pt; column-count:1; font-size:10pt;}"
+                     "@page wide {size:440pt 400pt; margin:24pt; column-count:1; font-size:10pt;}"
+                     "h1 {font-weight:normal;}"
+                     "@media(max-width:300pt){p {font-weight:bold;font-style:italic;}}",
+                     encoding="utf8")
+    for explicit in (False, True):
+        book = root / "face.typs"
+        args = ["--font-bold-italic", fonts / "NotoSerifItalic.ttf"] if explicit else []
+        subprocess.run([cli, "build", source, book, "--style", sheet,
+                        "--font", fonts / "NotoSerif.ttf", *args], check=True)
+        for size in ("240x400", "440x400"):
+            for opts in ([], ["--page", "1"]):
+                pdf = root / "face.pdf"
+                subprocess.run([cli, "export", book, pdf, "--target", size,
+                                "--format", "pdf", *opts], check=True)
+                with fitz.open(pdf) as doc:
+                    page = doc[0]
+                    assert "Conditional emphasis" in page.get_text()
+                    stream = page.read_contents()
+                    combined = size == "240x400"
+                    assert (b"2 Tr" in stream) == (combined and not explicit), stream[:500]
+                    assert (b"1 0 0.2 1" in stream) == (combined and not explicit)
+                    assert (b"/U1 " in stream) == (combined and explicit)

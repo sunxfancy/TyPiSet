@@ -97,11 +97,18 @@ const FontGlyph* lookup_glyph(const FontResource& font, unsigned cp) {
     return glyph != glyphs.end() && glyph->codepoint == cp ? &*glyph : nullptr;
 }
 
+// Prefer a real combined face. If unavailable, synthesize only the missing axis.
+std::array<int, 4> face_order(Face face) {
+    if (face == Face::boldItalic) {
+        return {4, 3, 2, 0};
+    }
+    return {int(face), 0, 0, 0};
+}
+
 // Try a whole grapheme in the requested style before regular faces.
 // A missing common face preserves per-character fallback for older subsets.
 int cluster_font(const Fonts& fonts, Face face, std::string_view text) {
-    for (int style :
-         {face == Face::boldItalic ? 3 : int(face), face == Face::boldItalic ? 2 : 0, 0}) {
+    for (int style : face_order(face)) {
         if (style == 1) {
             continue;
         }
@@ -179,9 +186,7 @@ std::vector<Unit> decode_units(const Block& b, Face face, const std::vector<Font
         // Soft hyphens need the real fallback face and width of a visible hyphen.
         const unsigned lookup = cp == 0xad ? '-' : cp;
         bool found = false;
-        for (int style : {current == Face::boldItalic ? 3 : int(current),
-                          current == Face::boldItalic ? 2 : 0,
-                          0}) {
+        for (int style : face_order(current)) {
             if (style == 1) {
                 continue;
             }
@@ -195,7 +200,7 @@ std::vector<Unit> decode_units(const Block& b, Face face, const std::vector<Font
                     break;
                 }
             }
-            if (found) {
+            if (found || !style) {
                 break;
             }
         }

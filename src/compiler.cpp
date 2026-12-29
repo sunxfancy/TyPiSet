@@ -180,12 +180,14 @@ Document compile(std::string markdown,
                  const std::vector<PackageSource>& packages,
                  const FontPaths& fonts,
                  const FontPaths& bold_fonts,
-                 const FontPaths& italic_fonts) {
+                 const FontPaths& italic_fonts,
+                 const FontPaths& bold_italic_fonts) {
     return lower_ir(compile_ir(std::move(markdown), script, sheet, packages),
                     root,
                     fonts,
                     bold_fonts,
-                    italic_fonts);
+                    italic_fonts,
+                    bold_italic_fonts);
 }
 
 DocumentIR compile_ir(std::string markdown,
@@ -232,7 +234,8 @@ Document lower_ir(const DocumentIR& ir,
                   const std::filesystem::path& root,
                   const FontPaths& fonts,
                   const FontPaths& bold_fonts,
-                  const FontPaths& italic_fonts) {
+                  const FontPaths& italic_fonts,
+                  const FontPaths& bold_italic_fonts) {
     const auto& styles = ir.profiles;
     validate_ir(ir);
     auto doc = parse_markdown(ir, root);
@@ -258,7 +261,7 @@ Document lower_ir(const DocumentIR& ir,
             }
         }
     }
-    embed_fonts(doc, fonts, bold_fonts, italic_fonts);
+    embed_fonts(doc, fonts, bold_fonts, italic_fonts, bold_italic_fonts);
     validate(doc);
     if (!styles.empty()) {
         // A stylesheet replaces a complete matching Markdown profile.

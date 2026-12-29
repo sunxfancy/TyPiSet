@@ -100,8 +100,8 @@ FontResource subset(hb_face_t* face, const std::vector<unsigned>& chars, int sty
             }
             return true;
         };
-        pin(HB_OT_TAG_VAR_AXIS_WEIGHT, style == 2 ? 700.f : 400.f);
-        if (style == 3 && !pin(HB_OT_TAG_VAR_AXIS_ITALIC, 1.f)) {
+        pin(HB_OT_TAG_VAR_AXIS_WEIGHT, (style == 2 || style == 4) ? 700.f : 400.f);
+        if ((style == 3 || style == 4) && !pin(HB_OT_TAG_VAR_AXIS_ITALIC, 1.f)) {
             pin(HB_OT_TAG_VAR_AXIS_SLANT, -12.f);
         }
     }

@@ -225,7 +225,7 @@ void validate(const Document& d) {
     std::set<unsigned> coverage;
     size_t font_bytes = 0;
     for (const auto& f : d.fonts) {
-        if ((f.style != 0 && f.style != 2 && f.style != 3) || f.name.empty() ||
+        if ((f.style != 0 && f.style != 2 && f.style != 3 && f.style != 4) || f.name.empty() ||
             f.name.size() > 128 ||
             f.name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrs"
                                      "tuvwxyz0123456789-") != f.name.npos ||

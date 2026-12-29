@@ -15,12 +15,14 @@ std::vector<FontResource> subset_fonts(const FontPaths&,
 void embed_fonts(Document& doc,
                  FontPaths paths,
                  const FontPaths& bold_fonts,
-                 const FontPaths& italic_fonts) {
-    std::set<unsigned> points;
-    std::set<unsigned> bold;
-    std::set<unsigned> italic;
-    std::set<std::vector<unsigned>> groups[4];
-    bool required = !paths.empty() || !bold_fonts.empty() || !italic_fonts.empty();
+                 const FontPaths& italic_fonts,
+                 const FontPaths& bold_italic_fonts) {
+    std::set<unsigned> glyphs[5];
+    const FontPaths* sources[] = {&paths, nullptr, &bold_fonts, &italic_fonts, &bold_italic_fonts};
+    auto& points = glyphs[0];
+    std::set<std::vector<unsigned>> groups[5];
+    bool required = !paths.empty() || !bold_fonts.empty() || !italic_fonts.empty() ||
+                    !bold_italic_fonts.empty();
     for (auto& b : doc.blocks) {
         required = required || non_ascii(b.text);
         // Match the typesetter's block defaults, then apply inline byte ranges.
@@ -32,16 +34,47 @@ void embed_fonts(Document& doc,
                b.role == Role::keywords)
                 ? Face::italic
                 : Face::roman;
+        // Include glyphs that can become styled at a different target width.
+        // Keep the union of reachable faces without enumerating screen sizes.
+        std::set<int> possible{int(base), b.appearance.face ? b.appearance.face : 1};
+        for (const auto& rule : b.appearance.rules) {
+            auto [property, value] = rule.declaration;
+            if (property == CssDeclaration::face) {
+                possible.insert(value);
+            }
+            if (property == CssDeclaration::weight || property == CssDeclaration::slant) {
+                auto before = possible;
+                for (int face : before) {
+                    int bits = face - 1;
+                    possible.insert(1 + (property == CssDeclaration::weight
+                                             ? ((bits & 2) | value)
+                                             : ((bits & 1) | (value << 1))));
+                }
+            }
+        }
         auto span = b.appearance.spans.begin();
         for (auto [pos, end] : grapheme_ranges(b.text)) {
             while (span != b.appearance.spans.end() && int(pos) >= span->end) {
                 ++span;
             }
-            auto face = span != b.appearance.spans.end() && int(pos) >= span->start
-                            ? Face(span->face)
-                            : base;
-            if (face == Face::boldItalic) {
-                face = italic_fonts.empty() ? Face::bold : Face::italic;
+            bool selected[5]{};
+            auto select = [&](int style) {
+                if (style < 2 || style > 4) {
+                    return;
+                }
+                if (style == 4 && bold_italic_fonts.empty()) {
+                    style = italic_fonts.empty() ? 2 : 3;
+                }
+                if (!sources[style]->empty()) {
+                    selected[style] = true;
+                }
+            };
+            if (span != b.appearance.spans.end() && int(pos) >= span->start) {
+                select(span->face);
+            } else {
+                for (int candidate : possible) {
+                    select(candidate);
+                }
             }
             std::vector<unsigned> cluster;
             while (pos < end) {
@@ -56,18 +89,18 @@ void embed_fonts(Document& doc,
                 if (end > pos || !cluster.empty()) {
                     cluster.push_back(cp);
                 }
-                if (face == Face::bold && !bold_fonts.empty()) {
-                    bold.insert(cp);
-                }
-                if (face == Face::italic && !italic_fonts.empty()) {
-                    italic.insert(cp);
+                for (int style = 2; style <= 4; ++style) {
+                    if (selected[style]) {
+                        glyphs[style].insert(cp);
+                    }
                 }
             }
             if (cluster.size() > 1) {
                 groups[0].insert(cluster);
-                if ((face == Face::bold && !bold_fonts.empty()) ||
-                    (face == Face::italic && !italic_fonts.empty())) {
-                    groups[int(face)].insert(std::move(cluster));
+                for (int style = 2; style <= 4; ++style) {
+                    if (selected[style]) {
+                        groups[style].insert(cluster);
+                    }
                 }
             }
         }
@@ -107,11 +140,11 @@ void embed_fonts(Document& doc,
         throw std::runtime_error("Unicode text needs --font FILE.ttf or TYPISET_FONT");
     }
     doc.fonts = subset_fonts(paths, points, 0, std::move(groups[0]), doc.article);
-    for (auto& font : subset_fonts(bold_fonts, bold, 2, std::move(groups[2]))) {
-        doc.fonts.push_back(std::move(font));
-    }
-    for (auto& font : subset_fonts(italic_fonts, italic, 3, std::move(groups[3]))) {
-        doc.fonts.push_back(std::move(font));
+    for (int style = 2; style <= 4; ++style) {
+        for (auto& font :
+             subset_fonts(*sources[style], glyphs[style], style, std::move(groups[style]))) {
+            doc.fonts.push_back(std::move(font));
+        }
     }
 }
 } // namespace typiset

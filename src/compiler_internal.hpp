@@ -12,7 +12,8 @@ Document parse_markdown(const DocumentIR& source, const std::filesystem::path& r
 void embed_fonts(Document& doc,
                  FontPaths paths,
                  const FontPaths& bold_fonts,
-                 const FontPaths& italic_fonts);
+                 const FontPaths& italic_fonts,
+                 const FontPaths& bold_italic_fonts);
 void prepare_math(Document&);
 void prepare_article(Document&, bool chinese);
 Raster read_figure(const std::filesystem::path&, const std::string&, size_t&);
