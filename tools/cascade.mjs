@@ -89,18 +89,35 @@ function tokens(source, list) {
   return result;
 }
 
-function condition(source, outer) {
-  const bounds = outer ? [...outer] : [0, 20000, 0, 20000];
-  for (const term of source.trim().split(/\s+and\s+/i)) {
-    const match = /^\(\s*(?:(min|max)-)?(width|height)\s*:\s*(\d{1,5})pt\s*\)$/i.exec(term);
-    check(match && +match[3] <= 20000, 'Unsupported media condition ' + term);
-    const [,op,axis,value] = match;
-    const i = axis.toLowerCase() === 'width' ? 0 : 2;
-    if (op?.toLowerCase() !== 'max') bounds[i] = Math.max(bounds[i], +value);
-    if (op?.toLowerCase() !== 'min') bounds[i+1] = Math.min(bounds[i+1], +value);
-    check(bounds[i] <= bounds[i+1], 'Contradictory media condition ' + source);
+// Compile a union of media ranges to a bounded list of ordinary TYPS rectangles.
+// Intersect nested clauses here so the reader needs no expression interpreter.
+function condition(source, outer = [[0, 20000, 0, 20000]]) {
+  const result = new Map();
+  const alternatives = source.split(',');
+  check(alternatives.length <= 32, 'Too many media alternatives');
+  for (const clause of alternatives) {
+    const bounds = [0, 20000, 0, 20000];
+    for (const term of clause.trim().split(/\s+and\s+/i)) {
+      const match = /^\(\s*(?:(min|max)-)?(width|height)\s*(:|<=?|>=?|=)\s*(\d{1,5})pt\s*\)$/i.exec(term);
+      check(match && +match[4] <= 20000 && (!match[1] || match[3] === ':'),
+            'Unsupported media condition ' + term);
+      const [,prefix,axis,op,value] = match;
+      const i = axis.toLowerCase() === 'width' ? 0 : 2;
+      if (prefix?.toLowerCase() !== 'max' && !op.startsWith('<'))
+        bounds[i] = Math.max(bounds[i], +value + (op === '>' ? 1 : 0));
+      if (prefix?.toLowerCase() !== 'min' && !op.startsWith('>'))
+        bounds[i+1] = Math.min(bounds[i+1], +value - (op === '<' ? 1 : 0));
+      check(bounds[i] <= bounds[i+1], 'Contradictory media condition ' + source);
+    }
+    for (const parent of outer) {
+      const rect = bounds.map((v,i) => i%2 ? Math.min(v,parent[i]) : Math.max(v,parent[i]));
+      if (rect[0] > rect[1] || rect[2] > rect[3]) continue;
+      result.set(rect.join(','),rect);
+      check(result.size <= 64, 'Too many media intersections');
+    }
   }
-  return bounds;
+  check(result.size, 'Contradictory media condition ' + source);
+  return [...result.values()];
 }
 
 export function rules(css) {
@@ -131,10 +148,10 @@ export function rules(css) {
       const m = /^\s*([\w-]+)\s*:\s*([^!{}]+?)\s*(!important)?\s*$/.exec(field);
       check(m, 'Invalid CSS declaration ' + field);
       const [,key,value,important] = m;
-      const bounds = stack.at(-1);
-      check(key !== 'typiset-js' || !bounds, 'Conditional style hooks are not allowed');
+      const alternatives = stack.at(-1);
+      check(key !== 'typiset-js' || !alternatives, 'Conditional style hooks are not allowed');
       const decl = key === 'typiset-js' ? {key,value} : declaration(key, value);
-      for (const sel of selectors) {
+      for (const bounds of alternatives || [null]) for (const sel of selectors) {
         check(list.length < 4096, 'Too many CSS declarations');
         list.push({...sel, ...decl, bounds, important: +!!important});
       }
