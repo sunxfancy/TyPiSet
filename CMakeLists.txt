@@ -42,6 +42,8 @@ endif()
 # Only the compiler parses Markdown, executes scripts and embeds fonts.
 include(cmake/Native.cmake)
 include(cmake/Resources.cmake)
+include(cmake/Papers.cmake)
+typiset_embed_papers(typiset)
 typiset_embed_scripts()
 typiset_embed_fonts()
 

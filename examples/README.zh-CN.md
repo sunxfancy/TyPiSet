@@ -2,6 +2,8 @@
 
 [English](README.md) · [项目首页](../README.zh-CN.md)
 
+[IEEE 与 ACM 论文模板、起稿和匿名审稿](CONFERENCE.zh-CN.md)
+
 第一次使用可从 01 开始。只看中文排版与字体可从 21 开始。每行的 Markdown 文件名（不带扩展名）也是单独运行的示例名。
 
 ## 生成示例

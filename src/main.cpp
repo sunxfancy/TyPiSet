@@ -21,6 +21,11 @@
 #include <algorithm>
 #include <set>
 namespace fs = std::filesystem;
+#ifndef TYPISET_READER_ONLY
+namespace typiset {
+void init_paper(std::string_view name, const std::filesystem::path& directory);
+}
+#endif
 
 static std::string path_utf8(const fs::path& path) {
     auto bytes = path.u8string();
@@ -146,6 +151,13 @@ int main(int argc, char** args) try {
         return 0;
     }
 #ifndef TYPISET_READER_ONLY
+    if (argc == 4 && argv[1] == "init") {
+        init_paper(path_utf8(argv[2]), argv[3]);
+        std::cout << "In the new project directory, run:\n"
+                     "typiset build paper.md paper.typs --style paper.scss\n"
+                     "typiset export paper.typs paper.pdf --target 612x792 --format pdf\n";
+        return 0;
+    }
     if (argc >= 4 && argv[1] == "build") {
         std::vector<Target> targets;
         std::vector<PackageSource> packages;
@@ -227,7 +239,8 @@ int main(int argc, char** args) try {
         }
     } else {
 #ifndef TYPISET_READER_ONLY
-        std::cerr << "typiset build INPUT.md OUTPUT.typs [--font face.ttf] "
+        std::cerr << "typiset init ieee|acm NEW_DIRECTORY\n"
+                  << "typiset build INPUT.md OUTPUT.typs [--font face.ttf] "
                      "[--font-bold bold.ttf] [--font-italic italic.ttf] "
                      "[--package parser.mjs] "
                      "[--bib references.bib] "

@@ -9,6 +9,19 @@
 | [IEEE 会议](ieee.scss) | [传感器缓冲区容量设计](ieee.md) | 公式编号、证明中的交叉引用、算法、共用数据的表格与图表 |
 | [ACM sigconf](acm.scss) | [小尺寸图表中的窄峰保留](acm.md) | CCS 和引文信息、Python 代码、裁剪子图、公式和结果表格 |
 
+## 从空白稿开始
+
+使用完整编译器，把首行的 `ieee` 改成 `acm` 即可创建 ACM 工程。目标目录必须尚不存在。编译器内置可编辑的论文、样式、审稿脚本和忽略构建产物的 Git 配置。
+
+~~~sh
+typiset init ieee my-paper
+cd my-paper
+typiset build paper.md paper.typs --style paper.scss
+typiset export paper.typs paper.pdf --target 612x792 --format pdf
+~~~
+
+在工程内构建匿名稿时添加 `--script review.js`，另存为 `review.typs`。替换示例中的文献、联系方式和出版信息。每位作者单独写一行 `@author`，紧跟单位和邮箱，每行一个 `@affiliation`。版心足够宽时作者组并排显示，窄屏按源码顺序排列。先写完所有作者，再写摘要和关键词。
+
 ## 一次编译，多种尺寸
 
 请在仓库根目录运行命令，并确保 PATH 中可找到 `typiset`。生成文件请勿提交到版本库。
@@ -68,3 +81,38 @@ For a sample period $T$, see [#sizes] and [@queue].
 typiset build examples/acm.md review.typs --style examples/acm.scss --script examples/review.js
 typiset export review.typs review.pdf --target 540x720 --format pdf
 ~~~
+
+## 调整版面
+
+给附录写上 `## Appendix {#appendix}`，下例让它在印刷稿另起一页。条件比较整页尺寸，单位为整数 pt。逗号表示满足任一条件，and 表示同时满足。
+
+~~~scss
+h1 { text-wrap: balance; }
+#appendix > h2 { break-before: page; }
+section > p { line-height: 12pt; margin-bottom: 2pt; }
+@media (max-width: 360pt), (width: 540pt) {
+  #appendix > h2 { break-before: auto; }
+  section > p { line-height: 15pt; }
+}
+~~~
+
+- 长度支持 pt、pc、in、cm、mm、px，按 96 px 对应 72 pt 换算，四舍五入到整数 pt。字号和行高继承。相邻正外边距取较大值，换栏处丢弃。
+- `text-wrap: balance` 对拉丁文本优先减少行数，再平衡行宽。复杂文字和超预算段落沿用原断行。`text-align` 支持 auto、left、center。
+- 论文标题 h1 控制栏间距 `column-gap` 和页码 `typiset-folio: auto | none`。摘要和关键词使用 `column-span: none` 进入正文栏，通栏内容应写在前面。此选项不负责跨栏浮动图表。
+- 标题静态编号 `typiset-numbering` 支持 decimal、upper-roman 和 upper-alpha。一级章节采用罗马数字时，参考文献标题沿用其样式。整篇 PDF 带层级书签，单页导出省略书签。文献中 `DOI 10.1093/comjnl/27.2.97` 这样的短标识符链接到 doi.org。
+- 正文段落和标题使用 `break-before: column | page | auto`。用 `break-after: avoid` 让标题与后文相连，`break-inside: avoid` 尽量保留短段落，超过一整栏时允许拆分。
+
+## 编辑器预览
+
+~~~cpp
+#include <typiset/article_session.hpp>
+
+typiset::ArticleSession preview(typiset::compile("@article\n# Paper\nAlpha\n\nBeta"));
+auto initial = preview.reflow({612, 792});
+auto paragraph = preview.document().blocks.at(1);
+paragraph.text = "Updated paragraph.";
+preview.replace_paragraph(1, paragraph);
+auto updated = preview.reflow({612, 792});
+~~~
+
+会话对同一目标缓存正文测量结果，默认预算 8 MiB。替换已编译的完整段落，保持内联偏移和锚点有效。修改树结构、编号或字体资源后重建会话。分页与链接仍会重新计算。BookReader 默认缓存最多 32 个已索引页面记录、4 MiB 数据。用 set_page_cache_bytes(0) 关闭。

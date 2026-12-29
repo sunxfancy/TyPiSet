@@ -2,6 +2,8 @@
 
 [简体中文](README.zh-CN.md) · [Project home](../README.md)
 
+[IEEE and ACM papers, starters and review previews](CONFERENCE.md)
+
 Start at 01 for the basics or 21 for multilingual typography. Use the Markdown filename without its extension as the example name.
 
 ## Render the examples

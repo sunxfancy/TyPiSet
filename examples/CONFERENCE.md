@@ -9,6 +9,19 @@ Use these working papers to draft and inspect a manuscript. Follow the specific 
 | [IEEE conference](ieee.scss) | [Sizing a Sensor Buffer](ieee.md) | Numbered equations and linked proof, algorithm, table and chart sharing one dataset |
 | [ACM sigconf](acm.scss) | [Preserving a Narrow Peak](acm.md) | CCS and citation blocks, a Python listing, cropped panels, equation and results |
 
+## Start a new paper
+
+Use the full compiler. Substitute `acm` for `ieee` to start an ACM project. Choose a new directory. The compiler includes editable manuscript and style files, a review script and Git ignores for generated files.
+
+~~~sh
+typiset init ieee my-paper
+cd my-paper
+typiset build paper.md paper.typs --style paper.scss
+typiset export paper.typs paper.pdf --target 612x792 --format pdf
+~~~
+
+For review add `--script review.js` and write to `review.typs`. Replace citations, contacts and publication details. Give each author an `@author` line followed by `@affiliation` lines for institution and email. Groups share a row when columns are wide enough and stack on narrow screens. Put all groups before the abstract and keywords.
+
 ## Build once, inspect several sizes
 
 Run from the repository root with `typiset` on PATH. Keep generated files outside version control.
@@ -68,3 +81,38 @@ Substitute ieee for acm and use 612x792 for IEEE. The script replaces the author
 typiset build examples/acm.md review.typs --style examples/acm.scss --script examples/review.js
 typiset export review.typs review.pdf --target 540x720 --format pdf
 ~~~
+
+## Tune the layout
+
+Give an appendix the heading `## Appendix {#appendix}`. This example starts it on a new page in print. Conditions use whole page dimensions in integer pt. Commas mean alternatives and AND intersects them.
+
+~~~scss
+h1 { text-wrap: balance; }
+#appendix > h2 { break-before: page; }
+section > p { line-height: 12pt; margin-bottom: 2pt; }
+@media (max-width: 360pt), (width: 540pt) {
+  #appendix > h2 { break-before: auto; }
+  section > p { line-height: 15pt; }
+}
+~~~
+
+- Lengths accept pt, pc, in, cm, mm and px. 96 px equals 72 pt. Values round to whole points. Size and leading inherit. Positive vertical margins collapse to the larger value and disappear at column boundaries.
+- `text-wrap: balance` minimizes line count then balances Latin lines. Complex scripts and paragraphs over budget retain normal wrapping. `text-align` accepts auto, left or center.
+- The article title h1 controls `column-gap` and `typiset-folio: auto | none`. Give abstract and keywords `column-span: none` to enter body columns. Keep full-width fields first. This option does not float figures across columns.
+- Static `typiset-numbering` accepts decimal, upper-roman or upper-alpha. Roman sections also style the bibliography heading. Full PDF exports include hierarchical bookmarks. Individual page exports omit them. Short reference identifiers such as `DOI 10.1093/comjnl/27.2.97` link to doi.org.
+- Body paragraphs and headings accept `break-before: column | page | auto`. Use `break-after: avoid` to keep headings with following text and `break-inside: avoid` for short paragraphs. Content taller than one column can still split.
+
+## Editor preview
+
+~~~cpp
+#include <typiset/article_session.hpp>
+
+typiset::ArticleSession preview(typiset::compile("@article\n# Paper\nAlpha\n\nBeta"));
+auto initial = preview.reflow({612, 792});
+auto paragraph = preview.document().blocks.at(1);
+paragraph.text = "Updated paragraph.";
+preview.replace_paragraph(1, paragraph);
+auto updated = preview.reflow({612, 792});
+~~~
+
+The session caches measured body paragraphs for one target with an 8 MiB default budget. Replace a whole lowered paragraph with valid inline offsets and the same anchor. Rebuild the session for structural, numbering or font resource changes. Reflow recomputes pagination and links. BookReader retains up to 32 indexed page records and 4 MiB by default. Use set_page_cache_bytes(0) to disable retention.

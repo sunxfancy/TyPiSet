@@ -148,3 +148,8 @@ foreach(paper IN ITEMS ieee acm)
     endforeach()
   endforeach()
 endforeach()
+
+if(Python3_Interpreter_FOUND)
+  add_test(NAME paper_init COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/paper_init.py" "$<TARGET_FILE:typiset>")
+endif()
