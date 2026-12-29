@@ -54,13 +54,16 @@ struct Box {
     // Column-bottom material travels with the first line citing it.
     int placement = 0;
     bool deferred = false;
+    // Continuation rows consume only footnote space. At a new column
+    // reserve leading for the separator independently of paragraph spacing.
+    int continuationGap = 0;
     int noteHeight = 0;
     std::vector<Line> notes;
     int breakBefore = 0; // 1 starts a column, 2 starts a page.
     int after = 0;       // Fold into the next gap, never into the final line's height.
 
     bool in_flow() const {
-        return placement == 0 || (placement == 3 && !deferred);
+        return !continuationGap && (placement == 0 || (placement == 3 && !deferred));
     }
 
     int extent(bool first) const {
@@ -171,7 +174,7 @@ class VBox {
             rows[stop].breakBefore || rows[stop].deferred) {
             return stop;
         }
-        int left = capacity;
+        int left = capacity - rows[start].continuationGap;
         if (rows[start].repeat) {
             left -= headers[rows[start].repeat - 1].height;
         }
@@ -218,6 +221,9 @@ class VBox {
         if (start < rows.size() && rows[start].repeat) {
             capacity -= headers[rows[start].repeat - 1].height;
         }
+        if (start < rows.size()) {
+            capacity -= rows[start].continuationGap;
+        }
         size_t end = start;
         size_t legal = start;
         bool prose = false;
@@ -249,7 +255,8 @@ class VBox {
               int y,
               int bottom,
               int columnWidth) const {
-        int height = 0;
+        const int leading = first < end ? rows[first].continuationGap : 0;
+        int height = leading;
         for (auto i = first; i < end; ++i) {
             const auto& r = rows[i];
             height += r.noteHeight;
@@ -303,6 +310,7 @@ class VBox {
         Line divider{x, top + 3, 1, "", Face::roman};
         divider.runs.push_back({0, .01, "0 0 m " + extent + " 0 l " + extent + " 40 l 0 40 l h f"});
         page.push_back(std::move(divider));
+        top += leading;
         for (auto i = first; i < end; ++i) {
             for (auto line : rows[i].notes) {
                 line.x += x;

@@ -108,7 +108,7 @@ Pass `--font /path/to/NotoSerif.ttf --font-italic /path/to/NotoSerifItalic.ttf` 
 
 ## Column footnotes
 
-Use `Timing starts at the first sample.[^clock]` in a body paragraph. After a blank line write `[^clock]: Timestamps use one device clock.` Separate definitions with blank lines. Keys accept ASCII letters, digits, underscores, dots and hyphens. The first use assigns the number and reserves space for the note in that column. Later references link to the same note. Inline mathematics is supported. Nested, duplicate, missing or unused notes and notes too tall to share a column with their reference are rejected. Move lengthy discussion to an appendix.
+Use `Timing starts at the first sample.[^clock]` in a body paragraph. After a blank line write `[^clock]: Timestamps use one device clock.` Separate definitions with blank lines. Keys accept ASCII letters, digits, underscores, dots and hyphens. The first use assigns the number and reserves space for the note in that column. Later references link to the same note. Inline mathematics is supported. Long notes split between measured lines across columns and pages. The first line remains with the citation. Nested, duplicate, missing or unused notes are rejected. The reference and the opening lines of all notes it cites must fit in one column.
 
 ## Floating figures and tables
 

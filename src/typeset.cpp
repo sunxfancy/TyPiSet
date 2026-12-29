@@ -936,7 +936,11 @@ static void attach_footnotes(std::vector<Box>& rows,
     if (notes.empty()) {
         return;
     }
-    for (auto& row : rows) {
+    std::vector<Box> expanded;
+    size_t copied = 0;
+    for (size_t index = 0; index < rows.size(); ++index) {
+        auto& row = rows[index];
+        std::vector<Box> continuation;
         for (const auto& area : row.line.links) {
             auto found = notes.find(area.target);
             if (found == notes.end()) {
@@ -955,15 +959,55 @@ static void attach_footnotes(std::vector<Box>& rows,
                 throw std::runtime_error("empty footnote");
             }
             lines.front().line.anchor = area.target;
+            // Keep short notes atomic. For longer notes, expose measured line
+            // boundaries to the same fitter that accounts for floats and keeps.
+            int64_t total = size;
+            for (const auto& line : lines) {
+                total += line.height;
+            }
+            const bool split = total > page.available_height / 3 ||
+                               total + row.noteHeight + row.height > page.available_height;
             row.noteHeight += size;
-            for (const auto& part : lines) {
-                if (row.noteHeight + part.height + row.height > page.available_height) {
-                    throw std::runtime_error("footnote and reference exceed column height");
+            for (size_t i = 0; i < lines.size(); ++i) {
+                const auto& part = lines[i];
+                if (split && i > 0) {
+                    if (size + part.height > page.available_height) {
+                        throw std::runtime_error("footnote line exceeds column height");
+                    }
+                    Box fragment{};
+                    fragment.continuationGap = size;
+                    fragment.noteHeight = part.height;
+                    fragment.avoidAfter = i + 2 == lines.size() && lines.size() > 3;
+                    part.place(fragment.notes, 0, 0);
+                    continuation.push_back(std::move(fragment));
+                } else {
+                    if (row.noteHeight + part.height + row.height > page.available_height) {
+                        throw std::runtime_error(
+                            "footnote opening and reference exceed column height");
+                    }
+                    part.place(row.notes, 0, row.noteHeight);
+                    row.noteHeight += part.height;
                 }
-                part.place(row.notes, 0, row.noteHeight);
-                row.noteHeight += part.height;
             }
         }
+        if (!continuation.empty()) {
+            continuation.back().after = row.after;
+            row.after = 0;
+            continuation.back().avoidAfter = row.avoidAfter;
+            row.avoidAfter = continuation.size() > 1;
+            while (copied <= index) {
+                expanded.push_back(std::move(rows[copied++]));
+            }
+            for (auto& part : continuation) {
+                expanded.push_back(std::move(part));
+            }
+        }
+    }
+    if (copied) {
+        while (copied < rows.size()) {
+            expanded.push_back(std::move(rows[copied++]));
+        }
+        rows = std::move(expanded);
     }
 }
 

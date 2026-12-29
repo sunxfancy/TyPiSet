@@ -163,3 +163,9 @@ if(Python3_Interpreter_FOUND AND TYPISET_SCRIPT_FONTS)
     "${sample}" "${TYPISET_SCRIPT_FONTS}")
   set_tests_properties(paper_fonts PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+
+if(Python3_Interpreter_FOUND)
+  add_test(NAME split_notes COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/split_notes.py" "$<TARGET_FILE:typiset>")
+  set_tests_properties(split_notes PROPERTIES SKIP_RETURN_CODE 77)
+endif()

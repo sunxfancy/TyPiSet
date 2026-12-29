@@ -41,7 +41,7 @@ TEST_CASE("footnotes: first use, column placement, inline math and repeated link
     }
 }
 
-TEST_CASE("footnotes: invalid and unplaceable notes fail explicitly") {
+TEST_CASE("footnotes: invalid notes fail explicitly") {
     using namespace typiset;
     for (const std::string bad : {"Missing[^id].",
                                   "[^x]: Unused",
@@ -56,13 +56,45 @@ TEST_CASE("footnotes: invalid and unplaceable notes fail explicitly") {
         }
         CHECK(failed);
     }
-    bool failed = false;
-    try {
-        layout(compile("@article\n# Test\nA[^x].\n\n[^x]: " + std::string(2000, 'a')), {180, 180});
-    } catch (const std::runtime_error&) {
-        failed = true;
+}
+
+TEST_CASE("footnotes: long notes split by measured lines and preserve each token exactly once") {
+    using namespace typiset;
+    Stylesheet styles;
+    styles.pages.push_back({{420, 220}, 18, 2, 10});
+    std::string text = "@article\n# Paper\nFirst[^x].\n\nAfterwards.\n\n[^x]:";
+    std::string expected;
+    for (int i = 0; i < 800; ++i) {
+        expected += " item" + std::to_string(i);
     }
-    CHECK(failed);
+    auto ir = compile_ir(text + expected, "", styles);
+    auto doc = decode(encode_book(ir, lower_ir(ir), {{420, 220}, {180, 180}}));
+    for (auto t : {Target{420, 220}, Target{180, 180}}) {
+        auto out = layout(doc, t);
+        CHECK(out.pages.size() > 2);
+        int anchors = 0, following = 0;
+        std::string actual;
+        for (auto& page : out.pages) {
+            for (auto& l : page) {
+                if (l.anchor == "fn:x") {
+                    ++anchors;
+                }
+                if (l.text == "Afterwards.") {
+                    ++following;
+                }
+                if (l.text.find("item") == l.text.npos) {
+                    continue;
+                }
+                CHECK(l.y > l.size);
+                CHECK(l.y < t.height - 10);
+                actual += " " + l.text;
+            }
+        }
+        CHECK(anchors == 1);
+        CHECK(following == 1);
+        CHECK(actual == " [1]" + expected);
+        CHECK(pdf(out).find("/Subtype /Link") != std::string::npos);
+    }
 }
 
 TEST_CASE("footnotes: a citation on a later page links back without duplicating the note") {
