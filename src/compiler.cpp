@@ -139,18 +139,41 @@ void prepare_math(Document &);
 void prepare_article(Document &, bool);
 using FontPaths = std::vector<std::filesystem::path>;
 std::vector<FontResource> subset_fonts(const FontPaths &,
-                                       const std::set<unsigned> &);
-static void embed_fonts(Document &doc, FontPaths paths) {
-  std::set<unsigned> points;
-  bool required = !paths.empty();
+                                       const std::set<unsigned> &, int);
+static void embed_fonts(Document &doc, FontPaths paths,
+                        const FontPaths &boldFonts,
+                        const FontPaths &italicFonts) {
+  std::set<unsigned> points, bold, italic;
+  bool required = !paths.empty() || !boldFonts.empty() || !italicFonts.empty();
   for (auto &b : doc.blocks) {
     required = required || non_ascii(b.text);
+    // Match the typesetter's block defaults, then apply inline byte ranges.
+    const auto base =
+        b.appearance.face ? Face(b.appearance.face)
+        : (b.role == Role::tableHead || b.level ||
+           b.component.style == NodeStyle::heading)
+            ? Face::bold
+        : (b.component.style == NodeStyle::emphasis ||
+           b.role == Role::affiliation || b.role == Role::keywords)
+            ? Face::italic
+            : Face::roman;
+    auto span = b.appearance.spans.begin();
     for (size_t pos = 0; pos < b.text.size();) {
+      while (span != b.appearance.spans.end() && int(pos) >= span->end)
+        ++span;
+      auto face = span != b.appearance.spans.end() && int(pos) >= span->start
+                      ? Face(span->face)
+                      : base;
       auto cp = next_utf8(b.text, pos);
       if (cp == 0xad)
-        points.insert('-');
-      else if (cp >= 32 && cp != 0x200b)
-        points.insert(cp);
+        cp = '-';
+      if (cp < 32 || cp == 0x200b)
+        continue;
+      points.insert(cp);
+      if (face == Face::bold && !boldFonts.empty())
+        bold.insert(cp);
+      if (face == Face::italic && !italicFonts.empty())
+        italic.insert(cp);
     }
   }
   if (!required || points.empty())
@@ -184,12 +207,17 @@ static void embed_fonts(Document &doc, FontPaths paths) {
   if (paths.empty())
     throw std::runtime_error(
         "Unicode text needs --font FILE.ttf or TYPISET_FONT");
-  doc.fonts = subset_fonts(paths, points);
+  doc.fonts = subset_fonts(paths, points, 0);
+  for (auto &font : subset_fonts(boldFonts, bold, 2))
+    doc.fonts.push_back(std::move(font));
+  for (auto &font : subset_fonts(italicFonts, italic, 3))
+    doc.fonts.push_back(std::move(font));
 }
 Document compile(std::string markdown, const std::string &script,
                  const Stylesheet &sheet, const std::filesystem::path &root,
                  const std::vector<PackageSource> &packages,
-                 const FontPaths &fonts) {
+                 const FontPaths &fonts, const FontPaths &boldFonts,
+                 const FontPaths &italicFonts) {
   const auto &styles = sheet.pages;
   if (markdown.starts_with("\xef\xbb\xbf"))
     markdown.erase(0, 3);
@@ -455,7 +483,7 @@ Document compile(std::string markdown, const std::string &script,
       throw std::runtime_error("unclosed inline style");
     b.text = std::move(clean);
   }
-  embed_fonts(doc, fonts);
+  embed_fonts(doc, fonts, boldFonts, italicFonts);
   validate(doc);
   if (!styles.empty()) {
     // A stylesheet replaces a complete matching Markdown profile.

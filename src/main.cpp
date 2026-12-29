@@ -95,7 +95,7 @@ int main(int argc, char **args) try {
 #ifndef TYPISET_READER_ONLY
   if (argc >= 4 && argv[1] == "build") {
     std::vector<PackageSource> packages;
-    std::vector<fs::path> fonts;
+    std::vector<fs::path> fonts, boldFonts, italicFonts;
     const fs::path *script = nullptr, *style = nullptr;
     for (int i = 4; i < argc; i += 2) {
       const auto flag = path_utf8(argv[i]);
@@ -103,6 +103,10 @@ int main(int argc, char **args) try {
         throw std::runtime_error("missing option value");
       if (flag == "--font")
         fonts.emplace_back(argv[i + 1]);
+      else if (flag == "--font-bold")
+        boldFonts.emplace_back(argv[i + 1]);
+      else if (flag == "--font-italic")
+        italicFonts.emplace_back(argv[i + 1]);
       else if (flag == "--package")
         packages.push_back({path_utf8(argv[i + 1]), read(argv[i + 1])});
       else if (flag == "--bib")
@@ -121,15 +125,16 @@ int main(int argc, char **args) try {
     std::string_view content(markdown);
     if (content.starts_with("\xef\xbb\xbf"))
       content.remove_prefix(3);
-    if (fonts.empty() && non_ascii(content)) {
+    if (fonts.empty() &&
+        (non_ascii(content) || !boldFonts.empty() || !italicFonts.empty())) {
       auto face = default_font(argv[0]);
       if (!face.empty())
         fonts.push_back(std::move(face));
     }
-    data =
-        encode(compile(std::move(markdown), script ? read(*script) : "",
-                       style ? compile_styles(*style) : Stylesheet{},
-                       fs::absolute(argv[2]).parent_path(), packages, fonts));
+    data = encode(compile(std::move(markdown), script ? read(*script) : "",
+                          style ? compile_styles(*style) : Stylesheet{},
+                          fs::absolute(argv[2]).parent_path(), packages, fonts,
+                          boldFonts, italicFonts));
   } else
 #endif
       if (argc == 8 && argv[1] == "export" && argv[4] == "--target" &&
@@ -143,6 +148,7 @@ int main(int argc, char **args) try {
   } else {
 #ifndef TYPISET_READER_ONLY
     std::cerr << "typiset build INPUT.md OUTPUT.typs [--font face.ttf] "
+                 "[--font-bold bold.ttf] [--font-italic italic.ttf] "
                  "[--package parser.js] "
                  "[--bib references.bib] "
                  "[--script build.js] "

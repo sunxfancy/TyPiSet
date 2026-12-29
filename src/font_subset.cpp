@@ -4,6 +4,7 @@
 #include <hb-subset.h>
 #include <hb.h>
 
+#include <algorithm>
 #include <fstream>
 #include <iomanip>
 #include <memory>
@@ -65,7 +66,8 @@ void check_embedding(hb_face_t *face) {
     throw std::runtime_error("font disallows subset outline embedding");
 }
 
-FontResource subset(hb_face_t *face, const std::vector<unsigned> &chars) {
+FontResource subset(hb_face_t *face, const std::vector<unsigned> &chars,
+                    int style) {
   check_embedding(face);
   Input input(hb_subset_input_create_or_fail(), hb_subset_input_destroy);
   if (!input)
@@ -77,15 +79,23 @@ FontResource subset(hb_face_t *face, const std::vector<unsigned> &chars) {
     throw std::runtime_error("cannot allocate font character set");
 
   // The standalone reader consumes a static TrueType instance. Many Chinese
-  // variable fonts have an ultralight default, so explicitly choose regular.
+  // variable fonts have an ultralight default, so explicitly choose weight.
   if (hb_ot_var_get_axis_count(face)) {
     if (!hb_subset_input_pin_all_axes_to_default(input.get(), face))
       throw std::runtime_error("cannot pin variable font axes");
-    hb_ot_var_axis_info_t axis{};
-    if (hb_ot_var_find_axis_info(face, HB_OT_TAG_VAR_AXIS_WEIGHT, &axis) &&
-        !hb_subset_input_pin_axis_location(input.get(), face,
-                                           HB_OT_TAG_VAR_AXIS_WEIGHT, 400.f))
-      throw std::runtime_error("cannot instantiate regular font weight");
+    auto pin = [&](hb_tag_t tag, float value) {
+      hb_ot_var_axis_info_t axis{};
+      if (!hb_ot_var_find_axis_info(face, tag, &axis))
+        return false;
+      if (!hb_subset_input_pin_axis_location(
+              input.get(), face, tag,
+              std::clamp(value, axis.min_value, axis.max_value)))
+        throw std::runtime_error("cannot instantiate font axis");
+      return true;
+    };
+    pin(HB_OT_TAG_VAR_AXIS_WEIGHT, style == 2 ? 700.f : 400.f);
+    if (style == 3 && !pin(HB_OT_TAG_VAR_AXIS_ITALIC, 1.f))
+      pin(HB_OT_TAG_VAR_AXIS_SLANT, -12.f);
   }
 
   FontFace reduced(hb_subset_or_fail(face, input.get()), hb_face_destroy);
@@ -105,7 +115,8 @@ FontResource subset(hb_face_t *face, const std::vector<unsigned> &chars) {
   Font font(hb_font_create(embedded.get()), hb_font_destroy);
   hb_ot_font_set_funcs(font.get());
   hb_font_set_scale(font.get(), 1000, 1000);
-  FontResource out{font_name(embedded.get()), std::string(data, size), {}};
+  FontResource out{
+      font_name(embedded.get()), std::string(data, size), {}, style};
   out.glyphs.reserve(chars.size());
   for (unsigned cp : chars) {
     hb_codepoint_t glyph = 0;
@@ -121,7 +132,7 @@ FontResource subset(hb_face_t *face, const std::vector<unsigned> &chars) {
 
 std::vector<FontResource>
 subset_fonts(const std::vector<std::filesystem::path> &paths,
-             const std::set<unsigned> &codepoints) {
+             const std::set<unsigned> &codepoints, int style) {
   std::vector<FontResource> resources;
   auto needed = codepoints;
   for (const auto &path : paths) {
@@ -147,11 +158,11 @@ subset_fonts(const std::vector<std::filesystem::path> &paths,
     }
     if (selected.empty())
       continue;
-    resources.push_back(subset(face.get(), selected));
+    resources.push_back(subset(face.get(), selected, style));
     for (unsigned cp : selected)
       needed.erase(cp);
   }
-  if (!needed.empty()) {
+  if (!style && !needed.empty()) {
     std::ostringstream message;
     message << "no font covers U+" << std::hex << std::uppercase
             << std::setfill('0') << std::setw(4) << *needed.begin()
