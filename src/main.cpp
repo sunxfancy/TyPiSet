@@ -16,7 +16,9 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
-#include <typiset/typiset.hpp>
+#include <typiset/book.hpp>
+#include <algorithm>
+#include <set>
 namespace fs = std::filesystem;
 
 static std::string path_utf8(const fs::path& path) {
@@ -88,6 +90,35 @@ int number(std::string_view s) {
     return v;
 }
 
+static typiset::Target dimensions(const fs::path& arg) {
+    const auto dims = path_utf8(arg);
+    auto x = dims.find('x');
+    if (x == dims.npos) {
+        throw std::runtime_error("expected WIDTHxHEIGHT");
+    }
+    return {number(dims.substr(0, x)), number(dims.substr(x + 1))};
+}
+
+static bool indexed(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    char prefix[8];
+    return in.read(prefix, 8) && typiset::is_book({prefix, 8});
+}
+
+// A standalone page PDF cannot link to destinations in omitted pages.
+static std::string single_page(typiset::Layout page) {
+    std::set<std::string> anchors;
+    for (const auto& line : page.pages.at(0)) {
+        if (!line.anchor.empty()) {
+            anchors.insert(line.anchor);
+        }
+    }
+    for (auto& line : page.pages.at(0)) {
+        std::erase_if(line.links, [&](const auto& link) { return !anchors.contains(link.target); });
+    }
+    return typiset::pdf(page);
+}
+
 int main(int argc, char** args) try {
     // The narrow Windows CRT argv has already lost filenames outside the active
     // ANSI code page. Keep native paths until a UTF-8 source name is needed.
@@ -103,8 +134,17 @@ int main(int argc, char** args) try {
 #endif
     using namespace typiset;
     std::string data;
+    if (argc == 3 && argv[1] == "indexes") {
+        BookReader book(argv[2]);
+        for (auto index : book.indexes()) {
+            std::cout << index.target.width << "x" << index.target.height << " " << index.pages
+                      << "\n";
+        }
+        return 0;
+    }
 #ifndef TYPISET_READER_ONLY
     if (argc >= 4 && argv[1] == "build") {
+        std::vector<Target> targets;
         std::vector<PackageSource> packages;
         std::vector<fs::path> fonts;
         std::vector<fs::path> bold_fonts;
@@ -115,6 +155,10 @@ int main(int argc, char** args) try {
             const auto flag = path_utf8(argv[i]);
             if (i + 1 == argc) {
                 throw std::runtime_error("missing option value");
+            }
+            if (flag == "--index") {
+                targets.push_back(dimensions(argv[i + 1]));
+                continue;
             }
             if (flag == "--font") {
                 fonts.emplace_back(argv[i + 1]);
@@ -152,25 +196,32 @@ int main(int argc, char** args) try {
                 fonts.push_back(std::move(face));
             }
         }
-        data = encode(compile(std::move(markdown),
-                              script ? read(*script) : "",
-                              style ? compile_styles(*style) : Stylesheet{},
-                              fs::absolute(argv[2]).parent_path(),
-                              packages,
-                              fonts,
-                              bold_fonts,
-                              italic_fonts));
+        auto ir = compile_ir(std::move(markdown),
+                             script ? read(*script) : "",
+                             style ? compile_styles(*style) : Stylesheet{},
+                             packages);
+        auto doc =
+            lower_ir(ir, fs::absolute(argv[2]).parent_path(), fonts, bold_fonts, italic_fonts);
+        data = encode_book(ir, doc, targets);
     } else
 #endif
-        if (argc == 8 && argv[1] == "export" && argv[4] == "--target" && argv[6] == "--format" &&
-            argv[7] == "pdf") {
-        const auto dims = path_utf8(argv[5]);
-        auto x = dims.find('x');
-        if (x == dims.npos) {
-            throw std::runtime_error("expected WIDTHxHEIGHT");
+        if ((argc == 8 || (argc == 10 && argv[8] == "--page")) && argv[1] == "export" &&
+            argv[4] == "--target" && argv[6] == "--format" && argv[7] == "pdf") {
+        const auto target = dimensions(argv[5]);
+        if (argc == 10) {
+            int page = number(path_utf8(argv[9]));
+            if (page < 1) {
+                throw std::runtime_error("page numbers start at 1");
+            }
+            BookReader book(argv[2]);
+            data = single_page(book.page(target, static_cast<unsigned>(page)));
+            auto io = book.stats();
+            std::cerr << "chunks=" << io.chunks << " bytes_read=" << io.bytes_read
+                      << " bytes_expanded=" << io.bytes_expanded << "\n";
+        } else {
+            auto doc = indexed(argv[2]) ? BookReader(argv[2]).document() : decode(read(argv[2]));
+            data = pdf(layout(doc, target));
         }
-        data = pdf(
-            layout(decode(read(argv[2])), {number(dims.substr(0, x)), number(dims.substr(x + 1))}));
     } else {
 #ifndef TYPISET_READER_ONLY
         std::cerr << "typiset build INPUT.md OUTPUT.typs [--font face.ttf] "
@@ -178,10 +229,10 @@ int main(int argc, char** args) try {
                      "[--package parser.mjs] "
                      "[--bib references.bib] "
                      "[--script build.js] "
-                     "[--style FILE.scss|FILE.sass]\n";
+                     "[--style FILE.scss|FILE.sass] [--index WIDTHxHEIGHT]...\n";
 #endif
         std::cerr << "typiset export INPUT.typs OUTPUT.pdf --target WIDTHxHEIGHT "
-                     "--format pdf\n";
+                     "--format pdf [--page N]\ntypiset indexes INPUT.typs\n";
         return 2;
     }
     if (fs::exists(argv[3]) && fs::equivalent(argv[2], argv[3])) {
