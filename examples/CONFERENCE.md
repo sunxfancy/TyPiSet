@@ -286,3 +286,5 @@ Start top-level items at the left margin. Consecutive items with the same delimi
 ~~~
 
 In `protocol.md`, append `{#measure}` to the first line of an ordered item and cite it with `[#measure]`, even earlier in the paper. Consecutive ordered ancestors supply the path in **Step 2.2**. An unordered parent starts a fresh numbering path. Use `li#measure` for styling and `[#prepare, #report]` to cite several steps.
+
+Both templates use `li:has(> ol, > ul) { break-after: avoid; }` to keep a parent with its first subitem when space allows. This subset of `:has()` accepts up to 64 direct child tag names, each preceded by `>`. It contributes the specificity of one tag. Use `li#prepare { break-after: auto; }` to allow a break after a particular step.

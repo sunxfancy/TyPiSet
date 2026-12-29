@@ -286,3 +286,5 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 ~~~
 
 参见 `protocol.md`。在有序条目首行末尾加 `{#measure}`，即可在正文任意位置用 `[#measure]` 引用。连续的有序层级组成**步骤 2.2** 这样的编号，遇到无序父级后重新计算路径。可用 `li#measure` 单独设定样式，用 `[#prepare, #report]` 同时引用多个步骤。
+
+两个模板都用 `li:has(> ol, > ul) { break-after: avoid; }` 尽量让父项和首个子项留在同一栏。目前 `:has()` 支持最多 64 个直接子标签名，每个名称前写 `>`，整体按一个标签计算优先级。若允许某一步之后断栏，可写 `li#prepare { break-after: auto; }`。

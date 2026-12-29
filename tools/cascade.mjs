@@ -19,6 +19,7 @@ function selector(src){
     while(token){
       const m=/^([#.])([\w-]+)/.exec(token), a=attr.exec(token);
       const nth=/^:nth-(child|of-type)\((\d+|odd|even)\)/.exec(token);
+      const has=/^:has\(\s*>\s*([\w-]+)(?:\s*,\s*>\s*[\w-]+)*\s*\)/.exec(token);
       if(m){
         if(m[1]==='#'){score[0]++;tests.push(n=>n.attrs.id===m[2]);}
         else {score[1]++;tests.push(n=>(n.attrs.class||'').split(/\s+/).includes(m[2]));}
@@ -34,8 +35,15 @@ function selector(src){
           const i=nth[1]==='child'?n.index:n.ordinal;
           return nth[2]==='odd'?i%2:nth[2]==='even'?!(i%2):i===Number(nth[2]);
         });
+      }else if(has){
+        // Every alternative is one direct child type. Its specificity is
+        // one type, regardless of how many alternatives match.
+        const tags=has[0].match(/[\w-]+/g).slice(1);
+        check(tags.length<=64,'Too many child types in '+src);
+        score[2]++;
+        tests.push(n=>tags.some(tag=>n.counts.has(tag)));
       }else throw Error('Unsupported selector '+src);
-      token=token.slice((m||a||nth)[0].length);
+      token=token.slice((m||a||nth||has)[0].length);
     }
     path.push(n=>tests.every(f=>f(n)));
   }

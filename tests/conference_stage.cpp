@@ -864,3 +864,48 @@ TEST_CASE("conference: step references follow insertion, nested counters and PDF
     }
     CHECK(localized);
 }
+
+TEST_CASE("conference: a parent list item stays with its first child at column boundaries") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{500, 320}, 32, 2, 10});
+    std::string md = "@article\n# Trial\n";
+    for (int i = 0; i < 25; ++i) {
+        md += "1. Lead\n";
+    }
+    md += "1. Prepare\n   - Sample\n   - Record\n1. Repeat\n   1) Check\n1. End";
+    const auto plain = compile(md, "", sheet);
+    sheet.css = "li:has(> ol, > ul){break-after:avoid;} li {break-after:auto;}";
+    const auto doc = decode(encode(compile(md, "", sheet)));
+    CHECK(doc.blocks.at(26).appearance.breakAfter == 1);
+    CHECK(doc.blocks.at(27).appearance.breakAfter == 0);
+    CHECK(doc.blocks.at(29).appearance.breakAfter == 1);
+    auto split = [&](const Layout& out) {
+        int parentColumn = -1, childColumn = -1;
+        int page = 0;
+        for (const auto& lines : out.pages) {
+            for (const auto& line : lines) {
+                const int column = page * 2 + (line.x >= 250);
+                if (line.text == "26. Prepare") {
+                    parentColumn = column;
+                }
+                if (line.text == "- Sample") {
+                    childColumn = column;
+                }
+            }
+            ++page;
+        }
+        CHECK(parentColumn >= 0);
+        CHECK(childColumn >= 0);
+        return parentColumn != childColumn;
+    };
+    bool moved = false;
+    for (int height = 230; height <= 420; height += 10) {
+        auto a = plain, b = doc;
+        a.profiles.front().target.height = height;
+        b.profiles.front().target.height = height;
+        moved |= split(layout(a, {500, height}));
+        CHECK(!split(layout(b, {500, height})));
+    }
+    CHECK(moved);
+}
