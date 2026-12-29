@@ -1,3 +1,4 @@
+#include "pipe_row.hpp"
 #include "compiler_internal.hpp"
 #include <algorithm>
 #include <charconv>
@@ -234,7 +235,7 @@ Token classify(std::string_view line, bool article, bool in_table) {
         return {Kind::image, split};
     }
     if (line.starts_with('|') && line.ends_with('|')) {
-        const auto pipes = std::ranges::count(line, '|');
+        const auto pipes = pipe_count(line, true);
         if (pipes >= 3 || in_table) {
             return {Kind::table, static_cast<size_t>(pipes - 1)};
         }

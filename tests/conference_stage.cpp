@@ -188,6 +188,35 @@ TEST_CASE("forced after breaks: combine with before rules, cross spans and omit 
     CHECK(layout(doc, {280, 540}).pages.size() == 1);
 }
 
+TEST_CASE("pipe tables: literal bars and math stay inside their cells") {
+    using namespace typiset;
+    const auto doc = decode(encode(compile(R"(@article
+# Results
+
+| A\|B | Value |
+| :--- | ---: |
+| $|x|$ | 12 |
+| \(P(A|B)\) | 24 |
+| \$5\|item | 36 |
+)")));
+    CHECK(doc.blocks.at(2).formulas.size() == 1);
+    CHECK(doc.blocks.at(3).formulas.size() == 1);
+    CHECK(doc.blocks.at(4).formulas.empty());
+    auto pages = layout(doc, {612, 792}).pages;
+    int values = 0, literals = 0;
+    for (const auto& line : pages.front()) {
+        if (line.text == "12" || line.text == "24" || line.text == "36") {
+            CHECK(line.x > 306);
+            ++values;
+        }
+        if (line.text == "A|B" || line.text == "$5|item") {
+            ++literals;
+        }
+    }
+    CHECK(values == 3);
+    CHECK(literals == 2);
+}
+
 TEST_CASE("Markdown column markers align values and reject malformed separators") {
     using namespace typiset;
     const std::string prefix =

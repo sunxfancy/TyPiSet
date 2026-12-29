@@ -1,3 +1,4 @@
+#include "pipe_row.hpp"
 #include "page_units.hpp"
 #include "doi.hpp"
 #include "drawing.hpp"
@@ -338,8 +339,7 @@ void validate(const Document& d) {
             (!c.grid.empty() &&
              (c.command.empty() ? (!pipeTable || c.grid.size() > 16 ||
                                    c.grid.find_first_not_of("dlcr") != c.grid.npos ||
-                                   std::count(b.text.begin(), b.text.end(), '|') !=
-                                       static_cast<int>(c.grid.size()) + 1)
+                                   pipe_count(b.text) != c.grid.size() + 1)
                                 : !(b.role == Role::tableHead
                                         ? c.grid.find_first_not_of("0123456789*,") == c.grid.npos
                                         : b.role == Role::tableRow && c.grid == "rule")))) {
@@ -399,7 +399,8 @@ void validate(const Document& d) {
             throw std::runtime_error("invalid role");
         }
         if (b.role == Role::tableHead || b.role == Role::tableRow) {
-            size_t n = std::count(b.text.begin(), b.text.end(), '|');
+            size_t n = c.command.empty() ? pipe_count(b.text)
+                                         : std::count(b.text.begin(), b.text.end(), '|');
             if (n < 3 || n > 17 || b.text.front() != '|' || b.text.back() != '|' ||
                 (b.role == Role::tableRow && columns != n)) {
                 throw std::runtime_error("invalid table row");

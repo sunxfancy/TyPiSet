@@ -1,3 +1,4 @@
+#include "pipe_row.hpp"
 #include <typiset/article_session.hpp>
 #include <map>
 #include "boxes.hpp"
@@ -318,7 +319,10 @@ Box grid_row(const Block& b,
              const Fonts& fonts,
              std::string_view alignment = {}) {
     const bool header = b.role == Role::tableHead;
-    int n = static_cast<int>(std::count(b.text.begin(), b.text.end(), '|')) - 1;
+    const bool plain = b.component.command.empty();
+    int n = static_cast<int>(plain ? pipe_count(b.text)
+                                   : std::count(b.text.begin(), b.text.end(), '|')) -
+            1;
     if (n < 1 || (!alignment.empty() && alignment.size() != static_cast<size_t>(n))) {
         throw std::runtime_error("invalid table column count");
     }
@@ -332,8 +336,9 @@ Box grid_row(const Block& b,
     size_t cursor = 1;
     size_t formula = 0;
     for (int col = 0; col < n; col++) {
-        auto end = b.text.find('|', cursor);
-        auto value = b.text.substr(cursor, end - cursor);
+        auto end = plain ? next_pipe(b.text, cursor) : b.text.find('|', cursor);
+        auto raw = std::string_view(b.text).substr(cursor, end - cursor);
+        auto value = plain ? pipe_cell(raw) : std::string(raw);
         cursor = end + 1;
         auto begin = value.find_first_not_of(' ');
         if (begin == std::string::npos) {

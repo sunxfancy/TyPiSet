@@ -68,6 +68,8 @@ For a simple equal-width table, paste Markdown directly without an import. The `
 
 Use `:---` for left, `:---:` for center and `---:` for right alignment. Each column keeps its alignment in repeated headers and wrapped cells. Use at least three hyphens.
 
+Write `A\|B` for a literal bar in a cell. Inline math such as `$|x|$` or `\(P(A|B)\)` keeps its bars without Markdown escaping.
+
 ~~~md
 | Period | Records |
 | :--- | ---: |

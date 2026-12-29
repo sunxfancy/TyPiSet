@@ -1,3 +1,4 @@
+#include "inline_math.hpp"
 #include <map>
 #include <stdexcept>
 #include <string_view>
@@ -82,23 +83,15 @@ void prepare_math(Document& doc) {
                 i += 2;
                 continue;
             }
-            bool paren = tail.starts_with("\\(");
-            if (!paren && (s[i] != '$' || i + 1 == s.size() || s[i + 1] == ' ')) {
+            const auto [delimiter, end] = inline_math_at(s, i);
+            if (!delimiter) {
                 out += s[i++];
                 continue;
             }
-            auto start = i + (paren ? 2 : 1);
-            auto end = s.find(paren ? "\\)" : "$", start);
-            if (end == std::string::npos) {
-                if (paren) {
-                    throw std::runtime_error("unclosed inline equation");
-                }
-                out += s[i++];
-                continue;
-            }
+            const auto start = i + delimiter;
             append(s.substr(start, end - start), false);
             out += '\x01';
-            i = end + (paren ? 2 : 1);
+            i = end + delimiter;
         }
         s = std::move(out);
     }
