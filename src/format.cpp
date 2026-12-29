@@ -1,4 +1,5 @@
 #include "drawing.hpp"
+#include "utf8.hpp"
 #include <algorithm>
 #include <charconv>
 #include <set>
@@ -60,6 +61,9 @@ static bool needs_links(const Block &b) {
          (b.component.command.empty() && !b.component.anchor.empty());
 }
 bool extended(const Document &d) {
+  if (!d.fonts.empty() || std::any_of(d.profiles.begin(), d.profiles.end(),
+                                      [](auto &p) { return p.gutter != 0; }))
+    return true;
   for (auto &b : d.blocks) {
     if (needs_links(b) || !b.component.command.empty() ||
         b.appearance.active() || b.role >= Role::tableHead)
@@ -73,13 +77,37 @@ bool extended(const Document &d) {
 void validate(const Document &d) {
   if (d.blocks.empty() || d.blocks.size() > 100000 || d.profiles.size() > 256)
     throw std::runtime_error("invalid block or profile count");
+  if (d.fonts.size() > 16)
+    throw std::runtime_error("too many fonts");
+  std::set<unsigned> coverage;
+  size_t fontBytes = 0;
+  for (const auto &f : d.fonts) {
+    if (f.name.empty() || f.name.size() > 128 ||
+        f.name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrs"
+                                 "tuvwxyz0123456789-") != f.name.npos ||
+        f.data.size() < 12 || !f.data.starts_with(std::string("\0\1\0\0", 4)) ||
+        (fontBytes += f.data.size()) > 8388608 || f.glyphs.empty() ||
+        f.glyphs.size() > 65534)
+      throw std::runtime_error(
+          "invalid embedded font or 8 MiB budget exceeded");
+    unsigned last = 0;
+    for (auto g : f.glyphs) {
+      if (g.codepoint <= last || g.codepoint > 0x10ffff ||
+          (g.codepoint >= 0xd800 && g.codepoint <= 0xdfff) || !g.gid ||
+          g.gid > 65535 || g.advance < 0 || g.advance > 16000 ||
+          !coverage.insert(g.codepoint).second)
+        throw std::runtime_error("invalid font glyph");
+      last = g.codepoint;
+    }
+  }
   std::set<std::pair<int, int>> seen;
   for (auto p : d.profiles) {
     auto [w, h] = p.target;
     if (w < 120 || h < 120 || w > 20000 || h > 20000 || p.margin < 0 ||
-        p.margin > 10000 || p.size < 6 || p.size > 48 || p.columns < 1 ||
-        p.columns > 4 ||
-        (w - 2 * p.margin - 16 * (p.columns - 1)) / p.columns < 3 * p.size ||
+        p.gutter < 0 || p.gutter > 10000 || p.margin > 10000 || p.size < 6 ||
+        p.size > 48 || p.columns < 1 || p.columns > 4 ||
+        (w - 2 * p.margin - p.gutter - 16 * (p.columns - 1)) / p.columns <
+            3 * p.size ||
         h - 2 * p.margin < 3 * p.size || !seen.emplace(w, h).second)
       throw std::runtime_error("invalid or duplicate page profile");
   }
@@ -91,8 +119,10 @@ void validate(const Document &d) {
   for (auto &b : d.blocks) {
     const auto &c = b.component;
     const auto &a = b.appearance;
-    if ((a.size && (a.size < 6 || a.size > 72)) || a.face < 0 || a.face > 3 ||
-        a.inset < 0 || a.inset > 256 || a.spans.size() > 65536)
+    if (a.firstIndent < 0 || a.firstIndent > 100 || a.color < -1 ||
+        a.color > 0xffffff || (a.size && (a.size < 6 || a.size > 72)) ||
+        a.face < 0 || a.face > 3 || a.inset < 0 || a.inset > 256 ||
+        a.spans.size() > 65536)
       throw std::runtime_error("invalid block style");
     int prev = 0;
     for (auto span : a.spans) {
@@ -199,9 +229,23 @@ void validate(const Document &d) {
         throw std::runtime_error("misplaced display");
       validate_formula(f);
     }
-    for (unsigned char c : b.text)
-      if (c != 1 && (c < 32 || c > 126))
-        throw std::runtime_error("prototype requires printable ASCII text");
+    for (size_t i = 0; i < b.text.size();) {
+      auto cp = next_utf8(b.text, i);
+      if (cp != 1 && ((cp < 32) || (cp >= 127 && cp <= 159)))
+        throw std::runtime_error("unsupported control character");
+      if (cp >= 128 && cp != 0x200b && cp != 0xad && !coverage.contains(cp))
+        throw std::runtime_error("missing embedded glyph for Unicode text");
+    }
+    auto boundary = [&](int i) {
+      return size_t(i) == b.text.size() ||
+             (static_cast<unsigned char>(b.text[i]) & 0xc0) != 0x80;
+    };
+    for (auto &span : a.spans)
+      if (!boundary(span.start) || !boundary(span.end))
+        throw std::runtime_error("style splits UTF-8");
+    for (auto &link : b.links)
+      if (!boundary(link.start) || !boundary(link.end))
+        throw std::runtime_error("link splits UTF-8");
   }
   if (pending)
     throw std::runtime_error("incomplete panel group");
@@ -222,9 +266,15 @@ std::string encode(const Document &d) {
   };
   bool math = has_math(d);
   bool v4 = extended(d);
-  bool v10 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
-    return b.component.style == NodeStyle::aligned;
-  });
+  bool v11 = !d.fonts.empty() ||
+             std::any_of(d.profiles.begin(), d.profiles.end(),
+                         [](auto &p) { return p.gutter != 0; }) ||
+             std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
+               return b.appearance.firstIndent || b.appearance.color != -1;
+             });
+  bool v10 = v11 || std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
+               return b.component.style == NodeStyle::aligned;
+             });
   bool v9 =
       v10 || std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
         return !b.component.grid.empty() ||
@@ -243,7 +293,8 @@ std::string encode(const Document &d) {
   bool v7 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
     return b.component.style == NodeStyle::code;
   });
-  put(v10         ? 10
+  put(v11         ? 11
+      : v10       ? 10
       : v9        ? 9
       : v8        ? 8
       : v7        ? 7
@@ -255,6 +306,21 @@ std::string encode(const Document &d) {
                   : 1);
   if (math || v4)
     put(d.article);
+  if (v11) {
+    put(unsigned(d.fonts.size()));
+    for (auto &f : d.fonts) {
+      put(unsigned(f.name.size()));
+      out += f.name;
+      put(unsigned(f.data.size()));
+      out += f.data;
+      put(unsigned(f.glyphs.size()));
+      for (auto g : f.glyphs) {
+        put(g.codepoint);
+        put(g.gid);
+        put(g.advance);
+      }
+    }
+  }
   put(static_cast<unsigned>(d.profiles.size()));
   for (auto p : d.profiles) {
     put(p.target.width);
@@ -262,6 +328,8 @@ std::string encode(const Document &d) {
     put(p.margin);
     put(p.columns);
     put(p.size);
+    if (v11)
+      put(p.gutter);
   }
   put(static_cast<unsigned>(d.blocks.size()));
   for (auto &b : d.blocks) {
@@ -306,6 +374,12 @@ std::string encode(const Document &d) {
       put(c.captionTop);
       put(c.panelIndex);
       put(c.panelCount);
+      if (v11) {
+        int rgba = b.appearance.color + 1;
+        put(rgba >> 16);
+        put(rgba & 65535);
+        put(b.appearance.firstIndent);
+      }
     }
     if (b.role == Role::figure) {
       put(b.image.width);
@@ -350,7 +424,7 @@ Document decode(const std::string &s) {
     return static_cast<int>(v);
   };
   int version = s.starts_with("TYPS") ? get() : 0;
-  if (version < 1 || version > 10)
+  if (version < 1 || version > 11)
     throw std::runtime_error("unsupported TYPS file");
   Document d;
   d.article = version == 2;
@@ -360,11 +434,36 @@ Document decode(const std::string &s) {
       throw std::runtime_error("invalid article flag");
     d.article = flag != 0;
   }
+  if (version >= 11) {
+    int fonts = get();
+    if (fonts > 16)
+      throw std::runtime_error("too many fonts");
+    auto stringField = [&](size_t limit) {
+      size_t n = get();
+      if (n > limit || n > s.size() - pos)
+        throw std::runtime_error("invalid font extent");
+      auto str = s.substr(pos, n);
+      pos += n;
+      return str;
+    };
+    while (fonts--) {
+      FontResource f;
+      f.name = stringField(128);
+      f.data = stringField(8388608);
+      int count = get();
+      if (count > 65534)
+        throw std::runtime_error("too many glyphs");
+      while (count-- > 0)
+        f.glyphs.push_back({unsigned(get()), unsigned(get()), get()});
+      d.fonts.push_back(std::move(f));
+    }
+  }
   int n = get();
   if (n > 256)
     throw std::runtime_error("too many profiles");
   while (n--)
-    d.profiles.push_back({{get(), get()}, get(), get(), get()});
+    d.profiles.push_back(
+        {{get(), get()}, get(), get(), get(), version >= 11 ? get() : 0});
   n = get();
   if (n > 100000)
     throw std::runtime_error("too many blocks");
@@ -421,6 +520,13 @@ Document decode(const std::string &s) {
         c.captionTop = get();
         c.panelIndex = get();
         c.panelCount = get();
+        if (version >= 11) {
+          int hi = get(), lo = get();
+          if (hi > 256 || lo > 65535)
+            throw std::runtime_error("invalid text color");
+          a.color = hi * 65536 + lo - 1;
+          a.firstIndent = get();
+        }
       } else if (role == Role::figure && !b.component.command.empty())
         throw std::runtime_error("unsupported figure component");
     }

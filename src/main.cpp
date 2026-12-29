@@ -29,12 +29,15 @@ int main(int argc, char **argv) try {
 #ifndef TYPISET_READER_ONLY
   if (argc >= 4 && std::string_view(argv[1]) == "build") {
     std::vector<PackageSource> packages;
+    std::vector<fs::path> fonts;
     const char *script = nullptr, *style = nullptr;
     for (int i = 4; i < argc; i += 2) {
       std::string_view flag = argv[i];
       if (i + 1 == argc)
         throw std::runtime_error("missing option value");
-      if (flag == "--package")
+      if (flag == "--font")
+        fonts.emplace_back(argv[i + 1]);
+      else if (flag == "--package")
         packages.push_back({argv[i + 1], read(argv[i + 1])});
       else if (flag == "--bib")
         packages.push_back({argv[i + 1], read(argv[i + 1]), true});
@@ -48,9 +51,10 @@ int main(int argc, char **argv) try {
       if (fs::exists(argv[3]) && fs::equivalent(argv[i + 1], argv[3]))
         throw std::runtime_error("refusing to overwrite build input");
     }
-    data = encode(compile(read(argv[2]), script ? read(script) : "",
-                          style ? compile_styles(style) : Stylesheet{},
-                          fs::absolute(argv[2]).parent_path(), packages));
+    data =
+        encode(compile(read(argv[2]), script ? read(script) : "",
+                       style ? compile_styles(style) : Stylesheet{},
+                       fs::absolute(argv[2]).parent_path(), packages, fonts));
   } else
 #endif
       if (argc == 8 && std::string_view(argv[1]) == "export" &&
@@ -65,7 +69,8 @@ int main(int argc, char **argv) try {
                       {number(dims.substr(0, x)), number(dims.substr(x + 1))}));
   } else {
 #ifndef TYPISET_READER_ONLY
-    std::cerr << "typiset build INPUT.md OUTPUT.typs [--package parser.js] "
+    std::cerr << "typiset build INPUT.md OUTPUT.typs [--font face.ttf] "
+                 "[--package parser.js] "
                  "[--bib references.bib] "
                  "[--script build.js] "
                  "[--style FILE.scss|FILE.sass]\n";

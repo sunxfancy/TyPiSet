@@ -1,7 +1,10 @@
 #include "math-api.hpp"
+#include "utf8.hpp"
 #include <algorithm>
+#include <cstdlib>
 #include <memory>
 #include <quickjs.h>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
@@ -134,16 +137,70 @@ Raster read_figure(const std::filesystem::path &, const std::string &,
                    size_t &);
 void prepare_math(Document &);
 void prepare_article(Document &);
+using FontPaths = std::vector<std::filesystem::path>;
+std::vector<FontResource> subset_fonts(const FontPaths &,
+                                       const std::set<unsigned> &);
+static void embed_fonts(Document &doc, FontPaths paths) {
+  std::set<unsigned> points;
+  bool required = !paths.empty();
+  for (auto &b : doc.blocks) {
+    required = required || non_ascii(b.text) || b.appearance.firstIndent;
+    for (size_t pos = 0; pos < b.text.size();) {
+      auto cp = next_utf8(b.text, pos);
+      if (cp == 0xad)
+        points.insert('-');
+      else if (cp >= 32 && cp != 0x200b)
+        points.insert(cp);
+    }
+  }
+  if (!required || points.empty())
+    return;
+  if (paths.empty()) {
+    if (const auto *env = std::getenv("TYPISET_FONT"); env && *env)
+      paths.emplace_back(env);
+    else {
+      const char *candidates[] = {
+#ifdef _WIN32
+          "C:/Windows/Fonts/NotoSerifSC-VF.ttf",
+          "C:/Windows/Fonts/NotoSansSC-VF.ttf",
+          "C:/Windows/Fonts/simsun.ttc",
+          "C:/Windows/Fonts/arial.ttf",
+#elif defined(__APPLE__)
+          "/Library/Fonts/NotoSerifSC.ttf",
+          "/Library/Fonts/NotoSansSC.ttf",
+          "/System/Library/Fonts/Supplemental/Arial.ttf",
+#else
+          "/usr/share/fonts/truetype/noto/NotoSerifSC-Regular.ttf",
+          "/usr/share/fonts/truetype/noto/NotoSansSC-Regular.ttf",
+          "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+#endif
+      };
+      for (auto p : candidates)
+        if (std::filesystem::is_regular_file(p))
+          paths.emplace_back(p);
+    }
+  }
+  if (paths.empty())
+    throw std::runtime_error(
+        "Unicode text needs --font FILE.ttf or TYPISET_FONT");
+  doc.fonts = subset_fonts(paths, points);
+}
 Document compile(std::string markdown, const std::string &script,
                  const Stylesheet &sheet, const std::filesystem::path &root,
-                 const std::vector<PackageSource> &packages) {
+                 const std::vector<PackageSource> &packages,
+                 const FontPaths &fonts) {
   const auto &styles = sheet.pages;
+  if (markdown.starts_with("\xef\xbb\xbf"))
+    markdown.erase(0, 3);
+  for (size_t pos = 0; pos < markdown.size();)
+    next_utf8(markdown, pos);
   if (markdown.find_first_of("\x1d\x1e\x02\x03\x04\x05\x06\x07\x08") !=
       std::string::npos)
     throw std::runtime_error("reserved input character");
-  if (!sheet.css.empty() || markdown.find('<') != markdown.npos ||
-      !script.empty() || !packages.empty() ||
-      markdown.find('@') != markdown.npos ||
+  if (non_ascii(markdown) || !sheet.css.empty() ||
+      markdown.find('<') != markdown.npos || !script.empty() ||
+      !packages.empty() || markdown.find('@') != markdown.npos ||
       markdown.find(":::") != markdown.npos ||
       markdown.find("[#") != markdown.npos)
     markdown = transform(markdown, sheet.css, script, packages);
@@ -394,6 +451,7 @@ Document compile(std::string markdown, const std::string &script,
       throw std::runtime_error("unclosed inline style");
     b.text = std::move(clean);
   }
+  embed_fonts(doc, fonts);
   validate(doc);
   if (!styles.empty()) {
     // A stylesheet replaces a complete matching Markdown profile.

@@ -10,6 +10,7 @@ struct Target {
 struct Profile {
   Target target;
   int margin, columns, size;
+  int gutter = 0;
 };
 enum class Role {
   normal,
@@ -70,7 +71,11 @@ struct Span {
 struct Appearance {
   int size = 0, face = 0, inset = 0;
   std::vector<Span> spans;
-  bool active() const { return size || face || inset || !spans.empty(); }
+  int color = -1, firstIndent = 0;
+  bool active() const {
+    return color != -1 || firstIndent || size || face || inset ||
+           !spans.empty();
+  }
 };
 // Half-open byte range in Block::text after math and inline markers are
 // lowered.
@@ -88,16 +93,26 @@ struct Block {
   Appearance appearance;
   std::vector<LinkSpan> links;
 };
+struct FontGlyph {
+  unsigned codepoint, gid;
+  int advance;
+};
+struct FontResource {
+  std::string name, data;
+  std::vector<FontGlyph> glyphs;
+};
 struct Document {
   std::vector<Profile> profiles;
   std::vector<Block> blocks;
   bool article = false;
+  std::vector<FontResource> fonts;
 };
 enum class Face { mono, roman, bold, italic };
 struct Run {
   double offset, scale;
   std::string content;
   int face = 0; // scale == 0 denotes text, otherwise a vector outline
+  int font = -1;
 };
 // Link fragments move with a line as the column and page breaks change.
 struct LinkArea {
@@ -114,10 +129,12 @@ struct Line {
   int drawWidth = 0, drawHeight = 0;
   std::string anchor;
   std::vector<LinkArea> links;
+  int color = -1;
 };
 struct Layout {
   Target target;
   std::vector<std::vector<Line>> pages;
+  std::vector<FontResource> fonts;
 };
 struct Stylesheet {
   std::vector<Profile> pages;
@@ -129,7 +146,8 @@ Stylesheet compile_styles(const std::filesystem::path &path);
 Document compile(std::string markdown, const std::string &script = {},
                  const Stylesheet &styles = {},
                  const std::filesystem::path &root = {},
-                 const std::vector<PackageSource> &packages = {});
+                 const std::vector<PackageSource> &packages = {},
+                 const std::vector<std::filesystem::path> &fonts = {});
 void validate(const Document &);
 std::string encode(const Document &);
 Document decode(const std::string &);

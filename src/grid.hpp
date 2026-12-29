@@ -133,7 +133,7 @@ std::vector<Decimal> decimals(const std::vector<Block> &blocks, size_t first,
   return info;
 }
 Row measure(const Block &b, const std::vector<int> &edges, int base,
-            const std::vector<Decimal> &numbers) {
+            const std::vector<Decimal> &numbers, const Fonts &fonts) {
   const bool header = b.role == Role::tableHead;
   const int size =
       b.appearance.size ? b.appearance.size : std::max(6, base - 1);
@@ -170,7 +170,7 @@ Row measure(const Block &b, const std::vector<int> &edges, int base,
     for (char c : content.text)
       if (c == 1)
         content.formulas.push_back(b.formulas.at(formula++));
-    cell.lines = wrap(content, room, size, header);
+    cell.lines = wrap(content, room, size, fonts, header, true);
     cell.height = 2 * pad;
     for (auto &line : cell.lines) {
       int shift = 0;
@@ -265,7 +265,8 @@ Box group(std::vector<Row> &rows, const std::vector<int> &edges, bool header,
 } // namespace grid
 
 std::vector<Box> advanced_grid(const std::vector<Block> &blocks, size_t first,
-                               size_t end, int width, int base, int capacity) {
+                               size_t end, int width, int base, int capacity,
+                               const Fonts &fonts) {
   if (first >= end || end > blocks.size() ||
       blocks[first].role != Role::tableHead)
     throw std::runtime_error("invalid table bounds");
@@ -275,7 +276,7 @@ std::vector<Box> advanced_grid(const std::vector<Block> &blocks, size_t first,
   std::vector<grid::Row> rows;
   int minHeight = 0;
   for (size_t i = first; i < end; ++i) {
-    auto row = grid::measure(blocks[i], edges, base, numbers);
+    auto row = grid::measure(blocks[i], edges, base, numbers, fonts);
     if (row.joins && i == first + 1)
       throw std::runtime_error("cannot extend a header into the table body");
     if (!row.joins && !rows.empty()) {

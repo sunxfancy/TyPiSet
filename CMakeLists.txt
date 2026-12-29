@@ -22,7 +22,19 @@ FetchContent_Declare(quickjs EXCLUDE_FROM_ALL
 FetchContent_MakeAvailable(quickjs)
 
 include(Native.cmake)
-add_library(typiset_compiler STATIC src/article.cpp src/figure.cpp src/math_render.cpp src/math.cpp src/compiler.cpp src/styles.cpp)
+FetchContent_Declare(harfbuzz EXCLUDE_FROM_ALL
+  URL https://codeload.github.com/harfbuzz/harfbuzz/zip/refs/tags/10.4.0
+  URL_HASH SHA256=1af1d03abfef15e556ba7bee2ef3b62643387836affffb66f458ce74dcbeba04)
+set(HB_BUILD_SUBSET ON CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(harfbuzz)
+# The core amalgamation already contains these translation units. MSVC
+# extracts both copies when the static subset archive is searched first.
+if(MSVC AND NOT BUILD_SHARED_LIBS)
+  get_target_property(hb_subset_src harfbuzz-subset SOURCES)
+  list(FILTER hb_subset_src EXCLUDE REGEX "(hb-number|hb-ot-cff[12]-table)[.]cc$")
+  set_property(TARGET harfbuzz-subset PROPERTY SOURCES "${hb_subset_src}")
+endif()
+add_library(typiset_compiler STATIC src/font_subset.cpp src/article.cpp src/figure.cpp src/math_render.cpp src/math.cpp src/compiler.cpp src/styles.cpp)
 set(MATH_API "")
 foreach(module tools/math-api.js tools/tree.js tools/dsl.js packages/academic.js packages/algorithms.js
                packages/chemistry.js packages/units.js packages/statistics.js
@@ -35,7 +47,7 @@ foreach(module tools/math-api.js tools/tree.js tools/dsl.js packages/academic.js
 endforeach()
 configure_file(src/math-api.hpp.in generated/math-api.hpp @ONLY)
 target_include_directories(typiset_compiler PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(typiset_compiler PUBLIC typiset_engine PRIVATE qjs native_tex native_sass)
+target_link_libraries(typiset_compiler PUBLIC typiset_engine PRIVATE qjs native_tex native_sass harfbuzz harfbuzz-subset)
 target_include_directories(typiset_compiler PRIVATE "${stb_SOURCE_DIR}")
 if(MSVC)
   target_compile_options(typiset_compiler PRIVATE /utf-8)

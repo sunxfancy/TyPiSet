@@ -194,7 +194,11 @@
         if(!text.slice(2).trimEnd().endsWith(end))display=end;
         n=add(parent,'equation',{},text);
       }else{
-        if(para){para.text+=' '+text;continue;}
+        if(para){
+          const cjk=/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/;
+          const join=cjk.test(para.text.at(-1))&&cjk.test(text[0])?'':' ';
+          para.text+=join+text;continue;
+        }
         para=add(parent,'p',{},text);para.target=destination(parent);rows.push({n:para,at});continue;
       }
       para=null;rows.push({n,prefix,at});

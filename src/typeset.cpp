@@ -1,5 +1,6 @@
 #include "boxes.hpp"
 #include "drawing.hpp"
+#include "utf8.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -35,7 +36,10 @@ int advance(Face face, char c) {
   return widths[static_cast<int>(face) - 1][c - 32];
 }
 using namespace flow;
-std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
+using Fonts = std::vector<FontResource>;
+#include "unicode_wrap.hpp"
+std::vector<Box> wrap(const Block &b, int width, int base, const Fonts &fonts,
+                      bool bold = false, bool cell = false) {
   const bool centered =
       b.level == 1 || b.role == Role::author || b.role == Role::affiliation;
   const bool ref = b.role == Role::reference;
@@ -58,6 +62,9 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
     size = std::max(6, base - 1);
   if (b.appearance.size)
     size = b.appearance.size;
+  if (!fonts.empty() && (!cell || non_ascii(b.text)) &&
+      (b.formulas.empty() || !b.formulas.front().display))
+    return unicode_wrap(b, width, base, size, face, centered, ref, fonts);
   const int height = size + (size + 3) / 4;
   std::vector<Box> rows;
   auto &text = b.text;
@@ -226,7 +233,8 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
 
 // Cells use the same paragraph and inline-math layout as the body.
 // The grid row stays together at a column boundary.
-Box grid_row(const Block &b, int width, int base, bool last) {
+Box grid_row(const Block &b, int width, int base, bool last,
+             const Fonts &fonts) {
   const bool header = b.role == Role::tableHead;
   int n = static_cast<int>(std::count(b.text.begin(), b.text.end(), '|')) - 1;
   int pitch = width / n;
@@ -248,7 +256,8 @@ Box grid_row(const Block &b, int width, int base, bool last) {
       if (c == 1)
         cell.formulas.push_back(b.formulas.at(formula++));
     int y = padding;
-    for (auto &line : wrap(cell, pitch - padding * 2, size, header)) {
+    for (auto &line :
+         wrap(cell, pitch - padding * 2, size, fonts, header, true)) {
       int shift = 0;
       if (!b.component.command.empty() && col > 0 && line.line.runs.empty()) {
         int measure = 0;
@@ -276,7 +285,8 @@ Box grid_row(const Block &b, int width, int base, bool last) {
   return row;
 }
 
-Box drawing_box(const Block &b, int width, int base, int capacity) {
+Box drawing_box(const Block &b, int width, int base, int capacity,
+                const Fonts &fonts) {
   Drawing drawing(b.text);
   double scale = std::min(
       {double(width) / drawing.width,
@@ -286,6 +296,26 @@ Box drawing_box(const Block &b, int width, int base, int capacity) {
   std::ostringstream path;
   path.imbue(std::locale::classic());
   for (auto &[op, x, y, u, v, label] : drawing.items) {
+    if (op == "text" && non_ascii(label)) {
+      Block temp{0, label};
+      int slot = std::max(1, int(u * scale));
+      int size = std::min(b.appearance.size ? b.appearance.size : base,
+                          int(std::round(13 * scale)));
+      for (; size >= 5; --size) {
+        auto lines = unicode_wrap(temp, slot, size, size, Face::roman, true,
+                                  false, fonts);
+        if (lines.size() != 1)
+          continue;
+        auto &line = lines.front().line;
+        line.x += left + int(x * scale) - slot / 2;
+        line.y = int(y * scale) + size / 3;
+        result.children.push_back(std::move(line));
+        break;
+      }
+      if (size < 5)
+        throw std::runtime_error("drawing label too long for target: " + label);
+      continue;
+    }
     if (op == "text") {
       int units = 0;
       for (char ch : label)
@@ -322,8 +352,13 @@ Box drawing_box(const Block &b, int width, int base, int capacity) {
   return result;
 }
 std::vector<Box> block_boxes(const Block &b, int width, int base, int capacity,
-                             bool last) {
+                             bool last, const Fonts &fonts) {
   if (b.component.style == NodeStyle::code) {
+    if (non_ascii(b.text)) {
+      int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
+      return unicode_wrap(b, width, base, size, Face::roman, false, false,
+                          fonts);
+    }
     int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
     int inset = std::min(width / 3, b.appearance.inset);
     int chars = (width - inset) * 10 / (size * 6);
@@ -343,14 +378,14 @@ std::vector<Box> block_boxes(const Block &b, int width, int base, int capacity,
     return rows;
   }
   if (b.component.style == NodeStyle::drawing)
-    return {drawing_box(b, width, base, capacity)};
+    return {drawing_box(b, width, base, capacity, fonts)};
   if (b.role == Role::tableRow || b.role == Role::tableHead)
     return {grid_row(b, width, b.appearance.size ? b.appearance.size + 1 : base,
-                     last)};
+                     last, fonts)};
   if (b.role != Role::figure) {
     int dx =
         std::min(width / 3, b.component.indent * base + b.appearance.inset);
-    auto rows = wrap(b, width - dx, base);
+    auto rows = wrap(b, width - dx, base, fonts);
     for (auto &row : rows) {
       row.line.x += dx;
       // Draw nesting guides as separate vector fragments. Text keeps its own
@@ -379,7 +414,7 @@ std::vector<Box> block_boxes(const Block &b, int width, int base, int capacity,
     return rows;
   }
   Box box{{}, 0, base / 2, false};
-  auto caption = wrap(b, width, std::max(6, base - 1));
+  auto caption = wrap(b, width, std::max(6, base - 1), fonts);
   int reserved = base / 2;
   for (auto &line : caption)
     reserved += line.height;
@@ -484,7 +519,8 @@ std::vector<Box> panel_rows(const Document &doc, size_t start, int width,
     Box row{{}, 0, base / 2, false};
     for (int col = 0; col < n; ++col) {
       auto &panel = doc.blocks.at(start + i + col);
-      auto items = block_boxes(panel, pitch - base, base, capacity, true);
+      auto items =
+          block_boxes(panel, pitch - base, base, capacity, true, doc.fonts);
       auto &box = items.front();
       box.children.front().anchor = panel.component.anchor;
       row.height = std::max(row.height, box.height);
@@ -505,7 +541,7 @@ Layout typeset(const Document &doc, Profile p) {
   int bottom = h - std::max(m, base * 2);
   if (bottom - m < base * 3)
     throw std::runtime_error("article page too short");
-  Layout result{p.target, {{}}};
+  Layout result{p.target, {{}}, doc.fonts};
   int top = m;
   flow::VBox body;
   for (size_t index = 0; index < doc.blocks.size(); ++index) {
@@ -528,8 +564,8 @@ Layout typeset(const Document &doc, Profile p) {
              doc.blocks[end].role == Role::tableRow &&
              doc.blocks[end].component.command == b.component.command)
         ++end;
-      auto table =
-          advanced_grid(doc.blocks, index, end, width, base, bottom - m);
+      auto table = advanced_grid(doc.blocks, index, end, width, base,
+                                 bottom - m, doc.fonts);
       if (!b.component.anchor.empty())
         table.front().children.front().anchor = b.component.anchor;
       body.appendTable(std::move(table), std::max(6, base - 2), bottom - m);
@@ -545,7 +581,8 @@ Layout typeset(const Document &doc, Profile p) {
     }
     auto rows = block_boxes(b, front ? full : width, base, bottom - m,
                             index + 1 == doc.blocks.size() ||
-                                doc.blocks[index + 1].role != Role::tableRow);
+                                doc.blocks[index + 1].role != Role::tableRow,
+                            doc.fonts);
     if (!b.component.anchor.empty()) {
       if (rows.empty())
         throw std::runtime_error("empty anchor destination");
