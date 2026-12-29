@@ -250,6 +250,50 @@ TEST_CASE("Markdown column markers align values and reject malformed separators"
     }
 }
 
+TEST_CASE("Markdown figures: forward references share numbering with the figures package") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 45, 2, 10});
+    sheet.css = "figure#wide-trace {column-span: all; break-before: page;}";
+    const std::string source = R"(@import figures
+@article
+# Study
+See [#wide-trace] and [#detail].
+
+@figure #first Initial
+  profile.png
+
+![Trace](profile.png) {#wide-trace}
+
+@figure #detail Detail
+  profile.png
+
+Return to [#wide-trace].)";
+    auto doc = decode(encode(compile(source, "", sheet, TYPISET_EXAMPLES)));
+    CHECK(doc.blocks.at(1).text == "See Figure 2 and Figure 3.");
+    CHECK(doc.blocks.at(1).links.at(0).target == "wide-trace");
+    const auto pages = layout(doc, {612, 792}).pages;
+    CHECK(pages.size() >= 2);
+    int found = 0;
+    for (const auto& line : pages.at(1)) {
+        if (line.anchor == "wide-trace") {
+            CHECK(line.drawWidth == 522);
+            ++found;
+        }
+        if (line.text == "Figure 2. Trace") {
+            ++found;
+        }
+    }
+    CHECK(found == 2);
+    bool duplicate = false;
+    try {
+        compile(source + "\n\n![Again](profile.png) {#detail}", "", sheet, TYPISET_EXAMPLES);
+    } catch (const std::runtime_error&) {
+        duplicate = true;
+    }
+    CHECK(duplicate);
+}
+
 TEST_CASE("Markdown figures: style captions and span columns only on wide targets") {
     using namespace typiset;
     Stylesheet sheet;

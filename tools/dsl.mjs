@@ -169,7 +169,14 @@ export function expandDocument(markdown,css) {
       if(citationStyle==='author-year')parts.push({at,text:'@cite-style author-year'});
       continue;
     }
-    if(/^!\[.*\]\(.*\)$/.test(line))figureNumber++;
+    if(line.startsWith('![')){
+      const suffix=/\{#([-\w:.]{1,96})\}$/.exec(line.trimEnd());
+      const text=suffix&&/[ \t]/.test(line[suffix.index-1])?line.slice(0,suffix.index).trimEnd():line.trimEnd();
+      if(text.endsWith(')')&&text.includes('](')){
+        parts.push({text,at,figureNumber:++figureNumber,imageId:suffix?.[1]});
+        continue;
+      }
+    }
     if(/^## /.test(line))section++;
     const {file,fence,name,args}=header;
     check(name!=='import','line '+at+': imports must precede content');

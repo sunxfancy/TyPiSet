@@ -134,6 +134,8 @@ Both templates use `footnote { text-indent: 12pt hanging; }` to offset continuat
 
 ## Floating figures and tables
 
+Give a standalone image an ID with `![Signal](profile.png) {#wide-trace}`. Write `See [#wide-trace].` before or after it for a numbered link. Markdown images and `@figure` share a counter. The conference styles span figures with a `wide-` ID on targets at least 540 pt wide.
+
 A standalone `![Sample trace](profile.png)` uses the `figure` selector. This example centers captions and spans the first figure in each parent across both columns on Letter and A4. Later images keep the column width. On narrow screens all images fit the text width.
 
 ~~~scss

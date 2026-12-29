@@ -67,7 +67,13 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       rows.push({raw:text,owner:table});para=null;continue;
     }
     if(text.startsWith('![')){
-      const owner=add(parent,'figure',{},text);
+      const attrs={};
+      if(part.imageId){
+        attrs.id=part.imageId;
+        identify(attrs,(chinese?'\u56fe ':'Figure ')+part.figureNumber);
+        destinations.add(part.imageId);
+      }
+      const owner=add(parent,'figure',attrs,text);
       rows.push({raw:text,owner});para=null;continue;
     }
     const bib=/^@ref (\S+) (.+)$/.exec(text);

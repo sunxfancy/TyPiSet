@@ -384,6 +384,11 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                                 (chinese ? "  " : ". ") + line.substr(2, split - 2),
                             Role::figure};
                 image.appearance = look;
+                for (const auto& [name, value] : node.attributes) {
+                    if (name == "id") {
+                        image.component.anchor = value;
+                    }
+                }
                 image.image =
                     read_figure(root, line.substr(split + 2, line.size() - split - 3), remaining);
                 doc.blocks.push_back(std::move(image));

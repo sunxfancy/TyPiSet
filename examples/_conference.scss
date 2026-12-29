@@ -46,7 +46,7 @@ $indent: 10pt !default;
   @media (min-width: 540pt) {
     theorem, lemma, corollary, proposition, definition, proof { break-inside: avoid; }
     theorem[id^="wide-"], lemma[id^="wide-"], proof[id^="wide-"],
-    algorithm[id^="wide-"], table[id^="wide-"] { column-span: all; }
+    figure[id^="wide-"], algorithm[id^="wide-"], table[id^="wide-"] { column-span: all; }
   }
 
   @media (max-width: 360pt) {

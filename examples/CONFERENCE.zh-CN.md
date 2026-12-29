@@ -134,6 +134,8 @@ section > p { line-height: 12pt; margin-bottom: 2pt; }
 
 ## 图表浮动
 
+用 `![信号](profile.png) {#wide-trace}` 为插图命名，在图前或图后写 `见 [#wide-trace]。` 即可生成带编号的链接。Markdown 插图与 `@figure` 共用编号。两套会议模板会在宽度至少为 540 磅的目标上将 ID 以 `wide-` 开头的图通栏排版。
+
 单独一行的 `![采样曲线](profile.png)` 可以用 `figure` 选择器设定样式。下面的规则让图注居中，在 Letter 和 A4 双栏页面上将每个父节点下的首图通栏，其余插图保持单栏宽度。窄屏下所有图片均适应正文宽度。
 
 ~~~scss
