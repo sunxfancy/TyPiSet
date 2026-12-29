@@ -4,7 +4,7 @@
 h1, h2 { font-weight: normal; }
 h1 { column-gap: 18pt; typiset-folio: none; }
 h2 { font-size: 10pt; text-align: center; typiset-numbering: upper-roman; }
-h3 { font-style: italic; font-size: 10pt; }
+h3 { typiset-numbering: upper-alpha; font-style: italic; font-size: 10pt; }
 abstract { font-weight: bold; }
 keywords { font-style: italic; }
 

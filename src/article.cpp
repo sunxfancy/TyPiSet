@@ -5,6 +5,17 @@
 #include "compiler_internal.hpp"
 
 namespace typiset {
+static std::string alphabetic_section(int n) {
+    std::string label;
+    while (n > 0) {
+        --n;
+        label.push_back(static_cast<char>('A' + n % 26));
+        n /= 26;
+    }
+    std::reverse(label.begin(), label.end());
+    return label;
+}
+
 static std::string roman_section(int n) {
     if (n < 1 || n > 3999) {
         throw std::runtime_error("Roman section number outside 1..3999");
@@ -47,6 +58,8 @@ void prepare_article(Document& doc, bool chinese) {
     std::map<std::string, int> ids;
     std::vector<std::string> order;
     std::array<int, 7> counter{};
+    Appearance bibliography_heading;
+    bool roman_headings = false;
     bool body = false;
     std::vector<Block> result;
     const std::map<std::string, Role> tags = {{"@author", Role::author},
@@ -95,8 +108,15 @@ void prepare_article(Document& doc, bool chinese) {
                 for (int i = 2; i <= b.level; ++i) {
                     label += (i == 2 ? "" : ".") + std::to_string(counter[i]);
                 }
-                if (b.appearance.sectionLabel && b.level == 2) {
-                    label = roman_section(counter[2]) + ".";
+                if (b.level == 2 && !roman_headings && b.appearance.sectionLabel == 1) {
+                    roman_headings = true;
+                    bibliography_heading = b.appearance;
+                    bibliography_heading.spans.clear();
+                }
+                if (b.appearance.sectionLabel == 2) {
+                    label = alphabetic_section(counter[b.level]) + ".";
+                } else if (b.appearance.sectionLabel == 1) {
+                    label = roman_section(counter[b.level]) + ".";
                 }
                 b.text = label + "   " + b.text;
             }
@@ -137,7 +157,8 @@ void prepare_article(Document& doc, bool chinese) {
         result.push_back(std::move(b));
     }
     if (!order.empty()) {
-        result.push_back({2, chinese ? "参考文献" : "References"});
+        result.push_back({2, chinese ? "参考文献" : roman_headings ? "REFERENCES" : "References"});
+        result.back().appearance = std::move(bibliography_heading);
     }
     for (auto& key : order) {
         if (!refs.contains(key)) {

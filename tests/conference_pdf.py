@@ -14,8 +14,11 @@ review = "review" in path.name
 with fitz.open(path) as doc:
     assert len(doc) > 0
     text = " ".join(" ".join(p.get_text() for p in doc).split())
-    assert "Abstract" in text and "References" in text, text[-500:]
+    assert "Abstract" in text and "references" in text.lower(), text[-500:]
     assert "I. INTRODUCTION" in text if ieee else "CCS Concepts" in text
+    if ieee:
+        assert "A. Timing assumptions" in text and "B. Tightness" in text
+        assert "A. Failure outside the bound" in text and "REFERENCES" in text
     assert any(p.get_links() for p in doc), "missing cross-reference links"
     assert ("Anonymous Author(s)" in text) == review
     assert ("ACM Reference Format" in text) == (not ieee and not review)

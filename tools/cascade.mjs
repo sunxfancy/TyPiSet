@@ -212,7 +212,7 @@ function declaration(k,v) {
     if (value >= 0 && value <= 72) return {key:'columnGap',value};
   }
   if (k === 'typiset-numbering') {
-    const value = ['decimal', 'upper-roman'].indexOf(v);
+    const value = ['decimal', 'upper-roman', 'upper-alpha'].indexOf(v);
     if (value >= 0) return {key:'sectionLabel',value};
   }
   if (k === 'typiset-folio') {
