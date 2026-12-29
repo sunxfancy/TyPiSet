@@ -561,3 +561,93 @@ TEST_CASE("author-year narrative and parenthetical forms") {
     compile("@article\n@cite-style author-year\n# T\nSee [@unknown]");
   }));
 }
+
+TEST_CASE("relative figures, shared counters, cropped panels and reflow") {
+  const std::filesystem::path root = TYPISET_EXAMPLES;
+  auto d = compile(R"(@import figures
+@page 595 842 50 1 12
+@page 280 540 20 1 11
+![Full](profile.png)
+@figure #peak Peak
+  profile.png | width=50% | crop=210,0,420,248 | caption=top
+@panels #pair Halves
+  profile.png | #left Left | crop=0,0,420,248
+  profile.png | #right Right | crop=420,0,420,248
+Compare [#left] to [#right].)",
+                   "", {}, root);
+  auto bytes = encode(d);
+  CHECK(bytes.at(4) == 9);
+  CHECK(encode(decode(bytes)) == bytes);
+  CHECK(d.blocks.at(1).text == "Figure 2. Peak");
+  CHECK(d.blocks.at(1).image.width == 420);
+  CHECK(d.blocks.at(1).component.captionTop == 1);
+  CHECK(d.blocks.at(3).image.rgb != d.blocks.at(4).image.rgb);
+  CHECK(d.blocks.back().text == "Compare Figure 3a to Figure 3b.");
+  for (auto target : {Target{595, 842}, Target{280, 540}}) {
+    int left = -1, right = -1, images = 0;
+    auto pages = layout(d, target);
+    for (auto &page : pages.pages)
+      for (auto &line : page) {
+        if (line.anchor == "left")
+          left = line.x;
+        if (line.anchor == "right")
+          right = line.x;
+        if (line.drawWidth && ++images == 2)
+          CHECK(line.drawWidth == (target.width == 595 ? 247 : 120));
+      }
+    CHECK(images == 4);
+    CHECK(left >= 0);
+    CHECK(right >= 0);
+    if (target.width == 595) {
+      CHECK(left < right);
+    } else {
+      CHECK(left == right);
+    }
+    CHECK(pdf(pages).find("/Subtype /Link") != std::string::npos);
+  }
+  CHECK(rejects([&] {
+    compile("@import figures\n@figure\n  profile.png | crop=800,0,100,100", "",
+            {}, root);
+  }));
+  CHECK(rejects([&] {
+    compile("@import figures\n@figure\n  profile.png | width=101%", "", {},
+            root);
+  }));
+  d.blocks.at(4).component.panelIndex = 1;
+  CHECK(rejects([&] { encode(d); }));
+}
+TEST_CASE("weighted grids and block-spanning rows repeat headers without "
+          "losing data") {
+  std::string text = "@import tables\n@page 280 260 20 1 11\n@table Grid\n  "
+                     "widths: 70,*,2*\n  Worker|Size|Result\n";
+  for (int i = 0; i < 24; i++)
+    text += "  W" + std::to_string(i) + "|1|3\n  ---\n  ^|2|4\n";
+  auto d = compile(text);
+  CHECK(d.blocks.at(1).component.grid == "70,*,2*");
+  CHECK(d.blocks.at(3).component.grid == "rule");
+  auto pages = layout(decode(encode(d)), {280, 260});
+  CHECK(pages.pages.size() >= 3);
+  int workers = 0;
+  for (size_t i = 0; i < pages.pages.size(); ++i) {
+    int headers = 0, labels = 0, first = 0, second = 0;
+    for (auto &line : pages.pages[i]) {
+      headers += line.text == "Worker";
+      labels += line.text == "(continued)";
+      first += line.text == "1" && line.face == Face::roman && line.size == 10;
+      second += line.text == "2" && line.face == Face::roman && line.size == 10;
+      workers += line.text.starts_with("W") && line.text != "Worker";
+    }
+    CHECK(headers == 1);
+    CHECK(labels == int(i > 0));
+    CHECK(first == second);
+  }
+  CHECK(workers == 24);
+  CHECK(rejects([] {
+    compile("@import tables\n@table\n  widths: 40,*\n  a|b|c\n  1|2|3");
+  }));
+  CHECK(rejects([] { compile("@import tables\n@table\n  a|b\n  ^|2"); }));
+  CHECK(rejects([] {
+    layout(compile("@import tables\n@table\n  widths: 900,*\n  a|b\n  1|2"),
+           {280, 540});
+  }));
+}
