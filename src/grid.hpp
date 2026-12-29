@@ -29,6 +29,48 @@ void rule(Box& box, int left, int right, int y, bool heavy) {
     box.children.push_back(std::move(line));
 }
 
+// Return the decimal position without converting or rounding the source value.
+// An integer mantissa uses the boundary before its uncertainty or exponent.
+size_t decimal_position(std::string_view text) {
+    size_t pos = 0;
+    auto take = [&](char c) {
+        if (pos == text.size() || text[pos] != c) {
+            return false;
+        }
+        ++pos;
+        return true;
+    };
+    auto sign = [&] {
+        if (!take('+')) {
+            take('-');
+        }
+    };
+    auto digits = [&] {
+        const auto start = pos;
+        while (pos < text.size() && text[pos] >= '0' && text[pos] <= '9') {
+            ++pos;
+        }
+        return pos != start;
+    };
+    sign();
+    bool integer = digits();
+    const auto pivot = pos;
+    bool fraction = take('.') && digits();
+    if (!integer && !fraction) {
+        return text.npos;
+    }
+    if (take('(') && (!digits() || !take(')'))) {
+        return text.npos;
+    }
+    if (take('e') || take('E')) {
+        sign();
+        if (!digits()) {
+            return text.npos;
+        }
+    }
+    return pos == text.size() ? pivot : text.npos;
+}
+
 // Measure both sides of the decimal before any rows are paginated. Skip
 // mixed columns and keep the original alignment if the combined width would
 // wrap. Integer cells use an implicit decimal at their right edge.
@@ -89,7 +131,7 @@ struct ColumnMetrics {
         }
     }
 
-    bool eligible = true, dotted = false;
+    bool eligible = true, hasSuffix = false;
 
     void observe(const std::string& s, int size, int pad) {
         if (!eligible || s.empty() || s == "^") {
@@ -99,23 +141,16 @@ struct ColumnMetrics {
             eligible = false;
             return;
         }
-        bool dot = false;
-        bool digit = false;
-        int lhs = 0;
-        int rhs = 0;
-        for (size_t i = 0; i < s.size(); ++i) {
-            char ch = s[i];
-            if (ch == '.' && !dot) {
-                dot = dotted = true;
-            } else if (ch >= '0' && ch <= '9') {
-                digit = true;
-            } else if (i || (ch != '+' && ch != '-')) {
-                eligible = false;
-                return;
-            }
-            (dot ? rhs : lhs) += advance(Face::roman, ch) * size;
+        const auto pivot = decimal_position(s);
+        if (pivot == s.npos) {
+            eligible = false;
+            return;
         }
-        eligible = digit;
+        hasSuffix |= pivot < s.size();
+        int lhs = 0, rhs = 0;
+        for (size_t i = 0; i < s.size(); ++i) {
+            (i < pivot ? lhs : rhs) += advance(Face::roman, s[i]) * size;
+        }
         before = std::max(before, pad + (lhs + 999) / 1000);
         after = std::max(after, pad + (rhs + 999) / 1000);
     }
@@ -331,13 +366,11 @@ Row measure(const Block& b,
         for (auto& line : cell.lines) {
             int shift = 0;
             auto& num = numbers[col];
-            if (!header && num.eligible && num.dotted && num.before + num.after <= pitch &&
+            if (!header && num.eligible && num.hasSuffix && num.before + num.after <= pitch &&
                 cell.lines.size() == 1) {
                 int left = 0;
-                for (char c : line.line.text) {
-                    if (c == '.') {
-                        break;
-                    }
+                const std::string_view text = line.line.text;
+                for (char c : text.substr(0, decimal_position(text))) {
                     left += advance(Face::roman, c) * size;
                 }
                 shift = pitch - pad - num.after - (left + 500) / 1000;

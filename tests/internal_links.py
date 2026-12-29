@@ -638,3 +638,39 @@ markdown;
         source.write_text(auto_table.read_text(encoding="utf8").replace("6*,auto,auto", spec),
                           encoding="utf8")
         assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
+
+
+    # Align the mantissa relative to the repeated header, including the implicit
+    # decimal before the exponent of an integer mantissa.
+    scientific = mixed.with_name("scientific-values.md")
+    readings = ("-12.30(4)e-3", "+0.1E-6", "7e-5", "2.500(12)e-6")
+    for venue in ("ieee", "acm"):
+        subprocess.run([cli, "build", scientific, book, "--style",
+                        mixed.with_name(venue + ".scss")], check=True)
+        for target in ("612x792", "280x540"):
+            with export(target, "science.pdf") as doc:
+                positions = {}
+                for i, page in enumerate(doc):
+                    starts = [w[0] for w in page.get_text("words") if w[4] == "Stage"]
+                    for block in page.get_text("rawdict")["blocks"]:
+                        for line in block["lines"]:
+                            for span in line["spans"]:
+                                chars = span["chars"]
+                                text = "".join(c["c"] for c in chars)
+                                for value in readings:
+                                    if value in text:
+                                        pivot = value.index("." if "." in value else "e")
+                                        x = chars[text.index(value) + pivot]["origin"][0]
+                                        positions[value] = x - max(start for start in starts if start < x)
+                    with export(target, "science-page.pdf", "--page", str(i + 1)) as one:
+                        assert page.get_pixmap().digest == one[0].get_pixmap().digest
+                assert set(positions) == set(readings), positions
+                assert max(positions.values()) - min(positions.values()) < 1, positions
+
+    for token in ("1e+", "2.0()", "3.4(2", "1e2e3", ".e1", "1(2)3"):
+        source.write_text("@import tables\n@table\n  Label | Value\n  X | 12.345\n  Y | " + token,
+                          encoding="utf8")
+        subprocess.run([cli, "build", source, book], check=True)
+        with export("280x540", "literal.pdf") as doc:
+            words = {w[4]: w[2] for w in doc[0].get_text("words")}
+            assert abs(words[token] - words["12.345"]) < 1, (token, words)

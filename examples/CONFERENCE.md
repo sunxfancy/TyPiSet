@@ -400,3 +400,7 @@ Build [three windows](panel-grid.md) with [IEEE](ieee-panels.scss) or [ACM](acm-
 ### Content-aware table widths
 
 In `@table`, write `widths: 6*,auto,auto` to give the first column six shares and the two reading columns one share each. Unlike `*`, `auto` reserves room for unbroken words and inline formulas in headings and cells and the combined widths on both sides of a decimal point for simple numeric columns. When space is scarce, flexible columns give up extra space proportionally above their two-em minimum. Fixed point widths stay fixed. The estimate uses natural formula widths and, when fonts are embedded, shaped Unicode advances and line-break opportunities. If space runs out, wrapping and formula scaling can still occur. See [formula columns](formula-columns.md). Use an updated reader for `auto` tracks. See [calibration readings](auto-columns.md).
+
+### Scientific readings
+
+In `@table`, keep a reading in one cell, for example `-12.30(4)e-3`. The optional sign, trailing zeros, parenthesized uncertainty and exponent remain literal. Simple numbers and scientific readings in the same column align on the mantissa decimal point when space permits. For `7e-5` the alignment point is just before `e`. Use `auto` to reserve space for both sides. Put units in the header. A nonnumeric entry disables decimal alignment for that column. See [instrument readings](scientific-values.md).
