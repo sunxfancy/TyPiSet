@@ -8,6 +8,20 @@ TyPiSet 是用 C++20 编写的文档编译器与排版引擎。`.typs` 文件保
 
 **0.1.0 原型**已在 Windows 上用 MSVC 构建并导出示例。[CI 配置](.github/workflows/ci.yml)覆盖 Windows、macOS 和 Linux，后两个平台尚待验证。二进制格式仍可能调整。
 
+## 中文论文与 Unicode 字体
+
+在 [Markdown 示例](examples/chinese.md) 中用 `@article zh-CN` 切换摘要、关键词、定理、图表和交叉引用的默认标签。[Sass 示例](examples/chinese.scss) 通过 `color` 设置标题颜色，通过 `text-indent` 设置首行缩进（0 至 100pt）。`@page` 的 `gutter` 在奇数页左侧、偶数页右侧预留装订空间。中文相邻行合并时不额外插入空格。断行时考虑成对标点、句末避头、段尾孤字和中英间距。
+
+```sh
+typiset build examples/chinese.md chinese.typs --style examples/chinese.scss --font fonts/NotoSerifSC.ttf
+typiset export chinese.typs paper.pdf --target 595x842 --format pdf
+typiset export chinese.typs phone.pdf --target 280x540 --format pdf
+```
+
+Windows 分发包附带 [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc)，在包根目录执行上面的命令。自行构建时请把字体路径改成本地文件。可重复传入 `--font`，按顺序逐字符回退。未指定时，含中文的源文件优先使用 `TYPISET_FONT`，随后查找程序旁的 `fonts/NotoSerifSC.ttf` 和常见系统字体。配置 CMake 时传入 `-DTYPISET_TEST_FONT=/path/to/NotoSerifSC.ttf` 可启用中文集成测试。
+
+编译器使用 HarfBuzz 10.4.0，将字形子集和字宽存入 TYPS v11。独立阅读器无需安装原字体即可重排并生成带 ToUnicode 映射的 PDF。请使用允许嵌入和子集化的 TrueType glyf 字体。TTC 只读首个字体，可变字重固定为 400。粗体与斜体由阅读器模拟。暂不支持 CFF、复杂文字塑形和双向排版。数学公式仍按路径绘制。
+
 ## 用同一篇论文生成两种版式
 
 在仓库根目录运行以下命令。需要 CMake 3.28 以上版本和支持 C++20 的 C/C++ 工具链。无需 Node.js、npm 或系统 TeX。首次配置会下载 [原生排版依赖](Native.cmake)、 [QuickJS-NG](https://github.com/quickjs-ng/quickjs) 和 [ZeroErr](https://github.com/sunxfancy/zeroerr) 源码包，并校验 SHA-256。配置时传入 `-DBUILD_TESTING=OFF` 可跳过测试和 ZeroErr。
@@ -225,7 +239,7 @@ typiset export engineering.typs engineering.pdf --target 595x842 --format pdf
 - 交互时序用 -> 表示请求，--> 表示返回，支持 2 至 5 个参与者、最多 14 条消息。数字波形最多 14 路，每路 1 至 16 个等长二值时隙，可用空格分组。
 - 甘特图最多 14 个任务，总跨度最多 3660 个自然日。不指定 start 时从 D1 计数。默认接续上一任务。after 后用逗号分隔前置任务，也可在指定项目起始日后用 at YYYY-MM-DD 固定开始日期。条形终点为结束后的首日，日历刻度显示月和日。
 - 函数图支持一至两条表达式或单行 `@plot sin(x)`。默认横轴为 −5 到 5，纵轴自动适配。乘号须显式写出。支持 ^、括号、pi、e、sin、cos、tan、sqrt、abs、exp、log（自然对数）和 log10。固定 192 个采样区间可能遗漏狭窄特征或间断点。有极点时建议指定纵轴范围。
-- 代码清单使用 TYPS v7，等宽字、行号、自动折行，制表符展开为四个空格。顶格单独一行 ::: 结束代码块。尚无语法高亮。其余新绘图复用 v6。目前可排版的正文字符限可打印 ASCII。
+- 代码清单使用 TYPS v7，等宽字、行号、自动折行，制表符展开为四个空格。顶格单独一行 ::: 结束代码块。尚无语法高亮。其余新绘图复用 v6。
 
 ## 算法、表格、统计图和流程图
 
@@ -382,7 +396,7 @@ typiset export article.typs mobile.pdf --target 320x600 --format pdf
 
 首个非空行写 `@article`，完整用法见[示例论文](examples/article.md)。唯一的一级标题 `#` 后可用 `@author`、`@affiliation`、`@abstract`、`@keywords` 分行指定作者、单位、摘要和关键词。这些字段均跨栏。用 `##`、`###` 等标题生成章节编号，不可跳级。正文以 `[@key]` 引用，文末每行用 `@ref key 文献内容` 定义一条文献。文献按首次引用顺序编号，引用未定义或重复定义会报错。
 
-论文模式按 Times 比例字体测量字宽，在词距允许时两端对齐。排版时优先保持标题与正文相邻、避免段落首尾单行落在不同栏，并平衡末页栏高、添加页码。纯文字论文写入 TYPS v2，在每个语义块级别后增加一个角色整数。普通文档仍写入 v1，新版阅读端兼容两者。目前限可打印 ASCII，文献条目由作者手工编排，暂不解析 BibTeX。
+论文模式按 Times 比例字体测量字宽，在词距允许时两端对齐。排版时优先保持标题与正文相邻、避免段落首尾单行落在不同栏，并平衡末页栏高、添加页码。纯文字论文写入 TYPS v2，在每个语义块级别后增加一个角色整数。普通文档仍写入 v1，新版阅读端兼容两者。本示例采用 ASCII 和手工编排的文献条目。
 
 ## TeX 数学公式与 JavaScript 接口
 
@@ -472,6 +486,6 @@ v1、v2、v3 分别支持基础文本、论文语义和公式轮廓。存在公�
 
 ## 能力范围
 
-- **已实现**　单文件 Markdown 子集（井号标题与段落）、可打印 ASCII、Courier 和 Times 字体、1 至 4 栏、宽高各 120 至 20,000 磅。过长单词按字符切分，其余行内 Markdown 标记按原文显示。
-- **下一阶段**　多文件工程、资源压缩、Unicode 文字塑形及中日韩文字断行。
+- **已实现**　单文件 Markdown 子集（井号标题与段落）、UTF-8、嵌入式 TrueType 子集、Courier 和 Times 字体、1 至 4 栏、宽高各 120 至 20,000 磅。过长单词按字符切分，其余行内 Markdown 标记按原文显示。
+- **下一阶段**　多文件工程、资源压缩、复杂文字塑形及双向排版。
 - **论文出版**　浮动插图、可配置分页约束、交互式阅读器以及 HTML 和 EPUB 输出。

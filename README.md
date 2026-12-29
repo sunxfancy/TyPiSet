@@ -8,6 +8,20 @@ TyPiSet is a C++20 document compiler and layout engine. A `.typs` file carries r
 
 **Prototype · 0.1.0** — The sample builds and exports on Windows with MSVC. [CI](.github/workflows/ci.yml) targets Windows, macOS and Linux. The macOS and Linux jobs have yet to be verified. The binary format is experimental.
 
+## Chinese papers and Unicode fonts
+
+Use `@article zh-CN` in [Markdown](examples/chinese.md) for Chinese metadata labels, theorem names, captions and cross-references. The [Sass example](examples/chinese.scss) sets heading `color`, first-line `text-indent` (0–100pt) and an optional `@page` binding `gutter` on the left of odd pages and right of even pages. Adjacent Chinese source lines join without an extra space. Wrapping accounts for opening and closing punctuation, short final lines and spacing between Chinese and Latin text.
+
+```sh
+typiset build examples/chinese.md chinese.typs --style examples/chinese.scss --font fonts/NotoSerifSC.ttf
+typiset export chinese.typs paper.pdf --target 595x842 --format pdf
+typiset export chinese.typs phone.pdf --target 280x540 --format pdf
+```
+
+Run these commands from the Windows bundle root. Source builds can substitute a local [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) path. Repeat `--font` for ordered per-character fallback. Without explicit fonts, the CLI checks `TYPISET_FONT`, then `fonts/NotoSerifSC.ttf` beside the executable, then common system fonts for Chinese input. Configure CMake with `-DTYPISET_TEST_FONT=/path/to/NotoSerifSC.ttf` to enable Chinese integration tests.
+
+HarfBuzz 10.4.0 subsets glyphs at compile time. TYPS v11 stores fonts and advances so the standalone reader can reflow and emit PDF with ToUnicode maps without installed source fonts. Supply TrueType glyf outlines licensed for embedding and subsetting. Collections use the first face, variable weights are pinned to 400 and bold and italic are synthetic. CFF, complex shaping and bidirectional text are unsupported. Math remains vector paths.
+
 ## Try one paper at two sizes
 
 From the repository root, use CMake 3.28+ and a C/C++ toolchain with C++20 support. No Node.js, npm or system TeX installation is required. The first configure downloads pinned, SHA-256-verified source archives for [native dependencies](Native.cmake), [QuickJS-NG](https://github.com/quickjs-ng/quickjs) and [ZeroErr](https://github.com/sunxfancy/zeroerr). Set `-DBUILD_TESTING=OFF` to omit tests and ZeroErr.
@@ -225,7 +239,7 @@ typiset export engineering.typs engineering.pdf --target 595x842 --format pdf
 - Sequence uses -> for calls and --> for replies, with 2–5 participants and up to 14 messages. Timing supports up to 14 equal-length binary signals of 1–16 slots each. Spaces group bits.
 - Gantt accepts up to 14 tasks over 3660 calendar days. Without start, labels count from D1. Each task follows the previous one by default. Use after with earlier names separated by commas, or at YYYY-MM-DD with a project start. Bars end at the exclusive boundary. Calendar ticks show month and day.
 - Plot accepts one or two expressions, or a single line such as `@plot sin(x)`. The default x range is −5 to 5 and y is fitted. Use explicit multiplication, ^, parentheses, pi, e, sin, cos, tan, sqrt, abs, exp, log (natural) and log10. Fixed sampling (192 intervals) can miss narrow features or discontinuities. Use explicit bounds for poles.
-- Listings use TYPS v7 for literal numbered monospace lines. Tabs expand to four spaces. A standalone ::: ends the block. No syntax highlighting. Other new drawings reuse v6. All examples currently require printable ASCII source text.
+- Listings use TYPS v7 for literal numbered monospace lines. Tabs expand to four spaces. A standalone ::: ends the block. No syntax highlighting. Other new drawings reuse v6.
 
 ## Algorithms, tables, charts and flowcharts
 
@@ -472,6 +486,6 @@ The current implementation performs a full layout per call. Real-time resizing i
 
 ## Scope
 
-- **Today** — Single-file Markdown subset (ATX headings and paragraphs), printable ASCII, Courier and Times, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Other inline Markdown is literal text.
-- **Next** — Multi-file projects, compressed resources, Unicode shaping and CJK line breaking.
+- **Today** — Single-file Markdown subset (ATX headings and paragraphs), UTF-8, embedded TrueType subsets, Courier and Times, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Other inline Markdown is literal text.
+- **Next** — Multi-file projects, compressed resources, complex shaping and bidirectional text.
 - **Publication workflow** — Floating figures and configurable pagination, an interactive reader and HTML/EPUB backends.

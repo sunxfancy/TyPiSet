@@ -4,7 +4,7 @@
 
 The reference links lead to CTAN. The order reflects reuse in papers and implementation dependencies, not a download ranking. Preserve TeX math syntax within the supported subset. Other features use TyPiSet DSLs and Sass. Names in planned rows are proposals.
 
-**Next milestone** · Page geometry, color, language support and typography. Research examples start with [aligned equations](examples/align.md).
+[Phase 5 Chinese paper](examples/chinese.md) · Next steps include complex shaping and bidirectional layout.
 
 Each row is one work item. Ship a minimal manuscript, negative parser cases, round-trip tests, both paper and narrow PDFs, reader equality and synchronized documentation. Verify Windows, macOS and Linux separately before marking portability complete. Keep old TYPS inputs readable. JS only runs at build time.
 
@@ -54,7 +54,7 @@ Each row is one work item. Ship a minimal manuscript, negative parser cases, rou
 
 | # | CTAN | TyPiSet | Today | Next acceptance test |
 |---|---|---|---|---|
-| 23 | [geometry](https://ctan.org/pkg/geometry) | page | Target profiles | Mirrored margins and binding offset |
-| 24 | [xcolor](https://ctan.org/pkg/xcolor) | paint | Fixed drawing colors | Named Sass colors shared by text and vectors |
-| 25 | [babel](https://ctan.org/pkg/babel) | language | Planned | Add Unicode shaping before multilingual breaks and captions |
-| 26 | [microtype](https://ctan.org/pkg/microtype) | typography | Basic advances and spacing | Reproducible punctuation protrusion and expansion samples |
+| 23 | [geometry](https://ctan.org/pkg/geometry) | page | Mirrored binding gutter | Multi-page gutter regression |
+| 24 | [xcolor](https://ctan.org/pkg/xcolor) | paint | Sass block text color | Vector palettes |
+| 25 | [babel](https://ctan.org/pkg/babel) | language | Chinese labels, Unicode subsets and fallback | Complex shaping and bidi |
+| 26 | [microtype](https://ctan.org/pkg/microtype) | typography | CJK breaks, optical hanging and mixed spacing | Glyph expansion |

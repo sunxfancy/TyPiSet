@@ -4,7 +4,7 @@
 
 包名链接指向 CTAN。优先级按论文写作中的复用价值和实现依赖安排，不代表下载量排名。数学公式延续已支持的 TeX 语法，其余能力采用 TyPiSet 的 DSL 和 Sass。规划中的模块名可调整。
 
-**下一个里程碑**　页面几何、色彩、多语言与微排版。第四阶段样例见[多行公式](examples/align.md)。
+[第五阶段中文论文示例](examples/chinese.md) · 下一步验证复杂文字塑形和双向排版。
 
 每行作为一个独立工作项。交付时提供最小文稿、错误输入、序列化往返测试、宽窄两版 PDF、独立阅读器一致性验证和中英文文档。旧版 TYPS 应保持可读，JS 只在编译期运行。跨平台完成状态按 Windows、macOS 和 Linux 实测分别记录。
 
@@ -54,7 +54,7 @@
 
 | 序号 | CTAN | TyPiSet | 当前能力 | 下一步验收 |
 |---|---|---|---|---|
-| 23 | [geometry](https://ctan.org/pkg/geometry) | page | 按尺寸配置页面 | 双面内外边距和装订线 |
-| 24 | [xcolor](https://ctan.org/pkg/xcolor) | paint | 内置绘图颜色 | Sass 命名色、文本与矢量一致着色 |
-| 25 | [babel](https://ctan.org/pkg/babel) | language | 待实现 | 先接入 Unicode 字体塑形，再验证多语言断行和题注 |
-| 26 | [microtype](https://ctan.org/pkg/microtype) | typography | 基本字宽与空格调整 | 标点悬挂与字宽微调的可复现样张 |
+| 23 | [geometry](https://ctan.org/pkg/geometry) | page | 双面装订线 | 多页装订线回归 |
+| 24 | [xcolor](https://ctan.org/pkg/xcolor) | paint | Sass 块级文字颜色 | 绘图调色板 |
+| 25 | [babel](https://ctan.org/pkg/babel) | language | 中文标签、Unicode 字体子集与回退 | 复杂文字塑形与双向排版 |
+| 26 | [microtype](https://ctan.org/pkg/microtype) | typography | 中文禁则、悬挂与中英间距 | 字宽微调 |
