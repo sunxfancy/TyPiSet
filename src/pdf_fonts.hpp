@@ -205,7 +205,7 @@ inline std::string show(const FontResource &font, const Line &line,
   const auto style = run.face ? static_cast<Face>(run.face) : line.face;
   std::ostringstream command;
   command.imbue(std::locale::classic());
-  const bool continuation = run.gid && run.content.empty();
+  const bool continuation = !line.bidi && run.gid && run.content.empty();
   if (continuation)
     command << "/Span << /ActualText <FEFF> >> BDC ";
   command << std::fixed << std::setprecision(5) << "q ";

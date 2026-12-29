@@ -154,6 +154,14 @@ std::string pdf(const Layout &doc) {
       };
       if (line.runs.empty())
         text(0, line.text);
+      if (line.bidi) {
+        stream += "/Span << /ActualText <FEFF";
+        for (size_t pos = 0; pos < line.text.size();) {
+          unsigned cp = next_utf8(line.text, pos);
+          pdf_fonts::utf16(stream, cp == 1 ? 0xfffc : cp);
+        }
+        stream += "> >> BDC\n";
+      }
       for (auto &run : line.runs) {
         if (run.font >= 0) {
           stream +=
@@ -172,6 +180,7 @@ std::string pdf(const Layout &doc) {
            << doc.target.height - line.y << " cm\n";
         stream += cm.str() + run.content + "\nQ\n";
       }
+      if (line.bidi) stream += "EMC\n";
       if (line.color != -1)
         stream += "Q\n";
     }
