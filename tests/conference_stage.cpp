@@ -386,6 +386,28 @@ TEST_CASE("review numbers restart at each page without changing measured lines")
     }
 }
 
+TEST_CASE("ORCID: validate canonical author links before archiving") {
+    using namespace typiset;
+    const std::string prefix = "@article\n# Study\n@author [Author](https://";
+    const std::string id = "orcid.org/0000-0002-1694-233X";
+    auto doc = decode(encode(compile(prefix + id + ")")));
+    CHECK(doc.blocks.at(1).links.at(0).target == "https://" + id);
+    for (auto bad : {"orcid.org/0000-0002-1694-233x",
+                     "orcid.org/0000-0002-1694-2330",
+                     "orcid.org/0000_0002-1694-233X",
+                     "orcid.org/0000-0002-1694-233X/",
+                     "orcid.org/0000-0002-1694-233X?q=1",
+                     "orcid.org.example.org/0000-0002-1694-233X"}) {
+        bool rejected = false;
+        try {
+            compile(prefix + bad + ")");
+        } catch (const std::exception&) {
+            rejected = true;
+        }
+        CHECK(rejected);
+    }
+}
+
 TEST_CASE("references: explicit resolver URLs and labelled identifiers use bounded paths") {
     using namespace typiset;
     const std::string source = "@article\n# Paper\nSee [@a].\n@ref a Paper. ";

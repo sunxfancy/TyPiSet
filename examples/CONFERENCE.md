@@ -22,6 +22,8 @@ typiset export paper.typs paper.pdf --target 612x792 --format pdf
 
 For review add `--script review.js` and write to `review.typs`. Replace citations, contacts and publication details. Give each author an `@author` line followed by `@affiliation` lines for institution and email. Groups share a row when columns are wide enough and stack on narrow screens. A stacked byline moves to the next page with its affiliations and email if the group fits on a fresh page and has no forced breaks. Put all groups before the abstract and keywords.
 
+To link a name to an ORCID record, write `@author [Name](https://orcid.org/0000-0002-1825-0097)` using your own iD. The compiler checks the hyphens and final checksum digit (including uppercase X) offline. This does not verify ownership. The PDF author field contains the name only. The review script removes the linked byline.
+
 ## Build once, inspect several sizes
 
 Run from the repository root with `typiset` on PATH. Keep generated files outside version control.

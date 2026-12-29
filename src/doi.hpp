@@ -21,10 +21,34 @@ inline bool doi_link(std::string_view url) {
            url.npos;
 }
 
+// ISO 7064 MOD 11-2 on the first 15 digits of a canonical ORCID iD.
+// https://support.orcid.org/hc/en-us/articles/360006897674
+inline bool orcid_link(std::string_view url) {
+    constexpr std::string_view prefix = "https://orcid.org/";
+    if (!url.starts_with(prefix) || url.size() != prefix.size() + 19) {
+        return false;
+    }
+    url.remove_prefix(prefix.size());
+    int remainder = 0;
+    for (std::size_t i = 0; i < 18; ++i) {
+        const char c = url[i];
+        if (i % 5 == 4) {
+            if (c != '-') {
+                return false;
+            }
+        } else if (c >= '0' && c <= '9') {
+            remainder = (remainder + c - '0') * 2 % 11;
+        } else {
+            return false;
+        }
+    }
+    return url.back() == std::string_view("0123456789X")[(12 - remainder) % 11];
+}
+
 // External actions use the same allowlist during compilation, archive
 // validation and PDF emission, including pages loaded without the document.
 inline bool reference_url(std::string_view url) {
-    if (doi_link(url)) {
+    if (doi_link(url) || orcid_link(url)) {
         return true;
     }
     if (url.size() > max_reference_url_bytes) {
