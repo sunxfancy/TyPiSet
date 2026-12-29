@@ -124,6 +124,7 @@ struct RowMetrics {
 class VBox {
     std::vector<Box> rows;
     std::vector<Box> headers;
+    int pendingBreak = 0;
     mutable size_t inspected = 0;
     mutable bool touchedFloat = false;
 
@@ -157,7 +158,12 @@ class VBox {
         return !touchedFloat;
     }
 
+    void request_break(int kind) {
+        pendingBreak = std::max(pendingBreak, kind);
+    }
+
     void append(Box box) {
+        box.breakBefore = std::max(box.breakBefore, std::exchange(pendingBreak, 0));
         if (!rows.empty()) {
             box.gap = std::max(box.gap, rows.back().after);
         }

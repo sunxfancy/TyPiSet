@@ -166,3 +166,36 @@ TEST_CASE("page gap: each target chooses a gap unless the title overrides it") {
     doc.blocks.front().appearance.columnGap = 12;
     CHECK(layout(doc, {420, 360}).pages.at(0).at(2).x == 216);
 }
+
+TEST_CASE("forced after breaks: combine with before rules, cross spans and omit trailing pages") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{420, 360}, 36, 2, 10});
+    sheet.css = R"(p:nth-of-type(1){break-after:column;}
+                 p:nth-of-type(2){break-after:page;}
+                 p:nth-of-type(3){break-before:column;column-span:all;break-after:page;}
+                 p:nth-of-type(4){break-before:page;break-after:page;}
+                 @media(max-width:300pt){p{break-after:auto!important;break-before:auto!important;}})";
+    auto doc =
+        decode(encode(compile("@article\n# Test\nFirst\n\nSecond\n\nWide\n\nLast", "", sheet)));
+    auto result = layout(doc, {420, 360});
+    CHECK(result.pages.size() == 3);
+    CHECK(result.pages.front().at(1).text == "First");
+    CHECK(result.pages.front().at(2).text == "Second");
+    CHECK(result.pages.front().at(2).x > 210);
+    CHECK(result.pages.at(1).front().text == "Wide");
+    CHECK(result.pages.at(2).front().text == "Last");
+    CHECK(layout(doc, {280, 540}).pages.size() == 1);
+}
+
+TEST_CASE("forced after breaks: a byline boundary survives author grouping") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 45, 2, 10});
+    sheet.css = "author:nth-of-type(2){break-after:page;}";
+    auto doc = compile("@article\n# Paper\n@author Alice\n@author Bob\n## Method\nText", "", sheet);
+    auto pages = layout(doc, {612, 792}).pages;
+    CHECK(pages.size() == 2);
+    CHECK(pages.front().at(2).text == "Bob");
+    CHECK(pages.back().front().text.find("Method") != std::string::npos);
+}

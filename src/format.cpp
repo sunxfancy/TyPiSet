@@ -112,7 +112,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::columnGap, &Appearance::columnGap, 0, 72, -1},
     {CssDeclaration::breakBefore, &Appearance::breakBefore, 0, 2, 0},
     {CssDeclaration::breakInside, &Appearance::breakInside, 0, 1, 0},
-    {CssDeclaration::breakAfter, &Appearance::breakAfter, 0, 1, 0},
+    {CssDeclaration::breakAfter, &Appearance::breakAfter, 0, 3, 0},
     {CssDeclaration::floating, &Appearance::floating, 0, 3, 0},
     {CssDeclaration::hyphens, &Appearance::hyphens, 0, 1, 0},
     {CssDeclaration::runningHead, &Appearance::runningHead, 0, 2, 0},

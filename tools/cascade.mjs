@@ -230,7 +230,7 @@ function declaration(k,v) {
     if (value >= 0) return {key:'floating',value};
   }
   if (k === 'break-after') {
-    const value = ['auto', 'avoid'].indexOf(v);
+    const value = ['auto', 'avoid', 'column', 'page'].indexOf(v);
     if (value >= 0) return {key:'breakAfter',value};
   }
   if (k === 'break-inside') {

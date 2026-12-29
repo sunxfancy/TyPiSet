@@ -914,6 +914,10 @@ static size_t author_row(const Document& doc,
         for (size_t i = starts[col]; i < starts[col + 1]; ++i) {
             Block scratch{};
             const auto& block = resolve_style(blocks[i], page.profile.target, scratch);
+            // A grouped byline cannot express an internal forced boundary.
+            if (block.appearance.breakBefore || block.appearance.breakAfter >= 2) {
+                return first;
+            }
             auto rows = block_boxes(
                 block, width, page.profile.size, page.available_height, true, doc.fonts);
             for (auto& row : rows) {
@@ -1214,13 +1218,19 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     }
     size_t caption = 0;
     std::string_view caption_command;
+    int previousBreak = 0;
     for (size_t index = 0; index < doc.blocks.size(); ++index) {
         Block scratch{};
         const auto& block = resolve_style(doc.blocks[index], profile.target, scratch);
         if (block.role == Role::footnote) {
             continue;
         }
-        if (block.role == Role::author && !body.size() && profile.columns > 1) {
+        // Carry forced breaks to the next visible block. A trailing request
+        // creates no page, and a page request subsumes a column request.
+        const int boundary = std::max(previousBreak, block.appearance.breakBefore);
+        previousBreak = std::max(0, block.appearance.breakAfter - 1);
+        if (block.role == Role::author && !body.size() && profile.columns > 1 && !boundary &&
+            !previousBreak) {
             const auto end = author_row(doc, index, page, result, top, after);
             if (end != index) {
                 index = end - 1;
@@ -1251,6 +1261,13 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         if (fullWidth != spanning) {
             flush();
             spanning = fullWidth;
+        }
+        if (!front) {
+            body.request_break(boundary);
+        } else if (boundary && !result.pages.back().empty()) {
+            result.pages.emplace_back();
+            top = profile.margin;
+            after = 0;
         }
         const size_t groupStart = !caption_command.empty() &&
                                           caption_command == block.component.command &&
@@ -1347,13 +1364,12 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         }
         if (!front) {
             if (!rows.empty()) {
-                rows.front().breakBefore = block.appearance.breakBefore;
                 if (block.appearance.breakInside) {
                     for (size_t r = 1; r < rows.size(); ++r) {
                         rows[r - 1].avoidAfter = true;
                     }
                 }
-                if (block.appearance.breakAfter) {
+                if (block.appearance.breakAfter == 1) {
                     rows.back().avoidAfter = true;
                 }
             }
