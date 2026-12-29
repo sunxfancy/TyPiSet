@@ -153,7 +153,8 @@ std::vector<Box> wrap(
         HBox h{limit};
         const Glue glue{advance(face, ' ') * size, size * 350, size * 60};
         size_t end = start;
-        size_t space = start;
+        size_t preferred = start;
+        size_t separator = start;
         size_t probe = formula_index;
         const auto planned = breaks.empty() ? text.size() : breaks.at(rows.size());
         while (end < planned) {
@@ -166,15 +167,22 @@ std::vector<Box> wrap(
                 break;
             }
             if (atom.space) {
-                space = end;
+                preferred = end;
+            } else if (end + 1 < planned && separator_break(c, text[end + 1])) {
+                separator = end + 1;
             }
             ++end;
         }
         if (end == start) {
             throw std::runtime_error("article column too narrow");
         }
-        if (end < text.size() && text[end] != ' ' && space > start) {
-            end = space;
+        if (end < text.size() && text[end] != ' ') {
+            // Move an intact word to the next line before breaking it internally.
+            if (preferred > start) {
+                end = preferred;
+            } else if (separator > start) {
+                end = separator;
+            }
         }
         size_t offset = start;
         auto s = text.substr(start, end - start);

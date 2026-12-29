@@ -69,3 +69,41 @@ TEST_CASE("alignment: right edge, justified body and natural final line") {
     CHECK(right.at(1).spacing == 0);
     CHECK(right.at(2).x == 136);
 }
+
+TEST_CASE("line breaks: keep compound and identifier separators in the source") {
+    using namespace typiset;
+    for (auto divider : {"-", "_", "/"}) {
+        const auto left = std::string("1234567890") + divider;
+        const auto word = left + "1234567890";
+        auto doc = compile("@article\n@page 180 400 30 1 12\n# Paper\n" + word);
+        auto page = layout(doc, {180, 400}).pages.front();
+        CHECK(page.at(1).text == left);
+        CHECK(page.at(1).text + page.at(2).text == word);
+    }
+    CHECK(!flow::separator_break('/', '/'));
+}
+
+TEST_CASE("line breaks: each fragment of a long DOI points to the full identifier") {
+    using namespace typiset;
+    std::string doi = "10.1093/abcdefghij/abcdefghij/abcdefghij/abcdefghij";
+    auto doc = decode(encode(compile(
+        "@article\n@page 180 400 30 1 12\n# Paper\nSee [@a].\n@ref a Research. DOI " + doi + ".")));
+    auto result = layout(doc, {180, 400});
+    std::string linked;
+    int count = 0;
+    for (const auto& page : result.pages) {
+        for (const auto& line : page) {
+            for (const auto& area : line.links) {
+                if (area.target.starts_with("https://")) {
+                    CHECK(area.target == "https://doi.org/" + doi);
+                    CHECK(area.right > area.left);
+                    auto start = count == 0 ? line.text.find("10.1093") : 0;
+                    linked += line.text.substr(start);
+                    ++count;
+                }
+            }
+        }
+    }
+    CHECK(count >= 3);
+    CHECK(linked == doi + ".");
+}

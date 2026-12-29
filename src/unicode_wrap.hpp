@@ -54,8 +54,9 @@ bool prohibited(unsigned a, unsigned b) {
 }
 
 bool boundary(unsigned a, unsigned b) {
-    return ideograph(a) || ideograph(b) || a == 1 || b == 1 || a == '-' || a == '/' ||
-           a == 0x2019 || a == 0x201d || b == 0x2018 || b == 0x201c;
+    return ideograph(a) || ideograph(b) || a == 1 || b == 1 || separator_break(a, b) ||
+           ((a == '-' || a == '/') && b > 127) || a == 0x2019 || a == 0x201d || b == 0x2018 ||
+           b == 0x201c;
 }
 
 // Insert a small optical gap at a direct Han/Latin boundary, never across
@@ -363,6 +364,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         size_t scan = start;
         size_t visible = start;
         size_t preferred = start;
+        size_t separator = start;
         size_t fallback = start;
         double used = 0;
         const auto planned = breaks.empty() ? count : breaks.at(rows.size());
@@ -381,7 +383,9 @@ std::vector<Box> unicode_wrap(const Block& b,
                     units[scan - 1].cp != 0xad || used + measure(scan - 1) <= limit + 1e-7;
                 if (fits_hyphen && (code || !cjk::prohibited(prev, cp))) {
                     fallback = scan;
-                    if (visible < scan || cjk::boundary(prev, cp) || prev == ' ') {
+                    if (!code && visible == scan && separator_break(prev, cp)) {
+                        separator = scan;
+                    } else if (visible < scan || cjk::boundary(prev, cp) || prev == ' ') {
                         preferred = scan;
                     }
                 }
@@ -407,6 +411,8 @@ std::vector<Box> unicode_wrap(const Block& b,
         if (scan < planned) {
             if (preferred > start) {
                 next = preferred;
+            } else if (separator > start) {
+                next = separator;
             } else if (fallback > start) {
                 next = fallback;
             }

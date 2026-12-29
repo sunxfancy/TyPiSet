@@ -5,6 +5,14 @@
 #include <vector>
 
 namespace typiset::flow {
+// Keep the separator on the preceding line. Never synthesize punctuation in
+// identifiers, compound terms or link labels, or split the slashes in ://.
+inline bool separator_break(unsigned left, unsigned right) {
+    return (left == '-' || left == '/' || left == '_') &&
+           ((right >= 'a' && right <= 'z') || (right >= 'A' && right <= 'Z') ||
+            (right >= '0' && right <= '9'));
+}
+
 // Find the fewest lines first. Balance minimizes squared slack on all lines;
 // pretty scores word spacing and short tails. Units are thousandths of a point, as in HBox.
 // An empty result requests the normal streaming breaker: no partial plan
