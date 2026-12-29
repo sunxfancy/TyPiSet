@@ -10,3 +10,11 @@ fetch_noto(NotoSansArabic notosansarabic NotoSansArabic%5Bwdth,wght%5D 63111b5b2
 fetch_noto(NotoSansHebrew notosanshebrew NotoSansHebrew%5Bwdth,wght%5D 7ef36a2c3593758cdb622e1bdef4f84523e92fbc3ccc667438dd80ff54c2de88)
 fetch_noto(NotoSansDevanagari notosansdevanagari NotoSansDevanagari%5Bwdth,wght%5D 14ec4af41f27482216d1c2229f417ff9b1425e1babb014e57d1d40d03229853e)
 fetch_noto(NotoSerifItalic notoserif NotoSerif-Italic%5Bwdth,wght%5D e87acbc6c0efd0d9a20d6a8cbbda2b266c14be3a3a6f5af8ec9d7b2460570ad1)
+
+function(fetch_adobe path name hash)
+  file(DOWNLOAD "https://raw.githubusercontent.com/adobe-fonts/${path}/${name}.otf"
+       "test-fonts/${name}.otf" EXPECTED_HASH "SHA256=${hash}" TLS_VERIFY ON)
+endfunction()
+fetch_adobe(source-han-sans/release/SubsetOTF/CN SourceHanSansCN-Regular e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4)
+fetch_adobe(source-serif/4.005R/OTF SourceSerif4-Regular edf160d0d584deee8a3bb2c3371b2a7624ca63580fbe02c57c1f4c91e84d8787)
+fetch_adobe(source-serif/4.005R/OTF SourceSerif4-It f8062257f4693e438a8e317c9fe2b4393f0d4eed84d897edcbfd733c30a1c1a1)

@@ -68,3 +68,32 @@ TEST_CASE("preserve logical clusters and read visual order per line") {
   CHECK(bytes == pdf(layout(decode(encode(doc)), {260, 400})));
 }
 #endif
+
+#ifdef TYPISET_CFF_FONTS
+TEST_CASE("CFF and complete grapheme fallback survive portable serialization") {
+  const std::filesystem::path dir(TYPISET_CFF_FONTS);
+  const auto cn = dir / "SourceHanSansCN-Regular.otf";
+  const auto latin = dir / "SourceSerif4-Regular.otf";
+  auto doc = compile("@page 240 400 20 1 14\n\ne e\u0323 永", {}, {}, {}, {},
+                     {cn, latin});
+  auto bytes = encode(doc);
+  CHECK(bytes.at(4) == 13);
+  CHECK(encode(decode(bytes)) == bytes);
+  CHECK(doc.fonts.size() == 2);
+  auto result = layout(decode(bytes), {240, 400});
+  const auto &row = result.pages.at(0).at(0);
+  CHECK(row.runs.front().font == 0);
+  CHECK(row.runs.back().font == 0);
+  CHECK(row.runs.at(2).content == "e\u0323");
+  CHECK(row.runs.at(2).font == 1);
+  for (auto &g : row.runs) {
+    CHECK(g.gid != 0);
+    if (g.content.empty())
+      CHECK(g.font == 1);
+  }
+  CHECK(pdf(result).find("/FontFile2") != std::string::npos);
+  auto title = compile("# e\u0323", {}, {}, {}, {}, {cn, latin}, {cn});
+  auto bold = layout(title, {240, 400});
+  CHECK(bold.pages.at(0).at(0).runs.at(0).font == 1);
+}
+#endif

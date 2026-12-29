@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cmake -P tests/fonts.cmake
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTYPISET_TEST_FONT=test-fonts/NotoSerifSC.ttf -DTYPISET_SCRIPT_FONTS=test-fonts
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTYPISET_TEST_FONT=test-fonts/NotoSerifSC.ttf -DTYPISET_SCRIPT_FONTS=test-fonts -DTYPISET_CFF_FONTS=test-fonts
       - run: cmake --build build --config Release --parallel 4
       - run: ctest --test-dir build -C Release --output-on-failure
       - run: cmake -S . -B build-reader -DTYPISET_READER_ONLY=ON -DCMAKE_BUILD_TYPE=Release
@@ -33,6 +33,8 @@ jobs:
           cmake -E compare_files linked.pdf build/linked-280x540.pdf
           "$exe" export build/scripts.typs scripts.pdf --target 300x640 --format pdf
           cmake -E compare_files scripts.pdf build/scripts-300x640.pdf
+          "$exe" export build/outlines.typs outlines.pdf --target 300x640 --format pdf
+          cmake -E compare_files outlines.pdf build/outlines-300x640.pdf
           for doc in chinese figures grid align proofs steps measurements ions; do
             "$exe" export "build/$doc.typs" "$doc.pdf" --target 280x540 --format pdf
             cmake -E compare_files "$doc.pdf" "build/$doc-280x540.pdf"
