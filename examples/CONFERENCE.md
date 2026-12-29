@@ -230,3 +230,5 @@ typiset export artifacts.typs artifacts.pdf --target 612x792 --format pdf
 ```
 
 Use `software` or `dataset` with `version` and `publisher`. Technical reports use `techreport`, `institution` and `number`. For arXiv preprints use `misc` with `archivePrefix={arXiv}` and `eprint` including any revision suffix. Supply `url` and `urldate` for online sources. Identical canonical DOI and arXiv URLs appear once. Use `organization` for a corporate author. When year is absent, date may supply YYYY, YYYY-MM or YYYY-MM-DD. Fields are plain text. The manuscript language controls software, dataset, version and access-date labels. Use `@article zh-CN` for Chinese. Names, titles and links keep their source text.
+
+Author-year citations with the same displayed author label and year receive suffixes in first-citation order (a through z, then aa). Only cited works count. The suffix follows the year in both the citation and bibliography, even with a page locator. In the example, version 2.1 is cited before 2.0, so their labels are 2025a and 2025b respectively.

@@ -437,3 +437,30 @@ TEST_CASE("bibliography fields follow manuscript language without rewriting sour
         CHECK(found == 2);
     }
 }
+
+TEST_CASE("author-year disambiguation uses visible labels and first citation order") {
+    using namespace typiset;
+    PackageSource bib{"same.bib",
+                      R"(@book{unused,author={D. Lee},title={Unused},year=2024}
+        @book{b,author={A. Lee},title={Second},year=2024}
+        @book{a,author={A. Lee},title={First 2024},year=2024}
+        @book{c,author={A. Lee},title={Third},year=2023})",
+                      true};
+    auto doc = decode(encode(compile("@article\n@cite-style author-year\n# Title\n[+@a, p. 2024] "
+                                     "and [@b; @a, pp. 7-9] then [@c] and [@b].",
+                                     "",
+                                     {},
+                                     {},
+                                     {bib})));
+    const auto& b = doc.blocks;
+    CHECK(b.at(1).text == "Lee (2024a, p. 2024) and (Lee, 2024b; Lee, 2024a, pp. 7-9) then (Lee, "
+                          "2023) and (Lee, 2024b).");
+    CHECK(b.at(1).links.size() == 5);
+    CHECK(b.at(1).links.at(1).target == "bib:b");
+    CHECK(b.at(3).text == "A. Lee (2024a). First 2024.");
+    CHECK(b.at(4).text == "A. Lee (2024b). Second.");
+    CHECK(b.at(5).text == "A. Lee (2023). Third.");
+    auto single =
+        compile("@article\n@cite-style author-year\n# Title\nSee [@a].", "", {}, {}, {bib});
+    CHECK(single.blocks.at(1).text == "See (Lee, 2024).");
+}

@@ -214,7 +214,7 @@ Return to [#intro] or consult [@knuth1984].
 
 - 章节 ID 和包锚点可作为 PDF 内部跳转目标。TYPS v8 保存引用区间和目标，重排后为跨行引用逐行生成链接区域。可继续读取旧版文件，v8 需要新版阅读器。
 - 组合引用按类型分组、去重并按编号排序。同一前缀下连续三项以上合并成范围，两端分别可点击。复数和连接词采用英文规则。
-- 论文模式可重复使用 `--bib` 导入多份文件。支持 UTF-8 的 article、book、inproceedings、misc、software、dataset、online、techreport 和 unpublished 条目。请提供 title、author（或 organization）和四位 year（或 ISO 格式 date）。参见[软件和数据引用](examples/CONFERENCE.zh-CN.md#bibtex-软件和数据)。仅列出实际引用的条目，按首次引用排序。文献键为 1 至 92 个 ASCII 字母、数字或下划线、点、冒号、短横线。请为自动生成的链接保留 bib: 前缀。暂不展开 TeX 宏，也不自动区分同作者同年份的 a、b 后缀。
+- 论文模式可重复使用 `--bib` 导入多份文件。支持 UTF-8 的 article、book、inproceedings、misc、software、dataset、online、techreport 和 unpublished 条目。请提供 title、author（或 organization）和四位 year（或 ISO 格式 date）。参见[软件和数据引用](examples/CONFERENCE.zh-CN.md#bibtex-软件和数据)。仅列出实际引用的条目，按首次引用排序。文献键为 1 至 92 个 ASCII 字母、数字或下划线、点、冒号、短横线。请为自动生成的链接保留 bib: 前缀。作者年份标签相同时按首次引用顺序自动添加 a、b 等后缀。暂不展开 TeX 宏。
 - 默认采用数字引用。正文使用作者年份制时，在 `@article` 紧接的下一行写 `@cite-style author-year`。用 `[@key]` 得到 (Knuth, 1984)，用 `[+@key]` 得到 Knuth (1984)。作者年份制需要结构化文献记录。可用 `ref[target="knuth1984"]` 等选择器调整样式。
 
 ## 工程图与代码清单

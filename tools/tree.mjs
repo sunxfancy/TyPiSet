@@ -1,3 +1,5 @@
+import {formatBib} from '../packages/bibliography.mjs';
+import {cite as citationLabel} from '../packages/citations.mjs';
 import {readTag, scanInline} from 'typiset:native';
 // Build-time element tree. Text and executable callbacks never share a parser.
 import {cite} from '../packages/citations.mjs';
@@ -134,6 +136,20 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   }
   check(!stack.length,'line '+stack.at(-1)?.line+': unclosed XML element '+stack.at(-1)?.tag);
   // Construct and validate inline children before any style hook can run.
+  // Collect only actual inline citations. Opaque code and uncited database
+  // records must not affect the visible year of another work.
+  const groups=new Map(), works=new Map();
+  function remember(id,child,end) {
+    if(!works.has(id)) {
+      const record=bibliography.get(id);
+      const label=citationLabel([record],citationStyle,id,false,chinese?'zh-CN':'en');
+      if(!groups.has(label))groups.set(label,[]);
+      const work={record,uses:[]};
+      groups.get(label).push(work);
+      works.set(id,work);
+    }
+    works.get(id).uses.push({child,end});
+  }
   const emit = rows.map(({raw,n,owner,prefix='',at,packageNode})=>{
     if(raw!==undefined)return ()=>[owner?.nodeId??0,'',raw];
     const spans=[];
@@ -144,6 +160,9 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         check(!ids.has(args.id),'line '+at+': Duplicate anchor '+args.id);
         ids.add(args.id);
       }
+      // The year ends before the closing parenthesis. Grouped labels also
+      // lose the opening parenthesis. Save this offset before adding pages.
+      const yearEnd=value.length-1-(groupedYear?1:0);
       if(key==='bib:'+id && (groupedYear || locator)) {
         const prefix='[@'+id+']';
         if(groupedYear) {
@@ -156,7 +175,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         }
       }
       const child=add(n,tag,id?{target:id,ref:id}:(args||{}),value,true);
-      spans.push({child,value,key});
+      if(citationStyle==='author-year' && key==='bib:'+id)remember(id,child,yearEnd);
+      spans.push({child,key});
       return '\x0b'+(spans.length-1)+'\x0c';
     }
     function reference(id){
@@ -233,8 +253,9 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         return groupedProse(part.text);
       }).join('');
     return ()=>{
-      const content=text.replace(/\x0b(\d+)\x0c/g,(_,index)=>{
-        const {child,value,key}=spans[index];
+      const content=(n.tag==='reference'?n.text:text).replace(/\x0b(\d+)\x0c/g,(_,index)=>{
+        const {child,key}=spans[index];
+        const value=child.text;
         const f=child.style.face;
         const explicit=n.pending.some(r=>r.key==='face') && !child.pending.some(r=>r.key==='face');
         const shown=value&&f&&(f!==n.style.face||explicit)?'\x02'+f+value+'\x03':value;
@@ -243,6 +264,25 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       return [n.nodeId,prefix+(n.target||''),content];
     };
   });
+  // Resolve collisions before CSS hooks inspect the XML. Reformat entries
+  // from structured data so matching digits in titles and URLs stay intact.
+  for(const group of groups.values()) {
+    if(group.length<2)continue;
+    group.forEach((work,index)=>{
+      let suffix='';
+      for(let n=index+1;n>0;n=Math.floor((n-1)/26))
+        suffix=String.fromCharCode(97+(n-1)%26)+suffix;
+      work.suffix=suffix;
+      for(const {child,end} of work.uses)
+        child.text=child.text.slice(0,end)+suffix+child.text.slice(end);
+    });
+  }
+  if(works.size)for(const {n} of rows) {
+    if(n?.tag!=='reference')continue;
+    const work=works.get(n.attrs.ref);
+    if(work?.suffix)
+      n.text=formatBib({...work.record,year:work.record.year+work.suffix},chinese);
+  }
   const list=rules(css);
   const nodes=[];
   function apply(n) {
