@@ -1,6 +1,6 @@
 # TyPiSet 逐包移植路线图
 
-[English](ROADMAP.md) · [工程样例](examples/engineering.md)
+[English](ROADMAP.md) · [工程样例](examples/engineering.md) · [文档格式规范](FORMAT.zh-CN.md)
 
 包名链接指向 CTAN。优先级按论文写作中的复用价值和实现依赖安排，不代表下载量排名。数学公式延续已支持的 TeX 语法，其余能力采用 TyPiSet 的 DSL 和 Sass。规划中的模块名可调整。
 

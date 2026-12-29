@@ -1,6 +1,6 @@
 # TyPiSet package roadmap
 
-[中文版](ROADMAP.zh-CN.md) · [Examples](examples/engineering.md)
+[中文版](ROADMAP.zh-CN.md) · [Examples](examples/engineering.md) · [Document format](FORMAT.md)
 
 The reference links lead to CTAN. The order reflects reuse in papers and implementation dependencies, not a download ranking. Preserve TeX math syntax within the supported subset. Other features use TyPiSet DSLs and Sass. Names in planned rows are proposals.
 
