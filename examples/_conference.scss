@@ -20,6 +20,7 @@ $indent: 10pt !default;
   affiliation { font-size: 10pt; }
   abstract, keywords { column-span: none; font-size: 9pt; }
   section > p, subsection > p {
+    text-wrap: pretty;
     text-indent: $indent;
     line-height: $body + 2pt;
     margin-bottom: 2pt;

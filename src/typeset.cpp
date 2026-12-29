@@ -131,14 +131,16 @@ std::vector<Box> wrap(
         const int indent =
             centered ? 0 : std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
         size_t formula = 0;
-        breaks = balanced_breaks(text,
-                                 (width - indent) * 1000,
-                                 (width - (ref ? base : 0)) * 1000,
-                                 advance(face, ' ') * size,
-                                 [&](size_t i) {
-                                     return text[i] == 1 ? size * b.formulas.at(formula++).width
-                                                         : size * advance(at(i), text[i]);
-                                 });
+        breaks = balanced_breaks(
+            text,
+            (width - indent) * 1000,
+            (width - (ref ? base : 0)) * 1000,
+            advance(face, ' ') * size,
+            [&](size_t i) {
+                return text[i] == 1 ? size * b.formulas.at(formula++).width
+                                    : size * advance(at(i), text[i]);
+            },
+            b.appearance.balance == 2);
     }
     size_t formula_index = 0;
     size_t link_index = 0;

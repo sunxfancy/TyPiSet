@@ -27,3 +27,26 @@ TEST_CASE("balance: first-line indentation, repeated spaces and bounded fallback
     CHECK(typiset::flow::balanced_breaks("longword", 4, 6, 1, mono).empty());
     CHECK(typiset::flow::balanced_breaks(std::string(65537, 'x'), 4, 6, 1, mono).empty());
 }
+
+TEST_CASE("pretty: prefer normal spacing and avoid a lone short final word") {
+    const auto mono = [](size_t) {
+        return 1;
+    };
+    auto body = typiset::flow::balanced_breaks("aaa aaa aaa aaa aa", 11, 11, 1, mono, true);
+    CHECK(body.at(0) == 11);
+    body = typiset::flow::balanced_breaks("aaa aaa aaa aa", 11, 11, 1, mono, true);
+    CHECK(body.size() == 2);
+    CHECK(body.at(0) == 7);
+    CHECK(body.at(1) == 14);
+}
+
+TEST_CASE("pretty: conference paragraph wrapping survives archive roundtrip") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 45, 2, 10});
+    sheet.css = "p { text-wrap: pretty; }";
+    auto doc =
+        decode(encode(compile("@article\n# Paper\n## Heading\nA short paragraph.", "", sheet)));
+    CHECK(doc.blocks.back().appearance.balance == 2);
+    CHECK(layout(doc, {612, 792}).pages.size() == 1);
+}

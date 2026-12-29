@@ -329,11 +329,13 @@ std::vector<Box> unicode_wrap(const Block& b,
         if (space >= 0 && markers.size() == count) {
             const int indent =
                 centered ? 0 : std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
-            breaks = balanced_breaks(markers,
-                                     (width - indent) * 1000,
-                                     (width - (ref ? base : 0)) * 1000,
-                                     space,
-                                     [&](size_t i) { return units[i].advance * size; });
+            breaks = balanced_breaks(
+                markers,
+                (width - indent) * 1000,
+                (width - (ref ? base : 0)) * 1000,
+                space,
+                [&](size_t i) { return units[i].advance * size; },
+                b.appearance.balance == 2);
         }
     }
     std::vector<Box> rows;

@@ -248,7 +248,7 @@ function declaration(k,v) {
     if (value >= 0) return {key:'alignment',value};
   }
   if (k === 'text-wrap') {
-    const value = ['auto', 'balance'].indexOf(v);
+    const value = ['auto', 'balance', 'pretty'].indexOf(v);
     if (value >= 0) return {key:'balance',value};
   }
   if (k === 'font-weight' && ['normal','bold'].includes(v))

@@ -5,13 +5,13 @@
 #include <vector>
 
 namespace typiset::flow {
-// Find the fewest lines first, then minimize squared slack across all lines,
-// including the last. Units are thousandths of a point, as in HBox.
+// Find the fewest lines first. Balance minimizes squared slack on all lines;
+// pretty scores word spacing and short tails. Units are thousandths of a point, as in HBox.
 // An empty result requests the normal streaming breaker: no partial plan
 // survives an oversized word or an exhausted paragraph budget.
 template <class Measure>
-std::vector<size_t>
-balanced_breaks(std::string_view text, int first, int rest, int space, Measure measure) {
+std::vector<size_t> balanced_breaks(
+    std::string_view text, int first, int rest, int space, Measure measure, bool pretty = false) {
     constexpr size_t word_limit = 2048;
     constexpr size_t probe_limit = 200000;
     if (text.empty() || text.size() > 65536 || text.front() == ' ' || first <= 0 || rest <= 0) {
@@ -68,7 +68,19 @@ balanced_breaks(std::string_view text, int first, int rest, int space, Measure m
                 break;
             }
             const auto& tail = plan[j + 1];
-            const auto cost = tail.cost + std::int64_t(slack) * slack;
+            std::int64_t penalty = std::int64_t(slack) * slack;
+            if (pretty) {
+                // Body copy has a ragged final line. Discourage very short
+                // tails and concentrate less stretch in sparsely spaced lines.
+                const auto measureWidth = i == 0 ? first : rest;
+                const auto ratio = std::int64_t(slack) * 1000 / measureWidth;
+                if (j + 1 == n) {
+                    penalty = i && i == j && ratio > 666 ? 250000 : 0;
+                } else {
+                    penalty = ratio * ratio / std::max<std::int64_t>(1, j - i);
+                }
+            }
+            const auto cost = tail.cost + penalty;
             if (tail.lines + 1 < best.lines ||
                 (tail.lines + 1 == best.lines && cost <= best.cost)) {
                 best = {tail.lines + 1, cost, j + 1};
