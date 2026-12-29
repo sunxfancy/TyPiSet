@@ -8,7 +8,30 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(typiset_engine STATIC src/typeset.cpp src/format.cpp src/layout.cpp src/pdf.cpp)
 target_include_directories(typiset_engine PUBLIC include)
-option(TYPISET_READER_ONLY "Build the dependency-free renderer and export CLI only" OFF)
+option(TYPISET_READER_ONLY "Build the standalone renderer and export CLI only" OFF)
+FetchContent_Declare(harfbuzz EXCLUDE_FROM_ALL
+  URL https://codeload.github.com/harfbuzz/harfbuzz/zip/refs/tags/10.4.0
+  URL_HASH SHA256=1af1d03abfef15e556ba7bee2ef3b62643387836affffb66f458ce74dcbeba04)
+if(NOT TYPISET_READER_ONLY)
+  set(HB_BUILD_SUBSET ON CACHE BOOL "" FORCE)
+endif()
+FetchContent_MakeAvailable(harfbuzz)
+# The core amalgamation already contains these translation units. MSVC
+# extracts both copies when the static subset archive is searched first.
+if(MSVC AND NOT BUILD_SHARED_LIBS AND NOT TYPISET_READER_ONLY)
+  get_target_property(hb_subset_src harfbuzz-subset SOURCES)
+  list(FILTER hb_subset_src EXCLUDE REGEX "(hb-number|hb-ot-cff[12]-table)[.]cc$")
+  set_property(TARGET harfbuzz-subset PROPERTY SOURCES "${hb_subset_src}")
+endif()
+FetchContent_Declare(sheenbidi
+  URL https://codeload.github.com/Tehreer/SheenBidi/zip/refs/tags/v2.6
+  URL_HASH SHA256=52469e167978370e9e27cd9f817ea5aaab70405096036988fa97d06cdeaffe43)
+FetchContent_MakeAvailable(sheenbidi)
+add_library(typiset_bidi STATIC "${sheenbidi_SOURCE_DIR}/Source/SheenBidi.c")
+target_include_directories(typiset_bidi PUBLIC "${sheenbidi_SOURCE_DIR}/Headers")
+target_compile_definitions(typiset_bidi PRIVATE SB_CONFIG_UNITY)
+target_link_libraries(typiset_engine PRIVATE harfbuzz typiset_bidi)
+
 if(TYPISET_READER_ONLY)
   add_executable(typiset src/main.cpp)
   target_compile_definitions(typiset PRIVATE TYPISET_READER_ONLY)
@@ -22,18 +45,6 @@ FetchContent_Declare(quickjs EXCLUDE_FROM_ALL
 FetchContent_MakeAvailable(quickjs)
 
 include(Native.cmake)
-FetchContent_Declare(harfbuzz EXCLUDE_FROM_ALL
-  URL https://codeload.github.com/harfbuzz/harfbuzz/zip/refs/tags/10.4.0
-  URL_HASH SHA256=1af1d03abfef15e556ba7bee2ef3b62643387836affffb66f458ce74dcbeba04)
-set(HB_BUILD_SUBSET ON CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(harfbuzz)
-# The core amalgamation already contains these translation units. MSVC
-# extracts both copies when the static subset archive is searched first.
-if(MSVC AND NOT BUILD_SHARED_LIBS)
-  get_target_property(hb_subset_src harfbuzz-subset SOURCES)
-  list(FILTER hb_subset_src EXCLUDE REGEX "(hb-number|hb-ot-cff[12]-table)[.]cc$")
-  set_property(TARGET harfbuzz-subset PROPERTY SOURCES "${hb_subset_src}")
-endif()
 add_library(typiset_compiler STATIC src/font_subset.cpp src/article.cpp src/figure.cpp src/math_render.cpp src/math.cpp src/compiler.cpp src/styles.cpp)
 set(MATH_API "")
 foreach(module tools/math-api.js tools/tree.js tools/dsl.js packages/academic.js packages/algorithms.js
