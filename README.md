@@ -10,7 +10,7 @@ TyPiSet is a C++20 document compiler and layout engine. A `.typs` file carries r
 
 ## Try one paper at two sizes
 
-From the repository root, use CMake 3.28+ and a C/C++ toolchain with C++20 support. The first configure downloads pinned, SHA-256-verified source archives for [QuickJS-NG](https://github.com/quickjs-ng/quickjs) and [ZeroErr](https://github.com/sunxfancy/zeroerr). Set `-DBUILD_TESTING=OFF` to omit tests and ZeroErr.
+From the repository root, use CMake 3.28+ and a C/C++ toolchain with C++20 support. No Node.js, npm or system TeX installation is required. The first configure downloads pinned, SHA-256-verified source archives for [native dependencies](Native.cmake), [QuickJS-NG](https://github.com/quickjs-ng/quickjs) and [ZeroErr](https://github.com/sunxfancy/zeroerr). Set `-DBUILD_TESTING=OFF` to omit tests and ZeroErr.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -37,10 +37,9 @@ Both dimensions must match. A 595 × 841 target uses the fallback unless it has 
 
 ## Parametric styles with Sass
 
-Install Node.js 20.19+ and run the following from the source root. Run npm before CMake configuration to include the style integration test. The CLI uses the build-time source path to locate [the Sass adapter](tools/style.mjs). Keep the checkout available when building styled documents.
+LibSass runs in process. A compatibility layer accepts one leading local `@use` for an adjacent `_name.scss` or `_name.sass`, numeric or pt overrides and qualified mixin calls. Full Dart Sass module semantics are unsupported.
 
 ```sh
-npm ci --ignore-scripts
 typiset build examples/paper.md styled.typs --style examples/paper.sass --script examples/build.js
 typiset export styled.typs pocket.pdf --target 320x600 --format pdf
 ```
@@ -63,7 +62,7 @@ $unit: 2pt
 
 [Indented Sass](examples/paper.sass) and [SCSS](examples/paper.scss) share a [module](examples/_layout.scss) via `@use`. Both produce the same binary. With a 2 pt unit the pocket profile has an 18 pt margin and 14 pt body. Change the unit to 3 pt to get 27 pt and 21 pt respectively. Recompile to apply changes.
 
-Dart Sass evaluates variables, calculations, functions and mixins. The adapter accepts only complete `@page` blocks with the four fields above. Use whole points and an integer column count. Names are optional labels. Width and height select a profile. Stylesheet rules replace matching Markdown profiles in full. Duplicate dimensions within one source or unsupported declarations fail the build. Element selectors, cascading and media queries are outside this version.
+LibSass evaluates variables, calculations, functions and mixins. The adapter accepts only complete `@page` blocks with the four fields above. Use whole points and an integer column count. Names are optional labels. Width and height select a profile. Stylesheet rules replace matching Markdown profiles in full. Duplicate dimensions within one source or unsupported declarations fail the build. Element selectors, cascading and media queries are outside this version.
 
 Only resolved numbers enter the existing TYPS profile table. Reading and exporting need neither Node.js nor source styles.
 
@@ -81,12 +80,11 @@ Article mode measures proportional Times faces, limits word spacing during justi
 
 ## TeX math and JavaScript
 
-[Markdown sample](examples/math.md) · [QuickJS example](examples/math.js) · [Node API](tools/math.mjs)
+[Markdown sample](examples/math.md) · [QuickJS example](examples/math.js) · [C++ API](include/typiset/typiset.hpp)
 
-Use Node.js 20.19+ at build time. Install dependencies before configuring CMake to register the integration tests. The build uses MathJax 4 with the base and AMS packages and New Computer Modern outlines. Keep the source checkout available for the helper.
+The C++ compiler uses MicroTeX and stb_truetype with embedded fonts. Command coverage and glyph metrics can differ from MathJax.
 
 ```sh
-npm ci --ignore-scripts
 typiset build examples/math.md math.typs --script examples/math.js
 typiset export math.typs paper.pdf --target 595x842 --format pdf
 typiset export math.typs phone.pdf --target 320x600 --format pdf
@@ -101,16 +99,16 @@ markdown + "\n\nFor " + inline("a,b>0") + ", see " + ref("mean") +
   display(tex, { label: "mean" });
 ```
 
-```js
-// Node.js (ES module)
-import { renderMath } from "./tools/math.mjs";
-const { svg, width, ascent, descent } =
-  await renderMath(String.raw`\sqrt{x^2+1}`, { display: true });
+```cpp
+#include <typiset/typiset.hpp>
+auto result = typiset::render_math(R"(\sqrt{x^2+1})", true);
+auto svg = result.svg;
+auto width = result.formula.width / 1000.0;
 ```
 
 Write inline math with `$...$` or `\(...\)`. Start a separate line with `$$` or `\[` and close with `$$` or `\]` for display math. A display may span multiple lines. Add `\label{key}` inside to number it. Use `\eqref{key}` in prose, including before the definition. Unlabelled displays are unnumbered.
 
-QuickJS helpers return Markdown fragments. Its synchronous `render` and the asynchronous Node API return SVG and width, ascent and descent in em units. Each explicit QuickJS preview starts a Node process. Prefer the fragment helpers for batch work. The compiler processes the document in a single additional pass and caches identical formulas.
+QuickJS helpers return Markdown fragments. The synchronous `typiset.math.render()` calls the C++ API below. It returns SVG, vector paths, width, ascent and descent. JavaScript uses em units and C++ uses thousandths of an em. Identical formulas are cached per document.
 
 TYPS v3 stores TeX, metrics and vector outlines. Reading and PDF export work offline without JS. The layout keeps each formula together, enlarges line height and scales wide expressions to fit. A document with math uses the proportional layout engine. Without math, existing v1 and v2 files remain unchanged. PDF formulas are outlines, so text extraction omits them. This subset supports fractions, radicals, scripts, sums, integrals and matrices. Full LaTeX documents, arbitrary packages and automatic equation line breaking are outside its scope.
 

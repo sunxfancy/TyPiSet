@@ -5,10 +5,9 @@
 #include <stdexcept>
 #include <typiset/typiset.hpp>
 namespace typiset {
-std::string render_math_json(const std::string &);
 static JSValue js_render(JSContext *ctx, JSValueConst, int argc,
                          JSValueConst *argv) {
-  if (argc != 1 || !JS_IsString(argv[0]))
+  if (argc != 2 || !JS_IsString(argv[0]))
     return JS_ThrowTypeError(ctx, "expected a math request");
   size_t len = 0;
   auto data = JS_ToCStringLen(ctx, &len, argv[0]);
@@ -17,9 +16,18 @@ static JSValue js_render(JSContext *ctx, JSValueConst, int argc,
   try {
     if (len > 65536)
       throw std::runtime_error("oversized math request");
-    auto output = render_math_json(std::string(data, len));
+    auto output =
+        render_math(std::string(data, len), JS_ToBool(ctx, argv[1]) == 1);
     JS_FreeCString(ctx, data);
-    return JS_ParseJSON(ctx, output.c_str(), output.size(), "formula");
+    auto obj = JS_NewObject(ctx);
+    auto &f = output.formula;
+    JS_SetPropertyStr(ctx, obj, "width", JS_NewFloat64(ctx, f.width / 1000.));
+    JS_SetPropertyStr(ctx, obj, "ascent", JS_NewFloat64(ctx, f.ascent / 1000.));
+    JS_SetPropertyStr(ctx, obj, "descent",
+                      JS_NewFloat64(ctx, f.descent / 1000.));
+    JS_SetPropertyStr(ctx, obj, "svg", JS_NewString(ctx, output.svg.c_str()));
+    JS_SetPropertyStr(ctx, obj, "paths", JS_NewString(ctx, f.paths.c_str()));
+    return obj;
   } catch (const std::exception &e) {
     JS_FreeCString(ctx, data);
     return JS_ThrowInternalError(ctx, "%s", e.what());
@@ -46,7 +54,7 @@ static std::string transform(const std::string &input,
   JS_SetPropertyStr(c, global, "markdown",
                     JS_NewStringLen(c, input.data(), input.size()));
   JS_SetPropertyStr(c, global, "__renderMath",
-                    JS_NewCFunction(c, js_render, "renderMath", 1));
+                    JS_NewCFunction(c, js_render, "renderMath", 2));
   JS_FreeValue(c, global);
   auto api = JS_Eval(c, math_api, sizeof(math_api) - 1, "math-api.js",
                      JS_EVAL_TYPE_GLOBAL);
@@ -105,13 +113,13 @@ Document compile(std::string markdown, const std::string &script,
     first = false;
     if (line.starts_with("$$") || line.starts_with("\\[")) {
       std::string end = line.starts_with("$$") ? "$$" : "\\]";
-      std::string math = line;
+      std::string math = line.substr(0, line.find_last_not_of(" \t") + 1);
       while (math.size() <= 2 || !math.ends_with(end)) {
         if (!std::getline(lines, line))
           throw std::runtime_error("unclosed display formula");
         if (line.ends_with('\r'))
           line.pop_back();
-        math += " " + line;
+        math += " " + line.substr(0, line.find_last_not_of(" \t") + 1);
       }
       doc.blocks.push_back({0, math});
       paragraph = false;

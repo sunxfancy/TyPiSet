@@ -10,7 +10,7 @@ TyPiSet 是用 C++20 编写的文档编译器与排版引擎。`.typs` 文件保
 
 ## 用同一篇论文生成两种版式
 
-在仓库根目录运行以下命令。需要 CMake 3.28 以上版本和支持 C++20 的 C/C++ 工具链。首次配置会下载固定提交的 [QuickJS-NG](https://github.com/quickjs-ng/quickjs) 和 [ZeroErr](https://github.com/sunxfancy/zeroerr) 源码包，并校验 SHA-256。配置时传入 `-DBUILD_TESTING=OFF` 可跳过测试和 ZeroErr。
+在仓库根目录运行以下命令。需要 CMake 3.28 以上版本和支持 C++20 的 C/C++ 工具链。无需 Node.js、npm 或系统 TeX。首次配置会下载 [原生排版依赖](Native.cmake)、 [QuickJS-NG](https://github.com/quickjs-ng/quickjs) 和 [ZeroErr](https://github.com/sunxfancy/zeroerr) 源码包，并校验 SHA-256。配置时传入 `-DBUILD_TESTING=OFF` 可跳过测试和 ZeroErr。
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -37,10 +37,9 @@ typiset export paper.typs mobile.pdf --target 320x600 --format pdf
 
 ## 用 Sass 编写参数化样式表
 
-安装 Node.js 20.19 或更高版本，在仓库根目录运行以下命令。在 CMake 配置前执行 npm 安装即可启用样式集成测试。命令行程序通过构建时记录的源码路径查找 [Sass 适配器](tools/style.mjs)，编译带样式的文档时需保留源码目录。
+样式编译由进程内的 LibSass 完成。兼容层支持文件开头的一条本地 `@use`，可导入同目录的 `_name.scss` 或 `_name.sass`，用数值或 pt 覆盖默认参数，并调用带模块名前缀的混入。不支持完整的 Dart Sass 模块系统。
 
 ```sh
-npm ci --ignore-scripts
 typiset build examples/paper.md styled.typs --style examples/paper.sass --script examples/build.js
 typiset export styled.typs pocket.pdf --target 320x600 --format pdf
 ```
@@ -63,7 +62,7 @@ $unit: 2pt
 
 [缩进式 Sass](examples/paper.sass) 和 [SCSS](examples/paper.scss) 通过 `@use` 引入[共享模块](examples/_layout.scss)，生成完全相同的二进制文件。基准单位为 2 磅时，窄屏版页边距为 18 磅、正文为 14 磅。将单位改成 3 磅并重新编译，两者就变为 27 磅和 21 磅。
 
-Dart Sass 负责变量、运算、函数和混入。适配器只接受包含上述四项属性的完整 `@page` 规则。长度用整数磅，栏数用整数。名称是可选标签，实际按宽高选择配置。样式表会整体覆盖 Markdown 中尺寸相同的配置。同一来源重复定义尺寸或使用不支持的属性都会导致编译失败。当前未支持元素选择器、层叠和媒体查询。
+LibSass 负责变量、运算、函数和混入。适配器只接受包含上述四项属性的完整 `@page` 规则。长度用整数磅，栏数用整数。名称是可选标签，实际按宽高选择配置。样式表会整体覆盖 Markdown 中尺寸相同的配置。同一来源重复定义尺寸或使用不支持的属性都会导致编译失败。当前未支持元素选择器、层叠和媒体查询。
 
 只有计算后的数值会写入现有的 TYPS 配置表。阅读和导出不依赖 Node.js 或源样式表。
 
@@ -81,12 +80,11 @@ typiset export article.typs mobile.pdf --target 320x600 --format pdf
 
 ## TeX 数学公式与 JavaScript 接口
 
-[Markdown 源稿](examples/math.md) · [QuickJS 示例](examples/math.js) · [Node 接口](tools/math.mjs)
+[Markdown 源稿](examples/math.md) · [QuickJS 示例](examples/math.js) · [C++ 接口](include/typiset/typiset.hpp)
 
-构建时使用 Node.js 20.19 或更高版本。先安装依赖，再运行 CMake 配置即可注册集成测试。公式编译使用 MathJax 4 的基础包、AMS 包和 New Computer Modern 字形轮廓。构建时请保留源码目录中的辅助程序。
+数学排版直接调用 C++ MicroTeX，使用 stb_truetype 从内嵌字体中读取矢量轮廓。支持 MicroTeX 的公式子集，与 MathJax 的命令覆盖和字形度量可能不同。
 
 ```sh
-npm ci --ignore-scripts
 typiset build examples/math.md math.typs --script examples/math.js
 typiset export math.typs paper.pdf --target 595x842 --format pdf
 typiset export math.typs phone.pdf --target 320x600 --format pdf
@@ -101,16 +99,16 @@ markdown + "\n\nFor " + inline("a,b>0") + ", see " + ref("mean") +
   display(tex, { label: "mean" });
 ```
 
-```js
-// Node.js (ES module)
-import { renderMath } from "./tools/math.mjs";
-const { svg, width, ascent, descent } =
-  await renderMath(String.raw`\sqrt{x^2+1}`, { display: true });
+```cpp
+#include <typiset/typiset.hpp>
+auto result = typiset::render_math(R"(\sqrt{x^2+1})", true);
+auto svg = result.svg;
+auto width = result.formula.width / 1000.0;
 ```
 
 行内公式用 `$...$` 或 `\(...\)`。独立公式另起一行，以 `$$` 或 `\[` 开始，用 `$$` 或 `\]` 结束，可以跨多行。在公式内写 `\label{key}` 即可编号，正文用 `\eqref{key}` 引用，允许先引用后定义。无标签公式不编号。
 
-QuickJS 的行内、独立公式及引用函数返回 Markdown 片段。同步的 `render` 和 Node 异步接口都返回 SVG，以及以 em 为单位的宽度、基线上高度和基线下深度。QuickJS 每次显式预览都会启动一个 Node 进程。批量生成时建议使用片段函数，编译器会另行集中处理整篇文档，并缓存相同公式。
+QuickJS 的行内、独立公式及引用函数返回 Markdown 片段。`typiset.math.render()` 同步调用下方的 C++ 接口，返回 SVG、矢量路径和以 em 为单位的宽度与基线上下高度。C++ 中的尺寸单位为千分之一 em。每篇文档缓存相同公式。
 
 TYPS v3 保存 TeX 源码、尺寸与矢量轮廓。阅读和导出 PDF 可离线运行，无需 JS。排版时公式整体换行，行高随公式调整，超宽公式按栏宽缩小。含公式的文档采用比例字体排版引擎，无公式文档沿用 v1、v2。PDF 中的公式以轮廓绘制，提取文本时不包含公式。当前支持分式、根号、上下标、求和、积分及矩阵等子集，不支持完整 LaTeX 文档、任意宏包和公式内部自动断行。
 

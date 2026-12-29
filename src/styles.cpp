@@ -1,155 +1,109 @@
-#include <filesystem>
 #include <fstream>
-#include <random>
+#include <map>
+#include <memory>
+#include <regex>
+#include <sass.h>
+#include <sass2scss.h>
 #include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
-#ifdef _WIN32
-#include <process.h>
-#else
-#include <cerrno>
-#include <spawn.h>
-#include <sys/wait.h>
-extern char **environ;
-#endif
 
 namespace typiset {
 namespace fs = std::filesystem;
 namespace {
-struct Scratch {
-  fs::path directory;
-  Scratch() {
-    std::random_device random;
-    for (int i = 0; i < 8; ++i) {
-      directory =
-          fs::temp_directory_path() / ("typiset-" + std::to_string(random()) +
-                                       "-" + std::to_string(random()));
-      if (fs::create_directory(directory))
-        return;
+std::string load(const fs::path &file) {
+  std::ifstream in(file);
+  if (!in || fs::file_size(file) > 1024 * 1024)
+    throw std::runtime_error("missing or oversized stylesheet: " +
+                             file.string());
+  std::string src(std::istreambuf_iterator<char>(in), {});
+  if (file.extension() == ".scss")
+    return src;
+  if (file.extension() != ".sass")
+    throw std::runtime_error("expected .sass or .scss");
+  std::unique_ptr<char, decltype(&sass_free_memory)> converted(
+      sass2scss(src.c_str(), 0), sass_free_memory);
+  if (!converted)
+    throw std::runtime_error("Sass conversion failed");
+  return converted.get();
+}
+// LibSass predates modules. Lower a local parameterized partial into
+// assignments, its !default variables, and unqualified mixin calls.
+std::string expand(const fs::path &file) {
+  auto src = load(file);
+  const std::regex use(
+      R"rx(^\s*@use\s+["']([\w-]+)["']\s*(?:with\s*\(([^)]*)\))?\s*;)rx");
+  std::smatch m;
+  if (!std::regex_search(src, m, use))
+    return src;
+  std::string name = m[1], args = m[2], body = m.suffix();
+  auto partial = file.parent_path() / ("_" + name + ".scss");
+  if (!fs::exists(partial))
+    partial.replace_extension(".sass");
+  std::string settings;
+  std::istringstream stream(args);
+  for (std::string arg; std::getline(stream, arg, ',');) {
+    if (!std::regex_match(
+            arg,
+            std::regex(R"(\s*\$[\w-]+\s*:\s*[-+]?\d+(?:\.\d+)?(?:pt)?\s*)")))
+      throw std::runtime_error("expected numeric @use parameter");
+    settings += arg + ";\n";
+  }
+  body = std::regex_replace(body, std::regex("@include\\s+" + name + "\\."),
+                            "@include ");
+  return settings + load(partial) + "\n" + body;
+}
+std::vector<Profile> parse(std::string css) {
+  std::vector<Profile> profiles;
+  const std::regex rule(R"(^\s*@page(?:\s+[\w-]+)?\s*\{([^{}]*)\})");
+  const std::regex decl(R"(^\s*([\w-]+)\s*:\s*([^;]+?)\s*;\s*)");
+  std::smatch m;
+  while (std::regex_search(css, m, rule)) {
+    std::string fields = m[1];
+    css = m.suffix();
+    std::map<std::string, std::string> values;
+    while (std::regex_search(fields, m, decl)) {
+      if (!values.emplace(m[1].str(), m[2].str()).second)
+        throw std::runtime_error("duplicate page declaration");
+      fields = m.suffix();
     }
-    throw std::runtime_error("cannot create style workspace");
+    if (!fields.empty() || values.size() != 4)
+      throw std::runtime_error("expected four page declarations");
+    auto read = [&](const std::string &name, const char *pattern) {
+      if (!values.contains(name) ||
+          !std::regex_match(values.at(name), m, std::regex(pattern)))
+        throw std::runtime_error("invalid " + name);
+      return std::stoi(m[1]);
+    };
+    auto w = read("size", R"((\d+)pt\s+(\d+)pt)");
+    auto h = std::stoi(m[2]);
+    profiles.push_back({{w, h},
+                        read("margin", R"((\d+)pt)"),
+                        read("column-count", R"((\d+))"),
+                        read("font-size", R"((\d+)pt)")});
   }
-  ~Scratch() {
-    std::error_code ec;
-    fs::remove(directory / "profiles", ec);
-    fs::remove(directory / "input", ec);
-    fs::remove(directory, ec);
-  }
-};
-
-// Pass paths as arguments, never as shell code.
-void run_node(const fs::path &source, const fs::path &output,
-              bool math = false) {
-  auto helper = fs::path(TYPISET_STYLE_HELPER);
-  if (math)
-    helper.replace_filename("equations.mjs");
-#ifdef _WIN32
-  auto quote = [](const fs::path &p) { return L"\"" + p.wstring() + L"\""; };
-  auto js = quote(helper), input = quote(source), result = quote(output);
-  const wchar_t *args[] = {L"node", js.c_str(), input.c_str(), result.c_str(),
-                           nullptr};
-  auto status = _wspawnvp(_P_WAIT, L"node", args);
-  if (status == -1)
-    throw std::runtime_error("cannot start Node.js (check PATH)");
-#else
-  std::string node = "node", js = helper.string(), input = source.string(),
-              result = output.string();
-  char *args[] = {node.data(), js.data(), input.data(), result.data(), nullptr};
-  pid_t child;
-  if (posix_spawnp(&child, "node", nullptr, nullptr, args, environ) != 0)
-    throw std::runtime_error("cannot start Node.js (check PATH)");
-  int status;
-  while (waitpid(child, &status, 0) < 0)
-    if (errno != EINTR)
-      throw std::runtime_error("cannot wait for Sass");
-#endif
-  if (status != 0)
-    throw std::runtime_error(
-        math ? "math compilation failed; check TeX and npm ci"
-             : "Sass compilation failed; check the stylesheet "
-               "and run npm ci in the source tree");
+  if (profiles.empty() || profiles.size() > 256 ||
+      css.find_first_not_of(" \t\r\n") != std::string::npos)
+    throw std::runtime_error("expected @page profiles");
+  return profiles;
 }
 } // namespace
-
-std::string render_math_json(const std::string &request) {
-  Scratch scratch;
-  auto source = scratch.directory / "input",
-       result = scratch.directory / "profiles";
-  std::ofstream out(source, std::ios::binary);
-  out.exceptions(std::ios::failbit | std::ios::badbit);
-  out << '\0' << request;
-  out.close();
-  run_node(source, result, true);
-  std::ifstream in(result, std::ios::binary);
-  if (!in || fs::file_size(result) > 8388608)
-    throw std::runtime_error("invalid math response");
-  return std::string(std::istreambuf_iterator<char>(in), {});
-}
-
-void prepare_math(Document &doc) {
-  bool needed = false;
-  for (auto &b : doc.blocks) {
-    if (b.text.find('\x01') != std::string::npos)
-      throw std::runtime_error("reserved math token");
-    if (b.text.find('$') != std::string::npos ||
-        b.text.find("\\(") != std::string::npos || b.text.starts_with("\\[") ||
-        b.text.find("\\eqref{") != std::string::npos)
-      needed = true;
-  }
-  if (!needed)
-    return;
-  Scratch scratch;
-  auto source = scratch.directory / "input",
-       result = scratch.directory / "profiles";
-  {
-    std::ofstream out(source, std::ios::binary);
-    out.exceptions(std::ios::failbit | std::ios::badbit);
-    bool first = true;
-    for (auto &b : doc.blocks) {
-      if (!first)
-        out << '\n';
-      first = false;
-      out << b.text;
-    }
-    out.close();
-  }
-  run_node(source, result, true);
-  std::ifstream in(result);
-  for (auto &b : doc.blocks) {
-    if (!std::getline(in, b.text))
-      throw std::runtime_error("missing math block");
-    for (char c : b.text)
-      if (c == 1) {
-        Formula f{};
-        std::string header;
-        if (!std::getline(in, header) ||
-            !(std::istringstream(header) >> f.display >> f.number >> f.width >>
-              f.ascent >> f.descent) ||
-            !std::getline(in, f.tex) || !std::getline(in, f.paths))
-          throw std::runtime_error("invalid math data");
-        b.formulas.push_back(std::move(f));
-      }
-  }
-}
-std::vector<Profile> compile_styles(const fs::path &path) {
-  Scratch scratch;
-  auto file = scratch.directory / "profiles";
-  run_node(fs::absolute(path), file);
-  std::ifstream in(file);
-  std::vector<Profile> profiles;
-  std::string line;
-  while (std::getline(in, line)) {
-    Profile p{};
-    std::istringstream fields(line);
-    std::string extra;
-    if (!(fields >> p.target.width >> p.target.height >> p.margin >>
-          p.columns >> p.size) ||
-        fields >> extra || profiles.size() == 256)
-      throw std::runtime_error("invalid Sass profile data");
-    profiles.push_back(p);
-  }
-  if (!in.eof() || profiles.empty())
-    throw std::runtime_error("cannot read Sass profiles");
-  return profiles;
+std::vector<Profile> compile_styles(const fs::path &file) {
+  auto src = expand(file);
+  std::unique_ptr<Sass_Data_Context, decltype(&sass_delete_data_context)> data(
+      sass_make_data_context(sass_copy_c_string(src.c_str())),
+      sass_delete_data_context);
+  if (!data)
+    throw std::bad_alloc();
+  auto *ctx = sass_data_context_get_context(data.get());
+  auto *opts = sass_context_get_options(ctx);
+  sass_option_set_output_style(opts, SASS_STYLE_EXPANDED);
+  sass_option_set_input_path(opts, file.string().c_str());
+  if (sass_compile_data_context(data.get()))
+    throw std::runtime_error(sass_context_get_error_message(ctx));
+  auto css = sass_context_get_output_string(ctx);
+  if (!css)
+    throw std::runtime_error("empty stylesheet");
+  return parse(css);
 }
 } // namespace typiset

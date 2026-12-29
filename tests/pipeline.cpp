@@ -1,3 +1,4 @@
+#include <fstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
 #include <zeroerr/assert.h>
@@ -97,4 +98,47 @@ TEST_CASE("math v3 stores geometry and rejects invalid commands") {
   CHECK(rejects([&] { decode(bytes); }));
   auto page = layout(doc, {320, 600});
   CHECK(page.pages.at(0).at(0).runs.size() == 3);
+}
+
+TEST_CASE("native equation metrics, vector output and QuickJS API") {
+  auto result = render_math(R"(\frac{1}{\sqrt{x^2+1}})", true);
+  CHECK(result.formula.width > 0);
+  CHECK(result.formula.ascent > 1000);
+  CHECK(result.formula.descent > 0);
+  CHECK(result.svg.starts_with("<svg"));
+  CHECK(result.formula.paths.ends_with("f"));
+  auto d = compile("See \\eqref{test}.", R"JS(
+ const {render, display, inline} = typiset.math;
+ const x=render("x^2");
+ if(!x.svg.includes("<path") || x.width<=0)throw Error("preview");
+ markdown+" "+inline("x^2")+display("x^2",{label:"test"})
+ )JS");
+  CHECK(d.blocks.front().text.starts_with("See (1)."));
+  CHECK(d.blocks.back().formulas.at(0).number == 1);
+  CHECK(encode(decode(encode(d))) == encode(d));
+  CHECK(rejects([] { compile("See \\eqref{missing}"); }));
+  CHECK(rejects([] { compile("$$x\\label{a}$$\n$$y\\label{a}$$"); }));
+  CHECK(rejects([] { compile("$$x"); }));
+  CHECK(rejects([] { compile("$\\unknownCmd$"); }));
+}
+
+TEST_CASE("native stylesheet parameter overrides and validation") {
+  const auto file = std::filesystem::path("test-profile.scss");
+  auto make = [&](std::string input) {
+    std::ofstream(file) << input;
+    return compile_styles(file);
+  };
+  auto styles = make("$u: 3pt; @page pocket {size: 320pt 600pt; margin: 9*$u; "
+                     "column-count: 1; font-size: 7*$u;}");
+  auto doc = decode(encode(compile("@page 320 600 10 1 10\nTest", "", styles)));
+  CHECK(resolve(doc, {320, 600}).margin == 27);
+  CHECK(resolve(doc, {320, 600}).size == 21);
+  CHECK(resolve(doc, {360, 640}).size == 12);
+  CHECK(rejects([&] {
+    make("@page {size: 1px 3px; margin: 2pt; font-size: 10pt; column-count: "
+         "1;}");
+  }));
+  CHECK(rejects([&] { make("body { color: red; }"); }));
+  CHECK(rejects([&] { make("@page {"); }));
+  std::filesystem::remove(file);
 }

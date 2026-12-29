@@ -17,6 +17,11 @@ struct Formula {
   int display, number, width, ascent, descent;
   std::string tex, paths;
 };
+struct MathResult {
+  Formula formula;
+  std::string svg;
+};
+MathResult render_math(const std::string &source, bool display = false);
 struct Block {
   int level;
   std::string text;

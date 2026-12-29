@@ -4,7 +4,7 @@ globalThis.typiset = Object.freeze({
     render(tex, {display = false} = {}) {
       if (typeof tex !== 'string' || typeof display !== 'boolean')
         throw new TypeError('Expected TeX and a boolean display option');
-      return __renderMath(JSON.stringify({tex, display}));
+      return __renderMath(tex, display);
     },
     inline(tex) {
       if (typeof tex !== 'string' || !tex.trim() || /[\r\n]/.test(tex))
