@@ -16,15 +16,21 @@ export default {
           if(tasks.length||origin!==null)throw Error('Put one start date before all tasks');
           origin=date(epoch[1]);continue;
         }
-        const m=/^([^:]+):\s*(\d{1,4})d(?:\s+(?:after\s+(.+)|at\s+(\d{4}-\d\d-\d\d)))?$/.exec(line.trim());
-        if(!m||!Number(m[2]))throw Error('Expected Task: 3d [after Task | at YYYY-MM-DD]');
+        const m=/^([^:]+):\s*(\d{1,4}d|milestone)(?:\s+(?:after\s+(.+)|at\s+(\d{4}-\d\d-\d\d)))?$/.exec(line.trim());
+        if(!m)throw Error('Expected Task: 3d or milestone, optionally followed by after or at');
+        const milestone=m[2]==='milestone';
+        const duration=milestone?0:Number(m[2].slice(0,-1));
+        if(!milestone && !duration)throw Error('Expected a positive duration');
+        const dependencies=[];
         const name=m[1].trim();
         if(names.has(name))throw Error('Duplicate task '+name);
         let start=tasks.at(-1)?.end||0;
         if(m[3]){
           const deps=m[3].split(/\s*,\s*/);
+          if(new Set(deps).size!==deps.length)throw Error('Duplicate dependency');
           start=Math.max(...deps.map(id=>{
             if(!names.has(id))throw Error('Expected preceding task '+id);
+            dependencies.push(names.get(id));
             return names.get(id).end;
           }));
         }
@@ -33,21 +39,42 @@ export default {
           start=date(m[4])-origin;
           if(start<0)throw Error('Task precedes project start');
         }
-        const task={name,start,end:start+Number(m[2])};
+        const task={name,start,end:start+duration,milestone,dependencies,row:tasks.length};
         tasks.push(task);names.set(name,task);end=Math.max(end,task.end);
       }
       if(!tasks.length||tasks.length>14||end>3660)throw Error('Use 1-14 tasks and at most 3660 days');
-      const d=[], bottom=29+tasks.length*27, x=t=>Math.round(110+268*t/end);
+      const iso=t=>new Date((origin+t)*day).toISOString();
+      if(origin!==null && iso(end).startsWith('+'))throw Error('Schedule exceeds year 9999');
+      const offset=origin!==null && iso(0).slice(0,4)!==iso(end).slice(0,4)?16:0;
+      const d=[], bottom=29+offset+tasks.length*27;
+      const x=t=>Math.round(110+268*t/Math.max(1,end)), y=row=>37+offset+row*27;
       const ticks=Math.min(6,end);
       for(let i=0;i<=ticks;i++){
-        const t=Math.round(i*end/ticks);
-        const label=origin===null?'D'+(t+1):new Date((origin+t)*day).toISOString().slice(5,10);
-        d.push(['grid',x(t),21,x(t),bottom],['text',x(t),10,42,label]);
+        const t=ticks?Math.round(i*end/ticks):0;
+        const label=origin===null?'D'+(t+1):iso(t).slice(5,10);
+        if(offset)d.push(['text',x(t),10,42,iso(t).slice(0,4)]);
+        d.push(['grid',x(t),21+offset,x(t),bottom],['text',x(t),10+offset,42,label]);
       }
-      tasks.forEach(({name,start,end},i)=>{
-        const y=37+i*27;
-        d.push(['text',51,y,96,name],['fill',x(start),y-7,Math.max(x(start)+1,x(end)),y+7]);
-      });
+      // Merge explicit dependencies in the gap above the successor. Draw
+      // connectors first so that unrelated task bars remain legible.
+      for(const {dependencies,start,row} of tasks){
+        if(!dependencies.length)continue;
+        const join=y(row)-14, target=x(start);
+        let left=target;
+        for(const dep of dependencies){
+          const source=x(dep.end);
+          left=Math.min(left,source);
+          d.push(['line',source,y(dep.row)+7,source,join]);
+        }
+        if(left<target)d.push(['line',left,join,target,join]);
+        d.push(['arrow',target,join,target,y(row)-7]);
+      }
+      for(const {name,start,end,row,milestone} of tasks){
+        const cy=y(row), cx=x(start);
+        d.push(['text',51,cy,96,name]);
+        if(milestone)d.push(['diamond',cx-7,cy-7,cx+7,cy+7]);
+        else d.push(['fill',cx,cy-7,Math.max(cx+1,x(end)),cy+7]);
+      }
       return [n.heading(reference+(title?'. '+title:'')),n.drawing(400,bottom+2,d)];
     }
   }

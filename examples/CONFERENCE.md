@@ -444,3 +444,7 @@ Import `sequence` and write `@timing` with one indented `Data: X101 ZZX0 1010` r
 ### Nested sequence calls
 
 Import `sequence` and use `@sequence`. Write `Client => Server: fetch` to open an activation and `return: response` to close it with a dashed reply to the caller. Only the current callee can open a nested call. Self calls such as `Server => Server: parse` get an offset bar. Plain `->` messages and dashed `-->` replies leave the stack unchanged, including `Worker -> Worker: retry`. Use up to five participants and 14 lines including returns. See [nested calls](nested-calls.md).
+
+### Gantt milestones
+
+Import `gantt` and write one row per task under `@gantt`. Optionally start with `start 2025-12-30`. Use `Analysis: 2d`, `Audit: 1d at 2025-12-30` and `Freeze: milestone after Analysis, Audit`. A diamond consumes no time. Explicit `after` dependencies draw arrows and start the successor when the last prerequisite finishes. An unscheduled row follows the previous row without an arrow. Dates use calendar days. Cross-year plots show years above dates. Use up to 14 rows over 3660 days. See [a revision schedule](release-plan.md).

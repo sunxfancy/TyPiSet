@@ -444,3 +444,7 @@ JavaScript 解析器可调用 `readTableGroups(id)` 获取与数据列一一对�
 ### 嵌套调用时序图
 
 导入 `sequence` 后，在 `@sequence` 下用 `Client => Server: fetch` 开始调用并绘制激活条。`return: response` 结束最近一层调用，自动用虚线回复调用方。只有当前被调用者可以发起嵌套调用。`Server => Server: parse` 这样的自调用会绘制错开的激活条。普通消息 `->` 和虚线回复 `-->` 不改变调用栈，也可以写 `Worker -> Worker: retry`。最多支持五个参与者，含返回语句共 14 行。参见[嵌套调用示例](nested-calls.md)。
+
+### 甘特图里程碑
+
+导入 `gantt` 后，在 `@gantt` 下每行写一项任务。可在首行写 `start 2025-12-30` 指定起点。依次写 `Analysis: 2d`、`Audit: 1d at 2025-12-30` 和 `Freeze: milestone after Analysis, Audit`，即可让两项任务并行，在最后一项完成时汇合。菱形表示不占工期的里程碑。显式写 `after` 会绘制依赖箭头。没有指定时间或依赖时，任务紧接上一行结束时间开始，不画箭头。工期按自然日计算，跨年时在日期上方标注年份。最多 14 项，跨度不超过 3660 天。参见[论文修订计划](release-plan.md)。

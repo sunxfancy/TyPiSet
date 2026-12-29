@@ -512,6 +512,27 @@ TEST_CASE("messages, replies and equal length waveforms") {
     CHECK(rejects([&] { sequence("A => B: read\n  return:"); }));
 }
 
+TEST_CASE("gantt milestones and explicit joins across New Year") {
+    auto plan = [](const std::string& rows) {
+        return compile("@import gantt\n@gantt\n  start 2025-12-30\n  " + rows);
+    };
+    auto doc = plan("A: 2d\n  B: 1d at 2025-12-30\n  Gate: milestone after A, B\n  "
+                    "C: 2d after Gate");
+    const auto& ops = doc.blocks.at(1).text;
+    CHECK(ops.find("text 244 10 42 2026") != std::string::npos);
+    CHECK(ops.find("text 244 26 42 01-01") != std::string::npos);
+    CHECK(ops.find("diamond 237 100 251 114") != std::string::npos);
+    CHECK(ops.find("line 177 93 244 93") != std::string::npos);
+    CHECK(ops.find("arrow 244 93 244 100") != std::string::npos);
+    CHECK(ops.find("fill 244 127 378 141") != std::string::npos);
+    auto bytes = encode(doc);
+    CHECK(encode(decode(bytes)) == bytes);
+    CHECK(plan("Launch: milestone").blocks.at(1).text.find("diamond 103") != std::string::npos);
+    CHECK(rejects([&] { plan("A: 1d\n  B: milestone after A, A"); }));
+    CHECK(rejects([&] { plan("A: milestone after Missing"); }));
+    CHECK(rejects([&] { plan("A: milestone at 2025-12-29"); }));
+}
+
 TEST_CASE("gantt dependencies and calendar boundaries") {
     auto d = compile("@import gantt\n@gantt Plan\n  start 2024-02-28\n  A: 1d\n  "
                      "B: 3d\n  C: 1d after A\n  D: 2d after B, C");
