@@ -101,6 +101,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::line_height, &Appearance::lineHeight, 1, 256, -1},
     {CssDeclaration::margin_top, &Appearance::marginTop, 0, 256, -1},
     {CssDeclaration::margin_bottom, &Appearance::marginBottom, 0, 256, -1},
+    {CssDeclaration::balance, &Appearance::balance, 0, 1, 0},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {
@@ -145,7 +146,7 @@ void Appearance::append_rule(StyleRule r) {
 
 Appearance Appearance::resolved(Target target) const {
     Appearance style{
-        size, face, inset, spans, color, firstIndent, {}, lineHeight, marginTop, marginBottom};
+        size, face, inset, spans, color, firstIndent, {}, lineHeight, marginTop, marginBottom, balance};
     for (const auto& r : rules) {
         if (r.condition.matches(target)) {
             style.*checked_property(r.declaration).slot = r.declaration.value;

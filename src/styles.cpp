@@ -100,7 +100,7 @@ Stylesheet parse(std::string css) {
                 if (name != "font-size" && name != "font-style" && name != "font-weight" &&
                     name != "margin-left" && name != "color" && name != "text-indent" &&
                     name != "margin-top" && name != "margin-bottom" && name != "line-height" &&
-                    name != "typiset-js") {
+                    name != "text-wrap" && name != "typiset-js") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();

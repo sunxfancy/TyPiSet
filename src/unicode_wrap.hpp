@@ -307,6 +307,35 @@ std::vector<Box> unicode_wrap(const Block& b,
     const auto units = cjk::shape(b, face, fonts, rtl);
     const bool code = b.component.style == NodeStyle::code;
     const size_t count = units.size();
+    // Keep shaping clusters intact. Complex scripts, mixed Han runs and
+    // discretionary breaks use the language-aware breaker below.
+    std::vector<size_t> breaks;
+    if (b.appearance.balance && !code && !single_line && count <= 65536 && !rtl) {
+        std::string markers;
+        markers.reserve(count);
+        int space = -1;
+        for (const auto& unit : units) {
+            if (unit.cp > 127 || unit.advance < 0 || unit.advance > 1000000) {
+                break;
+            }
+            if (unit.cp == ' ') {
+                if (space >= 0 && space != unit.advance * size) {
+                    break;
+                }
+                space = unit.advance * size;
+            }
+            markers += unit.cp == ' ' ? ' ' : 'x';
+        }
+        if (space >= 0 && markers.size() == count) {
+            const int indent =
+                centered ? 0 : std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
+            breaks = balanced_breaks(markers,
+                                     (width - indent) * 1000,
+                                     (width - (ref ? base : 0)) * 1000,
+                                     space,
+                                     [&](size_t i) { return units[i].advance * size; });
+        }
+    }
     std::vector<Box> rows;
     size_t link = 0;
     for (size_t start = 0; start < count;) {
@@ -334,7 +363,8 @@ std::vector<Box> unicode_wrap(const Block& b,
         size_t preferred = start;
         size_t fallback = start;
         double used = 0;
-        for (; scan < count; ++scan) {
+        const auto planned = breaks.empty() ? count : breaks.at(rows.size());
+        for (; scan < planned; ++scan) {
             const auto cp = units[scan].cp;
             if (cjk::discretionary(cp)) {
                 continue;
@@ -372,7 +402,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             throw std::runtime_error("column too narrow for a Unicode character");
         }
         size_t next = scan;
-        if (scan < count) {
+        if (scan < planned) {
             if (preferred > start) {
                 next = preferred;
             } else if (fallback > start) {

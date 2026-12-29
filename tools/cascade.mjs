@@ -186,7 +186,8 @@ const properties = [
   {key:'firstIndent', name:'text-indent', min:0, max:100, inherit:true},
   {key:'lineHeight', name:'line-height', min:1, max:256, inherit:true},
   {key:'marginTop', name:'margin-top', min:0, max:256},
-  {key:'marginBottom', name:'margin-bottom', min:0, max:256}
+  {key:'marginBottom', name:'margin-bottom', min:0, max:256},
+  {key:'balance', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -200,6 +201,10 @@ function lengthInPoints(value) {
 }
 
 function declaration(k,v) {
+  if (k === 'text-wrap') {
+    const value = ['auto', 'balance'].indexOf(v);
+    if (value >= 0) return {key:'balance',value};
+  }
   if (k === 'font-weight' && ['normal','bold'].includes(v))
     return {key:'face',value:v === 'bold' ? 2 : 1};
   if (k === 'font-style' && ['italic','normal'].includes(v))

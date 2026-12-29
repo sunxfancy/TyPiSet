@@ -1,4 +1,5 @@
 #include "boxes.hpp"
+#include "line_break.hpp"
 #include "shaping.hpp"
 #include "grapheme.hpp"
 extern "C" {
@@ -120,6 +121,20 @@ std::vector<Box> wrap(
     auto at = [&](size_t pos) {
         return faces.empty() ? face : faces[pos];
     };
+    std::vector<size_t> breaks;
+    if (b.appearance.balance) {
+        const int indent =
+            centered ? 0 : std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
+        size_t formula = 0;
+        breaks = balanced_breaks(text,
+                                 (width - indent) * 1000,
+                                 (width - (ref ? base : 0)) * 1000,
+                                 advance(face, ' ') * size,
+                                 [&](size_t i) {
+                                     return text[i] == 1 ? size * b.formulas.at(formula++).width
+                                                         : size * advance(at(i), text[i]);
+                                 });
+    }
     size_t formula_index = 0;
     size_t link_index = 0;
     for (size_t start = 0; start < text.size();) {
@@ -133,7 +148,8 @@ std::vector<Box> wrap(
         size_t end = start;
         size_t space = start;
         size_t probe = formula_index;
-        while (end < text.size()) {
+        const auto planned = breaks.empty() ? text.size() : breaks.at(rows.size());
+        while (end < planned) {
             const auto c = text[end];
             Atom atom{c == 1     ? std::min(limit, size * b.formulas.at(probe++).width)
                       : c == ' ' ? glue.natural

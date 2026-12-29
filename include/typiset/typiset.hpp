@@ -91,7 +91,7 @@ struct CssDeclaration {
         first_indent,
         line_height,
         margin_top,
-        margin_bottom
+        margin_bottom, balance
     };
 
     Property property;
@@ -113,8 +113,9 @@ struct Appearance {
     // Whole points. -1 keeps automatic leading and block spacing.
     int lineHeight = -1, marginTop = -1, marginBottom = -1;
 
+    int balance = 0;
     std::size_t wire_rule_count() const {
-        return rules.size() + (lineHeight != -1) + (marginTop != -1) + (marginBottom != -1);
+        return rules.size() + (lineHeight != -1) + (marginTop != -1) + (marginBottom != -1) + (balance != 0);
     }
 
     std::vector<StyleRule> wire_rules() const;
