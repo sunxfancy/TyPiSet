@@ -107,3 +107,13 @@ TEST_CASE("line breaks: each fragment of a long DOI points to the full identifie
     CHECK(count >= 3);
     CHECK(linked == doi + ".");
 }
+
+TEST_CASE("DOI limits: only validated resolver links can exceed the anchor limit") {
+    using namespace typiset;
+    const std::string source = "@article\n# Paper\nSee [@a].\n@ref a Article. DOI 10.1093/";
+    const auto suffix = std::string(512 - std::string_view("https://doi.org/10.1093/").size(), 'a');
+    auto doc = decode(encode(compile(source + suffix)));
+    CHECK(doc.blocks.back().links.at(0).target.size() == 512);
+    CHECK(compile(source + suffix + "a").blocks.back().links.empty());
+    CHECK(compile(source + suffix.substr(0, 120) + "?query").blocks.back().links.empty());
+}
