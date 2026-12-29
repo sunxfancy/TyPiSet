@@ -568,3 +568,16 @@ markdown;
         style.write_text("figure {caption-gap:" + value + ";}", encoding="utf8")
         assert subprocess.run([cli, "build", source, book, "--style", style],
                               capture_output=True).returncode != 0
+
+    for venue in ("ieee", "acm"):
+        subprocess.run([cli, "build", mixed.with_name("rotated-panels.md"), book, "--style",
+                        mixed.with_name(venue + "-captions.scss")], check=True)
+        for target in ("612x792", "280x540"):
+            with export(target, "nested.pdf") as doc:
+                assert sum(len(p.get_image_info()) for p in doc) == 3
+                assert len({(item["page"], tuple(item["to"])) for p in doc
+                            for item in p.get_links()}) == 3
+    style.write_text('@use "base";', encoding="utf8")
+    (root / "base.scss").write_text('@use "highlight";', encoding="utf8")
+    result = subprocess.run([cli, "build", source, book, "--style", style], capture_output=True)
+    assert result.returncode != 0 and b"cyclic @use" in result.stderr, result.stderr

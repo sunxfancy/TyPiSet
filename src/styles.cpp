@@ -9,6 +9,7 @@
 #include <regex>
 #include <sass.h>
 #include <sass2scss.h>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
@@ -44,7 +45,13 @@ std::string load(const fs::path& file) {
 
 // LibSass predates modules. Lower a local parameterized partial into
 // assignments, its !default variables, and unqualified mixin calls.
-std::string expand(const fs::path& file) {
+std::string expand(const fs::path& file, std::set<fs::path>& chain) {
+    if (chain.size() >= 16) {
+        throw std::runtime_error("stylesheet nesting limit exceeded");
+    }
+    if (!chain.insert(fs::weakly_canonical(file)).second) {
+        throw std::runtime_error("cyclic @use: " + path_utf8(file));
+    }
     auto src = load(file);
     const std::regex use(R"rx(^\s*@use\s+["']([\w-]+)["']\s*(?:with\s*\(([^)]*)\))?\s*;)rx");
     std::smatch m;
@@ -54,9 +61,18 @@ std::string expand(const fs::path& file) {
     std::string name = m[1];
     std::string args = m[2];
     std::string body = m.suffix();
-    auto partial = file.parent_path() / ("_" + name + ".scss");
-    if (!fs::exists(partial)) {
-        partial.replace_extension(".sass");
+    // Prefer partials as before, then allow a sibling template as a base.
+    fs::path partial;
+    for (const auto& candidate :
+         {"_" + name + ".scss", "_" + name + ".sass", name + ".scss", name + ".sass"}) {
+        auto path = file.parent_path() / candidate;
+        if (fs::is_regular_file(path)) {
+            partial = path;
+            break;
+        }
+    }
+    if (partial.empty()) {
+        throw std::runtime_error("missing stylesheet module: " + name);
     }
     std::string settings;
     std::istringstream stream(args);
@@ -69,7 +85,7 @@ std::string expand(const fs::path& file) {
         settings += arg + ";\n";
     }
     body = std::regex_replace(body, std::regex("@include\\s+" + name + "\\."), "@include ");
-    return settings + load(partial) + "\n" + body;
+    return settings + expand(partial, chain) + "\n" + body;
 }
 
 // Normalize absolute units once after Sass evaluation, independently of locale.
@@ -311,7 +327,8 @@ Stylesheet parse(std::string css) {
 } // namespace
 
 Stylesheet compile_styles(const fs::path& file) {
-    auto src = expand(file);
+    std::set<fs::path> chain;
+    auto src = expand(file, chain);
     if (src.find_first_not_of(" \t\r\n") == std::string::npos) {
         return {};
     }

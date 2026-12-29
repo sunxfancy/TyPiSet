@@ -388,3 +388,5 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 ### 图注间距
 
 在 `figure` 或 `panels` 上设置 `caption-gap`，控制图片与上方或下方图注之间的距离。该属性可继承，也可通过 `image#reverse { caption-gap: 2pt; }` 单独调整子图。支持相当于 0 至 256pt 的绝对长度。省略时取正文基础字号的一半并向下取整，外边距独立设置。用 [IEEE](ieee-captions.scss) 或 [ACM](acm-captions.scss) 样式编译 `rotated-panels.md`，对比纸张与窄屏的间距。使用此声明的存档需用支持该属性的阅读器打开。
+
+要派生本地样式，在同目录的 SCSS 文件开头写 `@use "ieee";` 或 `@use "acm";`，再追加覆盖规则。每个文件支持一条开头的指令，依次查找同目录的 `_name.scss`、`_name.sass`、`name.scss`、`name.sass`。包含入口文件在内最多嵌套 16 个文件，循环引用会报错。此功能由 LibSass 编译前的预处理实现，仅支持上述子集。
