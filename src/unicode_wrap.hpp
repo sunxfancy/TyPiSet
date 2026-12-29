@@ -11,6 +11,7 @@ struct Unit {
   Face face;
 };
 
+bool discretionary(unsigned cp) { return cp == 0x200b || cp == 0xad; }
 bool ideograph(unsigned c) {
   return (c >= 0x2e80 && c <= 0x312f) || (c >= 0x31a0 && c <= 0x31ff) ||
          (c >= 0x3400 && c <= 0x9fff) || (c >= 0xac00 && c <= 0xd7af) ||
@@ -98,13 +99,19 @@ std::vector<Unit> decode_units(const Block &b, Face face,
         span < spans.size() && size_t(spans[span].start) <= begin
             ? Face(spans[span].face)
             : face;
+    if (cp == 0x200b) {
+      units.push_back({cp, begin, 0, 0, current});
+      continue;
+    }
+    // Soft hyphens need the real fallback face and width of a visible hyphen.
+    const unsigned lookup = cp == 0xad ? '-' : cp;
     bool found = false;
     for (size_t index = 0; index < fonts.size(); ++index) {
       const auto &glyphs = fonts[index].glyphs;
       auto glyph = std::lower_bound(
-          glyphs.begin(), glyphs.end(), cp,
+          glyphs.begin(), glyphs.end(), lookup,
           [](auto &g, unsigned key) { return g.codepoint < key; });
-      if (glyph != glyphs.end() && glyph->codepoint == cp) {
+      if (glyph != glyphs.end() && glyph->codepoint == lookup) {
         units.push_back({cp, begin, int(index), glyph->advance, current});
         found = true;
         break;
@@ -127,7 +134,8 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
   std::vector<Box> rows;
   size_t link = 0;
   for (size_t start = 0; start < count;) {
-    if (!code && units[start].cp == ' ') {
+    if ((!code && units[start].cp == ' ') ||
+        cjk::discretionary(units[start].cp)) {
       ++start;
       continue;
     }
@@ -151,13 +159,17 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
     double used = 0;
     for (; scan < count; ++scan) {
       const auto cp = units[scan].cp;
+      if (cjk::discretionary(cp))
+        continue;
       if (!code && cp == ' ') {
         used += measure(scan);
         continue;
       }
       if (visible > start) {
         const auto prev = units[visible - 1].cp;
-        if (code || !cjk::prohibited(prev, cp)) {
+        const bool fitsHyphen = units[scan - 1].cp != 0xad ||
+                                used + measure(scan - 1) <= limit + 1e-7;
+        if (fitsHyphen && (code || !cjk::prohibited(prev, cp))) {
           fallback = scan;
           if (visible < scan || cjk::boundary(prev, cp) || prev == ' ')
             preferred = scan;
@@ -186,9 +198,17 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
     if (!code)
       while (end > start && units[end - 1].cp == ' ')
         --end;
+    auto hidden = [&](size_t i) {
+      if (!cjk::discretionary(units[i].cp))
+        return false;
+      return !(units[i].cp == 0xad && i + 1 == next && next < count &&
+               (next == preferred || next == fallback));
+    };
     used = 0;
     double elasticity = 0;
     for (size_t i = start; i < end; ++i) {
+      if (hidden(i))
+        continue;
       used += tracking(i) + measure(i);
       if (i > start)
         elasticity += cjk::weight(units[i - 1].cp, units[i].cp);
@@ -203,13 +223,20 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
     auto offset = [&](size_t i) {
       return i < count ? units[i].byte : b.text.size();
     };
-    Line line{inset, 0, size,
-              b.text.substr(offset(start), offset(end) - offset(start)), face};
+    Line line{inset, 0, size, {}, face};
+    line.text.reserve(offset(end) - offset(start));
     int up = size, down = (size + 3) / 4;
     double x = 0;
     size_t active = b.links.size();
     for (size_t i = start; i < end; ++i) {
       const auto &u = units[i];
+      if (hidden(i))
+        continue;
+      const std::string_view literal =
+          u.cp == 0xad
+              ? std::string_view("-")
+              : std::string_view(b.text).substr(u.byte, offset(i + 1) - u.byte);
+      line.text.append(literal);
       const double dx =
           tracking(i) + (i > start && stretch
                              ? stretch * cjk::weight(units[i - 1].cp, u.cp)
@@ -226,7 +253,7 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
         if (dx != 0 || line.runs.empty() || line.runs.back().font != u.font ||
             line.runs.back().face != int(u.face))
           line.runs.push_back({x, 0, {}, int(u.face), u.font});
-        line.runs.back().content.append(b.text, u.byte, offset(i + 1) - u.byte);
+        line.runs.back().content.append(literal);
       }
       while (link < b.links.size() && size_t(b.links[link].end) <= u.byte)
         ++link;
