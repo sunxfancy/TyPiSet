@@ -80,14 +80,54 @@ bool hangs(unsigned cp) {
          cp == 0xff1b;
 }
 
+const FontGlyph *lookup_glyph(const FontResource &font, unsigned cp) {
+  const auto &glyphs = font.glyphs;
+  auto glyph = std::lower_bound(
+      glyphs.begin(), glyphs.end(), cp,
+      [](const auto &g, unsigned key) { return g.codepoint < key; });
+  return glyph != glyphs.end() && glyph->codepoint == cp ? &*glyph : nullptr;
+}
+
+// Try a whole grapheme in the requested style before regular faces.
+// A missing common face preserves per-character fallback for older subsets.
+int cluster_font(const Fonts &fonts, Face face, std::string_view text) {
+  for (int style : {int(face), 0}) {
+    if (style == 1)
+      continue;
+    for (size_t index = 0; index < fonts.size(); ++index) {
+      if (fonts[index].style != style)
+        continue;
+      bool covered = true;
+      for (size_t pos = 0; pos < text.size();) {
+        unsigned cp = next_utf8(text, pos);
+        if (!format_control(cp) && !lookup_glyph(fonts[index], cp)) {
+          covered = false;
+          break;
+        }
+      }
+      if (covered)
+        return int(index);
+    }
+    if (!style)
+      break;
+  }
+  return -1;
+}
+
 std::vector<Unit> decode_units(const Block &b, Face face,
                                const std::vector<FontResource> &fonts) {
   std::vector<Unit> units;
   size_t span = 0;
   int formula = 0;
+  const auto ranges = grapheme_ranges(b.text);
+  size_t range = 0;
+  int selected = -1;
+  Face clusterFace = face;
   for (size_t pos = 0; pos < b.text.size();) {
     const size_t begin = pos;
     const unsigned cp = next_utf8(b.text, pos);
+    if (begin == ranges[range].second)
+      ++range;
     if (cp == 1) {
       units.push_back(
           {cp, begin, -1 - formula, b.formulas.at(formula).width, face});
@@ -97,10 +137,23 @@ std::vector<Unit> decode_units(const Block &b, Face face,
     const auto &spans = b.appearance.spans;
     while (span < spans.size() && size_t(spans[span].end) <= begin)
       ++span;
-    const Face current =
-        span < spans.size() && size_t(spans[span].start) <= begin
-            ? Face(spans[span].face)
-            : face;
+    Face current = span < spans.size() && size_t(spans[span].start) <= begin
+                       ? Face(spans[span].face)
+                       : face;
+    const auto [first, end] = ranges[range];
+    if (begin == first) {
+      clusterFace = current;
+      selected = pos < end ? cluster_font(fonts, current,
+                                          std::string_view(b.text).substr(
+                                              first, end - first))
+                           : -1;
+    }
+    if (selected >= 0) {
+      const int advance =
+          format_control(cp) ? 0 : lookup_glyph(fonts[selected], cp)->advance;
+      units.push_back({cp, begin, selected, advance, clusterFace});
+      continue;
+    }
     if (format_control(cp)) {
       int f = units.empty() ? 0 : std::max(0, units.back().font);
       units.push_back({cp, begin, f, 0, current});
@@ -119,11 +172,7 @@ std::vector<Unit> decode_units(const Block &b, Face face,
       for (size_t index = 0; index < fonts.size(); ++index) {
         if (fonts[index].style != style)
           continue;
-        const auto &glyphs = fonts[index].glyphs;
-        auto glyph = std::lower_bound(
-            glyphs.begin(), glyphs.end(), lookup,
-            [](auto &g, unsigned key) { return g.codepoint < key; });
-        if (glyph != glyphs.end() && glyph->codepoint == lookup) {
+        if (auto glyph = lookup_glyph(fonts[index], lookup)) {
           units.push_back({cp, begin, int(index), glyph->advance, current});
           found = true;
           break;
