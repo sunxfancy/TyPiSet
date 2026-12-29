@@ -220,7 +220,7 @@ Use `reference { text-indent: 16pt hanging; }` to leave the first line flush and
 
 The IEEE and ACM templates set `reference { break-inside: avoid; }` to keep each short entry in one column or on one pocket page. An entry taller than the available column can continue in the next column or page. Use `reference { break-inside: auto; }` after importing the template to allow ordinary line breaks across columns.
 
-The generated bibliography heading matches `h2.bibliography` independently of chapter styles. Use `h2.bibliography { break-before: page; }` to start the references on a fresh page. A heading appears only when at least one work is cited.
+The generated bibliography heading matches `h2.bibliography` independently of chapter styles. Use `h2.bibliography { break-before: page; }` to start the references on a fresh page. A heading appears only when at least one work is cited. When nothing is cited, the generated heading is absent during CSS matching. Source reference records remain selectable. A user-written `<h2 class="bibliography">` is a separate element and matches the same class selector.
 
 ### Software and data links
 

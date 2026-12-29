@@ -930,3 +930,26 @@ TEST_CASE("conference: bibliography heading has independent CSS even without sec
     auto unused = compile("@article\n# Paper\nText.\n@ref a Unused.", "", sheet);
     CHECK(unused.blocks.back().text == "Text.");
 }
+
+TEST_CASE("conference: user XML cannot replace the generated reference title") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(h2.bibliography {font-size:12pt;}
+        h2.bibliography:first-of-type {font-size:19pt;}
+        document:has(> h2) > h1 {margin-top:15pt;})";
+    auto doc = decode(encode(compile("@article\n# Test\n<h2 class=\"bibliography\">Overview</h2>\n"
+                                     "See [@a].\n@ref a Book.",
+                                     "",
+                                     sheet)));
+    REQUIRE(doc.blocks.size() == 5);
+    CHECK(doc.blocks.at(1).appearance.size == 19);
+    CHECK(doc.blocks.at(3).text == "References");
+    CHECK(doc.blocks.at(3).appearance.size == 12);
+    auto unused = compile_ir("@article\n# Test\nText.\n@ref a Unused.", "", sheet);
+    for (const auto& node : unused.nodes) {
+        CHECK(node.tag != "h2");
+        if (node.tag == "h1") {
+            CHECK(node.css.marginTop != 15);
+        }
+    }
+}

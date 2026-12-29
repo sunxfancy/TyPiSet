@@ -309,6 +309,7 @@ void apply_environment_breaks(Block& block, const DocumentIR& ir, NodeId id) {
 
 Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root) {
     SourceLines lines{ir};
+    Appearance bibliographyHeading;
     std::string line;
     Document doc;
     bool paragraph = false;
@@ -319,7 +320,11 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
     size_t remaining = 192 * 1024 * 1024;
     try {
         while (lines.next(line)) {
-            const auto& look = ir.nodes.at(ir.flow[lines.number - 1].node).css;
+            const auto& node = ir.nodes.at(ir.flow[lines.number - 1].node);
+            const auto& look = node.css;
+            if (line.empty() && node.tag == "h2" && !node.text.empty()) {
+                bibliographyHeading = look;
+            }
             if (!line.starts_with('\x1e')) {
                 std::ranges::replace(line, '\t', ' ');
                 const auto structural = trim(line);
@@ -414,17 +419,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                                  error.what());
     }
     if (doc.article) {
-        Appearance heading;
-        for (const auto id : ir.nodes.front().children) {
-            const auto& node = ir.nodes.at(id);
-            if (node.tag == "h2" && node.attributes.size() == 1 &&
-                node.attributes.front().first == "class" &&
-                node.attributes.front().second == "bibliography") {
-                heading = node.css;
-                break;
-            }
-        }
-        prepare_article(doc, chinese, heading);
+        prepare_article(doc, chinese, bibliographyHeading);
     }
     return doc;
 }

@@ -220,7 +220,7 @@ typiset export review.typs review.pdf --target 612x792 --format pdf
 
 IEEE 和 ACM 模板使用 `reference { break-inside: avoid; }`，尽量让每条短文献排在同一栏或同一窄屏页面内。单条文献超过整栏高度时仍可跨栏或跨页续排。若允许普通文献在行间分栏，可在引入模板后加上 `reference { break-inside: auto; }`。
 
-自动生成的参考文献标题可用 `h2.bibliography` 单独设置样式，不会复制第一章的专属规则。若需另页开始参考文献，可写 `h2.bibliography { break-before: page; }`。只有实际引用了文献才会排出标题。
+自动生成的参考文献标题可用 `h2.bibliography` 单独设置样式，不会复制第一章的专属规则。若需另页开始参考文献，可写 `h2.bibliography { break-before: page; }`。只有实际引用了文献才会排出标题。 没有引用时，自动标题也不参与 CSS 匹配，源文献记录仍可通过选择器匹配。手写的 `<h2 class="bibliography">` 是独立节点，与自动标题共享类选择器。
 
 ### 软件和数据链接
 

@@ -21,7 +21,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     return n;
   }
   const root=add(null,'document');
-  let bibliographyTitle;
+  let bibliographyTitle, cited=false;
   let table=false;let parent=root, para=null, group, env, display='';
   const stack=[], lists=[], destinations=new Set();
   const article=chinese||parts.find(p=>p.text.trim())?.text==='@article';
@@ -223,7 +223,10 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         }
       }
       const child=add(n,tag,id?{target:id,ref:id}:(args||{}),value,true);
-      if(citationStyle==='author-year' && key==='bib:'+id)remember(id,child,yearEnd);
+      if(key==='bib:'+id){
+        cited=true;
+        if(citationStyle==='author-year')remember(id,child,yearEnd);
+      }
       spans.push({child,key});
       return '\x0b'+(spans.length-1)+'\x0c';
     }
@@ -331,6 +334,20 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     if(work?.suffix)
       n.text=formatBib({...work.record,year:work.record.year+work.suffix},chinese);
   }
+  if(bibliographyTitle&&!cited){
+    // Remove the synthetic heading before structural selectors and style
+    // hooks run. Keep the original reference nodes in source order.
+    const index=bibliographyTitle.index-1;
+    root.children.splice(index,1);
+    root.counts.set('h2',root.counts.get('h2')-1);
+    if(!root.counts.get('h2'))root.counts.delete('h2');
+    for(let i=index;i<root.children.length;++i){
+      const sibling=root.children[i];
+      --sibling.index;
+      if(sibling.tag==='h2')--sibling.ordinal;
+    }
+    bibliographyTitle=null;
+  }
   const list=rules(css);
   const nodes=[];
   function apply(n) {
@@ -367,5 +384,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     entries.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:a.id<b.id?-1:a.id>b.id?1:0);
     slots.forEach((slot,i)=>{lines[slot]=entries[i].line;});
   }
+  // A blank flow record binds the generated heading to its exact node.
+  // User XML can have the same tag and class without becoming this title.
+  if(bibliographyTitle)lines.push([bibliographyTitle.nodeId,'','']);
   return [nodes,lines];
 }
