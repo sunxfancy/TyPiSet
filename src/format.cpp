@@ -336,9 +336,13 @@ void validate(const Document& d) {
              (b.role != Role::figure || c.command.empty())) ||
             c.grid.size() > 97 ||
             (!c.grid.empty() &&
-             (c.command.empty() ||
-              !(b.role == Role::tableHead ? c.grid.find_first_not_of("0123456789*,") == c.grid.npos
-                                          : b.role == Role::tableRow && c.grid == "rule")))) {
+             (c.command.empty() ? (!pipeTable || c.grid.size() > 16 ||
+                                   c.grid.find_first_not_of("dlcr") != c.grid.npos ||
+                                   std::count(b.text.begin(), b.text.end(), '|') !=
+                                       static_cast<int>(c.grid.size()) + 1)
+                                : !(b.role == Role::tableHead
+                                        ? c.grid.find_first_not_of("0123456789*,") == c.grid.npos
+                                        : b.role == Role::tableRow && c.grid == "rule")))) {
             throw std::runtime_error("invalid layout constraints");
         }
         if (c.panelCount || pending) {

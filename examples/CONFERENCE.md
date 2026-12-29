@@ -66,9 +66,11 @@ For a sample period $T$, see [#sizes] and [@queue].
 
 For a simple equal-width table, paste Markdown directly without an import. The `table` selector supports target-specific font size, floats and column spans. Long tables repeat their header at column and page breaks. Use `@table` for captions, references or custom widths.
 
+Use `:---` for left, `:---:` for center and `---:` for right alignment. Each column keeps its alignment in repeated headers and wrapped cells. Use at least three hyphens.
+
 ~~~md
 | Period | Records |
-| --- | --- |
+| :--- | ---: |
 | 5 ms | 24 |
 | 10 ms | 12 |
 ~~~

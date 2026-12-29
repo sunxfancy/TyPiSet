@@ -311,9 +311,17 @@ std::vector<Box> wrap(
 
 // Cells use the same paragraph and inline-math layout as the body.
 // The grid row stays together at a column boundary.
-Box grid_row(const Block& b, int width, int base, bool last, const Fonts& fonts) {
+Box grid_row(const Block& b,
+             int width,
+             int base,
+             bool last,
+             const Fonts& fonts,
+             std::string_view alignment = {}) {
     const bool header = b.role == Role::tableHead;
     int n = static_cast<int>(std::count(b.text.begin(), b.text.end(), '|')) - 1;
+    if (n < 1 || (!alignment.empty() && alignment.size() != static_cast<size_t>(n))) {
+        throw std::runtime_error("invalid table column count");
+    }
     int pitch = width / n;
     int size = std::max(6, base - 1);
     if (pitch < 2 * size) {
@@ -332,6 +340,10 @@ Box grid_row(const Block& b, int width, int base, bool last, const Fonts& fonts)
             continue;
         }
         Block cell{0, value.substr(begin, value.find_last_not_of(' ') - begin + 1)};
+        if (!alignment.empty()) {
+            const char mode = alignment[col];
+            cell.appearance.alignment = mode == 'r' ? 3 : mode == 'c' ? 2 : mode == 'l' ? 1 : 0;
+        }
         for (char c : cell.text) {
             if (c == 1) {
                 cell.formulas.push_back(b.formulas.at(formula++));
@@ -1396,11 +1408,13 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         if (block.role == Role::tableHead && block.component.command.empty()) {
             const int base = style.size ? style.size + 1 : page.profile.size;
             std::vector<Box> table;
-            table.push_back(grid_row(block, trackWidth, base, false, doc.fonts));
+            table.push_back(
+                grid_row(block, trackWidth, base, false, doc.fonts, block.component.grid));
             size_t end = index + 1;
             while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
                    doc.blocks[end].component.command.empty()) {
-                table.push_back(grid_row(doc.blocks[end++], trackWidth, base, false, doc.fonts));
+                table.push_back(grid_row(
+                    doc.blocks[end++], trackWidth, base, false, doc.fonts, block.component.grid));
             }
             if (table.size() == 1) {
                 body.append(std::move(table.front()));

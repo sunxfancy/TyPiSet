@@ -61,7 +61,8 @@ struct SourceLines {
     }
 };
 
-void read_separator(SourceLines& lines, size_t columns) {
+std::string read_separator(SourceLines& lines, size_t columns) {
+    std::string alignment;
     std::string raw;
     if (!lines.next(raw)) {
         throw std::runtime_error("missing table separator");
@@ -73,7 +74,16 @@ void read_separator(SourceLines& lines, size_t columns) {
     row.remove_prefix(1);
     for (size_t cell = 0; cell < columns; ++cell) {
         const auto end = row.find('|');
-        const auto rule = trim(row.substr(0, end));
+        auto rule = trim(row.substr(0, end));
+        const bool left = rule.starts_with(':');
+        if (left) {
+            rule.remove_prefix(1);
+        }
+        const bool right = rule.ends_with(':');
+        if (right) {
+            rule.remove_suffix(1);
+        }
+        alignment += right ? (left ? 'c' : 'r') : (left ? 'l' : 'd');
         if (end == row.npos || rule.size() < 3 || rule.find_first_not_of('-') != rule.npos) {
             throw std::runtime_error("invalid table separator in cell " + std::to_string(cell + 1));
         }
@@ -82,6 +92,7 @@ void read_separator(SourceLines& lines, size_t columns) {
     if (!row.empty()) {
         throw std::runtime_error("too many separator cells");
     }
+    return alignment.find_first_not_of('d') == alignment.npos ? std::string{} : alignment;
 }
 
 void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining, int& figure) {
@@ -384,13 +395,11 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 if (table_columns && table_columns != columns) {
                     throw std::runtime_error("table row has wrong column count");
                 }
-                if (!table_columns) {
-                    read_separator(lines, columns);
-                }
                 doc.blocks.push_back({0, line, table_columns ? Role::tableRow : Role::tableHead});
                 // The table node owns one set of conditions and flow boundaries.
                 if (!table_columns) {
                     doc.blocks.back().appearance = look;
+                    doc.blocks.back().component.grid = read_separator(lines, columns);
                 }
                 table_columns = columns;
                 break;

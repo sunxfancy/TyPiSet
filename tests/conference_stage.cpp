@@ -188,6 +188,39 @@ TEST_CASE("forced after breaks: combine with before rules, cross spans and omit 
     CHECK(layout(doc, {280, 540}).pages.size() == 1);
 }
 
+TEST_CASE("Markdown column markers align values and reject malformed separators") {
+    using namespace typiset;
+    const std::string prefix =
+        "@article\n@page 360 460 30 1 11\n# Study\n\n| Name | Set | Value |\n";
+    const std::string rows = "\n| LongName | MMM | 12345 |\n| X | I | 1 |\n";
+    auto doc = decode(encode(compile(prefix + "| :--- | :---: | ---: |" + rows)));
+    auto pages = layout(doc, {360, 460}).pages;
+    auto x = [&](std::string_view label) {
+        for (const auto& line : pages.front()) {
+            if (line.text == label) {
+                return line.x;
+            }
+        }
+        throw std::runtime_error("missing table cell");
+    };
+    CHECK(x("LongName") == x("X"));
+    CHECK(x("I") > x("MMM") + 8);
+    CHECK(x("I") < x("MMM") + 16);
+    CHECK(x("1") == x("12345") + 20);
+    for (const auto* rule : {"| :-- | --- | --- |",
+                             "| ::--- | --- | --- |",
+                             "| --- | ---:: | --- |",
+                             "| --- | --- | :--:- |"}) {
+        bool failed = false;
+        try {
+            compile(prefix + rule + rows);
+        } catch (const std::runtime_error&) {
+            failed = true;
+        }
+        CHECK(failed);
+    }
+}
+
 TEST_CASE("Markdown pipe tables: target styles and continuation headers survive archiving") {
     using namespace typiset;
     Stylesheet sheet;
