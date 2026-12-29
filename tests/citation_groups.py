@@ -28,11 +28,15 @@ def locations(doc):
 
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
-    for style in ("numeric", "author-year"):
+    for style, compact in (("numeric", False), ("numeric", True), ("author-year", True)):
+        css = root / "ranges.scss"
+        css.write_text("p { typiset-citation-ranges: compact; }" if compact else "", encoding="utf8")
+        compressed = compact and style == "numeric"
+        expected = order[:-2] + [2] if compressed else order
         md = root / "groups.md"
         md.write_text(source.replace("@cite-style numeric", "@cite-style " + style), encoding="utf8")
         book = root / "groups.typs"
-        subprocess.run([cli, "build", md, book, "--bib", samples / "references.bib"], check=True)
+        subprocess.run([cli, "build", md, book, "--style", css, "--bib", samples / "references.bib"], check=True)
         for size in ("595x842", "240x360"):
             def export(file, *args):
                 path = root / file
@@ -42,7 +46,7 @@ with tempfile.TemporaryDirectory() as temp:
 
             with export("full.pdf") as doc:
                 text = " ".join(" ".join(p.get_text() for p in doc).split())
-                assert ("[1], [2], [3]" if style == "numeric" else
+                assert ("[1]-[3]" if compressed else "[1], [2], [3]" if style == "numeric" else
                         "(Hopper, 1952; Knuth, 1984; Knuth, 1997)") in text, text
                 assert ("[2, pp. 97-99]" if style == "numeric" else
                         "Knuth, 1984, pp. 97-99") in text, text
@@ -54,9 +58,9 @@ with tempfile.TemporaryDirectory() as temp:
                            link["from"].contains((rect.tl + rect.br)/2) and
                            (link["page"], round(link["to"].y, 2)) == targets[1]
                            for link in page.get_links()), rect
-                assert len(targets) == len(order), targets
+                assert len(targets) == len(expected), targets
                 assert len(set(targets)) == 3, targets
-                assert targets == [targets[i] for i in order], targets
+                assert targets == [targets[i] for i in expected], targets
                 for i, (n, y) in enumerate(targets[:3]):
                     hits = doc[n].search_for(titles[i])
                     assert hits and any(-4 < box.y0-y < 65 for box in hits), (targets, hits)

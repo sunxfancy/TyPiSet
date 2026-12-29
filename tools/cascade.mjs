@@ -150,6 +150,7 @@ export function rules(css) {
       const [,key,value,important] = m;
       const alternatives = stack.at(-1);
       check(key !== 'typiset-js' || !alternatives, 'Conditional style hooks are not allowed');
+      check(key !== 'typiset-citation-ranges' || !alternatives, 'Citation ranges must be static');
       check(key !== 'typiset-numbering' || !alternatives, 'Section labels must be static');
       const decl = key === 'typiset-js' ? {key,value} : declaration(key, value);
       for (const bounds of alternatives || [null]) for (const sel of selectors) {
@@ -203,7 +204,8 @@ const properties = [
   {key:'weight', inherit:true},
   {key:'slant', inherit:true},
   {key:'orphans', inherit:true},
-  {key:'widows', inherit:true}
+  {key:'widows', inherit:true},
+  {key:'citationRanges', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -244,6 +246,10 @@ function declaration(k,v) {
   if (k === 'column-gap') {
     const value = lengthInPoints(v);
     if (value >= 0 && value <= 72) return {key:'columnGap',value};
+  }
+  if (k === 'typiset-citation-ranges') {
+    const value = ['none', 'compact'].indexOf(v);
+    if (value >= 0) return {key:'citationRanges',value};
   }
   if (k === 'typiset-numbering') {
     const value = ['decimal', 'upper-roman', 'upper-alpha'].indexOf(v);

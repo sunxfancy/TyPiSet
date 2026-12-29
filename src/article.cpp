@@ -126,6 +126,10 @@ void prepare_article(Document& doc, bool chinese) {
             continue;
         }
         std::string resolved;
+        // Track boundaries before lowering link and emphasis markers. Number
+        // every key even when its label disappears inside a range.
+        int previous = 0;
+        size_t run = 0, first_end = 0, prior_end = 0;
         size_t cursor = 0;
         for (;;) {
             auto start = b.text.find("[@", cursor);
@@ -157,7 +161,42 @@ void prepare_article(Document& doc, bool chinese) {
             }
             resolved.append(b.text, cursor, start - cursor);
             if (!author_year) {
-                resolved += "[" + std::to_string(ids.at(key)) + locator + "]";
+                const int number = ids.at(key);
+                if (b.appearance.citationRanges && locator.empty()) {
+                    const auto prefix = "\x04"
+                                        "bib:" +
+                                        key + "\x05";
+                    const bool styled = start >= 2 && b.text[start - 2] == '\x02';
+                    const size_t skip = styled ? 2 : 0;
+                    const size_t tail = end + 1 + (styled ? 1 : 0);
+                    const size_t length = prefix.size() + skip;
+                    if (start >= length &&
+                        b.text.compare(start - length, prefix.size(), prefix) == 0 &&
+                        tail < b.text.size() && b.text[tail] == '\x06') {
+                        const auto begin = start - length;
+                        if (run && number - previous == 1 && begin == prior_end + 2 &&
+                            b.text.compare(prior_end, 2, ", ") == 0) {
+                            ++run;
+                            if (run >= 3) {
+                                resolved.resize(first_end);
+                                resolved += '-';
+                                resolved.append(b.text, begin, length);
+                            }
+                        } else {
+                            run = 1;
+                        }
+                        previous = number;
+                        prior_end = tail + 1;
+                    } else {
+                        run = 0;
+                    }
+                } else {
+                    run = 0;
+                }
+                resolved += "[" + std::to_string(number) + locator + "]";
+                if (run == 1) {
+                    first_end = resolved.size() + prior_end - (end + 1);
+                }
             }
             cursor = end + 1;
         }

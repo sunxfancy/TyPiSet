@@ -138,7 +138,8 @@ struct CssDeclaration {
         weight,
         slant,
         orphans,
-        widows
+        widows,
+        citationRanges
     };
 
     Property property;
@@ -179,6 +180,7 @@ struct Appearance {
     int runningHead = 0;
     int weight = -1, slant = -1;
     int orphans = 2, widows = 2;
+    int citationRanges = 0;
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
     void append_rule(StyleRule rule);

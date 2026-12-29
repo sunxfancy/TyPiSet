@@ -226,9 +226,10 @@ Stylesheet parse(std::string css) {
                     name != "hyphens" && name != "text-wrap" && name != "text-align" &&
                     name != "column-span" && name != "typiset-running-head" &&
                     name != "typiset-folio" && name != "typiset-numbering" &&
-                    name != "column-gap" && name != "break-before" && name != "break-inside" &&
-                    name != "widows" && name != "orphans" && name != "break-after" &&
-                    name != "float" && name != "typiset-js") {
+                    name != "typiset-citation-ranges" && name != "column-gap" &&
+                    name != "break-before" && name != "break-inside" && name != "widows" &&
+                    name != "orphans" && name != "break-after" && name != "float" &&
+                    name != "typiset-js") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();
@@ -309,6 +310,9 @@ Stylesheet parse(std::string css) {
 
 Stylesheet compile_styles(const fs::path& file) {
     auto src = expand(file);
+    if (src.find_first_not_of(" \t\r\n") == std::string::npos) {
+        return {};
+    }
     std::unique_ptr<Sass_Data_Context, decltype(&sass_delete_data_context)> data(
         sass_make_data_context(sass_copy_c_string(src.c_str())), sass_delete_data_context);
     if (!data) {

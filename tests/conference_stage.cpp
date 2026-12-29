@@ -282,3 +282,22 @@ TEST_CASE("citations: page locators preserve identity and individual linked labe
         CHECK(failed);
     }
 }
+
+TEST_CASE("compact citation ranges retain endpoints and all bibliography entries") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(p {typiset-citation-ranges:compact;} ref {font-weight:bold;})";
+    auto doc = decode(
+        encode(compile("@article\n# Title\nSee [@a;@b;@c;@d] then [@d;@c;@b] and [@a;@b,p. 8;@c].\n"
+                       "@ref a Alpha\n@ref b Beta\n@ref c Gamma\n@ref d Delta",
+                       "",
+                       sheet)));
+    const auto& line = doc.blocks.at(1);
+    CHECK(line.text == "See [1]-[4] then [4], [3], [2] and [1], [2, p. 8], [3].");
+    CHECK(line.links.size() == 8);
+    CHECK(line.links.at(0).target == "bib:a");
+    CHECK(line.links.at(1).target == "bib:d");
+    CHECK(line.appearance.spans.size() == 8);
+    CHECK(doc.blocks.at(4).text == "[2] Beta");
+    CHECK(doc.blocks.at(5).text == "[3] Gamma");
+}
