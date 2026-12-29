@@ -305,6 +305,11 @@ std::string transform(const std::string& input,
         JS_FreeValue(c, result);
         throw std::bad_alloc();
     }
+    if (len > 16 * 1024 * 1024) {
+        JS_FreeCString(c, str);
+        JS_FreeValue(c, result);
+        throw std::runtime_error("expanded document exceeds 16 MiB");
+    }
     std::string out(str, len);
     JS_FreeCString(c, str);
     JS_FreeValue(c, result);

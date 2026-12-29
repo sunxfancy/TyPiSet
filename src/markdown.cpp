@@ -1,5 +1,6 @@
 #include "compiler_internal.hpp"
 #include <algorithm>
+#include <charconv>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -7,38 +8,101 @@
 
 namespace typiset {
 namespace {
+// Parse fixed-arity records without locale-dependent number extraction.
+// A token must be consumed in full, including the last field.
+template <typename... Fields>
+void integers(std::string_view input, const char* expected, Fields&... fields) {
+    auto skip = [&] {
+        while (input.starts_with(' ') || input.starts_with('\t')) {
+            input.remove_prefix(1);
+        }
+    };
+    auto next = [&](int& field) {
+        skip();
+        const auto stop = input.find_first_of(" \t");
+        const auto token = input.substr(0, stop);
+        if (token.empty()) {
+            throw std::runtime_error(expected);
+        }
+        const auto* end = token.data() + token.size();
+        const auto result = std::from_chars(token.data(), end, field);
+        if (result.ec != std::errc{} || result.ptr != end) {
+            throw std::runtime_error(expected);
+        }
+        input.remove_prefix(token.size());
+    };
+    (next(fields), ...);
+    skip();
+    if (!input.empty()) {
+        throw std::runtime_error(expected);
+    }
+}
+
+std::string_view trim(std::string_view text) {
+    const auto first = text.find_first_not_of(" \t");
+    if (first == text.npos) {
+        return {};
+    }
+    return text.substr(first, text.find_last_not_of(" \t") - first + 1);
+}
+
+struct SourceLines {
+    std::string_view rest;
+    size_t number = 0;
+
+    bool next(std::string& line) {
+        if (rest.empty()) {
+            return false;
+        }
+        if (++number > 200000) {
+            throw std::runtime_error("too many expanded lines");
+        }
+        const auto end = rest.find('\n');
+        line.assign(rest.substr(0, end));
+        rest.remove_prefix(end == rest.npos ? rest.size() : end + 1);
+        return true;
+    }
+};
+
 Appearance take_appearance(std::string& line) {
     Appearance look;
     if (line.starts_with('\x1d')) {
         auto end = line.find('\t');
-        std::istringstream fields(line.substr(1, end - 1));
-        if (end == line.npos ||
-            !(fields >> look.size >> look.face >> look.inset >> look.color >> look.firstIndent)) {
-            throw std::runtime_error("invalid style");
+        if (end == line.npos) {
+            throw std::runtime_error("missing style terminator");
         }
+        integers(std::string_view(line).substr(1, end - 1),
+                 "invalid style",
+                 look.size,
+                 look.face,
+                 look.inset,
+                 look.color,
+                 look.firstIndent);
         line.erase(0, end + 1);
     }
     return look;
 }
 
-void read_separator(std::istream& lines, const std::string& line) {
-    std::string sep;
-    if (!std::getline(lines, sep)) {
+void read_separator(SourceLines& lines, size_t columns) {
+    std::string raw;
+    if (!lines.next(raw)) {
         throw std::runtime_error("missing table separator");
     }
-    if (sep.ends_with('\r')) {
-        sep.pop_back();
-    }
-    if (!sep.starts_with('|') || !sep.ends_with('|') || sep.find_first_not_of("-| ") != sep.npos ||
-        std::count(sep.begin(), sep.end(), '|') != std::count(line.begin(), line.end(), '|')) {
+    auto row = trim(raw);
+    if (!row.starts_with('|')) {
         throw std::runtime_error("expected |---|---| table separator");
     }
-    for (size_t pos = 1; pos < sep.size();) {
-        auto end = sep.find('|', pos);
-        if (std::ranges::count(std::string_view(sep).substr(pos, end - pos), '-') < 3) {
-            throw std::runtime_error("invalid table separator");
+    row.remove_prefix(1);
+    for (size_t cell = 0; cell < columns; ++cell) {
+        const auto end = row.find('|');
+        const auto rule = trim(row.substr(0, end));
+        if (end == row.npos || rule.size() < 3 || rule.find_first_not_of('-') != rule.npos) {
+            throw std::runtime_error("invalid table separator in cell " + std::to_string(cell + 1));
         }
-        pos = end + 1;
+        row.remove_prefix(end + 1);
+    }
+    if (!row.empty()) {
+        throw std::runtime_error("too many separator cells");
     }
 }
 
@@ -56,13 +120,21 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
     int y;
     int w;
     int h;
-    std::istringstream settings(options);
-    std::string extra;
-    if (!(settings >> meta.widthPercent >> meta.captionTop >> meta.panelIndex >> meta.panelCount >>
-          x >> y >> w >> h) ||
-        settings >> extra) {
-        throw std::runtime_error("invalid image parameters");
+    int top;
+    integers(options,
+             "invalid image parameters",
+             meta.widthPercent,
+             top,
+             meta.panelIndex,
+             meta.panelCount,
+             x,
+             y,
+             w,
+             h);
+    if (top != 0 && top != 1) {
+        throw std::runtime_error("invalid caption position");
     }
+    meta.captionTop = top;
     b.image = read_figure(root, path, remaining);
     if (x || y || w || h) {
         auto& src = b.image;
@@ -97,7 +169,8 @@ Block parse_component(const std::string& line,
     auto& meta = b.component;
     if (!std::getline(record, type, '\t') || !std::getline(record, meta.command, '\t') ||
         !std::getline(record, meta.anchor, '\t') || !std::getline(record, indent, '\t') ||
-        !std::getline(record, b.text) || indent.size() != 1) {
+        !std::getline(record, b.text) || indent.size() != 1 || indent.front() < '0' ||
+        indent.front() > '9') {
         throw std::runtime_error("invalid component record");
     }
     meta.indent = indent.front() - '0';
@@ -130,114 +203,206 @@ Block parse_component(const std::string& line,
     }
     return b;
 }
+
+enum class Kind {
+    blank,
+    article,
+    page,
+    component,
+    image,
+    table,
+    display,
+    field,
+    heading,
+    paragraph
+};
+
+struct Token {
+    Kind kind;
+    size_t offset = 0;
+};
+
+// The first matching production owns the complete line. Table separators and
+// formula continuations are consumed by their production, never as directives.
+Token classify(std::string_view line, bool article, bool in_table) {
+    if (line.starts_with('\x1e')) {
+        return {Kind::component};
+    }
+    if (trim(line).empty()) {
+        return {Kind::blank};
+    }
+    if (line == "@article" || line == "@article zh-CN") {
+        return {Kind::article};
+    }
+    if (line.starts_with("@page ")) {
+        return {Kind::page};
+    }
+    if (line.starts_with("![")) {
+        const auto split = line.find("](");
+        if (split == line.npos || !line.ends_with(')') || split + 3 >= line.size()) {
+            throw std::runtime_error("expected ![caption](path)");
+        }
+        return {Kind::image, split};
+    }
+    if (line.starts_with('|') && line.ends_with('|')) {
+        const auto pipes = std::ranges::count(line, '|');
+        if (pipes >= 3 || in_table) {
+            return {Kind::table, static_cast<size_t>(pipes - 1)};
+        }
+    }
+    if (line.starts_with("$$") || line.starts_with("\\[")) {
+        return {Kind::display};
+    }
+    if (article && line.starts_with('@')) {
+        return {Kind::field};
+    }
+    const auto level = line.find_first_not_of('#');
+    if (level >= 1 && level <= 6 && level < line.size() &&
+        (line[level] == ' ' || line[level] == '\t')) {
+        return {Kind::heading, level};
+    }
+    return {Kind::paragraph};
+}
+
+std::string read_display(SourceLines& lines, std::string math) {
+    const std::string_view end = math.starts_with("$$") ? "$$" : "\\]";
+    const auto opening = lines.number;
+    std::string next;
+    while (math.size() <= 2 || !math.ends_with(end)) {
+        if (!lines.next(next)) {
+            throw std::runtime_error("unclosed display formula starting on line " +
+                                     std::to_string(opening));
+        }
+        auto content = trim(next);
+        if (math.size() + content.size() + 1 > 8196) {
+            throw std::runtime_error("display formula too long");
+        }
+        math += ' ';
+        math += content;
+    }
+    if (math.size() > 8196) {
+        throw std::runtime_error("display formula too long");
+    }
+    return math;
+}
+
+Profile parse_page(std::string_view line) {
+    Profile page{};
+    integers(line.substr(6),
+             "expected @page width height margin columns size",
+             page.target.width,
+             page.target.height,
+             page.margin,
+             page.columns,
+             page.size);
+    return page;
+}
 } // namespace
 
 Document parse_markdown(const std::string& markdown, const std::filesystem::path& root) {
-    std::istringstream lines(markdown);
+    SourceLines lines{markdown};
     std::string line;
     Document doc;
     bool paragraph = false;
     bool first = true;
-    bool table = false;
+    size_t table_columns = 0;
     bool chinese = false;
     int figure = 0;
     size_t remaining = 8 * 1024 * 1024;
-    while (std::getline(lines, line)) {
-        if (line.ends_with('\r')) {
-            line.pop_back();
-        }
-        auto look = take_appearance(line);
-        if (line.size() < 2 || line.front() != '|' || line.back() != '|') {
-            table = false;
-        }
-        if (line.find_first_not_of(" \t") == std::string::npos) {
-            paragraph = false;
-            continue;
-        }
-        if (first && (line == "@article" || line == "@article zh-CN")) {
-            chinese = line == "@article zh-CN";
-            doc.article = true;
+    try {
+        while (lines.next(line)) {
+            const auto look = take_appearance(line);
+            if (!line.starts_with('\x1e')) {
+                std::ranges::replace(line, '\t', ' ');
+                const auto structural = trim(line);
+                if (structural.starts_with('|') || structural.starts_with('#') ||
+                    structural.starts_with("![") || structural.starts_with("$$") ||
+                    structural.starts_with("\\[")) {
+                    line = std::string(structural);
+                }
+            }
+            const auto token = classify(line, doc.article, table_columns != 0);
+            if (token.kind != Kind::table) {
+                table_columns = 0;
+            }
+            if (token.kind != Kind::paragraph) {
+                paragraph = false;
+            }
+            if (token.kind == Kind::blank) {
+                continue;
+            }
+            if (token.kind == Kind::article && !first) {
+                throw std::runtime_error("misplaced @article");
+            }
             first = false;
-            continue;
-        }
-        first = false;
-        // Only the trusted QuickJS adapter can emit a component record.
-        if (line.starts_with('\x1e')) {
-            auto b = parse_component(line, look, root, remaining, figure);
-            doc.blocks.push_back(std::move(b));
-            paragraph = false;
-            continue;
-        }
-        if (line.starts_with("![") && line.ends_with(')') && line.find("](") != line.npos) {
-            auto at = line.find("](");
-            Block b{0,
-                    (chinese ? "图 " : "Figure ") + std::to_string(++figure) +
-                        (chinese ? "  " : ". ") + line.substr(2, at - 2),
-                    Role::figure};
-            b.image = read_figure(root, line.substr(at + 2, line.size() - at - 3), remaining);
-            doc.blocks.push_back(std::move(b));
-            paragraph = false;
-            continue;
-        }
-        if (line.starts_with('|') && line.ends_with('|') &&
-            std::count(line.begin(), line.end(), '|') >= 3) {
-            if (!table) {
-                read_separator(lines, line);
-            }
-            doc.blocks.push_back({0, line, table ? Role::tableRow : Role::tableHead});
-            table = true;
-            paragraph = false;
-            continue;
-        }
-        if (line.starts_with("$$") || line.starts_with("\\[")) {
-            std::string end = line.starts_with("$$") ? "$$" : "\\]";
-            std::string math = line.substr(0, line.find_last_not_of(" \t") + 1);
-            while (math.size() <= 2 || !math.ends_with(end)) {
-                if (!std::getline(lines, line)) {
-                    throw std::runtime_error("unclosed display formula");
+            switch (token.kind) {
+            case Kind::blank:
+                break;
+            case Kind::article:
+                chinese = line == "@article zh-CN";
+                doc.article = true;
+                break;
+            case Kind::page:
+                if (doc.profiles.size() >= 256) {
+                    throw std::runtime_error("too many page profiles");
                 }
-                if (line.ends_with('\r')) {
-                    line.pop_back();
+                doc.profiles.push_back(parse_page(line));
+                break;
+            case Kind::component:
+                doc.blocks.push_back(parse_component(line, look, root, remaining, figure));
+                break;
+            case Kind::image: {
+                const auto split = token.offset;
+                Block image{0,
+                            (chinese ? "图 " : "Figure ") + std::to_string(++figure) +
+                                (chinese ? "  " : ". ") + line.substr(2, split - 2),
+                            Role::figure};
+                image.image =
+                    read_figure(root, line.substr(split + 2, line.size() - split - 3), remaining);
+                doc.blocks.push_back(std::move(image));
+                break;
+            }
+            case Kind::table: {
+                const auto columns = token.offset;
+                if (columns > 16) {
+                    throw std::runtime_error("too many table columns");
                 }
-                math += " " + line.substr(0, line.find_last_not_of(" \t") + 1);
+                if (table_columns && table_columns != columns) {
+                    throw std::runtime_error("table row has wrong column count");
+                }
+                if (!table_columns) {
+                    read_separator(lines, columns);
+                }
+                doc.blocks.push_back({0, line, table_columns ? Role::tableRow : Role::tableHead});
+                table_columns = columns;
+                break;
             }
-            doc.blocks.push_back({0, math});
-            doc.blocks.back().appearance = look;
-            paragraph = false;
-            continue;
-        }
-        if (doc.article && line.starts_with("@") && !line.starts_with("@page ")) {
-            doc.blocks.push_back({0, line});
-            doc.blocks.back().appearance = look;
-            paragraph = false;
-            continue;
-        }
-        if (line.starts_with("@page ")) {
-            Profile p{};
-            std::istringstream args(line.substr(6));
-            std::string extra;
-            if (!(args >> p.target.width >> p.target.height >> p.margin >> p.columns >> p.size) ||
-                args >> extra) {
-                throw std::runtime_error("expected @page width height margin columns size");
-            }
-            doc.profiles.push_back(p);
-            paragraph = false;
-            continue;
-        }
-        auto n = line.find_first_not_of('#');
-        if (n >= 1 && n <= 6 && n < line.size() && line[n] == ' ') {
-            doc.blocks.push_back({static_cast<int>(n), line.substr(n + 1)});
-            doc.blocks.back().appearance = look;
-            paragraph = false;
-        } else {
-            if (paragraph) {
-                doc.blocks.back().text += " " + line;
-            } else {
-                doc.blocks.push_back({0, line});
+            case Kind::display:
+                doc.blocks.push_back({0, read_display(lines, std::move(line))});
                 doc.blocks.back().appearance = look;
+                break;
+            case Kind::field:
+            case Kind::heading:
+            case Kind::paragraph:
+                if (paragraph) {
+                    doc.blocks.back().text += " " + line;
+                } else {
+                    const auto level = token.offset;
+                    auto text =
+                        level ? std::string(trim(std::string_view(line).substr(level))) : line;
+                    doc.blocks.push_back({static_cast<int>(level), std::move(text)});
+                    doc.blocks.back().appearance = look;
+                }
+                paragraph = token.kind == Kind::paragraph;
+                break;
             }
-            paragraph = true;
+            if (doc.blocks.size() > 100000) {
+                throw std::runtime_error("too many blocks");
+            }
         }
+    } catch (const std::runtime_error& error) {
+        throw std::runtime_error("expanded line " + std::to_string(lines.number) + ": " +
+                                 error.what());
     }
     if (doc.article) {
         prepare_article(doc, chinese);

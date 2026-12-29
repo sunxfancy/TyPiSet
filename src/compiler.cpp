@@ -87,12 +87,33 @@ Document compile(std::string markdown,
     if (markdown.starts_with("\xef\xbb\xbf")) {
         markdown.erase(0, 3);
     }
+    if (markdown.size() > 16 * 1024 * 1024) {
+        throw std::runtime_error("source exceeds 16 MiB");
+    }
     for (size_t pos = 0; pos < markdown.size();) {
         next_utf8(markdown, pos);
     }
-    if (markdown.find_first_of("\x1d\x1e\x02\x03\x04\x05\x06\x07\x08") != std::string::npos) {
-        throw std::runtime_error("reserved input character");
+    // Collapse CRLF and bare CR without touching whitespace inside a DSL body.
+    size_t written = 0;
+    size_t line = 1;
+    for (size_t i = 0; i < markdown.size(); ++i) {
+        char c = markdown[i];
+        if (c == '\r') {
+            if (i + 1 < markdown.size() && markdown[i + 1] == '\n') {
+                ++i;
+            }
+            c = '\n';
+        }
+        if (c == '\n') {
+            if (++line > 200000) {
+                throw std::runtime_error("too many input lines");
+            }
+        } else if (static_cast<unsigned char>(c) < 32 && c != '\t') {
+            throw std::runtime_error("line " + std::to_string(line) + ": reserved input character");
+        }
+        markdown[written++] = c;
     }
+    markdown.resize(written);
     if (non_ascii(markdown) || !sheet.css.empty() || markdown.find('<') != markdown.npos ||
         !script.empty() || !packages.empty() || markdown.find('@') != markdown.npos ||
         markdown.find(":::") != markdown.npos || markdown.find("[#") != markdown.npos) {

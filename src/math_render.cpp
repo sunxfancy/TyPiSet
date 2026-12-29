@@ -302,6 +302,22 @@ MathResult render_math(const std::string& source, bool display) {
     if (source.size() > 8192 || source.find_first_not_of(" \t\r\n") == std::string::npos) {
         throw std::runtime_error("expected 1..8192 characters of TeX");
     }
+    // Bound literal groups before entering the recursive TeX parser.
+    int depth = 0;
+    for (size_t pos = 0; pos < source.size(); ++pos) {
+        if (source[pos] == '\\') {
+            ++pos;
+        } else if (source[pos] == '{') {
+            if (++depth > 64) {
+                throw std::runtime_error("TeX groups nested too deeply");
+            }
+        } else if (source[pos] == '}' && --depth < 0) {
+            throw std::runtime_error("unexpected closing TeX brace");
+        }
+    }
+    if (depth != 0) {
+        throw std::runtime_error("unclosed TeX group");
+    }
     static std::mutex mutex;
     std::lock_guard lock(mutex);
     static const bool initialized = []() {
