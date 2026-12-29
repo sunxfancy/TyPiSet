@@ -4,7 +4,7 @@
 
 The reference links lead to CTAN. The order reflects reuse in papers and implementation dependencies, not a download ranking. Preserve TeX math syntax within the supported subset. Other features use TyPiSet DSLs and Sass. Names in planned rows are proposals.
 
-[Phase 5 Chinese paper](examples/chinese.md) · Next steps include complex shaping and bidirectional layout.
+[Phase 6 multilingual sample](examples/scripts.md)
 
 Each row is one work item. Ship a minimal manuscript, negative parser cases, round-trip tests, both paper and narrow PDFs, reader equality and synchronized documentation. Verify Windows, macOS and Linux separately before marking portability complete. Keep old TYPS inputs readable. JS only runs at build time.
 
@@ -58,3 +58,7 @@ Each row is one work item. Ship a minimal manuscript, negative parser cases, rou
 | 24 | [xcolor](https://ctan.org/pkg/xcolor) | paint | Sass block text color | Vector palettes |
 | 25 | [babel](https://ctan.org/pkg/babel) | language | Chinese labels, Unicode subsets and fallback | Complex shaping and bidi |
 | 26 | [microtype](https://ctan.org/pkg/microtype) | typography | CJK breaks, optical hanging and mixed spacing | Glyph expansion |
+
+## 6 · Fonts and complex scripts
+
+Implemented style matching, cluster shaping, line-level bidi ordering and PDF logical text mapping. Next steps include cluster fallback and CFF support.

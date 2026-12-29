@@ -4,7 +4,7 @@
 
 包名链接指向 CTAN。优先级按论文写作中的复用价值和实现依赖安排，不代表下载量排名。数学公式延续已支持的 TeX 语法，其余能力采用 TyPiSet 的 DSL 和 Sass。规划中的模块名可调整。
 
-[第五阶段中文论文示例](examples/chinese.md) · 下一步验证复杂文字塑形和双向排版。
+[第六阶段多语种样例](examples/scripts.md)
 
 每行作为一个独立工作项。交付时提供最小文稿、错误输入、序列化往返测试、宽窄两版 PDF、独立阅读器一致性验证和中英文文档。旧版 TYPS 应保持可读，JS 只在编译期运行。跨平台完成状态按 Windows、macOS 和 Linux 实测分别记录。
 
@@ -58,3 +58,7 @@
 | 24 | [xcolor](https://ctan.org/pkg/xcolor) | paint | Sass 块级文字颜色 | 绘图调色板 |
 | 25 | [babel](https://ctan.org/pkg/babel) | language | 中文标签、Unicode 字体子集与回退 | 复杂文字塑形与双向排版 |
 | 26 | [microtype](https://ctan.org/pkg/microtype) | typography | 中文禁则、悬挂与中英间距 | 字宽微调 |
+
+## 6 · 字体与复杂文字
+
+已实现真实粗斜体匹配、字形簇塑形、逐行双向排序和 PDF 逻辑文本映射。下一步是按簇选择回退字体和 CFF 支持。

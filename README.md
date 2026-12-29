@@ -8,6 +8,19 @@ TyPiSet is a C++20 document compiler and layout engine. A `.typs` file carries r
 
 **Prototype · 0.1.0** — The sample builds and exports on Windows with MSVC. [CI](.github/workflows/ci.yml) targets Windows, macOS and Linux. The macOS and Linux jobs have yet to be verified. The binary format is experimental.
 
+## Shaping and bidirectional text
+
+The [multilingual paper](examples/scripts.md) uses [Sass](examples/scripts.scss) and six Noto font files. The Windows bundle includes them. For a source build, run `cmake -P tests/fonts.cmake` to download and verify the fonts, then replace `fonts/` below with `test-fonts/`. Configure with `-DTYPISET_SCRIPT_FONTS=test-fonts` to enable script regression tests.
+
+```sh
+typiset build examples/scripts.md scripts.typs --style examples/scripts.scss --font fonts/NotoSerif.ttf --font fonts/NotoSerifSC.ttf --font fonts/NotoSansArabic.ttf --font fonts/NotoSansHebrew.ttf --font fonts/NotoSansDevanagari.ttf --font-italic fonts/NotoSerifItalic.ttf --font-bold fonts/NotoSerif.ttf --font-bold fonts/NotoSerifSC.ttf
+typiset export scripts.typs scripts.pdf --target 300x640 --format pdf
+```
+
+- HarfBuzz applies OpenType substitution and positioning by face, direction and script. Wrapping preserves glyph clusters. SheenBidi 2.6 resolves paragraph levels and the engine reorders each line. Inline math travels as a single object.
+- Repeat `--font-bold` and `--font-italic` to specify ordered style fallbacks. Choose matching static faces. Variable fonts use weights 400 and 700 and italic or slant axes where available. Missing style glyphs fall back to synthetic styling of the regular face. Documents with dedicated style fonts use TYPS v12.
+- PDF uses ToUnicode for ligatures and ActualText for logical bidi lines. Some extractors repeat terminal punctuation. Prefer fonts covering a script and its marks together. Fallback is per character. Mark placement across fonts and joining after forced mid-word breaks remain limited.
+
 ## Chinese papers and Unicode fonts
 
 Use `@article zh-CN` in [Markdown](examples/chinese.md) for Chinese metadata labels, theorem names, captions and cross-references. The [Sass example](examples/chinese.scss) sets heading `color`, first-line `text-indent` (0–100pt) and an optional `@page` binding `gutter` on the left of odd pages and right of even pages. Adjacent Chinese source lines join without an extra space. Wrapping accounts for opening and closing punctuation, short final lines and spacing between Chinese and Latin text.
@@ -20,7 +33,7 @@ typiset export chinese.typs phone.pdf --target 280x540 --format pdf
 
 Run these commands from the Windows bundle root. Source builds can substitute a local [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) path. Repeat `--font` for ordered per-character fallback. Without explicit fonts, the CLI checks `TYPISET_FONT`, then `fonts/NotoSerifSC.ttf` beside the executable, then common system fonts for Chinese input. Configure CMake with `-DTYPISET_TEST_FONT=/path/to/NotoSerifSC.ttf` to enable Chinese integration tests.
 
-HarfBuzz 10.4.0 subsets glyphs at compile time. TYPS v11 stores fonts and advances so the standalone reader can reflow and emit PDF with ToUnicode maps without installed source fonts. Supply TrueType glyf outlines licensed for embedding and subsetting. Collections use the first face, variable weights are pinned to 400 and bold and italic are synthetic. CFF, complex shaping and bidirectional text are unsupported. Math remains vector paths.
+HarfBuzz 10.4.0 subsets glyphs at compile time. TYPS v11 stores fonts and advances so the standalone reader can reflow and emit PDF with ToUnicode maps without installed source fonts. Supply TrueType glyf outlines licensed for embedding and subsetting. Collections use the first face. CFF outlines are unsupported. Math remains vector paths.
 
 ## Try one paper at two sizes
 
@@ -453,7 +466,7 @@ cmake -S . -B build-reader -DTYPISET_READER_ONLY=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build-reader --config Release --parallel 4
 ```
 
-This builds `typiset_engine` and an export-only CLI with no dependency downloads. The reader does not parse TeX or execute scripts. The full compiler still fetches the other pinned dependencies on first configuration.
+This builds `typiset_engine` and an export-only CLI with HarfBuzz and SheenBidi fetched at configure time for offline use. Only the full compiler builds the [vendored MicroTeX sources](third_party/microtex/README.md) for math. The reader does not parse TeX or execute scripts. The full compiler still fetches the other pinned dependencies on first configuration.
 
 ## Architecture
 
@@ -487,5 +500,5 @@ The current implementation performs a full layout per call. Real-time resizing i
 ## Scope
 
 - **Today** — Single-file Markdown subset (ATX headings and paragraphs), UTF-8, embedded TrueType subsets, Courier and Times, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Other inline Markdown is literal text.
-- **Next** — Multi-file projects, compressed resources, complex shaping and bidirectional text.
+- **Next** — Multi-file projects, compressed resources, cluster fallback and CFF outlines.
 - **Publication workflow** — Floating figures and configurable pagination, an interactive reader and HTML/EPUB backends.

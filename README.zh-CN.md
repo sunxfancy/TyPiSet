@@ -8,6 +8,19 @@ TyPiSet 是用 C++20 编写的文档编译器与排版引擎。`.typs` 文件保
 
 **0.1.0 原型**已在 Windows 上用 MSVC 构建并导出示例。[CI 配置](.github/workflows/ci.yml)覆盖 Windows、macOS 和 Linux，后两个平台尚待验证。二进制格式仍可能调整。
 
+## 多语种塑形与双向排版
+
+[多语种示例](examples/scripts.md) 使用 [Sass](examples/scripts.scss) 和六份 Noto 字体。Windows 包已包含这些字体。自行构建时可执行 `cmake -P tests/fonts.cmake` 下载并校验字体，随后将下方命令里的 `fonts/` 换成 `test-fonts/`。配置时传入 `-DTYPISET_SCRIPT_FONTS=test-fonts` 启用相关回归测试。
+
+```sh
+typiset build examples/scripts.md scripts.typs --style examples/scripts.scss --font fonts/NotoSerif.ttf --font fonts/NotoSerifSC.ttf --font fonts/NotoSansArabic.ttf --font fonts/NotoSansHebrew.ttf --font fonts/NotoSansDevanagari.ttf --font-italic fonts/NotoSerifItalic.ttf --font-bold fonts/NotoSerif.ttf --font-bold fonts/NotoSerifSC.ttf
+typiset export scripts.typs scripts.pdf --target 300x640 --format pdf
+```
+
+- HarfBuzz 按字体、方向和文字系统执行 OpenType 字形替换和定位，断行时保持字形簇完整。SheenBidi 2.6 解析段落方向，排版器按行调整视觉顺序。公式作为单个对象参与排序。
+- `--font-bold` 和 `--font-italic` 各自支持多次传入。请为静态字体选择对应字形。可变字体正文字重为 400，粗体为 700，斜体优先使用 ital 或 slnt 轴。样式字体缺字时回退到常规字体并模拟样式。带有专用样式字体的文档使用 TYPS v12。
+- PDF 使用 ToUnicode 表示连字，用 ActualText 保存双向行的逻辑原文。部分提取器可能重复末尾标点。请优先使用完整覆盖目标文字和附标的字体。当前按字符选择字体，跨字体的组合符定位和在单词内强制断行后的连写仍有限制。
+
 ## 中文论文与 Unicode 字体
 
 在 [Markdown 示例](examples/chinese.md) 中用 `@article zh-CN` 切换摘要、关键词、定理、图表和交叉引用的默认标签。[Sass 示例](examples/chinese.scss) 通过 `color` 设置标题颜色，通过 `text-indent` 设置首行缩进（0 至 100pt）。`@page` 的 `gutter` 在奇数页左侧、偶数页右侧预留装订空间。中文相邻行合并时不额外插入空格。断行时考虑成对标点、句末避头、段尾孤字和中英间距。
@@ -20,7 +33,7 @@ typiset export chinese.typs phone.pdf --target 280x540 --format pdf
 
 Windows 分发包附带 [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc)，在包根目录执行上面的命令。自行构建时请把字体路径改成本地文件。可重复传入 `--font`，按顺序逐字符回退。未指定时，含中文的源文件优先使用 `TYPISET_FONT`，随后查找程序旁的 `fonts/NotoSerifSC.ttf` 和常见系统字体。配置 CMake 时传入 `-DTYPISET_TEST_FONT=/path/to/NotoSerifSC.ttf` 可启用中文集成测试。
 
-编译器使用 HarfBuzz 10.4.0，将字形子集和字宽存入 TYPS v11。独立阅读器无需安装原字体即可重排并生成带 ToUnicode 映射的 PDF。请使用允许嵌入和子集化的 TrueType glyf 字体。TTC 只读首个字体，可变字重固定为 400。粗体与斜体由阅读器模拟。暂不支持 CFF、复杂文字塑形和双向排版。数学公式仍按路径绘制。
+编译器使用 HarfBuzz 10.4.0，将字形子集和字宽存入 TYPS v11。独立阅读器无需安装原字体即可重排并生成带 ToUnicode 映射的 PDF。请使用允许嵌入和子集化的 TrueType glyf 字体。TTC 只读首个字体，暂不支持 CFF。数学公式仍按路径绘制。
 
 ## 用同一篇论文生成两种版式
 
@@ -453,7 +466,7 @@ cmake -S . -B build-reader -DTYPISET_READER_ONLY=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build-reader --config Release --parallel 4
 ```
 
-只构建 `typiset_engine` 和仅支持导出的命令行程序，无需下载依赖。阅读端不解析 TeX，也不执行脚本。完整版首次配置时仍会下载其他已锁定版本的依赖。
+只构建 `typiset_engine` 和仅支持导出的命令行程序，首次配置下载 HarfBuzz 和 SheenBidi，构建完成后可离线运行。完整编译器还会编译 [内置的 MicroTeX 源码](third_party/microtex/README.zh-CN.md) 处理数学公式。阅读端不解析 TeX，也不执行脚本。完整版首次配置时仍会下载其他已锁定版本的依赖。
 
 ## 架构
 
@@ -487,5 +500,5 @@ v1、v2、v3 分别支持基础文本、论文语义和公式轮廓。存在公�
 ## 能力范围
 
 - **已实现**　单文件 Markdown 子集（井号标题与段落）、UTF-8、嵌入式 TrueType 子集、Courier 和 Times 字体、1 至 4 栏、宽高各 120 至 20,000 磅。过长单词按字符切分，其余行内 Markdown 标记按原文显示。
-- **下一阶段**　多文件工程、资源压缩、复杂文字塑形及双向排版。
+- **下一阶段**　多文件工程、资源压缩、按字形簇回退及 CFF 支持。
 - **论文出版**　浮动插图、可配置分页约束、交互式阅读器以及 HTML 和 EPUB 输出。
