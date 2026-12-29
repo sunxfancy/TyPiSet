@@ -152,18 +152,22 @@ std::string pdf(const Layout& doc) {
                 } else {
                     throw std::runtime_error("unresolved PDF link");
                 }
-                int baseline = doc.target.height - line.y;
-                const int x1 = std::max(0, line.x + int(std::floor(area.left)));
-                const int x2 = std::min(doc.target.width, line.x + int(std::ceil(area.right)));
-                const int y1 = std::max(0, baseline - (line.size + 3) / 4);
-                const int y2 = std::min(doc.target.height, baseline + line.size);
+                // Preserve shared edges between adjacent links and stay within one em.
+                const auto edge = [&](double offset) {
+                    return static_cast<int>(
+                        std::lround(std::clamp((line.x + offset) * 1000., 0., double(width))));
+                };
+                const int x1 = edge(area.left);
+                const int x2 = edge(area.right);
+                const int baseline = height - line.y * 1000;
+                const int y1 = std::max(0, baseline - line.size * 200);
+                const int y2 = std::min(height, baseline + line.size * 800);
                 if (x1 >= x2 || y1 >= y2) {
                     continue;
                 }
                 annotations += "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [" +
-                               to_string(x1) + " " + (y1 == 0 ? "0" : pageY(y1)) + " " +
-                               decimal(std::min(width, x2 * 1000)) + " " + pageY(y2) + "]" +
-                               action + " >> ";
+                               decimal(x1) + " " + decimal(y1) + " " + decimal(x2) + " " +
+                               decimal(y2) + "]" + action + " >> ";
             }
         }
         if (!annotations.empty()) {

@@ -15,6 +15,11 @@ titles = ["Education", "Literate", "Fundamental"]
 order = [0, 1, 2, 1, 0, 1, 2]
 
 
+def destination_y(box):
+    # XYZ destinations sit two points above the em, links start at 0.8 em ascent.
+    return max(0, box.y0 - box.height * 0.2 - 2)
+
+
 def locations(doc, numeric=True):
     result = []
     first = {}
@@ -28,16 +33,16 @@ def locations(doc, numeric=True):
             # A return annotation covers the numeric marker at an already
             # visited destination, even when it is in the opposite column.
             origin = next((key for key, (_, _, x) in first.items()
-                           if key[0] == page.number and abs(key[1] - box.y0) < 4
+                           if key[0] == page.number and abs(key[1] - destination_y(box)) < 0.1
                            and abs(x - box.x0) < 4), None)
             if not numeric:
                 # The publication year can appear on a continuation line.
                 origin = next((key for key, (n, call, _) in first.items()
-                               if n == dest[0] and abs(call.y0 - dest[1]) < 4
+                               if n == dest[0] and abs(destination_y(call) - dest[1]) < 0.1
                                and abs(call.x0 - link["to"].x) < 4), None)
             if origin is not None:
                 n, call, _ = first[origin]
-                assert dest[0] == n and abs(dest[1] - call.y0) < 4, link
+                assert dest[0] == n and abs(dest[1] - destination_y(call)) < 0.1, link
                 assert abs(link["to"].x - call.x0) < 4
                 assert origin not in returned
                 returned.add(origin)

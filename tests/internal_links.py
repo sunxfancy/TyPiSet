@@ -108,3 +108,22 @@ Repeated[^data].
                 assert len(single[0].get_links()) == 4
             with export(size, "later.pdf", "--page", "2") as single:
                 assert not single[0].get_links()
+
+    source.write_text("""@article
+@page 280 540 18 1 10
+# Study
+
+## Target {#anchor}
+
+[Alpha](#anchor)[Beta](#anchor)
+
+[Gamma](#anchor)[Delta](#anchor)
+""", encoding="utf8")
+    style.write_text("p {font-size:10pt;line-height:11pt;margin-top:0;margin-bottom:0;}", encoding="utf8")
+    subprocess.run([cli, "build", source, book, "--style", style], check=True)
+    with export("280x540", "tight.pdf") as full:
+        page = full[0]
+        assert set(destinations(page)) == {"Alpha", "Beta", "Gamma", "Delta"}
+        boxes = [link["from"] for link in page.get_links()]
+        for i, box in enumerate(boxes):
+            assert all(not box.intersects(other) for other in boxes[:i]), boxes
