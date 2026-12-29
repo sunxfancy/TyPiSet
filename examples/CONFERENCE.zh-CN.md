@@ -232,3 +232,7 @@ typiset export artifacts.typs artifacts.pdf --target 612x792 --format pdf
 软件和数据集使用 `software` 或 `dataset`，可填写 `version` 和 `publisher`。技术报告使用 `techreport`、`institution` 和 `number`。arXiv 预印本可用 `misc`，设置 `archivePrefix={arXiv}` 并在 `eprint` 中写入带版本的编号。在线资源可填写 `url` 和 `urldate`。相同的标准 DOI 和 arXiv 地址只显示一次。机构作者可使用 `organization`。缺少 year 时，date 可写为 YYYY、YYYY-MM 或 YYYY-MM-DD。字段为纯文本，软件、数据集、版本和访问日期标签跟随论文语言。使用 `@article zh-CN` 可生成中文标签。姓名、标题和链接保留原文。
 
 作者年份制中，如果显示的作者标签与年份都相同，则按首次引用顺序添加后缀（a 到 z，之后为 aa）。未引用的条目不参加编号。正文和文末年份后缀一致，页码保持原样。示例先引用 2.1 版，再引用 2.0 版，因此分别显示为 2025a 和 2025b。
+
+### 文末作者姓名
+
+IEEE 样例使用 `reference { typiset-bib-names: initials; }`，ACM 使用 `full`。默认值 `source` 保留经过 BibTeX 文本规范化的原始作者字符串。这个静态属性仅影响导入的文献。用 `de La Cruz, Jean-Paul` 明确姓氏，`Smith, Jr., Anna Maria` 表示姓名后缀，`author = {{Research and Design, Inc.}}` 保留机构全名。可能产生歧义的姓名建议明确用逗号分隔姓和名。仅提供首字母时无法还原全名。可用 `--bib references.bib` 配合两套会议样式表分别编译 `citation-groups.md` 进行比较。

@@ -464,3 +464,25 @@ TEST_CASE("author-year disambiguation uses visible labels and first citation ord
         compile("@article\n@cite-style author-year\n# Title\nSee [@a].", "", {}, {}, {bib});
     CHECK(single.blocks.at(1).text == "See (Lee, 2024).");
 }
+
+TEST_CASE("bibliography names: particles, initials, suffixes and literal organizations") {
+    using namespace typiset;
+    PackageSource bib{
+        "team.bib",
+        R"(@book{a,author={Jean-Paul de La Cruz and Smith, Jr., Anna Maria and {Research and Design, Inc.}},title={Study},year=2025}
+        @book{b,author={de La Cruz, Jean-Paul and Smith, Anna and J. Jones},title={Report},year=2025})",
+        true};
+    for (bool compact : {false, true}) {
+        Stylesheet sheet;
+        sheet.css = compact ? "reference {typiset-bib-names:initials;}"
+                            : "reference {typiset-bib-names:full;}";
+        auto doc = decode(encode(compile(
+            "@article\n@cite-style author-year\n# Title\nSee [@a; @b].", "", sheet, {}, {bib})));
+        CHECK(doc.blocks.at(1).text == "See (de La Cruz et al., 2025a; de La Cruz et al., 2025b).");
+        CHECK(doc.blocks.at(3).text == (compact ? "J.-P. de La Cruz, A. M. Smith, Jr., and "
+                                                  "Research and Design, Inc. (2025a). Study."
+                                                : "Jean-Paul de La Cruz, Anna Maria Smith, Jr., "
+                                                  "and Research and Design, Inc. (2025a). Study."));
+        CHECK(doc.blocks.at(4).text.find("2025b") != std::string::npos);
+    }
+}

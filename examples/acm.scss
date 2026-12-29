@@ -1,5 +1,6 @@
 @use "conference" with ($body: 9pt, $inset: 54pt, $title: 18pt, $indent: 9pt);
 @include conference.paper;
+reference { typiset-bib-names: full; }
 
 @page reading { @include conference.page(540pt, 720pt, 48pt 54pt 60pt, 1, 11pt); }
 

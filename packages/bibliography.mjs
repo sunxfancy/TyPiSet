@@ -63,10 +63,38 @@ export function readBib(source) {
       const person = raw.slice(from, end).trim();
       const name = plain(person);
       if (!name) fail('Empty author name');
-      const family = person.startsWith('{') && person.endsWith('}') ? name :
-        name.includes(',') ? name.split(',')[0].trim() : name.split(' ').pop();
-      if (!family) fail('Missing family name');
-      result.push(family);
+      // Split only outside protected name parts. An entire braced name
+      // is literal, including commas and the conjunction "and".
+      function splitOutside(separator) {
+        const parts=[''];
+        let level=0;
+        for(const ch of person) {
+          if(ch==='{')++level;
+          if(ch==='}')--level;
+          if(ch===separator && !level)parts.push('');
+          else parts[parts.length-1]+=ch;
+        }
+        return parts;
+      }
+      const fields=splitOutside(',');
+      if(fields.length>3 || fields.some(field=>!plain(field)))fail('Invalid author name');
+      let family, given='', suffix='';
+      if(fields.length>1) {
+        family=plain(fields[0]);
+        given=plain(fields.at(-1));
+        if(fields.length===3)suffix=plain(fields[1]);
+      } else {
+        const parts=splitOutside(' ');
+        let split=parts.length-1;
+        for(let i=0;i<split;++i) {
+          const c=parts[i][0];
+          if(c!==c.toUpperCase()) { split=i; break; }
+        }
+        family=plain(parts.slice(split).join(' '));
+        given=plain(parts.slice(0,split).join(' '));
+      }
+      if(!family)fail('Missing family name');
+      result.push({family,given,suffix});
     }
     for (let i = 0; i < raw.length; ++i) {
       if (raw[i] === '\\') ++i;
@@ -117,14 +145,33 @@ export function readBib(source) {
     for (const required of ['author', 'title', 'year'])
       if (!fields[required]) fail('Missing ' + required + ' in ' + key);
     if (!/^\d{4}$/.test(fields.year)) fail('Expected four-digit year in ' + key);
-    const record = {...fields, type, key, familyNames:names(authors)};
+    const people=names(authors);
+    const record = {...fields, type, key, people, familyNames:people.map(p=>p.family)};
     records.push(record);
     spaces();
   }
   return records;
 }
 
-export function formatBib(r, chinese = false) {
+function authorText(r, chinese, mode) {
+  if(!mode)return r.author;
+  const names=r.people.map(({given,family,suffix})=>{
+    if(mode===1 && given) {
+      given=given.split(' ').map(word=>word.split('-').map(part=>{
+        if(!part)return '';
+        if(/^(?:[A-Z]\.)+$/.test(part))return part;
+        const first=String.fromCodePoint(part.codePointAt(0));
+        return first.toLowerCase()===first.toUpperCase() ? part : first+'.';
+      }).join('-')).join(' ');
+    }
+    return (given ? given+' ' : '')+family+(suffix ? ', '+suffix : '');
+  });
+  if(chinese)return names.join('、');
+  if(names.length<3)return names.join(' and ');
+  return names.slice(0,-1).join(', ')+', and '+names.at(-1);
+}
+
+export function formatBib(r, chinese = false, mode = 0) {
   const journal = [r.journal, r.volume && r.volume + (r.number ? '(' + r.number + ')' : '')]
     .filter(Boolean).join(' ');
   const venue = r.type === 'article' ? journal :
@@ -150,7 +197,7 @@ export function formatBib(r, chinese = false) {
   else if (r.eprint) links.push([archive, r.eprint].filter(Boolean).join(' '));
   if (r.url && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi))
     links.push(r.url);
-  return [r.author + ' (' + r.year + ')' + words.stop, sentence(r.title), sentence(details),
+  return [authorText(r,chinese,mode) + ' (' + r.year + ')' + words.stop, sentence(r.title), sentence(details),
           sentence(r.note), ...links, r.urldate && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
     .filter(Boolean).join(' ');
 }

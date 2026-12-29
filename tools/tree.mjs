@@ -287,6 +287,11 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   const nodes=[];
   function apply(n) {
     compute(n,list);
+    if(n.tag==='reference' && n.style.bibNames && bibliography.has(n.attrs.ref)) {
+      const record=bibliography.get(n.attrs.ref);
+      const year=record.year+(works.get(record.key)?.suffix || '');
+      n.text=formatBib({...record,year},chinese,n.style.bibNames);
+    }
     n.nodeId=nodes.length;
     nodes.push([n.parent?.nodeId ?? 0,n.tag,n.text,+n.inline,
                 Object.entries(n.attrs).flat(),styleFields(n)]);

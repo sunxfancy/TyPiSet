@@ -153,6 +153,7 @@ export function rules(css) {
       const alternatives = stack.at(-1);
       check(key !== 'typiset-js' || !alternatives, 'Conditional style hooks are not allowed');
       check(key !== 'typiset-citation-ranges' || !alternatives, 'Citation ranges must be static');
+      check(key !== 'typiset-bib-names' || !alternatives, 'Bibliography names must be static');
       check(key !== 'typiset-numbering' || !alternatives, 'Section labels must be static');
       const decl = key === 'typiset-js' ? {key,value} : declaration(key, value);
       for (const bounds of alternatives || [null]) for (const sel of selectors) {
@@ -209,7 +210,8 @@ const properties = [
   {key:'widows', inherit:true},
   {key:'citationRanges', inherit:true},
   {key:'lineNumbers', inherit:false},
-  {key:'hangingIndent', inherit:true}
+  {key:'hangingIndent', inherit:true},
+  {key:'bibNames', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -258,6 +260,10 @@ function declaration(k,v) {
   if (k === 'typiset-citation-ranges') {
     const value = ['none', 'compact'].indexOf(v);
     if (value >= 0) return {key:'citationRanges',value};
+  }
+  if (k === 'typiset-bib-names') {
+    const value = ['source', 'initials', 'full'].indexOf(v);
+    if (value >= 0) return {key:'bibNames',value};
   }
   if (k === 'typiset-numbering') {
     const value = ['decimal', 'upper-roman', 'upper-alpha', 'none', 'appendix'].indexOf(v);
