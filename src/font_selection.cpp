@@ -40,6 +40,9 @@ void embed_fonts(Document& doc,
             auto face = span != b.appearance.spans.end() && int(pos) >= span->start
                             ? Face(span->face)
                             : base;
+            if (face == Face::boldItalic) {
+                face = italic_fonts.empty() ? Face::bold : Face::italic;
+            }
             std::vector<unsigned> cluster;
             while (pos < end) {
                 auto cp = next_utf8(b.text, pos);

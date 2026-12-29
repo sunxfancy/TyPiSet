@@ -134,7 +134,9 @@ struct CssDeclaration {
         breakAfter,
         floating,
         hyphens,
-        runningHead
+        runningHead,
+        weight,
+        slant
     };
 
     Property property;
@@ -173,6 +175,7 @@ struct Appearance {
     int floating = 0;
     int hyphens = 0;
     int runningHead = 0;
+    int weight = -1, slant = -1;
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
     void append_rule(StyleRule rule);
@@ -220,7 +223,7 @@ struct Document {
     bool article = false;
     std::vector<FontResource> fonts;
 };
-enum class Face { mono, roman, bold, italic };
+enum class Face { mono, roman, bold, italic, boldItalic };
 
 struct Run {
     double offset, scale;

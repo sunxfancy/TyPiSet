@@ -100,7 +100,8 @@ const FontGlyph* lookup_glyph(const FontResource& font, unsigned cp) {
 // Try a whole grapheme in the requested style before regular faces.
 // A missing common face preserves per-character fallback for older subsets.
 int cluster_font(const Fonts& fonts, Face face, std::string_view text) {
-    for (int style : {int(face), 0}) {
+    for (int style :
+         {face == Face::boldItalic ? 3 : int(face), face == Face::boldItalic ? 2 : 0, 0}) {
         if (style == 1) {
             continue;
         }
@@ -178,7 +179,9 @@ std::vector<Unit> decode_units(const Block& b, Face face, const std::vector<Font
         // Soft hyphens need the real fallback face and width of a visible hyphen.
         const unsigned lookup = cp == 0xad ? '-' : cp;
         bool found = false;
-        for (int style : {int(current), 0}) {
+        for (int style : {current == Face::boldItalic ? 3 : int(current),
+                          current == Face::boldItalic ? 2 : 0,
+                          0}) {
             if (style == 1) {
                 continue;
             }
@@ -533,7 +536,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                     line.runs.push_back({pen + g.x * size / 1000.,
                                          0,
                                          first ? std::string(literal) : std::string{},
-                                         fonts[u.font].style ? int(Face::roman) : int(u.face),
+                                         int(u.face),
                                          u.font,
                                          g.gid,
                                          g.y * size / 1000.,

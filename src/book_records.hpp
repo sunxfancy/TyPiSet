@@ -199,7 +199,7 @@ class Record {
                     l.anchor,
                     l.color,
                     l.bidi);
-            require(face <= 3 && l.size >= 0 && l.size <= 20000 && l.x >= -1000000 &&
+            require(face <= 4 && l.size >= 0 && l.size <= 20000 && l.x >= -1000000 &&
                     l.x <= 1000000 && l.y >= -1000000 && l.y <= 1000000);
             l.face = static_cast<Face>(face);
             auto& im = l.image;
@@ -212,14 +212,19 @@ class Record {
                 // Bit 2 of the face word identifies a layout-only hyphen.
                 constexpr int discretionary = 4;
                 if (!reading) {
-                    require(r.face >= 0 && r.face <= 3);
+                    require(r.face >= 0 && r.face <= 4);
                 }
-                int flags = r.face | (r.discretionaryHyphen ? discretionary : 0);
+                // Bit 2 is already used by older archives, so encode face 4 in bit 3.
+                int flags =
+                    (r.face == 4 ? 8 : r.face) | (r.discretionaryHyphen ? discretionary : 0);
                 (*this)(r.offset, r.scale, r.content, flags, r.font, r.gid, r.rise, r.advance);
                 r.discretionaryHyphen = (flags & discretionary) != 0;
                 r.face = flags & ~discretionary;
+                if (r.face == 8) {
+                    r.face = 4;
+                }
                 require(!r.discretionaryHyphen || (r.scale == 0 && !r.gid && r.content == "-"));
-                require(r.face >= 0 && r.face <= 3 && r.font >= -1 && r.font < 16 &&
+                require(r.face >= 0 && r.face <= 4 && r.font >= -1 && r.font < 16 &&
                         r.gid <= 65535 && r.advance >= -1000000 && r.advance <= 1000000);
                 // Vector runs are embedded as graphics operators by the PDF backend.
                 if (r.scale != 0) {

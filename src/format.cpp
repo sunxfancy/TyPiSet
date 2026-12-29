@@ -97,7 +97,7 @@ struct PropertySpec {
 
 constexpr PropertySpec property_specs[] = {
     {CssDeclaration::size, &Appearance::size, 6, 72, 0},
-    {CssDeclaration::face, &Appearance::face, 1, 3, 0},
+    {CssDeclaration::face, &Appearance::face, 1, 4, 0},
     {CssDeclaration::inset, &Appearance::inset, 0, 256, 0},
     {CssDeclaration::color, &Appearance::color, 0, 0xffffff, -1},
     {CssDeclaration::first_indent, &Appearance::firstIndent, 0, 100, 0},
@@ -116,6 +116,8 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::floating, &Appearance::floating, 0, 3, 0},
     {CssDeclaration::hyphens, &Appearance::hyphens, 0, 1, 0},
     {CssDeclaration::runningHead, &Appearance::runningHead, 0, 2, 0},
+    {CssDeclaration::weight, &Appearance::weight, 0, 1, -1},
+    {CssDeclaration::slant, &Appearance::slant, 0, 1, -1},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {
@@ -178,6 +180,17 @@ Appearance Appearance::resolved(Target target) const {
         if (r.condition.matches(target)) {
             style.*checked_property(r.declaration).slot = r.declaration.value;
         }
+    }
+    if (style.weight >= 0 || style.slant >= 0) {
+        int bits = style.face ? style.face - 1 : 0;
+        if (style.weight >= 0) {
+            bits = (bits & 2) | style.weight;
+        }
+        if (style.slant >= 0) {
+            bits = (bits & 1) | (style.slant << 1);
+        }
+        style.face = bits + 1;
+        style.weight = style.slant = -1;
     }
     return style;
 }
@@ -279,7 +292,7 @@ void validate(const Document& d) {
         int prev = 0;
         for (auto span : a.spans) {
             if (span.start < prev || span.end <= span.start || span.end > int(b.text.size()) ||
-                span.face < 1 || span.face > 3) {
+                span.face < 1 || span.face > 4) {
                 throw std::runtime_error("invalid inline style");
             }
             prev = span.end;

@@ -44,7 +44,8 @@ std::string pdf(const Layout& doc) {
         "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding "
         "/WinAnsiEncoding >>",
         "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding "
-        "/WinAnsiEncoding >>"};
+        "/WinAnsiEncoding >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic /Encoding /WinAnsiEncoding >>"};
     std::vector<pdf_fonts::Coverage> coverage(doc.fonts.size());
     for (const auto& page : doc.pages) {
         for (const auto& line : page) {
@@ -99,8 +100,8 @@ std::string pdf(const Layout& doc) {
         page_id += 2 + images;
     }
     std::string kids;
-    static constexpr const char* names[] = {"F", "R", "B", "I"};
-    bool used[4]{};
+    static constexpr const char* names[] = {"F", "R", "B", "I", "BI"};
+    bool used[5]{};
     for (auto& page : doc.pages) {
         auto id = objects.size() + 1;
         kids += to_string(id) + " 0 R ";
@@ -157,7 +158,7 @@ std::string pdf(const Layout& doc) {
         }
         auto page_slot = objects.size();
         objects.emplace_back();
-        bool local[4]{};
+        bool local[5]{};
         std::string stream;
         if (dy) {
             stream = "1 0 0 1 0 " + decimal(dy) + " cm\n";
@@ -189,7 +190,7 @@ std::string pdf(const Layout& doc) {
             auto text = [&](double offset, const std::string& fragment, int face = 0) {
                 stream += "BT /";
                 const auto slot = face ? face : static_cast<int>(line.face);
-                if (slot < 0 || slot >= 4) {
+                if (slot < 0 || slot >= 5) {
                     throw std::runtime_error("invalid PDF font face");
                 }
                 used[slot] = local[slot] = true;
@@ -283,7 +284,7 @@ std::string pdf(const Layout& doc) {
         objects.push_back("<< /Length " + to_string(stream.size()) + " >>\nstream\n" + stream +
                           "endstream");
         std::string base_fonts;
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 5; ++i) {
             if (local[i]) {
                 base_fonts += " /" + std::string(names[i]) + " " + to_string(i + 3) + " 0 R";
             }
@@ -296,7 +297,7 @@ std::string pdf(const Layout& doc) {
             objects.push_back(std::move(image));
         }
     }
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 5; ++i) {
         if (!used[i]) {
             objects[2 + i] = "null";
         }

@@ -93,3 +93,28 @@ TEST_CASE("css: inherited leading follows actual font sizes without cumulative r
         CHECK(phone.at(phone.size() - 2).y - phone.at(phone.size() - 3).y == 15);
     }
 }
+
+TEST_CASE("css: font weight and style cascade independently across media and inline labels") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(document {font-weight:bold;}
+      p {font-style:italic;}
+      p:nth-of-type(2){font-style:normal;}
+      p:nth-of-type(3){font-style:italic; font-weight:bold;}
+      term {font-style:italic;}
+      @media(max-width:360pt){document{font-weight:normal;}p:nth-of-type(3){font-style:normal;}})";
+    auto ir = compile_ir("First\n\nSecond <term>word</term>\n\nThird", "", sheet);
+    auto doc = lower_ir(ir);
+    for (const auto& restored :
+         {doc, decode(encode(doc)), decode(encode_book(ir, doc, {{420, 500}}))}) {
+        const auto& blocks = restored.blocks;
+        CHECK(blocks.at(0).appearance.resolved({420, 500}).face == 4);
+        CHECK(blocks.at(0).appearance.resolved({320, 500}).face == 3);
+        CHECK(blocks.at(1).appearance.face == 2);
+        CHECK(blocks.at(1).appearance.spans.at(0).face == 4);
+        CHECK(blocks.at(2).appearance.resolved({320, 500}).face == 2);
+        const auto page = layout(restored, {420, 500});
+        CHECK(page.pages[0][0].face == Face::boldItalic);
+        CHECK(pdf(page).find("/Times-BoldItalic") != std::string::npos);
+    }
+}

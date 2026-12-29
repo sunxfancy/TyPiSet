@@ -199,7 +199,9 @@ const properties = [
   {key:'breakAfter', inherit:false},
   {key:'floating', inherit:false},
   {key:'hyphens', inherit:true},
-  {key:'runningHead', inherit:false}
+  {key:'runningHead', inherit:false},
+  {key:'weight', inherit:true},
+  {key:'slant', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -262,9 +264,9 @@ function declaration(k,v) {
     if (value >= 0) return {key:'balance',value};
   }
   if (k === 'font-weight' && ['normal','bold'].includes(v))
-    return {key:'face',value:v === 'bold' ? 2 : 1};
+    return {key:'face',axis:'weight',value:v === 'bold' ? 1 : 0};
   if (k === 'font-style' && ['italic','normal'].includes(v))
-    return {key:'face',value:v === 'italic' ? 3 : 1};
+    return {key:'face',axis:'slant',value:v === 'italic' ? 1 : 0};
   if (k === 'color') return {key:'color',value:textColor(v)};
   if (k === 'line-height') {
     if (v === 'normal') return {key:'lineHeight',value:0};
@@ -299,8 +301,12 @@ export function compute(n,list) {
       pending.push(rule);
     } else {
       // A stronger unconditional declaration shadows every earlier candidate.
-      style[key] = value;
-      pending = pending.filter(r => r.key !== key);
+      if (rule.axis) {
+        // Faces 1..4 encode the independent weight and slant bits plus one.
+        const bits = (style.face || 1) - 1;
+        style.face = 1 + (rule.axis === 'weight' ? (bits & 2) | value : (bits & 1) | (value << 1));
+      } else style[key] = value;
+      pending = pending.filter(r => r.key !== key || r.axis !== rule.axis);
     }
   }
   let name;
@@ -329,7 +335,7 @@ export function styleFields(n) {
     if (Object.hasOwn(n.style,key))
       fields.push(0,20000,0,20000,id,n.style[key]);
   }
-  for (const {bounds,key,value} of n.pending)
-    fields.push(...bounds,byKey.get(key).id,value);
+  for (const {bounds,key,value,axis} of n.pending)
+    fields.push(...bounds,byKey.get(axis || key).id,value);
   return fields;
 }
