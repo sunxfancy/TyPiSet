@@ -56,8 +56,9 @@ std::string expand(const fs::path& file) {
     std::string settings;
     std::istringstream stream(args);
     for (std::string arg; std::getline(stream, arg, ',');) {
-        if (!std::regex_match(arg,
-                              std::regex(R"(\s*\$[\w-]+\s*:\s*[-+]?\d+(?:\.\d+)?(?:pt|pc|px|in|mm|cm)?\s*)"))) {
+        if (!std::regex_match(
+                arg,
+                std::regex(R"(\s*\$[\w-]+\s*:\s*[-+]?\d+(?:\.\d+)?(?:pt|pc|px|in|mm|cm)?\s*)"))) {
             throw std::runtime_error("expected numeric @use parameter");
         }
         settings += arg + ";\n";
@@ -100,7 +101,9 @@ Stylesheet parse(std::string css) {
                 if (name != "font-size" && name != "font-style" && name != "font-weight" &&
                     name != "margin-left" && name != "color" && name != "text-indent" &&
                     name != "margin-top" && name != "margin-bottom" && name != "line-height" &&
-                    name != "text-wrap" && name != "typiset-js") {
+                    name != "text-wrap" && name != "text-align" && name != "column-span" &&
+                    name != "typiset-folio" && name != "typiset-numbering" &&
+                    name != "column-gap" && name != "typiset-js") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();

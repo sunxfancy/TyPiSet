@@ -5,6 +5,33 @@
 #include "compiler_internal.hpp"
 
 namespace typiset {
+static std::string roman_section(int n) {
+    if (n < 1 || n > 3999) {
+        throw std::runtime_error("Roman section number outside 1..3999");
+    }
+    std::string result;
+    constexpr std::pair<int, const char*> values[] = {{1000, "M"},
+                                                      {900, "CM"},
+                                                      {500, "D"},
+                                                      {400, "CD"},
+                                                      {100, "C"},
+                                                      {90, "XC"},
+                                                      {50, "L"},
+                                                      {40, "XL"},
+                                                      {10, "X"},
+                                                      {9, "IX"},
+                                                      {5, "V"},
+                                                      {4, "IV"},
+                                                      {1, "I"}};
+    for (auto [value, digits] : values) {
+        while (n >= value) {
+            result += digits;
+            n -= value;
+        }
+    }
+    return result;
+}
+
 void prepare_article(Document& doc, bool chinese) {
     auto& blocks = doc.blocks;
     bool author_year = !blocks.empty() && blocks.front().text == "@cite-style author-year" &&
@@ -67,6 +94,9 @@ void prepare_article(Document& doc, bool chinese) {
                 std::string label;
                 for (int i = 2; i <= b.level; ++i) {
                     label += (i == 2 ? "" : ".") + std::to_string(counter[i]);
+                }
+                if (b.appearance.sectionLabel && b.level == 2) {
+                    label = roman_section(counter[2]) + ".";
                 }
                 b.text = label + "   " + b.text;
             }

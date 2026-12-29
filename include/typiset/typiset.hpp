@@ -91,7 +91,13 @@ struct CssDeclaration {
         first_indent,
         line_height,
         margin_top,
-        margin_bottom, balance
+        margin_bottom,
+        balance,
+        alignment,
+        columnSpan,
+        folio,
+        sectionLabel,
+        columnGap
     };
 
     Property property;
@@ -114,8 +120,16 @@ struct Appearance {
     int lineHeight = -1, marginTop = -1, marginBottom = -1;
 
     int balance = 0;
+    int alignment = 0;
+    int columnSpan = 0;
+    int folio = 0;
+    int sectionLabel = 0;
+    int columnGap = -1;
+
     std::size_t wire_rule_count() const {
-        return rules.size() + (lineHeight != -1) + (marginTop != -1) + (marginBottom != -1) + (balance != 0);
+        return rules.size() + (lineHeight != -1) + (marginTop != -1) + (marginBottom != -1) +
+               (balance != 0) + (alignment != 0) + (columnSpan != 0) + (folio != 0) +
+               (sectionLabel != 0) + (columnGap != -1);
     }
 
     std::vector<StyleRule> wire_rules() const;

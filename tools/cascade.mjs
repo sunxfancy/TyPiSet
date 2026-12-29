@@ -150,6 +150,7 @@ export function rules(css) {
       const [,key,value,important] = m;
       const alternatives = stack.at(-1);
       check(key !== 'typiset-js' || !alternatives, 'Conditional style hooks are not allowed');
+      check(key !== 'typiset-numbering' || !alternatives, 'Section labels must be static');
       const decl = key === 'typiset-js' ? {key,value} : declaration(key, value);
       for (const bounds of alternatives || [null]) for (const sel of selectors) {
         check(list.length < 4096, 'Too many CSS declarations');
@@ -187,7 +188,12 @@ const properties = [
   {key:'lineHeight', name:'line-height', min:1, max:256, inherit:true},
   {key:'marginTop', name:'margin-top', min:0, max:256},
   {key:'marginBottom', name:'margin-bottom', min:0, max:256},
-  {key:'balance', inherit:true}
+  {key:'balance', inherit:true},
+  {key:'alignment', inherit:true},
+  {key:'columnSpan', inherit:false},
+  {key:'folio', inherit:false},
+  {key:'sectionLabel', inherit:false},
+  {key:'columnGap', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -201,6 +207,26 @@ function lengthInPoints(value) {
 }
 
 function declaration(k,v) {
+  if (k === 'column-gap') {
+    const value = lengthInPoints(v);
+    if (value >= 0 && value <= 72) return {key:'columnGap',value};
+  }
+  if (k === 'typiset-numbering') {
+    const value = ['decimal', 'upper-roman'].indexOf(v);
+    if (value >= 0) return {key:'sectionLabel',value};
+  }
+  if (k === 'typiset-folio') {
+    const value = ['auto', 'none'].indexOf(v);
+    if (value >= 0) return {key:'folio',value};
+  }
+  if (k === 'column-span') {
+    const value = ['auto', 'none', 'all'].indexOf(v);
+    if (value >= 0) return {key:'columnSpan',value};
+  }
+  if (k === 'text-align') {
+    const value = ['auto', 'left', 'center'].indexOf(v);
+    if (value >= 0) return {key:'alignment',value};
+  }
   if (k === 'text-wrap') {
     const value = ['auto', 'balance'].indexOf(v);
     if (value >= 0) return {key:'balance',value};

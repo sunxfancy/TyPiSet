@@ -46,7 +46,9 @@ using Fonts = std::vector<FontResource>;
 
 std::vector<Box> wrap(
     const Block& b, int width, int base, const Fonts& fonts, bool bold = false, bool cell = false) {
-    const bool centered = b.level == 1 || b.role == Role::author || b.role == Role::affiliation;
+    const bool centered = b.appearance.alignment == 2 ||
+                          (!b.appearance.alignment &&
+                           (b.level == 1 || b.role == Role::author || b.role == Role::affiliation));
     const bool ref = b.role == Role::reference;
     const auto face = b.appearance.face ? Face(b.appearance.face)
                       : (bold || b.level || b.component.style == NodeStyle::heading) ? Face::bold
@@ -191,7 +193,8 @@ std::vector<Box> wrap(
         }
         auto spaces = std::count(s.begin(), s.end(), ' ');
         double extra = 0;
-        if (!centered && !b.level && !ref && start < text.size() && spaces) {
+        if (!centered && b.appearance.alignment != 1 && !b.level && !ref && start < text.size() &&
+            spaces) {
             extra = glue.adjustment(limit - used, static_cast<int>(spaces));
         }
         if (centered) {
@@ -609,20 +612,22 @@ std::vector<Box> panel_rows(const Document& doc, size_t start, int width, int ba
     return rows;
 }
 
-constexpr int column_gap = 16;
-
 struct PageGeometry {
     Profile profile;
     int content_width;
+    int column_gap;
     int column_width;
     int bottom;
     int available_height;
 
-    explicit PageGeometry(Profile p)
-        : profile(p), content_width(p.target.width - 2 * p.margin - p.gutter),
+    PageGeometry(Profile p, int gap)
+        : profile(p), content_width(p.target.width - 2 * p.margin - p.gutter), column_gap(gap),
           column_width((content_width - column_gap * (p.columns - 1)) / p.columns),
           bottom(p.target.height - std::max(p.margin, p.size * 2)),
           available_height(bottom - p.margin) {
+        if (column_width < 1) {
+            throw std::runtime_error("column gap exceeds page width");
+        }
         if (available_height < p.size * 3) {
             throw std::runtime_error("article page too short");
         }
@@ -656,11 +661,8 @@ int balanced_height(const flow::VBox& body, size_t at, int capacity, int columns
     return capacity;
 }
 
-void place_front_matter(const std::vector<Box>& rows,
-                        const PageGeometry& page,
-                        Layout& result,
-                        int& top,
-                        int& after) {
+void place_front_matter(
+    const std::vector<Box>& rows, const PageGeometry& page, Layout& result, int& top, int& after) {
     for (auto& row : rows) {
         if (row.height > page.available_height) {
             throw std::runtime_error("front matter too tall");
@@ -696,7 +698,7 @@ void paginate(const flow::VBox& body, const PageGeometry& page, Layout& result, 
             body.place(result.pages.back(),
                        at,
                        end,
-                       page.left(result.pages.size()) + c * (page.column_width + column_gap),
+                       page.left(result.pages.size()) + c * (page.column_width + page.column_gap),
                        top);
             at = end;
         }
@@ -734,7 +736,11 @@ static const Block& resolve_style(const Block& source, Target target, Block& scr
 }
 
 Layout typeset(const Document& doc, Profile profile) {
-    const PageGeometry page(profile);
+    // A paper has one title. Its resolved settings govern the entire page sequence.
+    const auto title = doc.article && !doc.blocks.empty()
+                           ? doc.blocks.front().appearance.resolved(profile.target)
+                           : Appearance{};
+    const PageGeometry page(profile, title.columnGap < 0 ? 16 : title.columnGap);
     Layout result{profile.target, {{}}, doc.fonts};
     int top = profile.margin;
     int after = 0;
@@ -745,6 +751,15 @@ Layout typeset(const Document& doc, Profile profile) {
         const auto& block = resolve_style(doc.blocks[index], profile.target, scratch);
         bool front =
             block.level == 1 || (block.role > Role::normal && block.role < Role::reference);
+        if (block.role == Role::abstract || block.role == Role::keywords) {
+            if (block.appearance.columnSpan == 1) {
+                front = false;
+            }
+            // Never reorder a full-width keyword line ahead of an in-column abstract.
+            if (body.size()) {
+                front = false;
+            }
+        }
         if (block.component.style == NodeStyle::aligned) {
             auto end = index + 1;
             while (end < doc.blocks.size() &&
@@ -820,7 +835,9 @@ Layout typeset(const Document& doc, Profile profile) {
     } else {
         paginate(body, page, result, top + gap);
     }
-    add_page_numbers(result, profile);
+    if (!title.folio) {
+        add_page_numbers(result, profile);
+    }
     return result;
 }
 } // namespace typiset

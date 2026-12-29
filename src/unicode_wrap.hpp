@@ -349,7 +349,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             inset = std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
         }
         const double limit = width - inset;
-        const bool justify = !code && !centered && !ref && !b.level;
+        const bool justify = b.appearance.alignment != 1 && !code && !centered && !ref && !b.level;
         auto tracking = [&](size_t i) {
             return i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1 : 0.;
         };
