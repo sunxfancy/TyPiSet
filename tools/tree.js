@@ -94,7 +94,7 @@
     }
     return out;
   }
-  globalThis.__tree=(parts,labels,css,citationStyle,bibliography)=>{
+  globalThis.__tree=(parts,labels,css,citationStyle,bibliography,chinese=false)=>{
     const list=rules(css), rows=[], ids=new Set(labels.keys());
     function add(parent,tag,attributes={},text='',inline=false){
       const n={tag,attrs:attributes,parent,text,inline,counts:new Map(),children:[],index:1,ordinal:1};
@@ -108,7 +108,7 @@
     const root=add(null,'document');
     let table=false;let parent=root, para=null, group, env, display='';
     const stack=[], destinations=new Set();
-    const article=parts.find(p=>p.text.trim())?.text==='@article';
+    const article=chinese||parts.find(p=>p.text.trim())?.text==='@article';
     function destination(n){
       if(!n||!n.attrs.id||!/^[-\w:.]{1,96}$/.test(n.attrs.id))return '';
       const id=n.attrs.id;
@@ -222,7 +222,7 @@
         (all,sigil,id,target,tag,args,value)=>{
           if(!id&&!target&&!tag){
             if(!all.startsWith('[#'))return all;
-            try{return __smartRefs(all,labels,render);}
+            try{return __smartRefs(all,labels,render,chinese);}
             catch(error){throw Error('line '+at+': '+error.message);}
           }
           if(id||target){

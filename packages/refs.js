@@ -1,6 +1,7 @@
 // A group is an inline list of existing anchors, not a second counter system.
 (() => {
-  function join(items) {
+  function join(items, chinese) {
+    if (chinese) return items.join('、');
     if (items.length < 2) return items.join('');
     if (items.length === 2) return items.join(' and ');
     return items.slice(0, -1).join(', ') + ', and ' + items.at(-1);
@@ -20,7 +21,7 @@
     return a.parts.length - b.parts.length;
   }
 
-  function formatGroup(group, render) {
+  function formatGroup(group, render, chinese) {
     const {name, items} = group;
     if (items.length === 1) return render(items[0].id, items[0].label);
     items.sort(compare);
@@ -30,7 +31,7 @@
       let last = i;
       while (last + 1 < items.length && items[last + 1].prefix === start.prefix &&
              items[last + 1].ordinal === items[last].ordinal + 1) last++;
-      const prefix = i === 0 ? plural(name) + ' ' : '';
+      const prefix = i === 0 ? (chinese ? name : plural(name)) + ' ' : '';
       let fragment = render(start.id, prefix + start.number);
       // Each visible endpoint has its own target. Two numbers stay explicit.
       if (last - i >= 2) {
@@ -40,10 +41,10 @@
       fragments.push(fragment);
       i++;
     }
-    return join(fragments);
+    return join(fragments, chinese);
   }
 
-  globalThis.__smartRefs = (text, labels, render) => {
+  globalThis.__smartRefs = (text, labels, render, chinese=false) => {
     if (!/^\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]$/.test(text))
       throw Error('Invalid reference group ' + text);
     const ids = new Set(text.slice(2, -1).split(/\s*,\s*#/));
@@ -63,6 +64,6 @@
       const prefix = number.slice(0, number.lastIndexOf('.') + 1);
       groups.get(name).items.push({id,label,number,parts,prefix,ordinal:parts.at(-1)});
     }
-    return join(Array.from(groups.values(), group => formatGroup(group, render)));
+    return join(Array.from(groups.values(), group => formatGroup(group, render, chinese)), chinese);
   };
 })();

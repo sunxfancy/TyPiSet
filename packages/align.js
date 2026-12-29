@@ -40,7 +40,7 @@ typiset.module('align', () => {
   return {
     align: {
       label: 'System', counter: 'system', document: true,
-      parse({title, anchor, body, reference}, node) {
+      parse({title, anchor, body, reference, locale}, node) {
         const out = [], ids = new Set([anchor]);
         if (anchor || title) out.push(node.heading(reference + (title ? '. ' + title : '')));
         if (!body.trim()) throw Error('Expected one equation per line');
@@ -60,7 +60,7 @@ typiset.module('align', () => {
               throw Error('Use a bare math expression up to 8192 characters');
             const [left, right] = split(tex);
             const number = next++;
-            out.push(node.aligned(left, right, {id, number, reference: 'Equation ' + number}));
+            out.push(node.aligned(left, right, {id, number, reference: (locale==='zh-CN'?'公式 ':'Equation ') + number}));
           } catch (error) {
             throw Error('row ' + (index + 1) + ': ' + error.message);
           }

@@ -34,9 +34,11 @@
     return parts;
   }
 
-  function parse({title,body,reference,config}, node, proof=false) {
+  function parse({title,body,reference,config,locale}, node, proof=false) {
     if (!body.trim()) throw Error('Expected an indented body');
-    const head = reference + (title ? ' (' + title + ')' : '') + '.';
+    const head = locale==='zh-CN'
+      ? reference + (title ? '（' + title + '）' : '') + (proof ? '：' : '')
+      : reference + (title ? ' (' + title + ')' : '') + '.';
     const parts = paragraphs(body, config.style);
     if (proof) {
       const last = parts.at(-1);

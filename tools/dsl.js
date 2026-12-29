@@ -85,8 +85,17 @@
     return commands.get(id);
   }
   function configure(name, config) {
-    Object.assign(lookup(name).config,options(config));
+    const cmd=lookup(name);
+    Object.assign(cmd.config,options(config));
+    if(Object.hasOwn(config,'label'))cmd.explicitLabel=true;
   }
+  const zhLabels = new Map(Object.entries({
+    Theorem:'定理',Lemma:'引理',Corollary:'推论',Proposition:'命题',Assumption:'假设',
+    Definition:'定义',Example:'例',Remark:'注',Proof:'证明',Algorithm:'算法',Table:'表',
+    Figure:'图',System:'方程组',Chart:'图表',Plot:'函数图',Measurement:'测量',
+    Conversion:'换算',Reaction:'反应式',Flow:'流程图',Listing:'代码清单',Schedule:'进度表',
+    Timing:'时序图',Sequence:'序列图',Circuit:'电路图',Sample:'样本'
+  }));
   const bibliography=new Map();
   globalThis.__addBib=text=>{
     for(const item of __readBib(text)){
@@ -115,6 +124,8 @@
       try{load(m[1],m[2]);}catch(e){throw Error('line '+(first+1)+': '+e.message);}
       first++;
     }
+    const chinese=lines[first]?.trimEnd()==='@article zh-CN';
+    const article=chinese||lines[first]==='@article';
     for(let i=first;i<lines.length;i++){
       const line=lines[i], at=i+1;
       if(display){parts.push({text:line,at}); if(line.trimEnd().endsWith(display))display=''; continue;}
@@ -123,7 +134,7 @@
         if(!line.slice(2).trimEnd().endsWith(end))display=end;
       }
       if(/^@cite-style\b/.test(line)){
-        check(i===first+1&&lines[first]==='@article','Place @cite-style immediately after @article');
+        check(i===first+1&&article,'Place @cite-style immediately after @article');
         const style=/^@cite-style\s+(numeric|author-year)\s*$/.exec(line);
         check(style,'Expected numeric or author-year');
         citationStyle=style[1];
@@ -160,7 +171,9 @@
         }
         started=true;
         const cmd=lookup(name);
-        const config=Object.freeze({scope:'document',style:'text',...cmd.config});
+        const config={scope:'document',style:'text',...cmd.config};
+        if(chinese&&!cmd.explicitLabel&&zhLabels.has(config.label))config.label=zhLabels.get(config.label);
+        Object.freeze(config);
         let title=args.trim(),anchor='';
         if(title.startsWith('#')){
           const m=/^#([\w:.-]{1,96})(?:\s+(.*))?$/.exec(title);
@@ -199,7 +212,7 @@
         }
         const reference=[config.label,number].filter(Boolean).join(' ')||title;
         if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
-        const input={readTable,form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
+        const input={locale:chinese?'zh-CN':'en',readTable,form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
         let nodes=cmd.parse(Object.freeze(input),emit);
         check(Array.isArray(nodes)&&nodes.length>0,'Parser must return a non-empty node array');
         if(nodes[0]?.panel)nodes=[emit.heading(nodes[0].panel.caption),...nodes];
@@ -216,7 +229,9 @@
         for(const [index,item] of nodes.entries()){
           check(item && plain(item.text) && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image','aligned'].includes(item.type) &&
             Number.isInteger(item.indent) && item.indent>=0 && item.indent<=8,'Invalid node '+index);
-          const text=item.type==='equation'?'$$'+item.text+'$$':item.text;
+          let text=item.type==='equation'?'$$'+item.text+'$$':item.text;
+          if(chinese&&(item.type==='heading'||item.type==='image')&&text.startsWith(reference+'. '))
+            text=reference+'  '+text.slice(reference.length+2);
           const fields=['\x1e'+item.type,cmd.id,index?'':anchor,item.indent];
           if(item.id){
             check(/^[\w:.-]{1,96}$/.test(item.id)&&!labels.has(item.id)&&plain(item.reference),'Invalid or duplicate anchor '+item.id);
@@ -248,11 +263,11 @@
       }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
     }
     if(bibliography.size){
-      check(parts.find(p=>p.text.trim())?.text==='@article','--bib requires @article');
+      check(article,'--bib requires @article');
       for(const {key,entry} of bibliography.values())
         parts.push({text:'@ref '+key+' '+entry,at:lines.length+1});
     }
-    return __tree(parts,labels,css,citationStyle,bibliography);
+    return __tree(parts,labels,css,citationStyle,bibliography,chinese);
   }
   globalThis.typiset=Object.freeze({...typiset,module:define,package:(name,defs)=>{
     check(!modules.has(name),'Module already registered: '+name);

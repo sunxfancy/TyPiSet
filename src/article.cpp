@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <typiset/typiset.hpp>
 namespace typiset {
-void prepare_article(Document &doc) {
+void prepare_article(Document &doc, bool chinese) {
   auto &blocks = doc.blocks;
   bool authorYear = !blocks.empty() &&
                     blocks.front().text == "@cite-style author-year" &&
@@ -46,9 +46,9 @@ void prepare_article(Document &doc) {
         throw std::runtime_error("unknown or misplaced front matter: " + tag);
       b.role = tags.at(tag);
       if (b.role == Role::abstract)
-        b.text = "Abstract.  " + b.text;
+        b.text = (chinese ? "摘要：" : "Abstract.  ") + b.text;
       if (b.role == Role::keywords)
-        b.text = "Keywords: " + b.text;
+        b.text = (chinese ? "关键词：" : "Keywords: ") + b.text;
     } else if (b.level != 1) {
       body = true;
       if (b.level >= 2) {
@@ -95,7 +95,7 @@ void prepare_article(Document &doc) {
     result.push_back(std::move(b));
   }
   if (!order.empty())
-    result.push_back({2, "References"});
+    result.push_back({2, chinese ? "参考文献" : "References"});
   for (auto &key : order) {
     if (!refs.contains(key))
       throw std::runtime_error("undefined citation: " + key);

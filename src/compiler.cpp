@@ -136,7 +136,7 @@ static std::string transform(const std::string &input, const std::string &css,
 Raster read_figure(const std::filesystem::path &, const std::string &,
                    size_t &);
 void prepare_math(Document &);
-void prepare_article(Document &);
+void prepare_article(Document &, bool);
 using FontPaths = std::vector<std::filesystem::path>;
 std::vector<FontResource> subset_fonts(const FontPaths &,
                                        const std::set<unsigned> &);
@@ -208,7 +208,7 @@ Document compile(std::string markdown, const std::string &script,
   std::string line;
   Document doc;
   bool paragraph = false;
-  bool first = true, table = false;
+  bool first = true, table = false, chinese = false;
   int figure = 0;
   size_t remaining = 8 * 1024 * 1024;
   while (std::getline(lines, line)) {
@@ -228,7 +228,8 @@ Document compile(std::string markdown, const std::string &script,
       paragraph = false;
       continue;
     }
-    if (first && line == "@article") {
+    if (first && (line == "@article" || line == "@article zh-CN")) {
+      chinese = line == "@article zh-CN";
       doc.article = true;
       first = false;
       continue;
@@ -311,7 +312,8 @@ Document compile(std::string markdown, const std::string &script,
         line.find("](") != line.npos) {
       auto at = line.find("](");
       Block b{0,
-              "Figure " + std::to_string(++figure) + ". " +
+              (chinese ? "图 " : "Figure ") + std::to_string(++figure) +
+              (chinese ? "  " : ". ") +
                   line.substr(2, at - 2),
               Role::figure};
       b.image = read_figure(root, line.substr(at + 2, line.size() - at - 3),
@@ -395,7 +397,7 @@ Document compile(std::string markdown, const std::string &script,
     }
   }
   if (doc.article)
-    prepare_article(doc);
+    prepare_article(doc, chinese);
   // Bound source data before asking the math renderer to allocate paths.
   size_t textBytes = 0;
   for (const auto &block : doc.blocks) {
