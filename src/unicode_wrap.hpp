@@ -1,0 +1,197 @@
+#pragma once
+
+// Included inside the typesetter's private namespace. Source indices remain
+// UTF-8 byte offsets so links and style ranges survive line and font changes.
+namespace cjk {
+struct Unit {
+  unsigned cp;
+  size_t byte;
+  int font; // negative indices refer to inline formulae, starting at -1
+  int advance;
+  Face face;
+};
+
+bool ideograph(unsigned c) {
+  return (c >= 0x2e80 && c <= 0x312f) || (c >= 0x31a0 && c <= 0x31ff) ||
+         (c >= 0x3400 && c <= 0x9fff) || (c >= 0xac00 && c <= 0xd7af) ||
+         (c >= 0xf900 && c <= 0xfaff) || (c >= 0xff01 && c <= 0xffef) ||
+         (c >= 0x20000 && c <= 0x323af);
+}
+
+bool opening(unsigned c) {
+  return std::u32string_view(U"([{"
+                             U"\u2018\u201c\u3008\u300a\u300c\u300e\u3010\u3014"
+                             U"\u3016\u3018\u301a\uff08\uff3b\uff5b\uff62")
+             .find(c) != std::u32string_view::npos;
+}
+bool closing(unsigned c) {
+  return std::u32string_view(
+             U")]}.,!?;:%"
+             U"\u2019\u201d\u3001\u3002\u3009\u300b\u300d\u300f\u3011\u3015"
+             U"\u3017\u3019\u301b\uff01\uff05\uff09\uff0c\uff0e\uff1a\uff1b"
+             U"\uff1f\uff3d\uff5d\uff61\uff63\uff64")
+             .find(c) != std::u32string_view::npos;
+}
+bool attached(unsigned c) {
+  return (c >= 0x300 && c <= 0x36f) || (c >= 0x1ab0 && c <= 0x1aff) ||
+         (c >= 0x1dc0 && c <= 0x1dff) || (c >= 0x20d0 && c <= 0x20ff) ||
+         (c >= 0xfe00 && c <= 0xfe0f) || (c >= 0xfe20 && c <= 0xfe2f) ||
+         (c >= 0x1f3fb && c <= 0x1f3ff) || (c >= 0xe0100 && c <= 0xe01ef);
+}
+
+// A word/decimal may be split only as an emergency. Avoid separating the
+// matched halves of Chinese ellipses and em dashes, even beside Latin text.
+bool prohibited(unsigned a, unsigned b) {
+  return opening(a) || closing(b) || attached(b) || a == 0x200d ||
+         b == 0x200d || a == 0xa0 || b == 0xa0 || a == 0x2060 || b == 0x2060 ||
+         (a == b && (a == 0x2014 || a == 0x2026));
+}
+bool boundary(unsigned a, unsigned b) {
+  return ideograph(a) || ideograph(b) || a == 1 || b == 1 || a == '-' ||
+         a == '/' || a == 0x2019 || a == 0x201d || b == 0x2018 || b == 0x201c;
+}
+
+std::vector<Unit> decode_units(const Block &b, Face face,
+                               const std::vector<FontResource> &fonts) {
+  std::vector<Unit> units;
+  size_t span = 0;
+  int formula = 0;
+  for (size_t pos = 0; pos < b.text.size();) {
+    const size_t begin = pos;
+    const unsigned cp = next_utf8(b.text, pos);
+    if (cp == 1) {
+      units.push_back(
+          {cp, begin, -1 - formula, b.formulas.at(formula).width, face});
+      ++formula;
+      continue;
+    }
+    const auto &spans = b.appearance.spans;
+    while (span < spans.size() && size_t(spans[span].end) <= begin)
+      ++span;
+    const Face current =
+        span < spans.size() && size_t(spans[span].start) <= begin
+            ? Face(spans[span].face)
+            : face;
+    bool found = false;
+    for (size_t index = 0; index < fonts.size(); ++index) {
+      const auto &glyphs = fonts[index].glyphs;
+      auto glyph = std::lower_bound(
+          glyphs.begin(), glyphs.end(), cp,
+          [](auto &g, unsigned key) { return g.codepoint < key; });
+      if (glyph != glyphs.end() && glyph->codepoint == cp) {
+        units.push_back({cp, begin, int(index), glyph->advance, current});
+        found = true;
+        break;
+      }
+    }
+    if (!found)
+      throw std::runtime_error("no embedded glyph for " +
+                               b.text.substr(begin, pos - begin));
+  }
+  return units;
+}
+} // namespace cjk
+
+std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
+                              Face face, bool centered, bool ref,
+                              const std::vector<FontResource> &fonts) {
+  const auto units = cjk::decode_units(b, face, fonts);
+  const bool code = b.component.style == NodeStyle::code;
+  const size_t count = units.size();
+  std::vector<Box> rows;
+  size_t link = 0;
+  for (size_t start = 0; start < count;) {
+    if (!code && units[start].cp == ' ') {
+      ++start;
+      continue;
+    }
+    int inset = ref && !rows.empty() ? base : 0;
+    const double limit = width - inset;
+    auto measure = [&](size_t i) {
+      const auto &u = units[i];
+      double w = u.advance * (size / 1000.);
+      return u.font < 0 ? std::min(limit, w) : w;
+    };
+    size_t scan = start, visible = start, preferred = start, fallback = start;
+    double used = 0;
+    for (; scan < count; ++scan) {
+      const auto cp = units[scan].cp;
+      if (!code && cp == ' ') {
+        used += measure(scan);
+        continue;
+      }
+      if (visible > start) {
+        const auto prev = units[visible - 1].cp;
+        if (code || !cjk::prohibited(prev, cp)) {
+          fallback = scan;
+          if (visible < scan || cjk::boundary(prev, cp) || prev == ' ')
+            preferred = scan;
+        }
+      }
+      used += measure(scan);
+      if (used > limit + 1e-7)
+        break;
+      visible = scan + 1;
+    }
+    if (scan == start)
+      throw std::runtime_error("column too narrow for a Unicode character");
+    size_t next = scan;
+    if (scan < count) {
+      if (preferred > start)
+        next = preferred;
+      else if (fallback > start)
+        next = fallback;
+    }
+    size_t end = next;
+    if (!code)
+      while (end > start && units[end - 1].cp == ' ')
+        --end;
+    used = 0;
+    for (size_t i = start; i < end; ++i)
+      used += measure(i);
+    if (centered)
+      inset += std::max(0, int((limit - used) / 2));
+    auto offset = [&](size_t i) {
+      return i < count ? units[i].byte : b.text.size();
+    };
+    Line line{inset, 0, size,
+              b.text.substr(offset(start), offset(end) - offset(start)), face};
+    int up = size, down = (size + 3) / 4;
+    double x = 0;
+    size_t active = b.links.size();
+    for (size_t i = start; i < end; ++i) {
+      const auto &u = units[i];
+      const double w = measure(i);
+      if (u.font < 0) {
+        auto &f = b.formulas.at(-1 - u.font);
+        const double scale = w / f.width;
+        line.runs.push_back({x, scale, f.paths});
+        up = std::max(up, int(std::ceil(scale * f.ascent)) + 1);
+        down = std::max(down, int(std::ceil(scale * f.descent)) + 1);
+      } else {
+        if (line.runs.empty() || line.runs.back().font != u.font ||
+            line.runs.back().face != int(u.face))
+          line.runs.push_back({x, 0, {}, int(u.face), u.font});
+        line.runs.back().content.append(b.text, u.byte, offset(i + 1) - u.byte);
+      }
+      while (link < b.links.size() && size_t(b.links[link].end) <= u.byte)
+        ++link;
+      if (link < b.links.size() && u.byte >= size_t(b.links[link].start)) {
+        if (active != link) {
+          line.links.push_back({x, x, b.links[link].target});
+          active = link;
+        }
+        line.links.back().right = x + w;
+      }
+      x += w;
+    }
+    const int gap = code || !rows.empty() ? 0 : (b.level ? base : base / 2);
+    rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
+    start = next;
+  }
+  if (rows.size() > 1 && !code) {
+    rows.front().avoidAfter = true;
+    rows[rows.size() - 2].avoidAfter = true;
+  }
+  return rows;
+}
