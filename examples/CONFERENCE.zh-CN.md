@@ -64,6 +64,15 @@ For a sample period $T$, see [#sizes] and [@queue].
 @ref queue J.-Y. Le Boudec and P. Thiran. Network Calculus. Springer, 2001.
 ~~~
 
+等宽表格可以直接粘贴 Markdown，无需导入包。用 `table` 选择器按目标设置字号、浮动和跨栏。跨栏或翻页时自动重复表头。需要题注、交叉引用或自定义列宽时使用 `@table`。
+
+~~~md
+| Period | Records |
+| --- | --- |
+| 5 ms | 24 |
+| 10 ms | 12 |
+~~~
+
 1. 在 `@article` 前导入领域包。全文只写一个标题，随后依次写作者、单位、摘要和关键词。替换联系方式，需要时可以多次使用单位字段。
 2. 编辑时保持标识符稳定。用 `{#method}` 定义章节标识，用 `[#sizes]` 引用领域包对象。示例中的文献按首次引用顺序编号。使用 BibTeX 可参考[引文示例](citations.md)。
 3. 在样式文件开头的 `@use` 中调整正文字号、Letter 页边距、标题字号和首行缩进。页面配置位于共享样式中。请避免在稿件中重复声明相同尺寸的 `@page`。

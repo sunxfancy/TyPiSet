@@ -388,6 +388,10 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                     read_separator(lines, columns);
                 }
                 doc.blocks.push_back({0, line, table_columns ? Role::tableRow : Role::tableHead});
+                // The table node owns one set of conditions and flow boundaries.
+                if (!table_columns) {
+                    doc.blocks.back().appearance = look;
+                }
                 table_columns = columns;
                 break;
             }

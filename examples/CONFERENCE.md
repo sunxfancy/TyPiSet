@@ -64,6 +64,15 @@ For a sample period $T$, see [#sizes] and [@queue].
 @ref queue J.-Y. Le Boudec and P. Thiran. Network Calculus. Springer, 2001.
 ~~~
 
+For a simple equal-width table, paste Markdown directly without an import. The `table` selector supports target-specific font size, floats and column spans. Long tables repeat their header at column and page breaks. Use `@table` for captions, references or custom widths.
+
+~~~md
+| Period | Records |
+| --- | --- |
+| 5 ms | 24 |
+| 10 ms | 12 |
+~~~
+
 1. Keep imports before `@article`. Use one title, followed by the author, affiliation, abstract and keyword fields. Replace the contact addresses and repeat affiliation lines as needed.
 2. Keep identifiers stable across edits. Add section IDs with `{#method}` and cite package objects with `[#sizes]`. The example references use numeric citations in first-use order. Use [the citation example](citations.md) for BibTeX.
 3. Adjust the numeric parameters in the opening `@use` for body size, Letter margin, title size and indent. Set page profiles in the shared partial. Avoid duplicating the same dimensions in manuscript `@page` directives.

@@ -188,6 +188,45 @@ TEST_CASE("forced after breaks: combine with before rules, cross spans and omit 
     CHECK(layout(doc, {280, 540}).pages.size() == 1);
 }
 
+TEST_CASE("Markdown pipe tables: target styles and continuation headers survive archiving") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "table {font-size: 9pt;} @media (min-width: 600pt) {"
+                "table {column-span: all; float: bottom; font-size: 11pt;}}";
+    sheet.pages.push_back({{612, 360}, 30, 2, 10});
+    sheet.pages.push_back({{280, 360}, 18, 1, 11});
+    std::string source = "@article\n# Paper\n\n| Sensor | Value |\n| --- | --- |\n";
+    for (int i = 0; i < 80; ++i) {
+        source += "| S" + std::to_string(i) + " | 42 |\n";
+    }
+    auto doc = decode(encode(compile(source, "", sheet)));
+    for (int width : {280, 612}) {
+        const auto pages = layout(doc, {width, 360}).pages;
+        CHECK(pages.size() > 2);
+        int next = 0;
+        for (const auto& page : pages) {
+            int headers = 0, labels = 0;
+            const int start = next;
+            for (const auto& line : page) {
+                if (line.text == "Value") {
+                    ++headers;
+                    CHECK(line.size == (width == 612 ? 11 : 9));
+                    CHECK(line.x >= width / 2);
+                } else if (line.text == "(continued)") {
+                    ++labels;
+                } else if (line.text.starts_with("S") && line.text != "Sensor") {
+                    CHECK(line.text == "S" + std::to_string(next));
+                    ++next;
+                }
+            }
+            CHECK(next > start);
+            CHECK(headers == 1);
+            CHECK(labels == int(start > 0));
+        }
+        CHECK(next == 80);
+    }
+}
+
 TEST_CASE("narrow bylines: keep each contact with its author across page boundaries") {
     using namespace typiset;
     for (int height : {360, 420, 540}) {

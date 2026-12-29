@@ -63,7 +63,6 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     if(text.startsWith('|')&&text.endsWith('|')){
       if(!table) {
         table=add(parent,'table');
-        table.rawBlock=true;
       }
       rows.push({raw:text,owner:table});para=null;continue;
     }

@@ -1393,6 +1393,24 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             finish_group(end - 1);
             continue;
         }
+        if (block.role == Role::tableHead && block.component.command.empty()) {
+            const int base = style.size ? style.size + 1 : page.profile.size;
+            std::vector<Box> table;
+            table.push_back(grid_row(block, trackWidth, base, false, doc.fonts));
+            size_t end = index + 1;
+            while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
+                   doc.blocks[end].component.command.empty()) {
+                table.push_back(grid_row(doc.blocks[end++], trackWidth, base, false, doc.fonts));
+            }
+            if (table.size() == 1) {
+                body.append(std::move(table.front()));
+            } else {
+                body.append_table(std::move(table), std::max(6, base - 1), page.available_height);
+            }
+            body.float_group(groupStart, style.floating, page.available_height);
+            finish_group(end - 1);
+            continue;
+        }
         if (block.role == Role::tableHead && !block.component.command.empty()) {
             size_t end = index + 1;
             while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&

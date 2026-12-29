@@ -290,8 +290,13 @@ void validate(const Document& d) {
         if (a.wire_rule_count() > 256 || rule_count > 262144) {
             throw std::runtime_error("too many style rules");
         }
+        const bool pipeTable = b.role == Role::tableHead && c.command.empty();
         if (std::ranges::any_of(a.rules,
-                                [](const StyleRule& r) {
+                                [pipeTable](const StyleRule& r) {
+                                    if (pipeTable &&
+                                        r.declaration.property == CssDeclaration::size) {
+                                        return false;
+                                    }
                                     return r.declaration.property != CssDeclaration::columnSpan &&
                                            r.declaration.property != CssDeclaration::floating &&
                                            r.declaration.property != CssDeclaration::groupKeep &&
