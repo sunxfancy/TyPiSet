@@ -685,7 +685,7 @@ void place_front_matter(
     }
 }
 
-int paginate(const flow::VBox& body, const PageGeometry& page, Layout& result, int top) {
+int paginate(flow::VBox& body, const PageGeometry& page, Layout& result, int top) {
     size_t at = 0;
     while (at < body.size()) {
         int capacity = page.bottom - top;
@@ -697,7 +697,7 @@ int paginate(const flow::VBox& body, const PageGeometry& page, Layout& result, i
         int bottom = top;
         capacity = balanced_height(body, at, capacity, page.profile.columns);
         for (int c = 0; c < page.profile.columns && at < body.size(); ++c) {
-            auto end = body.fit(at, capacity, true);
+            auto end = body.fit_column(at, capacity);
             if (end == at) {
                 throw std::runtime_error("article content does not fit");
             }
@@ -1009,6 +1009,8 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             notes.emplace(b.component.anchor, &b);
         }
     }
+    size_t caption = 0;
+    std::string_view caption_command;
     for (size_t index = 0; index < doc.blocks.size(); ++index) {
         Block scratch{};
         const auto& block = resolve_style(doc.blocks[index], profile.target, scratch);
@@ -1047,6 +1049,16 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             flush();
             spanning = fullWidth;
         }
+        const size_t groupStart = !caption_command.empty() &&
+                                          caption_command == block.component.command &&
+                                          caption < body.size()
+                                      ? caption
+                                      : body.size();
+        caption_command = {};
+        if (block.component.style == NodeStyle::heading) {
+            caption = body.size();
+            caption_command = doc.blocks[index].component.command;
+        }
         const int trackWidth = spanning ? page.content_width : page.column_width;
         if (block.component.style == NodeStyle::aligned) {
             auto end = index + 1;
@@ -1077,6 +1089,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             }
             body.append_table(
                 std::move(table), std::max(6, page.profile.size - 2), page.available_height);
+            body.float_group(groupStart, block.appearance.floating, page.available_height);
             index = end - 1;
             continue;
         }
@@ -1086,6 +1099,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             for (auto& row : rows) {
                 body.append(std::move(row));
             }
+            body.float_group(groupStart, block.appearance.floating, page.available_height);
             index += block.component.panelCount - 1;
             continue;
         }
@@ -1144,6 +1158,9 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             }
             for (auto& row : rows) {
                 body.append(std::move(row));
+            }
+            if (block.role == Role::figure || block.component.style == NodeStyle::drawing) {
+                body.float_group(groupStart, block.appearance.floating, page.available_height);
             }
             continue;
         }

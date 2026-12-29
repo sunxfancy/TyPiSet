@@ -104,7 +104,7 @@ Stylesheet parse(std::string css) {
                     name != "text-wrap" && name != "text-align" && name != "column-span" &&
                     name != "typiset-folio" && name != "typiset-numbering" &&
                     name != "column-gap" && name != "break-before" && name != "break-inside" &&
-                    name != "break-after" && name != "typiset-js") {
+                    name != "break-after" && name != "float" && name != "typiset-js") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();

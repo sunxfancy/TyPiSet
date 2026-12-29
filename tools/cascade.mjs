@@ -196,7 +196,8 @@ const properties = [
   {key:'columnGap', inherit:false},
   {key:'breakBefore', inherit:false},
   {key:'breakInside', inherit:false},
-  {key:'breakAfter', inherit:false}
+  {key:'breakAfter', inherit:false},
+  {key:'floating', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -210,6 +211,10 @@ function lengthInPoints(value) {
 }
 
 function declaration(k,v) {
+  if (k === 'float') {
+    const value = ['none','top','bottom','auto'].indexOf(v);
+    if (value >= 0) return {key:'floating',value};
+  }
   if (k === 'break-after') {
     const value = ['auto', 'avoid'].indexOf(v);
     if (value >= 0) return {key:'breakAfter',value};

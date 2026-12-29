@@ -101,7 +101,8 @@ struct CssDeclaration {
         columnGap,
         breakBefore,
         breakInside,
-        breakAfter
+        breakAfter,
+        floating
     };
 
     Property property;
@@ -133,6 +134,7 @@ struct Appearance {
     int breakBefore = 0;
     int breakInside = 0;
     int breakAfter = 0;
+    int floating = 0;
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
     void append_rule(StyleRule rule);

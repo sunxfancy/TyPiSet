@@ -110,6 +110,17 @@ Pass `--font /path/to/NotoSerif.ttf --font-italic /path/to/NotoSerifItalic.ttf` 
 
 Use `Timing starts at the first sample.[^clock]` in a body paragraph. After a blank line write `[^clock]: Timestamps use one device clock.` Separate definitions with blank lines. Keys accept ASCII letters, digits, underscores, dots and hyphens. The first use assigns the number and reserves space for the note in that column. Later references link to the same note. Inline mathematics is supported. Nested, duplicate, missing or unused notes and notes too tall to share a column with their reference are rejected. Move lengthy discussion to an appendix.
 
+## Floating figures and tables
+
+Set `float` on the image, drawing, first panel or table header. Values `top` and `bottom` place the object at the respective column edge with space reserved for footnotes. Use `auto` for source order with deferral when the object does not fit. The default `none` keeps source order. Adjacent package captions move with the object. Oversized tables retain row breaks and repeated headers. Deferral fills space with following prose only up to a legal break and never passes forced breaks, another float or a section heading.
+
+~~~scss
+@media (min-width: 595pt) {
+  figure > image { float: top; }
+  table > thead { float: bottom; }
+}
+~~~
+
 ## Editor preview
 
 ~~~cpp

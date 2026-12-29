@@ -1,0 +1,72 @@
+#include "../src/boxes.hpp"
+#include <typiset/typiset.hpp>
+#include <zeroerr/assert.h>
+#include <zeroerr/unittest.h>
+
+TEST_CASE("floats: a short table and caption remain above the footnote and keep their anchor") {
+    using namespace typiset;
+    Stylesheet styles;
+    styles.css = R"(table > thead { float:bottom; }
+        @media (max-width:300pt) {table > thead {float:top;}})";
+    auto doc =
+        decode(encode(compile("@import tables\n@article\n# Test\nBefore[^n].\n\n@table #t Counts\n "
+                              " Name|Rank\n  A|1\n\nAfter [#t].\n\n[^n]: Shared note.",
+                              "",
+                              styles)));
+    for (Target t : {Target{280, 540}, Target{420, 600}}) {
+        auto out = layout(doc, t);
+        CHECK(out.pages.size() == 1);
+        int before = 0, after = 0, caption = 0, header = 0, cell = 0, note = 0;
+        for (auto& l : out.pages.front()) {
+            if (l.text.starts_with("Before")) {
+                before = l.y;
+            }
+            if (l.text.starts_with("After")) {
+                after = l.y;
+            }
+            if (l.text.find("Counts") != l.text.npos) {
+                caption = l.y;
+            }
+            if (l.text == "Name") {
+                header = l.y;
+            }
+            if (l.text == "A") {
+                cell = l.y;
+            }
+            if (l.anchor == "fn:n") {
+                note = l.y;
+            }
+        }
+        CHECK(caption > 0);
+        CHECK(header > caption);
+        CHECK(cell > header);
+        CHECK(note > cell);
+        CHECK(before > 0);
+        CHECK(after > before);
+        if (t.width > 300) {
+            CHECK(caption > after);
+        } else {
+            CHECK(cell < before);
+        }
+        CHECK(pdf(out).find("/Dest ") != std::string::npos);
+    }
+}
+
+TEST_CASE("float deferral fills a hole but never crosses a forced break") {
+    using namespace typiset::flow;
+    VBox body;
+    body.append({{0, 0, 10, "Before"}, 55, 0, false});
+    body.append({{0, 0, 10, "Graph"}, 50, 5, false});
+    body.float_group(1, 3, 100);
+    body.append({{0, 0, 10, "Following"}, 20, 0, false});
+    Box next{{0, 0, 10, "Next"}, 10, 0, false};
+    next.breakBefore = 2;
+    body.append(std::move(next));
+    CHECK(body.fit_column(0, 100) == 2);
+    std::vector<typiset::Line> lines;
+    body.place(lines, 0, 2, 0, 0, 100, 200);
+    CHECK(lines.back().text == "Following");
+    CHECK(body.fit_column(2, 100) == 3);
+    body.place(lines, 2, 3, 0, 0, 100, 200);
+    CHECK(lines.back().text == "Graph");
+}

@@ -13,3 +13,7 @@ keywords { font-style: italic; }
   h2 { font-size: 13pt; font-weight: bold; }
   h3 { font-size: 12pt; }
 }
+
+@media (min-width: 595pt) {
+  table > thead { float: bottom; }
+}

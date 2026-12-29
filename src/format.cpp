@@ -111,6 +111,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::breakBefore, &Appearance::breakBefore, 0, 2, 0},
     {CssDeclaration::breakInside, &Appearance::breakInside, 0, 1, 0},
     {CssDeclaration::breakAfter, &Appearance::breakAfter, 0, 1, 0},
+    {CssDeclaration::floating, &Appearance::floating, 0, 3, 0},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {
@@ -259,7 +260,8 @@ void validate(const Document& d) {
         }
         if (std::ranges::any_of(a.rules,
                                 [](const StyleRule& r) {
-                                    return r.declaration.property != CssDeclaration::columnSpan;
+                                    return r.declaration.property != CssDeclaration::columnSpan &&
+                                           r.declaration.property != CssDeclaration::floating;
                                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || b.role == Role::figure || c.style == NodeStyle::drawing)) {

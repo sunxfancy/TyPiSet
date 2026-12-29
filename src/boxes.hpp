@@ -52,10 +52,16 @@ struct Box {
     size_t repeat = 0; // One-based continuation header index.
 
     // Column-bottom material travels with the first line citing it.
+    int placement = 0;
+    bool deferred = false;
     int noteHeight = 0;
     std::vector<Line> notes;
     int breakBefore = 0; // 1 starts a column, 2 starts a page.
     int after = 0;       // Fold into the next gap, never into the final line's height.
+
+    bool in_flow() const {
+        return placement == 0 || (placement == 3 && !deferred);
+    }
 
     int extent(bool first) const {
         return height + (first ? 0 : gap);
@@ -117,6 +123,88 @@ class VBox {
         }
     }
 
+    // Pack a caption and its object into one movable unit. Large tables
+    // retain their normal continuation headers and legal row breaks.
+    void float_group(size_t first, int placement, int capacity) {
+        if (!placement || first >= rows.size()) {
+            return;
+        }
+        Box group{};
+        group.gap = std::max(3, rows[first].gap);
+        group.breakBefore = rows[first].breakBefore;
+        group.placement = placement;
+        for (size_t i = first; i < rows.size(); ++i) {
+            const auto& part = rows[i];
+            if (part.noteHeight || (i != first && part.breakBefore)) {
+                return;
+            }
+            group.height += part.extent(i == first);
+            if (group.height + group.gap > capacity) {
+                return;
+            }
+        }
+        int y = 0;
+        for (size_t i = first; i < rows.size(); ++i) {
+            auto& part = rows[i];
+            if (i != first) {
+                y += part.gap;
+            }
+            if (part.children.empty()) {
+                part.place(group.children, 0, y);
+            } else {
+                for (auto& child : part.children) {
+                    child.y += y;
+                    group.children.push_back(std::move(child));
+                }
+            }
+            y += part.height;
+        }
+        rows.resize(first);
+        rows.push_back(std::move(group));
+    }
+
+    // When a float just misses the remaining space, fill it with following
+    // prose up to a legal break. Never pass another float or a new heading.
+    size_t fit_column(size_t start, int capacity) {
+        const size_t stop = fit(start, capacity, true);
+        if (stop == start || stop == rows.size() || !rows[stop].placement ||
+            rows[stop].breakBefore || rows[stop].deferred) {
+            return stop;
+        }
+        int left = capacity;
+        if (rows[start].repeat) {
+            left -= headers[rows[start].repeat - 1].height;
+        }
+        bool prose = false;
+        for (size_t i = start; i < stop; ++i) {
+            const auto& r = rows[i];
+            left -= r.extent(!prose && r.in_flow()) + r.noteHeight;
+            prose |= r.in_flow();
+        }
+        auto next = stop + 1;
+        for (size_t i = next; i < rows.size(); ++i) {
+            const auto& r = rows[i];
+            if (r.breakBefore || r.placement || r.repeat || !r.children.empty() ||
+                r.line.headingLevel || !r.line.anchor.empty() || r.noteHeight) {
+                break;
+            }
+            left -= r.extent(!prose);
+            prose = true;
+            if (left < 0) {
+                break;
+            }
+            if (!r.avoidAfter) {
+                next = i + 1;
+            }
+        }
+        if (next == stop + 1) {
+            return stop;
+        }
+        rows[stop].deferred = true;
+        std::rotate(rows.begin() + stop, rows.begin() + stop + 1, rows.begin() + next);
+        return next - 1;
+    }
+
     size_t size() const {
         return rows.size();
     }
@@ -132,12 +220,14 @@ class VBox {
         }
         size_t end = start;
         size_t legal = start;
+        bool prose = false;
         while (end < rows.size()) {
             auto& r = rows[end];
             if (end != start && r.breakBefore) {
                 return end;
             }
-            capacity -= r.extent(end == start) + r.noteHeight;
+            capacity -= r.extent(!prose && r.in_flow()) + r.noteHeight;
+            prose |= r.in_flow();
             if (capacity < 0) {
                 break;
             }
@@ -159,19 +249,47 @@ class VBox {
               int y,
               int bottom,
               int columnWidth) const {
+        int height = 0;
+        for (auto i = first; i < end; ++i) {
+            const auto& r = rows[i];
+            height += r.noteHeight;
+            if (r.placement == 1 || (r.placement == 3 && r.deferred)) {
+                r.place(page, x, y);
+                y += r.height + r.gap;
+            }
+        }
         if (first < end && rows[first].repeat) {
             const auto& header = headers[rows[first].repeat - 1];
             header.place(page, x, y);
             y += header.height;
         }
-        for (auto i = first; i < end; i++) {
-            auto& r = rows[i];
-            y += r.extent(i == first);
-            r.place(page, x, y - r.height);
-        }
-        int height = 0;
+        bool prose = false;
+        int floats = 0;
         for (auto i = first; i < end; ++i) {
-            height += rows[i].noteHeight;
+            const auto& r = rows[i];
+            if (r.placement == 2) {
+                floats += r.height + r.gap;
+            }
+            if (!r.in_flow()) {
+                continue;
+            }
+            y += r.extent(!prose);
+            r.place(page, x, y - r.height);
+            prose = true;
+        }
+        if (floats) {
+            int cursor = bottom - height - floats;
+            if (cursor < y) {
+                throw std::runtime_error("float overlaps body");
+            }
+            for (auto i = first; i < end; ++i) {
+                if (rows[i].placement == 2) {
+                    cursor += rows[i].gap;
+                    rows[i].place(page, x, cursor);
+                    cursor += rows[i].height;
+                }
+            }
+            y = cursor;
         }
         if (!height) {
             return y;
