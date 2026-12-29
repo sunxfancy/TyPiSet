@@ -282,6 +282,8 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 
 在论文里写 `## Method {#method}` 后，可以用 `[§method]` 引用章节编号，用 `[#method]` 引用标题，均可前向引用。同一个第二节在 IEEE 模板下显示为 **Section II**，在 ACM 下显示为 **Section 2**。无编号章节请引用标题。示例见 `protocol.md`。
 
+用 `[§protocol, §archive]` 同时引用多个有编号的章节。按书写顺序保留每个 ID 第一次出现的位置，各编号分别链接到对应标题。每组最多可写 256 项，重复项也计入上限。
+
 ~~~md
 1. Collect measurements.
    - Record latency.

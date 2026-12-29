@@ -230,22 +230,32 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       spans.push({child,key});
       return '\x0b'+(spans.length-1)+'\x0c';
     }
-    function sectionNumber(id){
-      check(article&&destinations.has(id),'line '+at+': unknown section '+id);
-      const token=render(id,'[\u00a7'+id+']');
-      const span=spans.at(-1);
-      span.child.attrs.format='number';
-      span.section=id;
-      return token;
+    function sectionNumbers(source){
+      const items=source.slice(1,-1).split(',').map(item=>item.trim());
+      check(items.length<=256,'line '+at+': too many section references');
+      const unique=[...new Set(items)];
+      return unique.map((item,i)=>{
+        check(/^\u00a7[\w:.-]{1,96}$/.test(item),'line '+at+': invalid section reference');
+        const id=item.slice(1);
+        check(article&&destinations.has(id),'line '+at+': unknown section '+id);
+        const token=render(id,'['+item+']');
+        const span=spans.at(-1);
+        span.child.attrs.format='number';
+        span.section=i+1<unique.length?'+'+id:id;
+        if(!i)return token;
+        if(chinese)return '\u3001'+token;
+        if(i+1<unique.length)return ', '+token;
+        return (i===1?' and ':', and ')+token;
+      }).join('');
     }
     function reference(id){
       check(labels.has(id),'line '+at+': unknown anchor '+id);
       return render(id,labels.get(id),'ref');
     }
     const prose = source => source.replace(
-      /\$[^$]*\$|\\\(.*?\\\)|\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]|\[(#|\u00a7|\+?@)([\w:.-]+)\]/g,
+      /\$[^$]*\$|\\\(.*?\\\)|\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]|\[\u00a7[^\[\]]*\]|\[(#|\+?@)([\w:.-]+)\]/g,
       (all,sigil,id)=>{
-        if(sigil==='\u00a7')return sectionNumber(id);
+        if(all.startsWith('[\u00a7'))return sectionNumbers(all);
         if(!id){
           if(!all.startsWith('[#'))return all;
           try{return smartRefs(all,labels,render,chinese);}
@@ -315,7 +325,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     return ()=>{
       const content=(n.tag==='reference'?n.text:text).replace(/\x0b(\d+)\x0c/g,(_,index)=>{
         const {child,key}=spans[index];
-        const value=spans[index].section?'\x0e'+key+'\x0f':child.text;
+        const value=spans[index].section?'\x0e'+spans[index].section+'\x0f':child.text;
         const f=child.style.face;
         const explicit=n.pending.some(r=>r.key==='face') && !child.pending.some(r=>r.key==='face');
         const shown=value&&f&&(f!==n.style.face||explicit)?'\x02'+f+value+'\x03':value;

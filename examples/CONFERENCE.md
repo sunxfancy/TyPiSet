@@ -282,6 +282,8 @@ Start top-level items at the left margin. Consecutive items with the same delimi
 
 In an article, add `## Method {#method}` and write `[§method]` for the numbered link or `[#method]` for the title. Forward links work. The same second section reads **Section II** in IEEE and **Section 2** in ACM. Use the title form for unnumbered sections. See `protocol.md`.
 
+Use `[§protocol, §archive]` to link several numbered sections. The group preserves the first occurrence of each ID in the order you write them. Each number links to its own heading. A group accepts up to 256 entries, including duplicates.
+
 ~~~md
 1. Collect measurements.
    - Record latency.

@@ -7,7 +7,7 @@
 
 ## Protocol {#protocol}
 
-Repeat [#measure] whenever the input changes.
+The procedure and the archival requirements appear in [§protocol, §archive]. Repeat [#measure] whenever the input changes.
 
 1. Prepare the workload. {#prepare}
    1) Sample queries with a fixed random seed.
@@ -19,6 +19,6 @@ Repeat [#measure] whenever the input changes.
    1) Keep failed requests in a separate log.
 1. Report the median paired difference. {#report}
 
-## Reproducibility
+## Reproducibility {#archive}
 
 To repeat [§protocol], archive inputs from [#prepare] alongside the result from [#report]. Include the engine versions, clock resolution and number of failed requests.

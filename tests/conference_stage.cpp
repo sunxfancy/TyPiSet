@@ -987,3 +987,35 @@ TEST_CASE("conference: numbered section links follow heading styles and forward 
     }
     CHECK(rejected);
 }
+
+TEST_CASE("conference: grouped section links preserve order, labels and individual ranges") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "h2{typiset-numbering:upper-roman;}section[id^=app] > "
+                "h2{typiset-numbering:appendix;}ref{font-weight:bold;}";
+    const auto doc = decode(encode(compile(
+        "@article\n# Test\nSee [§two, §one, §two] and [§app1, §app2]. Also [§one, §app1].\n\n"
+        "## First {#one}\n## Second {#two}\n## Data {#app1}\n## Proof {#app2}",
+        "",
+        sheet)));
+    const auto& line = doc.blocks.at(1);
+    CHECK(line.text ==
+          "See Sections II and I and Appendices A and B. Also Section I and Appendix A.");
+    REQUIRE(line.links.size() == 6);
+    CHECK(line.links.at(0).target == "two");
+    CHECK(line.links.at(1).target == "one");
+    CHECK(line.links.at(3).target == "app2");
+    const auto& second = line.links.at(1);
+    CHECK(line.text.substr(second.start, second.end - second.start) == "I");
+    for (const auto& bad : {"[§one,]", "[§one, two]", "[§one, §missing]", "[§one,,§two]"}) {
+        bool failed = false;
+        try {
+            (void)compile(std::string("@article\n# Test\n## First {#one}\n## Second {#two}\n") +
+                          bad);
+        } catch (const std::exception&) {
+            failed = true;
+        }
+        CHECK(failed);
+    }
+    CHECK(pdf(layout(doc, {280, 540})).find("/Dest ") != std::string::npos);
+}

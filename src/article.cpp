@@ -165,7 +165,13 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         }
     }
     SectionNumbers sections;
-    std::map<std::string, std::string> section_refs;
+
+    struct SectionRef {
+        std::string number;
+        bool appendix;
+    };
+
+    std::map<std::string, SectionRef> section_refs;
     std::array<std::string, 7> section_path;
     const bool roman_headings = bibliography_heading.sectionLabel == 1;
     bool body = false;
@@ -223,14 +229,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                 const auto end = b.text.find('\x08', anchor);
                 if (!number.empty() && end != std::string::npos) {
                     const auto id = b.text.substr(anchor + 1, end - anchor - 1);
-                    if (appendix) {
-                        section_refs.emplace(id,
-                                             (chinese ? "\u9644\u5f55 " : "Appendix ") + number);
-                    } else {
-                        section_refs.emplace(id,
-                                             (chinese ? "\u7b2c " : "Section ") + number +
-                                                 (chinese ? " \u8282" : ""));
-                    }
+                    section_refs.emplace(id, SectionRef{number, appendix});
                 }
                 if (!label.empty()) {
                     b.text = label + "   " + b.text;
@@ -334,18 +333,42 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         }
         std::string resolved;
         size_t cursor = 0;
-        while (start != std::string::npos) {
-            const auto end = block.text.find('\x0f', start + 1);
-            if (end == std::string::npos || end - start > 97) {
+        // A leading '+' means another link belongs to the same group.
+        // Keep each label inside its own link and leave punctuation outside.
+        auto lookup = [&](size_t pos) {
+            if (pos == std::string::npos || pos + 1 >= block.text.size()) {
+                throw std::runtime_error("missing section reference");
+            }
+            const auto first = pos + 1 + (block.text[pos + 1] == '+');
+            const auto end = block.text.find('\x0f', first);
+            if (end == std::string::npos || end - first > 96) {
                 throw std::runtime_error("invalid section reference");
             }
-            const auto key = block.text.substr(start + 1, end - start - 1);
+            const auto key = block.text.substr(first, end - first);
             const auto it = section_refs.find(key);
             if (it == section_refs.end()) {
                 throw std::runtime_error("expected a numbered section: " + key);
             }
+            return std::pair{end, &it->second};
+        };
+        bool continued = false;
+        while (start != std::string::npos) {
+            const auto [end, ref] = lookup(start);
+            const bool same =
+                block.text[start + 1] == '+' &&
+                lookup(block.text.find('\x0e', end + 1)).second->appendix == ref->appendix;
             resolved.append(block.text, cursor, start - cursor);
-            resolved += it->second;
+            if (chinese) {
+                resolved += (ref->appendix ? "\u9644\u5f55 " : "\u7b2c ") + ref->number +
+                            (ref->appendix ? "" : " \u8282");
+            } else {
+                if (!continued) {
+                    resolved += ref->appendix ? (same ? "Appendices " : "Appendix ")
+                                              : (same ? "Sections " : "Section ");
+                }
+                resolved += ref->number;
+            }
+            continued = same;
             cursor = end + 1;
             start = block.text.find('\x0e', cursor);
         }
