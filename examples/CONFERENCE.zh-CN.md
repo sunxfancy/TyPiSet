@@ -90,6 +90,8 @@ For a sample period $T$, see [#sizes] and [@queue].
 
 带标签的独立公式与 `@align` 各行按源码顺序连续编号，未标记的独立公式不占号。用 `\eqref{delta}` 引用独立公式。对于标为 `#position` 的推导行，写 `\eqref{position}` 显示“(3)”，写 `[#position]` 显示“公式 3”。推导行 ID 与独立公式标签不可重名。参见[混合公式示例](mixed-equations.md)。
 
+`@align` 默认按首个顶层关系符（如 `=`、`<`、`\leq` 或 `\approx`）对齐。手写一个 `&` 可指定其他对齐位置。`%` 开始的注释不占号，百分号写成 `\%`。参见[误差界示例](aligned-bounds.md)。JS 解析器可对裸公式调用 `typiset.math.splitAligned(tex)` 得到 `{left, right}`。
+
 在独立公式中设置唯一标签。正文中的引用可以点击跳转到公式，也可以先引用后定义。Markdown 表格和 `@table` 的单元格、续表表头中的公式编号也支持跳转。单页导出保留页内跳转。
 
 ~~~md

@@ -1,0 +1,111 @@
+#pragma once
+#include "host_grammar.hpp"
+
+namespace typiset::host {
+struct Alignment {
+    View left, right;
+};
+
+// An explicit marker wins over the first top-level relation. Do not
+// mistake matrix tabs, subscripts or escaped delimiters for the row axis.
+inline Alignment split_aligned(View tex) {
+    if (tex.size() > 32768 || units(tex) > 8192 || tex.find('$') != tex.npos) {
+        throw std::invalid_argument("Expected a bare equation up to 8192 characters");
+    }
+    constexpr View relations[] = {
+        "le",         "leq",           "ge",       "geq",    "lt",       "gt",     "ne",
+        "neq",        "approx",        "equiv",    "sim",    "simeq",    "propto", "in",
+        "notin",      "subset",        "subseteq", "supset", "supseteq", "to",     "rightarrow",
+        "Rightarrow", "Leftrightarrow"};
+    size_t axis = tex.npos, relation = tex.npos;
+    int braces = 0, fences = 0;
+    std::vector<View> env;
+    for (size_t i = 0; i < tex.size();) {
+        const size_t start = i;
+        const char ch = tex[i++];
+        const bool top = !braces && !fences && env.empty();
+        if (ch == '\\') {
+            if (i == tex.size()) {
+                throw std::invalid_argument("Incomplete math command");
+            }
+            if (!letter(tex[i])) {
+                ++i;
+                continue;
+            }
+            const auto begin = i;
+            while (i < tex.size() && letter(tex[i])) {
+                ++i;
+            }
+            const auto word = tex.substr(begin, i - begin);
+            if (word == "label" || word == "tag") {
+                throw std::invalid_argument("Use a leading #id for row references");
+            }
+            if (word == "begin" || word == "end") {
+                while (i < tex.size() && (tex[i] == ' ' || tex[i] == '\t')) {
+                    ++i;
+                }
+                if (i == tex.size() || tex[i++] != '{') {
+                    throw std::invalid_argument("Expected math environment");
+                }
+                const auto end = tex.find('}', i);
+                if (end == tex.npos || end == i) {
+                    throw std::invalid_argument("Expected math environment");
+                }
+                const auto name = tex.substr(i, end - i);
+                if (word == "begin") {
+                    env.push_back(name);
+                } else {
+                    if (env.empty() || env.back() != name) {
+                        throw std::invalid_argument("Mismatched math environment");
+                    }
+                    env.pop_back();
+                }
+                i = end + 1;
+            } else if (word == "left") {
+                ++fences;
+            } else if (word == "right") {
+                if (--fences < 0) {
+                    throw std::invalid_argument("Unexpected right delimiter");
+                }
+            } else if (top && relation == tex.npos &&
+                       std::ranges::find(relations, word) != std::end(relations)) {
+                relation = start;
+            }
+        } else if (ch == '{') {
+            ++braces;
+        } else if (ch == '}') {
+            if (--braces < 0) {
+                throw std::invalid_argument("Unexpected closing brace");
+            }
+        } else if (top && ch == '&') {
+            if (axis != tex.npos) {
+                throw std::invalid_argument("Use only one alignment point per row");
+            }
+            axis = start;
+        } else if (top && relation == tex.npos && (ch == '=' || ch == '<' || ch == '>')) {
+            relation = start;
+        }
+    }
+    if (braces || fences || !env.empty()) {
+        throw std::invalid_argument("Unclosed math group");
+    }
+    const auto split = axis == tex.npos ? relation : axis;
+    if (split == tex.npos) {
+        throw std::invalid_argument("Expected a relation or an explicit & alignment point");
+    }
+    auto trimmed = [](View v) {
+        const auto first = v.find_first_not_of(" \t\r\n");
+        return first == v.npos ? View{}
+                               : v.substr(first, v.find_last_not_of(" \t\r\n") - first + 1);
+    };
+    Alignment result{trimmed(tex.substr(0, split)),
+                     trimmed(tex.substr(split + (axis != tex.npos)))};
+    if (result.left.empty() || result.right.empty() || result.right == "=" || result.right == "<" ||
+        result.right == ">" ||
+        (result.right.starts_with('\\') &&
+         std::ranges::find(relations, result.right.substr(1)) != std::end(relations))) {
+        throw std::invalid_argument("Expected both sides of the equation");
+    }
+    return result;
+}
+} // namespace typiset::host

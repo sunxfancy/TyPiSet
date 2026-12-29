@@ -1,7 +1,8 @@
 // Public math helpers. The compiler provides the native module.
-import {renderMath, stripEquationComment} from 'typiset:native';
+import {splitAligned, renderMath, stripEquationComment} from 'typiset:native';
 
 export const math = Object.freeze({
+  splitAligned,
   stripComment: stripEquationComment,
   render(tex, {display = false} = {}) {
     if (typeof tex !== 'string' || typeof display !== 'boolean')

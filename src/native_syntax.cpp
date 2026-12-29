@@ -1,3 +1,4 @@
+#include "alignment_syntax.hpp"
 #include "equation_syntax.hpp"
 #include "image_syntax.hpp"
 #include "host_grammar.hpp"
@@ -144,10 +145,21 @@ JSValue options(JSContext* c, host::Cursor cur) {
     return out.release();
 }
 
-enum Method { Header, Options, Tag, Inline, Image, Label, StripComment };
+enum Method { Header, Options, Tag, Inline, Image, Label, StripComment, SplitAligned };
 
 JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int method) {
     return protect(c, [&]() -> JSValue {
+        if (method == SplitAligned) {
+            if (!argc) {
+                throw std::invalid_argument("Missing aligned expression");
+            }
+            const auto input = string_arg(c, argv[0], 32768);
+            const auto row = host::split_aligned(input);
+            Value result(c, JS_NewObject(c));
+            result.str("left", row.left);
+            result.str("right", row.right);
+            return result.release();
+        }
         if (method == StripComment) {
             if (!argc) {
                 throw std::invalid_argument("Missing equation line");
@@ -308,6 +320,7 @@ struct Entry {
 constexpr Entry methods[] = {{"readHeader", 2, Header},
                              {"readOptions", 3, Options},
                              {"readTag", 3, Tag},
+                             {"splitAligned", 1, SplitAligned},
                              {"stripEquationComment", 1, StripComment},
                              {"hasEquationLabel", 1, Label},
                              {"readImage", 2, Image},

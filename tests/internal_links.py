@@ -333,3 +333,33 @@ markdown + m.display("p=50\\% % estimated", {label:"rate"});
     subprocess.run([cli, "build", source, book, "--script", script], check=True)
     with export("280x540", "rate.pdf") as doc:
         assert doc[0].search_for("See (1)") and len(doc[0].get_links()) == 1
+
+    bounds = mixed.with_name("aligned-bounds.md").read_text(encoding="utf8").replace(
+        "@article", "@article\n@page 280 540 18 1 10")
+    explicit = bounds.replace(r" \leq ", r" &\leq ").replace(" M > 0", " M &> 0")
+    for name, body in (("automatic", bounds), ("explicit", explicit)):
+        source.write_text(body, encoding="utf8")
+        subprocess.run([cli, "build", source, book], check=True)
+        with export("280x540", name + ".pdf") as doc:
+            rendered = [(p.get_pixmap().digest, p.get_links()) for p in doc]
+            if name == "automatic":
+                baseline = rendered
+                assert any(p.search_for("(6)") for p in doc)
+            else:
+                assert rendered == baseline
+    script.write_text(r"""
+const split = typiset.math.splitAligned;
+for (const [expr, left] of [
+  ["a \\approx b", "a"], ["a \\geq b", "a"], ["a \\in S", "a"],
+  ["a \\leq b &< c", "a \\leq b"], ["\\left(x=y\\right) > z", "\\left(x=y\\right)"],
+  ["\\sum_{i=1}^n i = s", "\\sum_{i=1}^n i"],
+  ["\\begin{matrix}a&b\\end{matrix} = v", "\\begin{matrix}a&b\\end{matrix}"],
+  ["\\infty = y", "\\infty"]]) {
+  if (split(expr).left !== left) throw Error("bad split: " + expr);
+}
+markdown;
+""", encoding="utf8")
+    subprocess.run([cli, "build", source, book, "--script", script], check=True)
+    for row in ("% nothing here", r"a \leq", "a & = & b", r"\begin{matrix}a\end{cases} = b"):
+        source.write_text("@import align\n@align #test Title\n  " + row, encoding="utf8")
+        assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
