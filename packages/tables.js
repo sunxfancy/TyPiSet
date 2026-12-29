@@ -20,8 +20,13 @@ typiset.module('tables', () => ({
       if (!sep || lines.length < 2)
         throw Error('Expected a header and at least one data row');
       const out = [n.heading(reference + (title ? '. ' + title : ''))];
-      let cols = 0;
+      let cols = 0, rule = false;
       for (let [i, line] of lines.entries()) {
+        if (line.trim() === '---') {
+          if (out.length < 3 || rule) throw Error('Group rule must separate two data rows');
+          rule = true;
+          continue;
+        }
         if (sep === '|') line = line.trim().replace(/^\||\|$/g, '');
         const cells = line.split(sep).map(c => c.trim());
         if (cells.length < 2 || cells.length > 16 ||
@@ -34,8 +39,10 @@ typiset.module('tables', () => ({
         }
         if (cells.length !== cols) throw Error('Row ' + (i + 1) + ' needs ' + cols + ' columns');
         if (i === 1 && cells.every(c => /^-{3,}$/.test(c))) continue;
-        out.push(n.row(cells, i === 0, i === 0 ? widths.join(',') : ''));
+        out.push(n.row(cells, i === 0, i === 0 ? widths.join(',') : rule ? 'rule' : ''));
+        rule = false;
       }
+      if (rule) throw Error('Missing data row after group rule');
       if (out.length < 3) throw Error('Missing data rows');
       return out;
     }
