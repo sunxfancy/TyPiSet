@@ -856,6 +856,11 @@ TEST_CASE("conference: step references follow insertion, nested counters and PDF
         CHECK(found);
         CHECK(pdf(out).find("/Dest ") != std::string::npos);
     }
-    const auto zh = compile("@article zh-CN\n# Test\n4. Setup {#setup}\n\nSee [#setup].");
-    CHECK(zh.blocks.back().text == "See \xe6\xad\xa5\xe9\xaa\xa4 4.");
+    const auto zh =
+        compile_ir("@article zh-CN\n# Test\n4. Setup {#setup}\n\nSee [#setup].", "", {});
+    bool localized = false;
+    for (const auto& node : zh.nodes) {
+        localized |= node.tag == "ref" && node.text == "\xe6\xad\xa5\xe9\xaa\xa4 4";
+    }
+    CHECK(localized);
 }
