@@ -18,5 +18,8 @@ class ArticleSession {
     void replace_paragraph(std::size_t index, Block paragraph);
     Layout reflow(Target);
     std::size_t reused_paragraphs() const;
+    // A full-width object starts a new flow, possibly on the same physical page.
+    std::size_t reused_page_plans() const;
+    std::size_t computed_page_plans() const;
 };
 } // namespace typiset

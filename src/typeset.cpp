@@ -1,6 +1,7 @@
 #include <typiset/article_session.hpp>
 #include <map>
 #include "boxes.hpp"
+#include "pagination_memo.hpp"
 #include "line_break.hpp"
 #include "shaping.hpp"
 #include "grapheme.hpp"
@@ -685,22 +686,45 @@ void place_front_matter(
     }
 }
 
-int paginate(flow::VBox& body, const PageGeometry& page, Layout& result, int top) {
+int paginate(flow::VBox& body,
+             const PageGeometry& page,
+             Layout& result,
+             int top,
+             flow::PaginationMemo* memo) {
+    flow::PaginationPass pass(memo, body, page.profile.columns);
     size_t at = 0;
     while (at < body.size()) {
         int capacity = page.bottom - top;
-        if (top != page.profile.margin && body.fit(at, capacity, false) == at) {
+        body.begin_page(at);
+        const auto* saved = body.stable_page() ? pass.lookup(at, capacity) : nullptr;
+        if (!saved && top != page.profile.margin && body.fit(at, capacity, false) == at) {
             result.pages.emplace_back();
             top = page.profile.margin;
             continue;
         }
         int bottom = top;
-        capacity = balanced_height(body, at, capacity, page.profile.columns);
+        const auto start = at;
+        flow::PagePlan plan{capacity};
+        if (saved) {
+            plan = *saved;
+        } else {
+            capacity = balanced_height(body, at, capacity, page.profile.columns);
+        }
         for (int c = 0; c < page.profile.columns && at < body.size(); ++c) {
-            auto end = body.fit_column(at, capacity);
-            if (end == at) {
-                throw std::runtime_error("article content does not fit");
+            if (saved && !plan.ends[c]) {
+                break;
             }
+            const auto end = saved ? start + plan.ends[c] : body.fit_column(at, capacity);
+            if (!saved && c > 0 && end == at) {
+                break;
+            }
+            if (end <= at || end > body.size()) {
+                throw std::runtime_error("article content does not fit: col " + std::to_string(c) +
+                                         " capacity " + std::to_string(capacity) + " from " +
+                                         std::to_string(at) + " to " + std::to_string(end) +
+                                         " cached " + std::to_string(saved != nullptr));
+            }
+            plan.ends[c] = end - start;
             bottom = std::max(bottom,
                               body.place(result.pages.back(),
                                          at,
@@ -715,13 +739,15 @@ int paginate(flow::VBox& body, const PageGeometry& page, Layout& result, int top
                 break;
             }
         }
+        if (!saved) {
+            plan.inspected = body.read_end() - start;
+        }
+        pass.save(start, plan, saved != nullptr, body.stable_page());
         if (at == body.size()) {
             return bottom;
         }
-        if (at < body.size()) {
-            result.pages.emplace_back();
-            top = page.profile.margin;
-        }
+        result.pages.emplace_back();
+        top = page.profile.margin;
     }
     return top;
 }
@@ -828,6 +854,7 @@ struct Measurements {
     size_t budget, retained = 0, reused = 0;
     std::optional<Target> target;
     std::map<size_t, MeasuredParagraph> entries;
+    flow::PaginationMemo pagination;
 
     void erase(size_t index) {
         if (auto it = entries.find(index); it != entries.end()) {
@@ -851,11 +878,11 @@ struct Measurements {
             for (const auto& link : l.links) {
                 bytes += sizeof(LinkArea) + link.target.size();
             }
-            if (bytes > budget - retained) {
+            if (bytes > (budget - budget / 4) - retained) {
                 return;
             }
         }
-        if (bytes <= budget - retained &&
+        if (bytes <= (budget - budget / 4) - retained &&
             entries.emplace(index, MeasuredParagraph{rows, bytes}).second) {
             retained += bytes;
         }
@@ -1068,7 +1095,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         if (top == profile.margin && body.fit(0, geometry.available_height - gap, false) == 0) {
             gap = 0;
         }
-        top = paginate(body, geometry, result, top + gap);
+        top = paginate(body, geometry, result, top + gap, cache ? &cache->pagination : nullptr);
         body = flow::VBox{};
         after = 0;
         bodyGap = profile.size;
@@ -1294,11 +1321,24 @@ Layout ArticleSession::reflow(Target target) {
     const auto profile = resolve(impl->article, target);
     if (cache.target != target) {
         cache.entries.clear();
+        cache.pagination.sections.clear();
         cache.retained = 0;
         cache.target = target;
     }
     cache.reused = 0;
-    return compose_article(impl->article, profile, &cache);
+    cache.pagination.begin(cache.budget / 4);
+    auto result = compose_article(impl->article, profile, &cache);
+    auto& plans = cache.pagination.sections;
+    plans.erase(plans.lower_bound(cache.pagination.next), plans.end());
+    return result;
+}
+
+size_t ArticleSession::reused_page_plans() const {
+    return impl->cache.pagination.reused;
+}
+
+size_t ArticleSession::computed_page_plans() const {
+    return impl->cache.pagination.computed;
 }
 
 size_t ArticleSession::reused_paragraphs() const {

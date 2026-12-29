@@ -138,4 +138,4 @@ preview.replace_paragraph(1, paragraph);
 auto updated = preview.reflow({612, 792});
 ~~~
 
-会话对同一目标缓存正文测量结果，默认预算 8 MiB。替换已编译的完整段落，保持内联偏移和锚点有效。修改树结构、编号或字体资源后重建会话。分页与链接仍会重新计算。BookReader 默认缓存最多 32 个已索引页面记录、4 MiB 数据。用 set_page_cache_bytes(0) 关闭。
+会话对同一目标缓存正文测量结果，默认预算 8 MiB。替换已编译的完整段落，保持内联偏移和锚点有效。修改树结构、编号或字体资源后重建会话。四分之一的预算用于缓存分页决策。重排时，若断栏所检查的行仍匹配，就复用断点。被推迟的浮动块重新排版，链接重新生成。`reused_page_plans()` 和 `computed_page_plans()` 分别统计复用和重算的页面片段数。一张跨栏图可能把同一页分成多个片段。BookReader 默认缓存最多 32 个已索引页面记录、4 MiB 数据。用 set_page_cache_bytes(0) 关闭。

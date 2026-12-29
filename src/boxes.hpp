@@ -88,11 +88,48 @@ struct Box {
     }
 };
 
+struct RowMetrics {
+    int height, gap, noteHeight, continuationGap, breakBefore, headerHeight, placement;
+    bool avoidAfter;
+    bool operator==(const RowMetrics&) const = default;
+};
+
 class VBox {
     std::vector<Box> rows;
     std::vector<Box> headers;
+    mutable size_t inspected = 0;
+    mutable bool touchedFloat = false;
 
   public:
+    std::vector<RowMetrics> metrics() const {
+        std::vector<RowMetrics> result;
+        result.reserve(rows.size());
+        for (const auto& r : rows) {
+            result.push_back({r.height,
+                              r.gap,
+                              r.noteHeight,
+                              r.continuationGap,
+                              r.breakBefore,
+                              r.repeat ? headers[r.repeat - 1].height : 0,
+                              r.placement,
+                              r.avoidAfter});
+        }
+        return result;
+    }
+
+    void begin_page(size_t at) {
+        inspected = at;
+        touchedFloat = at < rows.size() && rows[at].deferred;
+    }
+
+    size_t read_end() const {
+        return inspected;
+    }
+
+    bool stable_page() const {
+        return !touchedFloat;
+    }
+
     void append(Box box) {
         if (!rows.empty()) {
             box.gap = std::max(box.gap, rows.back().after);
@@ -174,6 +211,9 @@ class VBox {
             rows[stop].breakBefore || rows[stop].deferred) {
             return stop;
         }
+        // Deferral scans forward and can rotate the row order. Recompute
+        // this boundary and the page beginning at the displaced float.
+        touchedFloat = true;
         int left = capacity - rows[start].continuationGap;
         if (rows[start].repeat) {
             left -= headers[rows[start].repeat - 1].height;
@@ -213,6 +253,7 @@ class VBox {
     }
 
     bool page_start(size_t index) const {
+        inspected = std::max(inspected, std::min(rows.size(), index + 1));
         return index < rows.size() && rows[index].breakBefore == 2;
     }
 
@@ -228,6 +269,7 @@ class VBox {
         size_t legal = start;
         bool prose = false;
         while (end < rows.size()) {
+            inspected = std::max(inspected, end + 1);
             auto& r = rows[end];
             if (end != start && r.breakBefore) {
                 return end;
