@@ -82,7 +82,7 @@ void validate(const Document &d) {
   std::set<unsigned> coverage;
   size_t fontBytes = 0;
   for (const auto &f : d.fonts) {
-    if (f.name.empty() || f.name.size() > 128 ||
+    if ((f.style != 0 && f.style != 2 && f.style != 3) || f.name.empty() || f.name.size() > 128 ||
         f.name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrs"
                                  "tuvwxyz0123456789-") != f.name.npos ||
         f.data.size() < 12 || !f.data.starts_with(std::string("\0\1\0\0", 4)) ||
@@ -266,6 +266,7 @@ std::string encode(const Document &d) {
   };
   bool math = has_math(d);
   bool v4 = extended(d);
+  bool v12 = std::any_of(d.fonts.begin(), d.fonts.end(), [](auto &f){return f.style != 0;});
   bool v11 = !d.fonts.empty() ||
              std::any_of(d.profiles.begin(), d.profiles.end(),
                          [](auto &p) { return p.gutter != 0; }) ||
@@ -293,7 +294,7 @@ std::string encode(const Document &d) {
   bool v7 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
     return b.component.style == NodeStyle::code;
   });
-  put(v11         ? 11
+  put(v12 ? 12 : v11         ? 11
       : v10       ? 10
       : v9        ? 9
       : v8        ? 8
@@ -309,6 +310,7 @@ std::string encode(const Document &d) {
   if (v11) {
     put(unsigned(d.fonts.size()));
     for (auto &f : d.fonts) {
+      if (v12) put(f.style);
       put(unsigned(f.name.size()));
       out += f.name;
       put(unsigned(f.data.size()));
@@ -424,7 +426,7 @@ Document decode(const std::string &s) {
     return static_cast<int>(v);
   };
   int version = s.starts_with("TYPS") ? get() : 0;
-  if (version < 1 || version > 11)
+  if (version < 1 || version > 12)
     throw std::runtime_error("unsupported TYPS file");
   Document d;
   d.article = version == 2;
@@ -448,6 +450,7 @@ Document decode(const std::string &s) {
     };
     while (fonts--) {
       FontResource f;
+      if (version >= 12) f.style = get();
       f.name = stringField(128);
       f.data = stringField(8388608);
       int count = get();

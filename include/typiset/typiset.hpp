@@ -100,6 +100,7 @@ struct FontGlyph {
 struct FontResource {
   std::string name, data;
   std::vector<FontGlyph> glyphs;
+  int style = 0; // 0 regular, 2 bold, 3 italic
 };
 struct Document {
   std::vector<Profile> profiles;
@@ -113,6 +114,9 @@ struct Run {
   std::string content;
   int face = 0; // scale == 0 denotes text, otherwise a vector outline
   int font = -1;
+  unsigned gid = 0;
+  double rise = 0;
+  int advance = 0;
 };
 // Link fragments move with a line as the column and page breaks change.
 struct LinkArea {
@@ -147,7 +151,9 @@ Document compile(std::string markdown, const std::string &script = {},
                  const Stylesheet &styles = {},
                  const std::filesystem::path &root = {},
                  const std::vector<PackageSource> &packages = {},
-                 const std::vector<std::filesystem::path> &fonts = {});
+                 const std::vector<std::filesystem::path> &fonts = {},
+                 const std::vector<std::filesystem::path> &boldFonts = {},
+                 const std::vector<std::filesystem::path> &italicFonts = {});
 void validate(const Document &);
 std::string encode(const Document &);
 Document decode(const std::string &);
