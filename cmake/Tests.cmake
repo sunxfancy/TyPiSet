@@ -5,7 +5,7 @@ set(TYPISET_SCRIPT_FONTS "" CACHE PATH "Directory with the Noto script sample fo
 set(TYPISET_TEST_FONT "" CACHE FILEPATH "Optional TrueType font for Chinese tests")
 find_package(Python3 COMPONENTS Interpreter QUIET)
 
-add_executable(typiset_tests tests/pipeline.cpp tests/unicode.cpp)
+add_executable(typiset_tests tests/pipeline.cpp tests/unicode.cpp tests/parser.cpp)
 target_link_libraries(typiset_tests PRIVATE typiset_compiler zeroerr harfbuzz)
 target_compile_definitions(typiset_tests PRIVATE TYPISET_EXAMPLES="${sample}")
 if(MSVC)
