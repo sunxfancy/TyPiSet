@@ -217,10 +217,16 @@ struct Line {
     std::string headingText;
 };
 
+struct PaperMetadata {
+    std::string title, summary, keywords;
+    std::vector<std::string> authors;
+};
+
 struct Layout {
     Target target;
     std::vector<std::vector<Line>> pages;
     std::vector<FontResource> fonts;
+    PaperMetadata paper;
 };
 
 struct Stylesheet {

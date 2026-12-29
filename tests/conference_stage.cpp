@@ -87,3 +87,16 @@ TEST_CASE("spanning table balances preceding columns and resumes the body below 
     CHECK(header > before);
     CHECK(after > header);
 }
+
+TEST_CASE("metadata: XML escaping, non-ASCII names and inline math placeholders") {
+    typiset::Layout page{{612, 792}, {{}}};
+    page.paper.title = "论文 & <Draft>";
+    page.paper.authors = {"王明", "A & B"};
+    page.paper.summary = "Cost \x01.";
+    page.paper.keywords = "几何，算法; text";
+    auto bytes = typiset::pdf(page);
+    CHECK(bytes.find("论文 &amp; &lt;Draft&gt;") != bytes.npos);
+    CHECK(bytes.find("王明</rdf:li><rdf:li>A &amp; B") != bytes.npos);
+    CHECK(bytes.find("Cost ….") != bytes.npos);
+    CHECK(bytes.find("几何</rdf:li><rdf:li>算法") != bytes.npos);
+}

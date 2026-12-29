@@ -1,6 +1,7 @@
 """Inspect complete conference exports, including build-time review variants."""
 import sys
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 try:
     import fitz
@@ -13,6 +14,21 @@ ieee = path.name.startswith("ieee")
 review = "review" in path.name
 with fitz.open(path) as doc:
     assert len(doc) > 0
+    xml = doc.get_xml_metadata()
+    root = ET.fromstring(xml)
+    dc = "{http://purl.org/dc/elements/1.1/}"
+    def field(name):
+        return list(root.find(".//" + dc + name).itertext())
+    authors = ["Mira Rao", "Eli Chen"] if ieee else ["Noor Patel and Lin Wu"]
+    if review:
+        assert all(name not in xml for name in ["Mira Rao", "Eli Chen", "Noor Patel", "Lin Wu"])
+        authors = ["Anonymous Author(s)"]
+    assert field("creator") == authors
+    assert doc.metadata["author"] == "; ".join(authors)
+    assert field("title") == [doc.metadata["title"]]
+    assert field("description") == [doc.metadata["subject"]]
+    assert field("subject") == doc.metadata["keywords"].split(", ")
+    assert field("title")[0].startswith("Sizing" if ieee else "Preserving")
     text = " ".join(" ".join(p.get_text() for p in doc).split())
     assert "Abstract" in text and "references" in text.lower(), text[-500:]
     assert "I. INTRODUCTION" in text if ieee else "CCS Concepts" in text

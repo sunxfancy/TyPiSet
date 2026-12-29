@@ -121,6 +121,10 @@ Set `float` on the image, drawing, first panel or table header. Values `top` and
 }
 ~~~
 
+## PDF document properties
+
+Full exports write title, authors, abstract and keywords to both PDF Info and XMP. Each `@author` line becomes one ordered creator entry. Separate keywords with commas or semicolons. Metadata follows the manuscript after build scripts run, so the review script supplies only the anonymous byline. Inline equations appear as ellipses in metadata. Single-page extracts omit document-level properties. Check any publisher-assigned DOI, rights and required submission metadata separately.
+
 ## Editor preview
 
 ~~~cpp

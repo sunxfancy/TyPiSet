@@ -1,6 +1,7 @@
 #include "doi.hpp"
 #include "pdf_fonts.hpp"
 #include "pdf_outlines.hpp"
+#include "pdf_metadata.hpp"
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -268,6 +269,7 @@ std::string pdf(const Layout& doc) {
         }
     }
     outlines.emit(objects);
+    const auto info = pdf_detail::emit_metadata(objects, doc.paper);
     objects[1] =
         "<< /Type /Pages /Kids [" + kids + "] /Count " + to_string(doc.pages.size()) + " >>";
     std::string bytes = "%PDF-1.4\n";
@@ -283,6 +285,6 @@ std::string pdf(const Layout& doc) {
         bytes += to_string(++id) + " 0 obj\n" + obj + "\nendobj\n";
     }
     return bytes + xref.str() + "trailer\n<< /Size " + to_string(objects.size() + 1) +
-           " /Root 1 0 R >>\nstartxref\n" + to_string(bytes.size()) + "\n%%EOF\n";
+           " /Root 1 0 R" + info + " >>\nstartxref\n" + to_string(bytes.size()) + "\n%%EOF\n";
 }
 } // namespace typiset

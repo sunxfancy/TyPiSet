@@ -974,6 +974,32 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                            : Appearance{};
     const PageGeometry page(profile, title.columnGap < 0 ? 16 : title.columnGap);
     Layout result{profile.target, {{}}, doc.fonts};
+    if (doc.article) {
+        auto& paper = result.paper;
+        for (const auto& block : doc.blocks) {
+            if (block.level == 1) {
+                paper.title = block.text;
+            } else if (block.role == Role::author) {
+                paper.authors.push_back(block.text);
+            } else if (block.role == Role::abstract || block.role == Role::keywords) {
+                auto& field = block.role == Role::abstract ? paper.summary : paper.keywords;
+                auto value = std::string_view(block.text);
+                for (auto prefix : {"Abstract.  ",
+                                    "Keywords: ",
+                                    "\xe6\x91\x98\xe8\xa6\x81\xef\xbc\x9a",
+                                    "\xe5\x85\xb3\xe9\x94\xae\xe8\xaf\x8d\xef\xbc\x9a"}) {
+                    if (value.starts_with(prefix)) {
+                        value.remove_prefix(std::string_view(prefix).size());
+                        break;
+                    }
+                }
+                if (!field.empty()) {
+                    field += "; ";
+                }
+                field += value;
+            }
+        }
+    }
     int top = profile.margin;
     int after = 0;
     int bodyGap = profile.size;
