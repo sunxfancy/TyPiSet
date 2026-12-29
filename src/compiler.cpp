@@ -205,6 +205,38 @@ Document compile(std::string markdown, const std::string &script,
         meta.style = NodeStyle::drawing;
       else if (type == "thead" || type == "tr") {
         b.role = type == "thead" ? Role::tableHead : Role::tableRow;
+      } else if (type == "image") {
+        std::istringstream fields(b.text);
+        std::string path, options, caption;
+        if (!std::getline(fields, path, '\t') ||
+            !std::getline(fields, options, '\t') ||
+            !std::getline(fields, caption))
+          throw std::runtime_error("missing image parameters");
+        int x, y, w, h;
+        std::istringstream settings(options);
+        std::string extra;
+        if (!(settings >> meta.widthPercent >> meta.captionTop >>
+              meta.panelIndex >> meta.panelCount >> x >> y >> w >> h) ||
+            settings >> extra)
+          throw std::runtime_error("invalid image parameters");
+        b.image = read_figure(root, path, remaining);
+        if (x || y || w || h) {
+          auto &src = b.image;
+          if (x < 0 || y < 0 || w < 1 || h < 1 || x > src.width - w ||
+              y > src.height - h)
+            throw std::runtime_error("crop exceeds source dimensions: " + path);
+          Raster cropped{w, h, {}};
+          cropped.rgb.reserve(3ULL * w * h);
+          for (int row = 0; row < h; ++row)
+            cropped.rgb.append(src.rgb, 3ULL * ((y + row) * src.width + x),
+                               3ULL * w);
+          remaining += src.rgb.size() - cropped.rgb.size();
+          src = std::move(cropped);
+        }
+        b.text = std::move(caption);
+        b.role = Role::figure;
+        if (meta.panelIndex <= 1)
+          ++figure;
       } else if (type != "text")
         throw std::runtime_error("unsupported component node");
       doc.blocks.push_back(std::move(b));

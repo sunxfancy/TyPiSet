@@ -22,6 +22,8 @@
         'Invalid drawing argument');
       return node('drawing',[width+' '+height,...items.map(op=>op.join(' '))].join('|'));
     },
+    image:(path,text,{width=100,crop=null,top=false}={})=>
+      ({...node('image',text),path,width,crop,top}),
     code: text => node('code',text),
     equation: tex => node('equation',tex),
   });
@@ -93,7 +95,7 @@
     check(typeof markdown==='string','Build script must yield a Markdown string');
     check(!/[\x02-\x08\x1d\x1e]/.test(markdown),'Reserved input character');
     const lines=markdown.split(/\r?\n/), parts=[], labels=new Map(), counts=new Map();
-    let section=0, started=false, display='';
+    let figureNumber=0, section=0, started=false, display='';
     const settings = new Set(), tables = new Map();
     function readTable(id) {
       check(tables.has(id),'Expected a preceding table #'+id);
@@ -124,6 +126,7 @@
         if(citationStyle==='author-year')parts.push({at,text:'@cite-style author-year'});
         continue;
       }
+      if(/^!\[.*\]\(.*\)$/.test(line))figureNumber++;
       if(/^## /.test(line))section++;
       const file=/^@document\b/.test(line), fence=line.startsWith(':::');
       check(!/^@import\b/.test(line),'line '+at+': imports must precede content');
@@ -188,6 +191,7 @@
           const key=cmd.id.split('.')[0]+'/'+config.counter+'/'+config.scope+'/'+prefix;
           counts.set(key,(counts.get(key)||0)+1);
           number=prefix+counts.get(key);
+          if(config.counter==='figure'&&config.scope==='document')number=String(++figureNumber);
         }
         const reference=[config.label,number].filter(Boolean).join(' ')||title;
         if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
@@ -200,10 +204,15 @@
           tables.set(anchor,Object.freeze(rows));
         }
         for(const [index,item] of nodes.entries()){
-          check(item && plain(item.text) && ['heading','text','emphasis','step','equation','drawing','thead','tr','code'].includes(item.type) &&
+          check(item && plain(item.text) && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image'].includes(item.type) &&
             Number.isInteger(item.indent) && item.indent>=0 && item.indent<=8,'Invalid node '+index);
           const text=item.type==='equation'?'$$'+item.text+'$$':item.text;
-          parts.push({at,text,group:input,tag:cmd.id.split('.')[1],kind:item.type,prefix:['\x1e'+item.type,cmd.id,index?'':anchor,item.indent,''].join('\t')});
+          const fields=['\x1e'+item.type,cmd.id,index?'':anchor,item.indent];
+          if(item.type==='image'){
+            check(plain(item.path),'Expected image path');
+            fields.push(item.path,[item.width,item.top?1:0,0,0,...(item.crop||[0,0,0,0])].join(' '));
+          }
+          parts.push({at,text,group:input,tag:cmd.id.split('.')[1],kind:item.type,prefix:[...fields,''].join('\t')});
         }
       }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
     }

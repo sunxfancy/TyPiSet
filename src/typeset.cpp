@@ -366,18 +366,25 @@ std::vector<Box> block_boxes(const Block &b, int width, int base, int capacity,
   if (reserved >= capacity)
     throw std::runtime_error("figure caption too tall");
   auto &img = b.image;
-  auto scale = std::min(double(width) / img.width,
+  auto scale = std::min((width * b.component.widthPercent / 100.) / img.width,
                         double(capacity - reserved) / img.height);
   Line item{0, 0, base, ""};
   item.image = img;
   item.drawWidth = std::max(1, int(img.width * scale));
   item.drawHeight = std::max(1, int(img.height * scale));
   item.x = (width - item.drawWidth) / 2;
-  box.height = item.drawHeight + base / 2;
-  box.children.push_back(std::move(item));
+  if (!b.component.captionTop) {
+    box.height = item.drawHeight + base / 2;
+    box.children.push_back(std::move(item));
+  }
   for (auto &line : caption) {
     line.place(box.children, 0, box.height);
     box.height += line.height;
+  }
+  if (b.component.captionTop) {
+    item.y = box.height + base / 2;
+    box.height = item.y + item.drawHeight;
+    box.children.push_back(std::move(item));
   }
   std::vector<Box> out;
   out.push_back(std::move(box));
