@@ -1,0 +1,36 @@
+"""Inspect complete conference exports, including build-time review variants."""
+import sys
+from pathlib import Path
+
+try:
+    import fitz
+except ImportError:
+    sys.exit(77)
+
+path = Path(sys.argv[1])
+width, height = map(int, sys.argv[2].split("x"))
+ieee = path.name.startswith("ieee")
+review = "review" in path.name
+with fitz.open(path) as doc:
+    assert len(doc) > 0
+    text = " ".join(" ".join(p.get_text() for p in doc).split())
+    assert "Abstract" in text and "References" in text, text[-500:]
+    assert "I. INTRODUCTION" in text if ieee else "CCS Concepts" in text
+    assert any(p.get_links() for p in doc), "missing cross-reference links"
+    assert ("Anonymous Author(s)" in text) == review
+    assert ("ACM Reference Format" in text) == (not ieee and not review)
+    for identity in (("Mira Rao", "Eli Chen", "Example Institute") if ieee else
+                     ("Noor Patel", "Lin Wu", "Example University")):
+        assert (identity in text) != review, identity
+    if review:
+        assert "example.org" not in text
+    for page in doc:
+        assert (page.rect.width, page.rect.height) == (width, height)
+        words = page.get_text("words")
+        assert words
+        for x, y, right, bottom, word, *_ in words:
+            assert x >= -1 and y >= -1 and right <= width+1 and bottom <= height+1, (page.number, word, x, y, right, bottom)
+        if ieee and width >= 595:
+            assert not any(top > height - 36 for _, top, *_ in words)
+    if width == 612:
+        assert any(w[0] >= 312 and w[1] > 180 for w in doc[0].get_text("words"))

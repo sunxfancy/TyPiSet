@@ -1,0 +1,38 @@
+$body: 10pt !default;
+$inset: 45pt !default;
+$title: 22pt !default;
+$indent: 10pt !default;
+
+@mixin page($width, $height, $margin, $columns, $size) {
+  size: $width $height;
+  margin: $margin;
+  column-count: $columns;
+  font-size: $size;
+}
+
+@mixin paper {
+  @page letter { @include page(612pt, 792pt, $inset, 2, $body); }
+  @page a4 { @include page(595pt, 842pt, 42pt, 2, $body); }
+  @page pocket { @include page(280pt, 540pt, 18pt, 1, 11pt); }
+
+  h1 { text-wrap: balance; font-size: $title; margin-bottom: 6pt; }
+  author { font-size: 12pt; }
+  affiliation { font-size: 10pt; }
+  abstract, keywords { column-span: none; font-size: 9pt; }
+  section > p, subsection > p {
+    text-indent: $indent;
+    line-height: $body + 2pt;
+    margin-bottom: 2pt;
+  }
+  h2 { margin-top: 8pt; margin-bottom: 4pt; }
+  h3 { margin-top: 5pt; margin-bottom: 3pt; }
+  section > p:nth-of-type(1), subsection > p:nth-of-type(1) { text-indent: 0; }
+  reference { font-size: 8pt; }
+
+  @media (max-width: 360pt) {
+    h1 { font-size: 17pt; }
+    author, affiliation, abstract, keywords { font-size: 11pt; }
+    reference { font-size: 10pt; }
+    section > p, subsection > p { line-height: 15pt; margin-bottom: 5pt; }
+  }
+}

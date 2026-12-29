@@ -5,7 +5,20 @@ set(TYPISET_SCRIPT_FONTS "" CACHE PATH "Directory with the Noto script sample fo
 set(TYPISET_TEST_FONT "" CACHE FILEPATH "Optional TrueType font for Chinese tests")
 find_package(Python3 COMPONENTS Interpreter QUIET)
 
-add_executable(typiset_tests tests/pipeline.cpp tests/unicode.cpp tests/parser.cpp tests/book.cpp tests/css_stage.cpp tests/layout_stage.cpp tests/media_stage.cpp tests/line_break_stage.cpp tests/conference_stage.cpp tests/grid_stage.cpp tests/cache_stage.cpp tests/native_syntax.cpp)
+add_executable(typiset_tests
+  tests/pipeline.cpp
+  tests/unicode.cpp
+  tests/parser.cpp
+  tests/book.cpp
+  tests/css_stage.cpp
+  tests/layout_stage.cpp
+  tests/media_stage.cpp
+  tests/line_break_stage.cpp
+  tests/conference_stage.cpp
+  tests/grid_stage.cpp
+  tests/cache_stage.cpp
+  tests/native_syntax.cpp
+)
 target_link_libraries(typiset_tests PRIVATE typiset_compiler zeroerr harfbuzz)
 target_compile_definitions(typiset_tests PRIVATE TYPISET_EXAMPLES="${sample}")
 if(MSVC)
@@ -102,4 +115,35 @@ foreach(size IN ITEMS 595x842 320x600)
            ${size}.pdf --target ${size} --format pdf)
   set_tests_properties(export_${size} PROPERTIES FIXTURES_REQUIRED paper)
   typiset_test_extract("${size}.pdf" paper)
+endforeach()
+
+# Build each manuscript once per author policy, then reflow across targets.
+foreach(paper IN ITEMS ieee acm)
+  foreach(mode IN ITEMS signed review)
+    set(stem "${paper}")
+    set(args --style "${sample}/${paper}.scss")
+    set(sizes 612x792 595x842 280x540)
+    if(mode STREQUAL "review")
+      set(stem "${paper}-review")
+      list(APPEND args --script "${sample}/review.js")
+      set(sizes 612x792)
+    endif()
+    if(paper STREQUAL "acm")
+      list(APPEND sizes 540x720)
+    endif()
+    add_test(NAME compile_${stem} COMMAND typiset build
+      "${sample}/${paper}.md" "${stem}.typs" ${args})
+    set_tests_properties(compile_${stem} PROPERTIES FIXTURES_SETUP ${stem})
+    foreach(size IN LISTS sizes)
+      set(file "${stem}-${size}")
+      add_test(NAME render_${file} COMMAND typiset export "${stem}.typs"
+        "${file}.pdf" --target ${size} --format pdf)
+      set_tests_properties(render_${file} PROPERTIES FIXTURES_REQUIRED ${stem} FIXTURES_SETUP ${file})
+      if(Python3_Interpreter_FOUND)
+        add_test(NAME check_${file} COMMAND "${Python3_EXECUTABLE}"
+          "${PROJECT_SOURCE_DIR}/tests/conference_pdf.py" "${file}.pdf" ${size})
+        set_tests_properties(check_${file} PROPERTIES FIXTURES_REQUIRED ${file} SKIP_RETURN_CODE 77)
+      endif()
+    endforeach()
+  endforeach()
 endforeach()
