@@ -137,17 +137,23 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   const emit = rows.map(({raw,n,owner,prefix='',at,packageNode})=>{
     if(raw!==undefined)return ()=>[owner?.nodeId??0,'',raw];
     const spans=[];
-    let groupedYear=false;
+    let groupedYear=false, locator='';
     function render(id,value,tag='ref',args='',key=id) {
       if(!id && args && Object.hasOwn(args,'id')) {
         check(/^[-\w:.]{1,96}$/.test(args.id),'line '+at+': Invalid XML id');
         check(!ids.has(args.id),'line '+at+': Duplicate anchor '+args.id);
         ids.add(args.id);
       }
-      if(groupedYear && key==='bib:'+id) {
+      if(key==='bib:'+id && (groupedYear || locator)) {
         const prefix='[@'+id+']';
-        check(value.startsWith(prefix+'(')&&value.endsWith(')'), 'line '+at+': invalid citation label');
-        value=prefix+value.slice(prefix.length+1,-1);
+        if(groupedYear) {
+          check(value.startsWith(prefix+'(')&&value.endsWith(')'), 'line '+at+': invalid citation label');
+          value=prefix+value.slice(prefix.length+1,-1)+locator;
+        } else if(citationStyle==='author-year') {
+          value=value.slice(0,-1)+locator+')';
+        } else {
+          value=prefix.slice(0,-1)+locator+']';
+        }
       }
       const child=add(n,tag,id?{target:id,ref:id}:(args||{}),value,true);
       spans.push({child,value,key});
@@ -189,12 +195,28 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       while((match=groups.exec(source))) {
         const raw=match[0];
         if(!/[,;]/.test(raw))continue;
-        const items=raw.slice(1,-1).split(/[,;]/).map(item=>item.trim());
-        check(items.length<=256 && items.every(item=>/^@[\w:.-]{1,92}$/.test(item)),
+        const items=raw.slice(1,-1).split(/;|,(?=\s*@)/);
+        const narrative=raw.startsWith('[+@');
+        check(items.length<=256 && (!narrative || items.length===1),
               'line '+at+': invalid citation group');
         out+=prose(source.slice(cursor,match.index));
-        groupedYear=citationStyle==='author-year';
-        const labels=[...new Set(items)].map(item=>prose('['+item+']'));
+        const seen=new Set(), labels=[];
+        groupedYear=citationStyle==='author-year' && !narrative;
+        for(const item of items) {
+          const entry=/^(\+?@[\w:.-]{1,92})(?:\s*,\s*(p{1,2})\.\s*([1-9]\d{0,6})(?:\s*[-\u2013]\s*([1-9]\d{0,6}))?)?$/.exec(item.trim());
+          check(entry && (entry[1][0]==='+')===narrative, 'line '+at+': invalid citation group');
+          const [,key,unit,first,last]=entry;
+          if(unit) {
+            check(last ? unit==='pp' && +last>+first : unit==='p',
+                  'line '+at+': invalid page locator for '+key);
+          }
+          const suffix=unit?', '+unit+'. '+first+(last?'-'+last:''):'';
+          if(seen.has(key+suffix))continue;
+          seen.add(key+suffix);
+          locator=suffix;
+          labels.push(prose('['+key+']'));
+          locator='';
+        }
         out+=groupedYear?'('+labels.join('; ')+')':labels.join(', ');
         groupedYear=false;
         cursor=groups.lastIndex;

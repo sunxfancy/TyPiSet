@@ -44,7 +44,16 @@ with tempfile.TemporaryDirectory() as temp:
                 text = " ".join(" ".join(p.get_text() for p in doc).split())
                 assert ("[1], [2], [3]" if style == "numeric" else
                         "(Hopper, 1952; Knuth, 1984; Knuth, 1997)") in text, text
+                assert ("[2, pp. 97-99]" if style == "numeric" else
+                        "Knuth, 1984, pp. 97-99") in text, text
+                locator_hits = [(page, rect) for page in doc for rect in page.search_for("97-99")]
+                assert len(locator_hits) == 1, locator_hits
+                page, rect = locator_hits[0]
                 targets = locations(doc)
+                assert any(link["kind"] == fitz.LINK_GOTO and
+                           link["from"].contains((rect.tl + rect.br)/2) and
+                           (link["page"], round(link["to"].y, 2)) == targets[1]
+                           for link in page.get_links()), rect
                 assert len(targets) == len(order), targets
                 assert len(set(targets)) == 3, targets
                 assert targets == [targets[i] for i in order], targets

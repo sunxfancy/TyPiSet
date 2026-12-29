@@ -188,3 +188,5 @@ ACM 阅读版采用 `margin: 48pt 54pt 60pt`。等边距配置沿用原有编码
 写作时可以使用 `[@knuth1984; @knuth1997]`，也可以用逗号分隔。数字制显示为各自可跳转的 [1], [2]。使用 `@cite-style author-year` 时，同组显示为 (Knuth, 1984; Knuth, 1997)。同组重复键只显示一次，保留输入顺序。每条文献保留独立的 `ref[target="knuth1984"]` 样式和跳转目标。每组最多 256 项。叙述式引用如 `[+@knuth1984]` 请单独书写。
 
 在本目录运行 `typiset build citation-groups.md groups.typs --bib references.bib` 编译[组合引用示例](citation-groups.md)。将 `@cite-style numeric` 改成 `@cite-style author-year` 可比较两种格式。
+
+单页写作 `[@knuth1984, p. 97]`，组合引用中可写 `[@hopper1952; @knuth1984, pp. 97-99]`。作者年份制的叙述式引用也支持 `[+@knuth1984, p. 97]`。点击页码会跳转到对应的参考文献条目。同一来源的不同页码共用一个文献编号。页码范围要求两个递增的正整数。

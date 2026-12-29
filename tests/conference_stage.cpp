@@ -247,3 +247,38 @@ TEST_CASE("paper citations: grouped author-year labels have independent link spa
         CHECK(failed);
     }
 }
+
+TEST_CASE("citations: page locators preserve identity and individual linked labels") {
+    using namespace typiset;
+    PackageSource bib{"work.bib",
+                      "@book{a,author={Knuth, Donald E.},title={Alpha},year=1984}\n"
+                      "@book{b,author={Hopper, Grace},title={Beta},year=1952}",
+                      true};
+    const std::string prose = "See [@a, p.7; @b, pp. 8 - 12; @a, p. 7; @a, p. 9].";
+    auto doc = decode(encode(compile("@article\n# Test\n" + prose, "", {}, {}, {bib})));
+    const auto& line = doc.blocks.at(1);
+    CHECK(line.text == "See [1, p. 7], [2, pp. 8-12], [1, p. 9].");
+    CHECK(line.links.size() == 3);
+    CHECK(line.links[0].target == line.links[2].target);
+    CHECK(doc.blocks.size() == 5);
+    auto year =
+        compile("@article\n@cite-style author-year\n# Test\n" + prose + " Also [+@a, p. 3].",
+                "",
+                {},
+                {},
+                {bib});
+    const auto& y = year.blocks.at(1);
+    CHECK(y.text == "See (Knuth, 1984, p. 7; Hopper, 1952, pp. 8-12; Knuth, 1984, p. 9). Also "
+                    "Knuth (1984, p. 3).");
+    auto link = y.links.at(1);
+    CHECK(y.text.substr(link.start, link.end - link.start) == "Hopper, 1952, pp. 8-12");
+    for (auto bad : {"[@a, p. 0]", "[@a, pp. 5-2]", "[@a, pp. 2]", "[@a, p. 1-2]", "[@a, p. 7x]"}) {
+        bool failed = false;
+        try {
+            compile(std::string("@article\n# Title\n") + bad, "", {}, {}, {bib});
+        } catch (const std::runtime_error&) {
+            failed = true;
+        }
+        CHECK(failed);
+    }
+}

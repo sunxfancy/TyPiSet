@@ -141,13 +141,23 @@ void prepare_article(Document& doc, bool chinese) {
                 throw std::runtime_error("unclosed citation");
             }
             auto key = b.text.substr(start + 2, end - start - 2);
+            // Numeric page locators belong to the linked label, never to
+            // the identity used for first-use numbering or bibliography order.
+            std::string locator;
+            if (!author_year) {
+                const auto suffix = key.find(", p");
+                if (suffix != key.npos) {
+                    locator = key.substr(suffix);
+                    key.resize(suffix);
+                }
+            }
             if (!ids.contains(key)) {
                 order.push_back(key);
                 ids.emplace(key, static_cast<int>(order.size()));
             }
             resolved.append(b.text, cursor, start - cursor);
             if (!author_year) {
-                resolved += "[" + std::to_string(ids.at(key)) + "]";
+                resolved += "[" + std::to_string(ids.at(key)) + locator + "]";
             }
             cursor = end + 1;
         }
