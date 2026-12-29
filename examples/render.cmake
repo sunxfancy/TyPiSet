@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 set(src "${CMAKE_CURRENT_LIST_DIR}")
 if(NOT DEFINED CLI)
-  find_program(CLI typiset HINTS "${src}/.." "${src}/../build/Release" "${src}/../build" REQUIRED)
+  find_program(CLI typiset PATHS "${src}/../build/Release" "${src}/../build" "${src}/.." NO_DEFAULT_PATH REQUIRED)
 endif()
 if(NOT DEFINED OUT)
   set(OUT "build-examples")
@@ -70,4 +70,3 @@ foreach(name IN LISTS names)
       --target ${size} --format pdf COMMAND_ERROR_IS_FATAL ANY)
   endforeach()
 endforeach()
-
