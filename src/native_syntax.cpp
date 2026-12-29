@@ -145,7 +145,7 @@ JSValue options(JSContext* c, host::Cursor cur) {
     return out.release();
 }
 
-enum Method { Header, Options, Tag, Inline, Image, Label, StripComment, SplitAligned };
+enum Method { Header, Options, Tag, Inline, Image, ReadLabel, Label, StripComment, SplitAligned };
 
 JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int method) {
     return protect(c, [&]() -> JSValue {
@@ -172,11 +172,20 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             const auto text = equation_line(input);
             return JS_NewStringLen(c, text.data(), text.size());
         }
-        if (method == Label) {
+        if (method == Label || method == ReadLabel) {
             if (!argc) {
                 throw std::invalid_argument("Missing equation source");
             }
-            return JS_NewBool(c, equation_command(string_arg(c, argv[0]), "label") != View::npos);
+            const auto input = string_arg(c, argv[0]);
+            const auto pos = equation_command(input, "label");
+            if (method == Label) {
+                return JS_NewBool(c, pos != View::npos);
+            }
+            if (pos == View::npos) {
+                return JS_UNDEFINED;
+            }
+            const auto name = equation_argument(input, pos + 6).first;
+            return JS_NewStringLen(c, name.data(), name.size());
         }
         if (argc < ((method == Header || method == Image) ? 2 : 3)) {
             throw std::invalid_argument("Missing host arguments");
@@ -327,6 +336,7 @@ constexpr Entry methods[] = {{"readHeader", 2, Header},
                              {"splitAligned", 1, SplitAligned},
                              {"stripEquationComment", 1, StripComment},
                              {"hasEquationLabel", 1, Label},
+                             {"readEquationLabel", 1, ReadLabel},
                              {"readImage", 2, Image},
                              {"scanInline", 3, Inline}};
 } // namespace

@@ -10,6 +10,12 @@ export {style} from './cascade.mjs';
 
 function check(ok,msg){if(!ok)throw Error(msg);}
 export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
+  for(const part of parts){
+    if(!part.equationId)continue;
+    const id=part.equationId;
+    check(!labels.has(id),'line '+part.at+': duplicate equation label: '+id);
+    labels.set(id,(chinese?'\u516c\u5f0f ':'Equation ')+part.equationNumber);
+  }
   const rows=[], ids=new Set(labels.keys());
   function add(parent,tag,attributes={},text='',inline=false){
     const n={tag,attrs:attributes,parent,text,inline,counts:new Map(),children:[],index:1,ordinal:1};
@@ -182,7 +188,9 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }else if(text.startsWith('$$')||text.startsWith('\\[')){
       const end=text.startsWith('$$')?'$$':'\\]';
       if(!text.slice(2).trimEnd().endsWith(end))display=end;
-      n=add(parent,'equation',{},text);
+      const id=part.equationId;
+      if(id)destinations.add(id);
+      n=add(parent,'equation',id?{id,ref:id}:{},text);
     }else{
       if(para){
         const cjk=/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/;

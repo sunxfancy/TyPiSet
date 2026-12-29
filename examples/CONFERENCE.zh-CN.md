@@ -90,6 +90,8 @@ For a sample period $T$, see [#sizes] and [@queue].
 
 带标签的独立公式与 `@align` 各行按源码顺序连续编号，未标记的独立公式不占号。用 `\eqref{delta}` 引用独立公式。对于标为 `#position` 的推导行，写 `\eqref{position}` 显示“(3)”，写 `[#position]` 显示“公式 3”。推导行 ID 与独立公式标签不可重名。参见[混合公式示例](mixed-equations.md)。
 
+Markdown 独立公式（`$$` 或 `\[`）中不超过 96 个字符的 `\label{delta}` 也会标识 XML 公式节点。用 `[#delta]` 显示本地化编号，用 `[位移](#delta)` 自定义链接文字，在 SCSS 中用 `equation[ref="delta"]` 选中公式。请保持全文 ID 唯一。参见[独立公式链接](display-links.md)。
+
 `@align` 默认按首个顶层关系符（如 `=`、`<`、`\leq` 或 `\approx`）对齐。手写一个 `&` 可指定其他对齐位置。`%` 开始的注释不占号，百分号写成 `\%`。参见[误差界示例](aligned-bounds.md)。JS 解析器可对裸公式调用 `typiset.math.splitAligned(tex)` 得到 `{left, right}`。
 
 在中间步骤的行尾写 `\notag` 或 `\nonumber`，该行不显示编号，也不占号。无编号行不能设置 `#id`。整组都不编号时，公式可使用完整栏宽。参见[选择性编号示例](selected-equations.md)。

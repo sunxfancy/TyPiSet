@@ -16,21 +16,6 @@ struct Equation {
 
 using Labels = std::map<std::string, Equation>;
 
-std::pair<std::string, size_t> equation_argument(std::string_view text, size_t start) {
-    constexpr std::string_view space = " \t\r\n";
-    const auto open = text.find_first_not_of(space, start);
-    if (open == text.npos || text[open] != '{') {
-        throw std::runtime_error("expected equation label in braces");
-    }
-    const auto begin = text.find_first_not_of(space, open + 1);
-    const auto end = text.find_first_not_of(
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-", begin);
-    const auto close = text.find_first_not_of(space, end);
-    if (close == text.npos || text[close] != '}' || begin == end) {
-        throw std::runtime_error("invalid equation label");
-    }
-    return {std::string(text.substr(begin, end - begin)), close};
-}
 } // namespace
 
 void prepare_math(Document& doc) {
@@ -127,6 +112,21 @@ void prepare_math(Document& doc) {
                 occupied.insert(block.component.anchor);
             }
             const auto& text = block.text;
+            // Preserve the compact archive for equations with no incoming links.
+            for (size_t i = 0; (i = text.find('\x04', i)) != text.npos;) {
+                const auto end = text.find('\x05', ++i);
+                if (end == text.npos) {
+                    throw std::runtime_error("unclosed link target");
+                }
+                if (end - i <= 96) {
+                    const auto it = labels.find(text.substr(i, end - i));
+                    if (it != labels.end() && it->second.block->component.anchor.empty()) {
+                        it->second.block->component.anchor = it->first;
+                        occupied.insert(it->first);
+                    }
+                }
+                i = end + 1;
+            }
             for (size_t i = 0; (i = text.find('\x07', i)) != text.npos;) {
                 const auto end = text.find('\x08', ++i);
                 if (end == text.npos) {

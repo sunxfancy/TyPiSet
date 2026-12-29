@@ -90,6 +90,8 @@ Spaces around the key and before the opening brace are optional, as in `\eqref {
 
 Labelled displays and `@align` rows share one sequence in source order. Unlabelled displays do not consume numbers. Use `\eqref{delta}` for a display. For an aligned row named `#position`, use `\eqref{position}` for “(3)” or `[#position]` for “Equation 3”. Row IDs and display labels must be unique across both forms. See [mixed equations](mixed-equations.md).
 
+For Markdown displays (`$$` or `\[`), a `\label{delta}` of up to 96 characters also identifies the XML equation node. Use `[#delta]` for the localized number, `[the displacement](#delta)` for custom text or `equation[ref="delta"]` in SCSS. Keep IDs unique across the document. See [display links](display-links.md).
+
 In `@align`, the first top-level relation (such as `=`, `<`, `\leq` or `\approx`) sets the axis. A single explicit `&` overrides it. Comments beginning with `%` do not consume numbers. Use `\%` for a literal percent sign. See [error bounds](aligned-bounds.md). JS parsers can call `typiset.math.splitAligned(tex)` on a bare expression to obtain `{left, right}`.
 
 Append `\notag` or `\nonumber` to an intermediate row to omit its number without advancing the counter. An unnumbered row cannot carry a `#id`. If all rows are unnumbered, the full width is available for math. See [selective numbering](selected-equations.md).

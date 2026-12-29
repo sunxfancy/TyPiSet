@@ -1,4 +1,4 @@
-import {readHeader, readOptions, hasEquationLabel} from 'typiset:native';
+import {readHeader, readOptions, hasEquationLabel, readEquationLabel} from 'typiset:native';
 import {grammar} from './syntax-api.mjs';
 // A registry belongs to one build and never survives into the reader.
 import {loadPackage} from 'typiset:native';
@@ -148,6 +148,17 @@ export function expandDocument(markdown,css) {
   const initial=readHeader(lines[first] || '',first+1).text;
   const chinese=initial==='@article zh-CN';
   const article=chinese||initial==='@article';
+  let displayStart=0;
+  function finishDisplay(){
+    const firstLine=parts[displayStart];
+    const text=parts.length===displayStart+1?firstLine.text:
+      parts.slice(displayStart).map(p=>p.text).join('\n');
+    const id=readEquationLabel(text);
+    if(id){
+      firstLine.equationNumber=++equationNumber;
+      if(id.length<=96)firstLine.equationId=id;
+    }
+  }
   let styleLine=first+1;
   while(styleLine<lines.length && !lines[styleLine].trim()) styleLine++;
   for(let i=first;i<lines.length;i++){
@@ -155,16 +166,21 @@ export function expandDocument(markdown,css) {
     let line=lines[i];
     if(display){
       if(line.includes("%"))line=math.stripComment(line).trimEnd();
-      if(hasEquationLabel(line))equationNumber++;
-      parts.push({text:line,at}); if(line.trimEnd().endsWith(display))display=''; continue;}
+      parts.push({text:line,at});
+      if(line.trimEnd().endsWith(display)){display='';finishDisplay();}
+      continue;
+    }
     const header=readHeader(line,at);
     line=header.text;
     if(header.name==='article' && i!==first) throw Error('line '+at+': misplaced @article');
     if(line.startsWith('$$')||line.startsWith('\\[')){
       if(line.includes("%"))line=math.stripComment(line).trimEnd();
-      if(hasEquationLabel(line))equationNumber++;
+      displayStart=parts.length;
       const end=line.startsWith('$$')?'$$':'\\]';
       if(!line.slice(2).trimEnd().endsWith(end)){display=end;openedAt=at;}
+      parts.push({text:line,at});
+      if(!display)finishDisplay();
+      continue;
     }
     if(/^@cite-style\b/.test(line)){
       check(i===styleLine&&article,'line '+at+': place @cite-style immediately after @article');

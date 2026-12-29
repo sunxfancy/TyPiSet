@@ -397,3 +397,18 @@ markdown;
                 r"x=y \label{a}\label{b}", r"x=y \notag \label{a}", r"x={y\label{a}}"):
         source.write_text("@import align\n@align\n  " + row, encoding="utf8")
         assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
+
+    for before in (True, False):
+        display = "$$\nx=1\n\\label\n {first}\n$$\n\n"
+        system = "@align\n  #second y=x+1\n\n"
+        source.write_text("@import align\n@article\n@page 280 540 18 1 10\n# Order\n"
+                          "See [#first], [result](#first) and \\eqref{first}.\n\n"
+                          + (display + system if before else system + display), encoding="utf8")
+        subprocess.run([cli, "build", source, book], check=True)
+        with export("280x540", "order.pdf") as doc:
+            targets = destinations(doc[0])
+            number = 1 if before else 2
+            assert targets[f"Equation {number}"] == targets["result"] == targets[f"({number})"], targets
+            assert len(doc[0].search_for(f"({number})")) == 2
+            with export("280x540", "order-page.pdf", "--page", "1") as one:
+                assert destinations(one[0]) == targets
