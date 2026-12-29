@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install pymupdf==1.26.7
+      - run: python -m pip install pymupdf==1.26.7 pikepdf pypdfium2
       - run: cmake -P tests/fonts.cmake
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTYPISET_TEST_FONT=test-fonts/NotoSerifSC.ttf -DTYPISET_SCRIPT_FONTS=test-fonts -DTYPISET_CFF_FONTS=test-fonts
       - run: cmake --build build --config Release --parallel 4
@@ -27,6 +27,7 @@ jobs:
         run: |
           exe=build-reader/typiset
           if [[ "$RUNNER_OS" == Windows ]]; then exe=build-reader/Release/typiset.exe; fi
+          python tests/paper_reader.py "$exe" build
           "$exe" export build/flow.typs reader.pdf --target 280x540 --format pdf
           cmake -E compare_files reader.pdf build/flow-280x540.pdf
           "$exe" export build/domains.typs domains.pdf --target 280x540 --format pdf

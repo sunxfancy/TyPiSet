@@ -253,3 +253,7 @@ Use `h1 { typiset-bib-order: pinyin; }` to transliterate names with ICU, ignorin
 typiset build pinyin.md pinyin.typs --bib pinyin.bib --style pinyin.scss --font NotoSerifSC.ttf
 typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 ```
+
+### Standalone reader verification
+
+After running the full CTest suite and building the reader, run `python tests/paper_reader.py build-reader/typiset build` from the repository root. On Windows use `build-reader/Release/typiset.exe`. The last argument may also point to a copied directory of conference TYPS files and their corresponding PDF proofs from another system. The test compares ten full PDFs byte for byte and verifies the text, render and local links of indexed pages. Use the CI version of PyMuPDF (1.26.7) for extraction tests. PyMuPDF 2.3 on Ubuntu returned a reversed Arabic line for the two mixed-script golden files. Install pikepdf and pypdfium2 for the additional structural and rendering checks.

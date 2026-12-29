@@ -253,3 +253,7 @@ IEEE 样例使用 `reference { typiset-bib-names: initials; }`，ACM 使用 `ful
 typiset build pinyin.md pinyin.typs --bib pinyin.bib --style pinyin.scss --font NotoSerifSC.ttf
 typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 ```
+
+### 独立阅读器验证
+
+运行完整 CTest 测试并构建独立阅读器后，在仓库根目录执行 `python tests/paper_reader.py build-reader/typiset build`。Windows 使用 `build-reader/Release/typiset.exe`。最后一个参数也可以指向从其他系统复制的会议论文 TYPS 文件和对应 PDF 样张所在目录。测试逐字节比较十份整篇 PDF，并核对按索引导出的单页文字、渲染和页内链接。文本提取测试请使用 CI 固定的 PyMuPDF 1.26.7。Ubuntu 上的 PyMuPDF 2.3 在两份混排基准样稿中反向提取了一行阿拉伯文。安装 pikepdf 和 pypdfium2 可运行额外的文件结构与渲染检查。
