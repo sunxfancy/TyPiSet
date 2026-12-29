@@ -432,3 +432,7 @@ A JavaScript parser receives `readTableGroups(id)` alongside `readTable(id)`. Th
 Import `charts` and write `@scatter` followed by indented `x y` pairs, one per line. Alternatively use `from #samples: Time -> Probe A, Probe B` for one or two numeric series from a preceding table. By default the axes are linear and share the full data range. Repeated x values are valid. Use `@line` for equally spaced categories. Include units in the title or caption. Each series accepts 1–200 points. Rescale the input if the range is too small relative to its offset or tick labels are too wide. See [irregular sampling](scatter.md).
 
 For base-10 axes put `scale: log-x`, `scale: log-y` or `scale: log-log` on the first indented line before the pairs or `from`. Only coordinates on a logarithmic axis must be strictly positive, including the second series. See [search index scaling](log-scatter.md).
+
+### Discontinuous functions
+
+Import `plot` and put `exclude: -pi/2, pi/2` directly after `tan(x)` inside `@plot`. Each function accepts one list of up to 32 distinct constant expressions within the x range. The renderer skips intervals touching those positions for that function only. It also refines sharp bends and breaks unresolved jumps. Sampling can miss narrow features, so specify known poles and set `y: -4..4` to keep nearby finite values from overwhelming the scale. See [discontinuous functions](discontinuities.md).

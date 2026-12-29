@@ -1,5 +1,11 @@
 import {grammar} from '../tools/syntax-api.mjs';
 
+// At odd multiples of pi/2, floating-point tan can return a huge finite
+// value. Keep these poles out of automatic bounds as well as the path.
+function tangent(x) {
+  return Math.abs(Math.cos(x)) <= 4*Number.EPSILON ? NaN : Math.tan(x);
+}
+
 export function createGrammar() {
   const g = grammar()
     .atom('x', x=>x).atom('pi', ()=>Math.PI).atom('e', ()=>Math.E)
@@ -8,7 +14,7 @@ export function createGrammar() {
     .infix('*', 2, 'left', (a,b)=>a*b).infix('/', 2, 'left', (a,b)=>a/b)
     .infix('^', 3, 'right', Math.pow);
   for (const name of ['sin','cos','tan','exp','log','sqrt','abs','log10'])
-    g.call(name, 1, Math[name]);
+    g.call(name, 1, name === 'tan' ? tangent : Math[name]);
   return g;
 }
 
@@ -27,7 +33,15 @@ export default {plot:{label:'Plot',counter:'plot',document:true,
       const line=s.trim();
       if(!line)continue;
       const m=/^([xy])\s*:\s*(.+)$/.exec(line);
-      if(m){
+      const exclude=/^exclude\s*:\s*(.*)$/.exec(line);
+      if(exclude){
+        const curve=curves[curves.length-1];
+        if(!curve || curve.breaks)throw Error('Use one exclude list after a function');
+        const fields=exclude[1].split(',');
+        if(fields.length>32 || fields.some(t=>!t.trim()))throw Error('Expected 1 to 32 exclusions');
+        curve.breaks=fields.map(t=>expression(t.trim())(NaN));
+        if(new Set(curve.breaks).size!==fields.length)throw Error('Duplicate exclusion');
+      }else if(m){
         if(ranges[m[1]])throw Error('Duplicate axis range');
         ranges[m[1]]=bounds(m[2]);
       }else{
@@ -39,7 +53,13 @@ export default {plot:{label:'Plot',counter:'plot',document:true,
     const [a,b]=ranges.x||[-5,5], steps=192;
     const values=[];
     for(const c of curves){
-      c.samples=Array.from({length:steps+1},(_,i)=>c.fn(a+(b-a)*i/steps));
+      const breaks=c.breaks || [];
+      if(breaks.some(x=>!(a<=x && x<=b)))throw Error('Exclusion outside plot domain');
+      c.at=i=>i===steps ? b : a+(b-a)*(i/steps);
+      c.samples=Array.from({length:steps+1},(_,i)=>{
+        const x=c.at(i);
+        return breaks.includes(x) ? NaN : c.fn(x);
+      });
       const valid=c.samples.filter(Number.isFinite);
       if(!valid.length)throw Error('Function undefined on this domain');
       values.push(...valid);
@@ -78,21 +98,36 @@ export default {plot:{label:'Plot',counter:'plot',document:true,
         }
         chain=[];
       }
-      for(let i=1;i<=steps;i++){
-        const v=c.samples[i-1],w=c.samples[i];
-        if(!Number.isFinite(v)||!Number.isFinite(w)||Math.min(v,w)>hi||Math.max(v,w)<lo){flush();continue;}
-        const mid=c.fn(a+(b-a)*(i-.5)/steps);
-        if(!Number.isFinite(mid)||Math.abs(mid-(v/2+w/2))>(hi-lo)*.25){flush();continue;}
+      function segment(left,right,v,w,depth){
+        if(!Number.isFinite(v)||!Number.isFinite(w)||Math.min(v,w)>hi||Math.max(v,w)<lo){
+          flush();
+          return;
+        }
+        // Refine sharp bends. A persistent jump must not become a vertical chord.
+        const center=(left+right)/2, mid=c.fn(c.at(center));
+        if(!Number.isFinite(mid)){flush();return;}
+        if(Math.abs(mid-(v/2+w/2))>(hi-lo)/296){
+          if(depth===0){flush();return;}
+          segment(left,center,v,mid,depth-1);
+          segment(center,right,mid,w,depth-1);
+          return;
+        }
         const point=(t,z)=>{
           const value=Math.max(lo,Math.min(hi,z));
           const f=z===value?t:(value-v)/(w-v);
-          return [48+332*((i-1+f)/steps),182-148*((value-lo)/(hi-lo))];
+          return [48+332*((left+(right-left)*f)/steps),182-148*((value-lo)/(hi-lo))];
         };
-        if(j&&i%6>=4){flush();continue;}
         if(!chain.length)chain.push(point(0,v));
         chain.push(point(1,w));
         if(w<lo||w>hi)flush();
         drawn++;
+      }
+      for(let i=1;i<=steps;i++){
+        if((j&&i%6>=4)||c.breaks?.some(x=>c.at(i-1)<=x && x<=c.at(i))){
+          flush();
+          continue;
+        }
+        segment(i-1,i,c.samples[i-1],c.samples[i],5);
       }
       flush();
       if(!drawn)throw Error('No visible curve in this range');

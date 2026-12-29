@@ -484,6 +484,26 @@ TEST_CASE("gantt dependencies and calendar boundaries") {
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  A: 0d"); }));
 }
 
+TEST_CASE("plot breaks isolate jumps, holes and tangent poles") {
+    auto graph = [](const std::string& body) {
+        return compile("@import plot\n@plot\n  x: -1..1\n  " + body).blocks.at(1).text;
+    };
+    auto jump = graph("y: -10..10\n  (x-0.003)/abs(x-0.003)");
+    CHECK(jump.find(" 115 ") != std::string::npos);
+    CHECK(jump.find(" 101 ") != std::string::npos);
+    CHECK(jump.find(" 115 216 101") == std::string::npos);
+    auto hole = graph("y: -1..1\n  0.5\n  exclude: 0");
+    CHECK(hole.find(" 212 71|") != std::string::npos);
+    CHECK(hole.find("|line 216 71 ") != std::string::npos);
+    auto tangent = graph("tan(pi*x)");
+    CHECK(tangent.find("e+16") == std::string::npos);
+    CHECK(rejects([&] { graph("exclude: 0\n  x"); }));
+    CHECK(rejects([&] { graph("x\n  exclude: 0, 0"); }));
+    CHECK(rejects([&] { graph("x\n  exclude: 2"); }));
+    CHECK(rejects([&] { graph("x\n  exclude: 0,"); }));
+    CHECK(rejects([&] { graph("x\n  exclude: x"); }));
+}
+
 TEST_CASE("function grammar, precedence, poles and portable rendering") {
     auto d = compile("@import plot\n@plot Response\n  x: -pi..pi\n  y: -1..1\n  "
                      "sin(x)\n  cos(x)");
