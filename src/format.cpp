@@ -218,6 +218,8 @@ std::string encode(const Document &d) {
   bool v4 = extended(d);
   bool v9 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
     return !b.component.grid.empty() ||
+           (b.role == Role::tableRow && !b.component.command.empty() &&
+            b.text.find("|^|") != b.text.npos) ||
            (b.role == Role::figure && !b.component.command.empty());
   });
   bool v8 = v9 || std::any_of(d.blocks.begin(), d.blocks.end(), needs_links);
