@@ -37,7 +37,10 @@ add_library(typiset_compiler STATIC
   src/article.cpp
   src/compiler.cpp
   src/figure.cpp
+  src/font_selection.cpp
   src/font_subset.cpp
+  src/markdown.cpp
+  src/script_runtime.cpp
   src/math.cpp
   src/math_render.cpp
   src/styles.cpp

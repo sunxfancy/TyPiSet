@@ -1,7 +1,7 @@
 #include <fstream>
 #include <memory>
 #include <stdexcept>
-#include <typiset/typiset.hpp>
+#include "compiler_internal.hpp"
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
 #define STBI_NO_STDIO

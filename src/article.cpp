@@ -2,7 +2,7 @@
 #include <array>
 #include <map>
 #include <stdexcept>
-#include <typiset/typiset.hpp>
+#include "compiler_internal.hpp"
 namespace typiset {
 void prepare_article(Document &doc, bool chinese) {
   auto &blocks = doc.blocks;

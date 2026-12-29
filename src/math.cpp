@@ -1,7 +1,7 @@
 #include <map>
 #include <stdexcept>
 #include <string_view>
-#include <typiset/typiset.hpp>
+#include "compiler_internal.hpp"
 
 namespace typiset {
 namespace {
