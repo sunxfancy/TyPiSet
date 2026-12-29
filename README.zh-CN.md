@@ -8,6 +8,20 @@ TyPiSet 是用 C++20 编写的文档编译器与排版引擎。`.typs` 文件保
 
 **0.1.0 原型**已在 Windows 上用 MSVC 构建并导出示例。[CI 配置](.github/workflows/ci.yml)覆盖 Windows、macOS 和 Linux，后两个平台尚待验证。二进制格式仍可能调整。
 
+## CFF 字体与整簇回退
+
+[字体样张](examples/outlines.md) 使用思源黑体 CN 和 Source Serif 4。第二个 e 带下加点，第三个同时带下加点和重音。思源黑体缺少下加点，排版器会将基字与附标一起交给 Source Serif 4。以下命令可在 Windows 包根目录运行。
+
+```sh
+typiset build examples/outlines.md outlines.typs --style examples/outlines.scss --font fonts/SourceHanSansCN-Regular.otf --font fonts/SourceSerif4-Regular.otf --font-italic fonts/SourceSerif4-It.otf
+typiset export outlines.typs outlines.pdf --target 300x640 --format pdf
+```
+
+- 支持 OpenType 内的 CFF1 和可变 CFF2。编译器固定字重并提取子集，将三次曲线近似为 TrueType 二次曲线，保留字形编号、字宽与 OpenType 布局表。转换不保留原有提示指令。独立阅读器无需原字体。
+- 对常见组合附标、连字序列、变体选择符、旗帜和 ZWJ 序列，按指定样式、常规字体的顺序优先寻找整簇覆盖。没有完整覆盖时再逐字符回退。重叠的常规字体映射使用 TYPS v13。分簇覆盖常见场景，尚未验证完整 Unicode 一致性，不保证彩色表情或所有变体字形。
+- 使用 `cmake -P tests/fonts.cmake` 准备样例字体，将路径中的 `fonts/` 改为 `test-fonts/`。配置时添加 `-DTYPISET_CFF_FONTS=test-fonts` 可验证 CFF1、CFF2 和整簇回退。
+- PDF 通过 ToUnicode 记录连字，通过 ActualText 记录双向行。使用 PyMuPDF 1.26.7 执行 `python tests/pdf_extract.py build/scripts-595x842.pdf build/scripts-300x640.pdf` 校验全文。忽略 ActualText 的提取器（如本次测试的 pypdf）仍可能误排双向文字或输出多余字符。部分阅读器对整行逻辑文本的选区可能偏窄。
+
 ## 多语种塑形与双向排版
 
 [多语种示例](examples/scripts.md) 使用 [Sass](examples/scripts.scss) 和六份 Noto 字体。Windows 包已包含这些字体。自行构建时可执行 `cmake -P tests/fonts.cmake` 下载并校验字体，随后将下方命令里的 `fonts/` 换成 `test-fonts/`。配置时传入 `-DTYPISET_SCRIPT_FONTS=test-fonts` 启用相关回归测试。
@@ -19,7 +33,6 @@ typiset export scripts.typs scripts.pdf --target 300x640 --format pdf
 
 - HarfBuzz 按字体、方向和文字系统执行 OpenType 字形替换和定位，断行时保持字形簇完整。SheenBidi 2.6 解析段落方向，排版器按行调整视觉顺序。公式作为单个对象参与排序。
 - `--font-bold` 和 `--font-italic` 各自支持多次传入。请为静态字体选择对应字形。可变字体正文字重为 400，粗体为 700，斜体优先使用 ital 或 slnt 轴。样式字体缺字时回退到常规字体并模拟样式。带有专用样式字体的文档使用 TYPS v12。
-- PDF 使用 ToUnicode 表示连字，用 ActualText 保存双向行的逻辑原文。部分提取器可能重复末尾标点。请优先使用完整覆盖目标文字和附标的字体。当前按字符选择字体，跨字体的组合符定位和在单词内强制断行后的连写仍有限制。
 
 ## 中文论文与 Unicode 字体
 
@@ -33,7 +46,7 @@ typiset export chinese.typs phone.pdf --target 280x540 --format pdf
 
 Windows 分发包附带 [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc)，在包根目录执行上面的命令。自行构建时请把字体路径改成本地文件。可重复传入 `--font`，按顺序逐字符回退。未指定时，含中文的源文件优先使用 `TYPISET_FONT`，随后查找程序旁的 `fonts/NotoSerifSC.ttf` 和常见系统字体。配置 CMake 时传入 `-DTYPISET_TEST_FONT=/path/to/NotoSerifSC.ttf` 可启用中文集成测试。
 
-编译器使用 HarfBuzz 10.4.0，将字形子集和字宽存入 TYPS v11。独立阅读器无需安装原字体即可重排并生成带 ToUnicode 映射的 PDF。请使用允许嵌入和子集化的 TrueType glyf 字体。TTC 只读首个字体，暂不支持 CFF。数学公式仍按路径绘制。
+编译器使用 HarfBuzz 10.4.0，将字形子集和字宽存入 TYPS v11。独立阅读器无需安装原字体即可重排并生成带 ToUnicode 映射的 PDF。请使用允许嵌入和子集化的 TrueType 或 OpenType CFF 字体。TTC 只读首个字体。数学公式仍按路径绘制。
 
 ## 用同一篇论文生成两种版式
 
@@ -500,5 +513,5 @@ v1、v2、v3 分别支持基础文本、论文语义和公式轮廓。存在公�
 ## 能力范围
 
 - **已实现**　单文件 Markdown 子集（井号标题与段落）、UTF-8、嵌入式 TrueType 子集、Courier 和 Times 字体、1 至 4 栏、宽高各 120 至 20,000 磅。过长单词按字符切分，其余行内 Markdown 标记按原文显示。
-- **下一阶段**　多文件工程、资源压缩、按字形簇回退及 CFF 支持。
+- **下一阶段**　多文件工程、资源压缩、彩色字体和更多阅读器验证。
 - **论文出版**　浮动插图、可配置分页约束、交互式阅读器以及 HTML 和 EPUB 输出。

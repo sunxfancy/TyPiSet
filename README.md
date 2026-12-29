@@ -8,6 +8,20 @@ TyPiSet is a C++20 document compiler and layout engine. A `.typs` file carries r
 
 **Prototype · 0.1.0** — The sample builds and exports on Windows with MSVC. [CI](.github/workflows/ci.yml) targets Windows, macOS and Linux. The macOS and Linux jobs have yet to be verified. The binary format is experimental.
 
+## CFF outlines and grapheme fallback
+
+The [specimen](examples/outlines.md) pairs Source Han Sans CN with Source Serif 4. Its second e has a dot below and its third adds an acute accent. Source Han Sans lacks that dot, so the base and marks move to Source Serif together. Run from the Windows bundle root.
+
+```sh
+typiset build examples/outlines.md outlines.typs --style examples/outlines.scss --font fonts/SourceHanSansCN-Regular.otf --font fonts/SourceSerif4-Regular.otf --font-italic fonts/SourceSerif4-It.otf
+typiset export outlines.typs outlines.pdf --target 300x640 --format pdf
+```
+
+- The compiler accepts OpenType CFF1 and variable CFF2. It pins weights, subsets the font and approximates cubic outlines with TrueType quadratics. Glyph IDs, advances and OpenType layout tables survive conversion. Original hint instructions are discarded. The reader needs no installed source fonts.
+- Common combining marks, conjuncts, variation selectors, flags and ZWJ sequences prefer a matching style covering the whole cluster, then a regular face, then per-character fallback. Overlapping regular coverage uses TYPS v13. Full Unicode segmentation conformance, color emoji and all variation glyphs are not guaranteed.
+- Run `cmake -P tests/fonts.cmake` and substitute `test-fonts/` for `fonts/`. Configure with `-DTYPISET_CFF_FONTS=test-fonts` to test both CFF flavors and cluster fallback.
+- PDF uses ToUnicode for ligatures and ActualText for logical bidi lines. With PyMuPDF 1.26.7, run `python tests/pdf_extract.py build/scripts-595x842.pdf build/scripts-300x640.pdf` to compare complete pages. Extractors ignoring ActualText, including the tested pypdf version, may misorder bidi text or emit extra characters. Selection highlights can be narrow in some viewers.
+
 ## Shaping and bidirectional text
 
 The [multilingual paper](examples/scripts.md) uses [Sass](examples/scripts.scss) and six Noto font files. The Windows bundle includes them. For a source build, run `cmake -P tests/fonts.cmake` to download and verify the fonts, then replace `fonts/` below with `test-fonts/`. Configure with `-DTYPISET_SCRIPT_FONTS=test-fonts` to enable script regression tests.
@@ -19,7 +33,6 @@ typiset export scripts.typs scripts.pdf --target 300x640 --format pdf
 
 - HarfBuzz applies OpenType substitution and positioning by face, direction and script. Wrapping preserves glyph clusters. SheenBidi 2.6 resolves paragraph levels and the engine reorders each line. Inline math travels as a single object.
 - Repeat `--font-bold` and `--font-italic` to specify ordered style fallbacks. Choose matching static faces. Variable fonts use weights 400 and 700 and italic or slant axes where available. Missing style glyphs fall back to synthetic styling of the regular face. Documents with dedicated style fonts use TYPS v12.
-- PDF uses ToUnicode for ligatures and ActualText for logical bidi lines. Some extractors repeat terminal punctuation. Prefer fonts covering a script and its marks together. Fallback is per character. Mark placement across fonts and joining after forced mid-word breaks remain limited.
 
 ## Chinese papers and Unicode fonts
 
@@ -33,7 +46,7 @@ typiset export chinese.typs phone.pdf --target 280x540 --format pdf
 
 Run these commands from the Windows bundle root. Source builds can substitute a local [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) path. Repeat `--font` for ordered per-character fallback. Without explicit fonts, the CLI checks `TYPISET_FONT`, then `fonts/NotoSerifSC.ttf` beside the executable, then common system fonts for Chinese input. Configure CMake with `-DTYPISET_TEST_FONT=/path/to/NotoSerifSC.ttf` to enable Chinese integration tests.
 
-HarfBuzz 10.4.0 subsets glyphs at compile time. TYPS v11 stores fonts and advances so the standalone reader can reflow and emit PDF with ToUnicode maps without installed source fonts. Supply TrueType glyf outlines licensed for embedding and subsetting. Collections use the first face. CFF outlines are unsupported. Math remains vector paths.
+HarfBuzz 10.4.0 subsets glyphs at compile time. TYPS v11 stores fonts and advances so the standalone reader can reflow and emit PDF with ToUnicode maps without installed source fonts. Supply TrueType or OpenType CFF outlines licensed for embedding and subsetting. Collections use the first face. Math remains vector paths.
 
 ## Try one paper at two sizes
 
@@ -500,5 +513,5 @@ The current implementation performs a full layout per call. Real-time resizing i
 ## Scope
 
 - **Today** — Single-file Markdown subset (ATX headings and paragraphs), UTF-8, embedded TrueType subsets, Courier and Times, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Other inline Markdown is literal text.
-- **Next** — Multi-file projects, compressed resources, cluster fallback and CFF outlines.
+- **Next** — Multi-file projects, compressed resources, color fonts and broader viewer testing.
 - **Publication workflow** — Floating figures and configurable pagination, an interactive reader and HTML/EPUB backends.

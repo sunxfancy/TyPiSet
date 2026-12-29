@@ -61,4 +61,8 @@ Each row is one work item. Ship a minimal manuscript, negative parser cases, rou
 
 ## 6 · Fonts and complex scripts
 
-Implemented style matching, cluster shaping, line-level bidi ordering and PDF logical text mapping. Next steps include cluster fallback and CFF support.
+Implemented style matching, cluster shaping, line-level bidi ordering and PDF logical text mapping.
+
+## 7 · Outlines and text extraction
+
+The [specimen](examples/outlines.md) exercises CFF1 and grapheme fallback. Tests cover CFF2 variable weights and full-page bidi extraction.
