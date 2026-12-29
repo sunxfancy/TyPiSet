@@ -313,3 +313,52 @@ TEST_CASE("package scoping, numbering, errors") {
             R"(typiset.package('x',{bad:{parse:()=>['text']}});markdown)");
   }));
 }
+
+TEST_CASE("module imports are explicit, local and alias aware") {
+  auto d =
+      compile("@import statistics as s\n@s.summary #a 2,4,6\nNext paragraph.");
+  CHECK(d.blocks.at(0).component.command == "s.summary");
+  CHECK(d.blocks.at(1).text == "n = 3    Mean = 4    Sample SD = 2");
+  CHECK(d.blocks.at(2).text == "Median = 4    Range = 2 to 6");
+  CHECK(d.blocks.at(3).text == "Next paragraph.");
+  CHECK(rejects([] { compile("@s.summary 1 2"); }));
+  CHECK(rejects([] { compile("@import statistics as s\n@summary 1 2"); }));
+  CHECK(rejects([] { compile("@import missing\nText"); }));
+  CHECK(rejects([] { compile("Text\n@import statistics"); }));
+  CHECK(rejects(
+      [] { compile("@import units as s\n@import statistics as s\nText"); }));
+  CHECK(rejects([] { compile("@import units\n@import units\nText"); }));
+  CHECK(rejects([] { compile("@import statistics\n@summary 1,,3"); }));
+  CHECK(rejects([] { compile("@import statistics\n@summary 1"); }));
+}
+TEST_CASE("custom module boundaries are explicit") {
+  std::vector<PackageSource> pkg = {
+      {"data.js", R"(typiset.module('demo',()=>({raw:{
+ document:true,parse:({form,body},n)=>[n.text(form+' '+body.trim().replaceAll('\n','|'))]
+ }})))"}};
+  auto read = [&](std::string source) {
+    return compile("@import demo\n" + source, "", {}, {}, pkg);
+  };
+  auto d = read(":::raw\n@import statistics\n## Data\n:::\nTail");
+  CHECK(d.blocks.at(0).text == "fence @import statistics|## Data");
+  CHECK(d.blocks.at(1).text == "Tail");
+  CHECK(read("@raw\n  first\n  second\nDone").blocks.at(0).text ==
+        "indent first|second");
+  CHECK(read("@document raw\n# Title\n@unknown").blocks.at(0).text ==
+        "document # Title|@unknown");
+  CHECK(rejects([&] { read(":::raw\nmissing"); }));
+  CHECK(rejects([&] { read("Text\n@document raw\nbad"); }));
+  CHECK(rejects([] { compile("@document theorem\nNo"); }));
+}
+TEST_CASE("chemistry and unit DSLs validate and typeset") {
+  auto d = compile("@import chemistry\n@import units\n@reaction Ca(OH)2 + 2HCl "
+                   "-> CaCl2 + 2H2O\n@convert 72 km/h -> m/s");
+  CHECK(d.blocks.at(1).formulas.at(0).tex.find("_{2}") != std::string::npos);
+  CHECK(d.blocks.at(3).formulas.at(0).tex.find("=20") != std::string::npos);
+  CHECK(
+      rejects([] { compile("@import chemistry\n@reaction H2 + O2 -> H2O"); }));
+  CHECK(rejects([] { compile("@import chemistry\n@reaction Xz -> Xz"); }));
+  CHECK(rejects([] { compile("@import units\n@convert 1 m -> s"); }));
+  CHECK(rejects([] { compile("@import units\n@convert 2 bad -> m"); }));
+  CHECK(rejects([] { compile("@import units\n@convert 1 m//s -> m/s"); }));
+}

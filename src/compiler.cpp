@@ -123,6 +123,7 @@ Document compile(std::string markdown, const std::string &script,
   if (!sheet.css.empty() || markdown.find('<') != markdown.npos ||
       !script.empty() || !packages.empty() ||
       markdown.find('@') != markdown.npos ||
+      markdown.find(":::") != markdown.npos ||
       markdown.find("[#") != markdown.npos)
     markdown = transform(markdown, sheet.css, script, packages);
   std::istringstream lines(markdown);

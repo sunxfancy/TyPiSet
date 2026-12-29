@@ -66,6 +66,66 @@ LibSass 负责变量、运算、函数和混入。页面规则需要包含上述
 
 只有计算后的数值会写入现有的 TYPS 配置表。阅读和导出不依赖 Node.js 或源样式表。
 
+## 导入领域语言
+
+[实验报告](examples/lab.md) · [样式](examples/lab.scss) · [整份文件示例](examples/series.md)
+
+导入放在所有内容之前，包括 `@article`。普通导入可使用包名限定的命令及无冲突的短命令。设置别名后仅通过别名调用。导入只影响当前编译，重复导入和命名空间冲突会报错。academic 和 algorithms 仍默认启用。
+
+```md
+@import chemistry as chem
+@import units
+@import statistics
+
+@chem.reaction 2H2 + O2 -> 2H2O
+
+@convert 72 km/h -> m/s
+
+@summary #sample Readings
+  18, 20, 19
+  21, 22
+
+:::summary #repeat Second run
+21 20 18
+20 19
+:::
+```
+
+```sh
+typiset build examples/lab.md lab.typs --style examples/lab.scss
+typiset export lab.typs lab.pdf --target 595x842 --format pdf
+typiset build examples/series.md series.typs
+```
+
+主解析器决定边界，每次只向包传递一次调用。输入的 form 字段与编号的 scope 分开。
+
+| form | 输入范围 |
+|---|---|
+| line | 命令后的参数作为 title，正文为空。 |
+| indent | 紧接的下一行缩进两空格或一个制表符即开始正文。去掉一级缩进，允许内部空行，退回原缩进时结束。 |
+| fence | 行首 `:::命令` 开始，单独一行的顶格 `:::` 结束。保留缩进，不能嵌套。 |
+| document | 导入后直接写 `@document summary`，余下文件一次性交给解析器。命令必须声明 `document: true`。 |
+
+正文按文本传入，不递归执行其中的命令。返回的节点继续参与样式匹配和引用解析。普通段落不会隐式切换语言。
+
+- [chemistry](packages/chemistry.js) 检查中性反应式的原子守恒，支持整数系数、括号、物态 (s)、(l)、(g)、(aq) 和箭头 ->、<->。暂不支持离子或自动配平。
+- [units](packages/units.js) 对支持的单位按从左到右的乘除顺序换算，幂可写 m3 或 m^3。前缀支持 G、M、k、c、m、u、n。暂不支持有偏移量的单位，最多显示 12 位有效数字。
+- [statistics](packages/statistics.js) 接受 2 至 100000 个逗号或空白分隔的数字，输出均值、样本标准差（分母 n−1）、中位数和范围，保留至多六位有效数字。反应式和单位换算在块内每行一条。
+
+要添加自己的语言，将以下可信模块保存为 notes.js，构建时传入 `--package notes.js`。文档开头写 `@import notes`，即可使用 `@note Hello`。导入只查找已注册的名称，不从 Markdown 指定的路径读取或执行代码。原有 `typiset.package` 仍直接注册命令。
+
+```js
+typiset.module('notes', () => ({
+  note: {
+    document: true,
+    parse({form, title, body}, node) {
+      const text = form === 'line' ? title : body;
+      return text.trim().split(/\r?\n/).filter(s => s.trim()).map(s => node.text(s.trim()));
+    }
+  }
+}));
+```
+
 ## 文档元素与学术扩展包
 
 Markdown、内嵌 XML 元素和包输出在编译期共用一棵以 `document` 为根的元素树。公式内使用 TeX 数学语法，正文使用原生命令。[论文示例](examples/domains.md) · [样式表](examples/domains.scss) · [解析器与样式回调](examples/stats.js)

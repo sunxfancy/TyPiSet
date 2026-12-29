@@ -66,6 +66,66 @@ LibSass evaluates variables, calculations, functions and mixins. Page rules requ
 
 Only resolved numbers enter the existing TYPS profile table. Reading and exporting need neither Node.js nor source styles.
 
+## Importing domain languages
+
+[Lab report](examples/lab.md) · [Styles](examples/lab.scss) · [Whole-file example](examples/series.md)
+
+Put imports before all other content, including `@article`. An unaliased import enables both qualified names and unique short names. An alias exposes qualified commands only. Imports apply to one compilation. Duplicate modules and namespace collisions are errors. The academic and algorithms packages remain available by default.
+
+```md
+@import chemistry as chem
+@import units
+@import statistics
+
+@chem.reaction 2H2 + O2 -> 2H2O
+
+@convert 72 km/h -> m/s
+
+@summary #sample Readings
+  18, 20, 19
+  21, 22
+
+:::summary #repeat Second run
+21 20 18
+20 19
+:::
+```
+
+```sh
+typiset build examples/lab.md lab.typs --style examples/lab.scss
+typiset export lab.typs lab.pdf --target 595x842 --format pdf
+typiset build examples/series.md series.typs
+```
+
+The host owns boundaries. A parser receives one invocation. The form field is independent of counter scope.
+
+| form | Input |
+|---|---|
+| line | The argument after the command is title. No body. |
+| indent | An immediately following line indented by two spaces or a tab starts the body. One level is removed. Blank lines inside are allowed. Dedenting ends the block. |
+| fence | Open with `:::command` at column one. A separate `:::` at column one ends the body. No nesting or dedenting. |
+| document | Put `@document summary` immediately after imports to consume the remaining file. Requires the command to declare `document: true`. |
+
+Bodies are passed as text without recursive command expansion. Output nodes still participate in styles and references. A paragraph in ordinary prose never selects a parser implicitly.
+
+- [chemistry](packages/chemistry.js) checks conservation of atoms in neutral formulas with integer coefficients, groups and optional (s), (l), (g), (aq). Use -> or <->. No ions or automatic balancing.
+- [units](packages/units.js) converts products and quotients of supported units, evaluated left to right. Use m3 or m^3. Prefixes are G, M, k, c, m, u and n. No offset units. Output uses up to 12 significant digits.
+- [statistics](packages/statistics.js) accepts 2–100000 comma or whitespace separated numbers. Reports mean, sample standard deviation (n−1), median and range to six significant digits. Each reaction or conversion occupies one line in a block.
+
+To add a language, save the following trusted module as notes.js and supply `--package notes.js`. The document can then use `@import notes` followed by `@note Hello`. Imports resolve registered names only. They never fetch files or execute a path specified in Markdown. Legacy `typiset.package` still registers commands eagerly.
+
+```js
+typiset.module('notes', () => ({
+  note: {
+    document: true,
+    parse({form, title, body}, node) {
+      const text = form === 'line' ? title : body;
+      return text.trim().split(/\r?\n/).filter(s => s.trim()).map(s => node.text(s.trim()));
+    }
+  }
+}));
+```
+
 ## Document elements and academic packages
 
 Markdown, embedded XML elements and package output share a build-time element tree rooted at `document`. Use TeX syntax inside math. Use native commands elsewhere. [Manuscript](examples/domains.md) · [SCSS](examples/domains.scss) · [Parser and style callback](examples/stats.js)

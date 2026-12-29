@@ -1,0 +1,6 @@
+$indent: 12pt;
+reaction, summary, convert {
+  > heading { font-size: 14pt; }
+}
+summary > p { margin-left: $indent; }
+ref[target="precip"], ref[target="series"] { font-style: italic; }

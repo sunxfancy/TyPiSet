@@ -1,7 +1,7 @@
 // A registry belongs to one build and never survives into the reader.
 (() => {
   const packages = new Set(), commands = new Map(), aliases = new Map();
-  const reserved = new Set(['article','page','ref','author','affiliation','abstract','keywords','set']);
+  const reserved = new Set(['article','page','ref','author','affiliation','abstract','keywords','set','import','document']);
   const namePattern = /^[a-z][a-z0-9-]{0,47}$/;
   const check = (test, message) => { if (!test) throw new Error(message); };
   const plain = v => typeof v === 'string' && v.trim() && !/[\x00-\x1f]/.test(v);
@@ -23,17 +23,32 @@
     }
     return spec;
   }
-  function register(pkg, definitions) {
+  const modules = new Map(), imported = new Set();
+  function define(name, factory) {
+    check(namePattern.test(name) && typeof factory==='function' && !modules.has(name)
+      && !packages.has(name),'Invalid or duplicate module '+name);
+    modules.set(name,factory);
+  }
+  function load(name, alias) {
+    check(modules.has(name),'Unknown module '+name);
+    check(!imported.has(name),'Duplicate import '+name);
+    const ns=alias||name;
+    check(!packages.has(ns)&&(!alias||!modules.has(alias)),'Namespace already used: '+ns);
+    register(ns,modules.get(name)(),!alias);
+    imported.add(name);
+  }
+  function register(pkg, definitions, expose=true) {
     check(namePattern.test(pkg) && !packages.has(pkg),'Invalid or duplicate package '+pkg);
     const entries = Object.entries(definitions);
     check(entries.length,'Empty package '+pkg);
     for(const [name,spec] of entries) {
       check(namePattern.test(name) && !reserved.has(name),'Invalid or reserved command '+name);
-      const {parse,...config}=spec;
+      const {parse,document=false,...config}=spec;
+      check(typeof document==='boolean','Invalid document flag');
       check(typeof parse==='function','Missing parser for '+pkg+'.'+name);
       const id=pkg+'.'+name;
-      commands.set(id,{id,parse,config:options(config)});
-      aliases.set(name,aliases.has(name)?null:id);
+      commands.set(id,{id,parse,document,config:options(config)});
+      if(expose)aliases.set(name,aliases.has(name)?null:id);
     }
     packages.add(pkg);
   }
@@ -52,7 +67,17 @@
     const lines=markdown.split(/\r?\n/), parts=[], labels=new Map(), counts=new Map();
     let section=0, started=false, display='';
     const settings = new Set();
-    for(let i=0;i<lines.length;i++){
+    let first=0;
+    while(first<lines.length){
+      const line=lines[first];
+      if(!line.trim()){first++;continue;}
+      if(!/^@import\b/.test(line))break;
+      const m=/^@import\s+([a-z][\w-]*)(?:\s+as\s+([a-z][\w-]*))?\s*$/.exec(line);
+      check(m,'line '+(first+1)+': expected @import package [as alias]');
+      try{load(m[1],m[2]);}catch(e){throw Error('line '+(first+1)+': '+e.message);}
+      first++;
+    }
+    for(let i=first;i<lines.length;i++){
       const line=lines[i], at=i+1;
       if(display){parts.push({text:line,at}); if(line.trimEnd().endsWith(display))display=''; continue;}
       if(line.startsWith('$$')||line.startsWith('\\[')){
@@ -60,7 +85,13 @@
         if(!line.slice(2).trimEnd().endsWith(end))display=end;
       }
       if(/^## /.test(line))section++;
-      const match=/^@([a-z][\w.-]*)(?:\s+(.*))?$/.exec(line);
+      const file=/^@document\b/.test(line), fence=line.startsWith(':::');
+      check(!/^@import\b/.test(line),'line '+at+': imports must precede content');
+      check(!file||i===first,'line '+at+': @document must follow imports');
+      const match=file?/^@document\s+([a-z][\w.-]*)(?:\s+(.*))?$/.exec(line):
+        fence?/^:::([a-z][\w.-]*)(?:\s+(.*))?$/.exec(line):
+        /^@([a-z][\w.-]*)(?:\s+(.*))?$/.exec(line);
+      if(file||fence)check(match&&!reserved.has(match[1]),'line '+at+': expected a DSL command');
       if(!match || (reserved.has(match[1]) && match[1]!=='set')){
         parts.push({text:line,at});continue;
       }
@@ -91,14 +122,26 @@
           check(!labels.has(anchor),'Duplicate anchor '+anchor);
         }
         const body=[];
-        while(i+1<lines.length){
-          const next=lines[i+1];
-          if(next.startsWith('  ')){body.push(next.slice(2));i++;}
-          else if(next.startsWith('\t')){body.push(next.slice(1));i++;}
-          else if(!next.trim()){body.push('');i++;}
-          else break;
+        let form='line';
+        if(file){
+          check(cmd.document,'Command does not accept a whole document');
+          form='document';
+          while(++i<lines.length)body.push(lines[i]);
+        }else if(fence){
+          form='fence';
+          while(++i<lines.length&&lines[i].trimEnd()!==':::')body.push(lines[i]);
+          check(i<lines.length,'Unclosed ::: block');
+        }else if(/^(?:  |\t)/.test(lines[i+1]||'') && lines[i+1].trim()){
+          form='indent';
+          while(i+1<lines.length){
+            const next=lines[i+1];
+            if(next.startsWith('  ')){body.push(next.slice(2));i++;}
+            else if(next.startsWith('\t')){body.push(next.slice(1));i++;}
+            else if(!next.trim()){body.push('');i++;}
+            else break;
+          }
+          while(body.length&&!body[body.length-1].trim())body.pop();
         }
-        while(body.length&&!body[body.length-1].trim())body.pop();
         let number='';
         if(config.counter){
           const prefix=config.scope==='section'&&section?section+'.':'';
@@ -108,7 +151,7 @@
         }
         const reference=[config.label,number].filter(Boolean).join(' ')||title;
         if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
-        const input={title,body:body.join('\n'),anchor,number,reference,config,line:at};
+        const input={form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
         const nodes=cmd.parse(Object.freeze(input),emit);
         check(Array.isArray(nodes)&&nodes.length>0,'Parser must return a non-empty node array');
         for(const [index,item] of nodes.entries()){
@@ -121,6 +164,9 @@
     }
     return __tree(parts,labels,css);
   }
-  globalThis.typiset=Object.freeze({...typiset,package:register,configure});
+  globalThis.typiset=Object.freeze({...typiset,module:define,package:(name,defs)=>{
+    check(!modules.has(name),'Module already registered: '+name);
+    register(name,defs);
+  },configure});
   globalThis.__expandDocument=expand;
 })();
