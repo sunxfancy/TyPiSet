@@ -436,18 +436,18 @@ std::vector<Box> make_boxes(const Block &b, int width, int base, int capacity,
   item.drawWidth = std::max(1, int(img.width * scale));
   item.drawHeight = std::max(1, int(img.height * scale));
   item.x = (width - item.drawWidth) / 2;
-  if (!b.component.captionTop) {
-    box.height = item.drawHeight + base / 2;
-    box.children.push_back(std::move(item));
-  }
+  const int image_height = item.drawHeight + base / 2;
+  box.height = b.component.captionTop ? 0 : image_height;
   for (auto &line : caption) {
     line.place(box.children, 0, box.height);
     box.height += line.height;
   }
   if (b.component.captionTop) {
     item.y = box.height + base / 2;
-    box.height = item.y + item.drawHeight;
+    box.height += image_height;
     box.children.push_back(std::move(item));
+  } else {
+    box.children.insert(box.children.begin(), std::move(item));
   }
   std::vector<Box> out;
   out.push_back(std::move(box));
@@ -553,98 +553,37 @@ std::vector<Box> panel_rows(const Document &doc, size_t start, int width,
   }
   return rows;
 }
-} // namespace
-Layout typeset(const Document &doc, Profile p) {
-  auto [w, h] = p.target;
-  int base = p.size, m = p.margin, full = w - 2 * m - p.gutter,
-      width = (full - 16 * (p.columns - 1)) / p.columns;
-  int bottom = h - std::max(m, base * 2);
-  if (bottom - m < base * 3)
-    throw std::runtime_error("article page too short");
-  Layout result{p.target, {{}}, doc.fonts};
-  int top = m;
-  flow::VBox body;
-  for (size_t index = 0; index < doc.blocks.size(); ++index) {
-    auto &b = doc.blocks[index];
-    bool front =
-        b.level == 1 || (b.role > Role::normal && b.role < Role::reference);
-    if (b.component.style == NodeStyle::aligned) {
-      auto end = index + 1;
-      while (end < doc.blocks.size() &&
-             doc.blocks[end].component.style == NodeStyle::aligned &&
-             !doc.blocks[end].component.indent)
-        ++end;
-      aligned_boxes(body, doc.blocks, index, end, width, base);
-      index = end - 1;
-      continue;
-    }
-    if (b.role == Role::tableHead && !b.component.command.empty()) {
-      size_t end = index + 1;
-      while (end < doc.blocks.size() &&
-             doc.blocks[end].role == Role::tableRow &&
-             doc.blocks[end].component.command == b.component.command)
-        ++end;
-      auto table = advanced_grid(doc.blocks, index, end, width, base,
-                                 bottom - m, doc.fonts);
-      if (!b.component.anchor.empty())
-        table.front().children.front().anchor = b.component.anchor;
-      body.appendTable(std::move(table), std::max(6, base - 2), bottom - m);
-      index = end - 1;
-      continue;
-    }
-    if (b.component.panelCount) {
-      auto rows = panel_rows(doc, index, width, base, bottom - m);
-      for (auto &row : rows)
-        body.append(std::move(row));
-      index += b.component.panelCount - 1;
-      continue;
-    }
-    auto rows = block_boxes(b, front ? full : width, base, bottom - m,
-                            index + 1 == doc.blocks.size() ||
-                                doc.blocks[index + 1].role != Role::tableRow,
-                            doc.fonts);
-    if (!b.component.anchor.empty()) {
-      if (rows.empty())
-        throw std::runtime_error("empty anchor destination");
-      auto &first = rows.front();
-      auto &item = first.children.empty() ? first.line : first.children.front();
-      item.anchor = b.component.anchor;
-    }
-    if (!front) {
-      for (auto &row : rows)
-        body.append(std::move(row));
-      continue;
-    }
-    for (auto &row : rows) {
-      if (row.height > bottom - m)
-        throw std::runtime_error("front matter too tall");
-      if (top != m)
-        top += row.gap;
-      if (top + row.height > bottom) {
-        result.pages.emplace_back();
-        top = m;
-      }
-      row.place(result.pages.back(), m + (result.pages.size() % 2 ? p.gutter : 0), top);
-      top += row.height;
-    }
+constexpr int column_gap = 16;
+
+struct PageGeometry {
+  Profile profile;
+  int content_width;
+  int column_width;
+  int bottom;
+  int available_height;
+
+  explicit PageGeometry(Profile p)
+      : profile(p), content_width(p.target.width - 2*p.margin - p.gutter),
+        column_width((content_width-column_gap*(p.columns-1))/p.columns),
+        bottom(p.target.height-std::max(p.margin,p.size*2)),
+        available_height(bottom-p.margin) {
+    if (available_height < p.size*3) throw std::runtime_error("article page too short");
   }
-  top += base;
-  size_t at = 0;
-  while (at < body.size()) {
-    int capacity = bottom - top;
-    if (top != m && body.fit(at, capacity, false) == at) {
-      result.pages.emplace_back();
-      top = m;
-      continue;
-    }
+
+  int left(size_t page_number) const {
+    return profile.margin + (page_number%2 ? profile.gutter : 0);
+  }
+};
+
+int balanced_height(const flow::VBox& body, size_t at, int capacity, int columns) {
     auto fits = [&](int height) {
       auto pos = at;
-      for (int c = 0; c < p.columns && pos < body.size(); ++c)
+      for (int c = 0; c < columns && pos < body.size(); ++c)
         pos = body.fit(pos, height, false);
       return pos == body.size();
     };
     // Minimize the height of the last page's columns without relaxing keeps.
-    if (p.columns > 1 && fits(capacity)) {
+    if (columns > 1 && fits(capacity)) {
       int low = 0;
       while (low < capacity) {
         int mid = (low + capacity) / 2;
@@ -654,25 +593,125 @@ Layout typeset(const Document &doc, Profile p) {
           low = mid + 1;
       }
     }
-    for (int c = 0; c < p.columns && at < body.size(); ++c) {
+return capacity;
+}
+
+void place_front_matter(const std::vector<Box>& rows, const PageGeometry& page, Layout& result, int& top) {
+    for (auto &row : rows) {
+      if (row.height > page.available_height)
+        throw std::runtime_error("front matter too tall");
+      if (top != page.profile.margin)
+        top += row.gap;
+      if (top + row.height > page.bottom) {
+        result.pages.emplace_back();
+        top = page.profile.margin;
+      }
+      row.place(result.pages.back(), page.left(result.pages.size()), top);
+      top += row.height;
+    }
+
+}
+
+void paginate(const flow::VBox& body, const PageGeometry& page, Layout& result, int top) {
+  size_t at = 0;
+  while (at < body.size()) {
+    int capacity = page.bottom - top;
+    if (top != page.profile.margin && body.fit(at, capacity, false) == at) {
+      result.pages.emplace_back();
+      top = page.profile.margin;
+      continue;
+    }
+    capacity = balanced_height(body, at, capacity, page.profile.columns);
+    for (int c = 0; c < page.profile.columns && at < body.size(); ++c) {
       auto end = body.fit(at, capacity, true);
       if (end == at)
         throw std::runtime_error("article content does not fit");
-      body.place(result.pages.back(), at, end, m + (result.pages.size() % 2 ? p.gutter : 0) + c * (width + 16), top);
+      body.place(result.pages.back(), at, end, page.left(result.pages.size()) + c * (page.column_width + column_gap), top);
       at = end;
     }
     if (at < body.size()) {
       result.pages.emplace_back();
-      top = m;
+      top = page.profile.margin;
     }
   }
+
+}
+
+void add_page_numbers(Layout& result, const Profile& profile) {
+  const auto [w,h] = profile.target;
+  const int base = profile.size;
+  const int margin = profile.margin;
   int number = 0;
   for (auto &page : result.pages) {
     auto label = std::to_string(++number);
     int size = std::max(6, base - 2);
     page.push_back({(w - static_cast<int>(label.size()) * size / 2) / 2,
-                    h - std::max(base / 2, m / 2), size, label, Face::roman});
+                    h - std::max(base / 2, margin / 2), size, label, Face::roman});
   }
+
+}
+} // namespace
+
+Layout typeset(const Document &doc, Profile profile) {
+  const PageGeometry page(profile);
+  Layout result{profile.target, {{}}, doc.fonts};
+  int top = profile.margin;
+  flow::VBox body;
+  for (size_t index = 0; index < doc.blocks.size(); ++index) {
+    const auto &block = doc.blocks[index];
+    bool front =
+        block.level == 1 || (block.role > Role::normal && block.role < Role::reference);
+    if (block.component.style == NodeStyle::aligned) {
+      auto end = index + 1;
+      while (end < doc.blocks.size() &&
+             doc.blocks[end].component.style == NodeStyle::aligned &&
+             !doc.blocks[end].component.indent)
+        ++end;
+      aligned_boxes(body, doc.blocks, index, end, page.column_width, page.profile.size);
+      index = end - 1;
+      continue;
+    }
+    if (block.role == Role::tableHead && !block.component.command.empty()) {
+      size_t end = index + 1;
+      while (end < doc.blocks.size() &&
+             doc.blocks[end].role == Role::tableRow &&
+             doc.blocks[end].component.command == block.component.command)
+        ++end;
+      auto table = advanced_grid(doc.blocks, index, end, page.column_width, page.profile.size,
+                                 page.available_height, doc.fonts);
+      if (!block.component.anchor.empty())
+        table.front().children.front().anchor = block.component.anchor;
+      body.appendTable(std::move(table), std::max(6, page.profile.size - 2), page.available_height);
+      index = end - 1;
+      continue;
+    }
+    if (block.component.panelCount) {
+      auto rows = panel_rows(doc, index, page.column_width, page.profile.size, page.available_height);
+      for (auto &row : rows)
+        body.append(std::move(row));
+      index += block.component.panelCount - 1;
+      continue;
+    }
+    auto rows = block_boxes(block, front ? page.content_width : page.column_width, page.profile.size, page.available_height,
+                            index + 1 == doc.blocks.size() ||
+                                doc.blocks[index + 1].role != Role::tableRow,
+                            doc.fonts);
+    if (!block.component.anchor.empty()) {
+      if (rows.empty())
+        throw std::runtime_error("empty anchor destination");
+      auto &first = rows.front();
+      auto &item = first.children.empty() ? first.line : first.children.front();
+      item.anchor = block.component.anchor;
+    }
+    if (!front) {
+      for (auto &row : rows)
+        body.append(std::move(row));
+      continue;
+    }
+    place_front_matter(rows,page,result,top);
+  }
+  paginate(body,page,result,top+profile.size);
+  add_page_numbers(result,profile);
   return result;
 }
 } // namespace typiset
