@@ -71,13 +71,32 @@ Appearance take_appearance(std::string& line) {
         if (end == line.npos) {
             throw std::runtime_error("missing style terminator");
         }
-        integers(std::string_view(line).substr(1, end - 1),
+        auto record = std::string_view(line).substr(1, end - 1);
+        auto split = record.find(';');
+        integers(record.substr(0, split),
                  "invalid style",
                  look.size,
                  look.face,
                  look.inset,
                  look.color,
                  look.firstIndent);
+        while (split != record.npos) {
+            if (look.rules.size() >= 256) {
+                throw std::runtime_error("too many style rules");
+            }
+            record.remove_prefix(split + 1);
+            split = record.find(';');
+            StyleRule r{};
+            integers(record.substr(0, split),
+                     "invalid style rule",
+                     r.min_width,
+                     r.max_width,
+                     r.min_height,
+                     r.max_height,
+                     r.property,
+                     r.value);
+            look.rules.push_back(r);
+        }
         line.erase(0, end + 1);
     }
     return look;

@@ -73,7 +73,24 @@ Stylesheet parse(std::string css) {
     const std::regex rule(R"(^\s*@page(?:\s+[\w-]+)?\s*\{([^{}]*)\})");
     const std::regex decl(R"(^\s*([\w-]+)\s*:\s*([^;]+?)\s*;\s*)");
     std::smatch m;
+    const std::regex media(R"(^\s*(@media\s+[^{}]+)\{)");
+    const std::regex close(R"(^\s*\})");
+    int depth = 0;
     while (!css.empty()) {
+        if (std::regex_search(css, m, media)) {
+            if (++depth > 8) {
+                throw std::runtime_error("media nesting too deep");
+            }
+            sheet.css += m[0].str();
+            css = m.suffix();
+            continue;
+        }
+        if (depth && std::regex_search(css, m, close)) {
+            --depth;
+            sheet.css += '}';
+            css = m.suffix();
+            continue;
+        }
         if (std::regex_search(css, m, element)) {
             std::string fields = m[2];
             std::string rule_text = m[0];
@@ -93,7 +110,7 @@ Stylesheet parse(std::string css) {
             sheet.css += rule_text;
             continue;
         }
-        if (!std::regex_search(css, m, rule)) {
+        if (depth || !std::regex_search(css, m, rule)) {
             break;
         }
         std::string fields = m[1];
@@ -125,7 +142,7 @@ Stylesheet parse(std::string css) {
             profiles.back().gutter = read("gutter", R"((\d+)pt)");
         }
     }
-    if ((profiles.empty() && sheet.css.empty()) || profiles.size() > 256 ||
+    if (depth || (profiles.empty() && sheet.css.empty()) || profiles.size() > 256 ||
         css.find_first_not_of(" \t\r\n") != std::string::npos) {
         throw std::runtime_error("expected @page profiles");
     }

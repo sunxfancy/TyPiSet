@@ -71,13 +71,30 @@ struct Span {
     int start, end, face;
 };
 
+// One matched declaration, in cascade order. Bounds are inclusive page points.
+struct StyleRule {
+    int min_width, max_width, min_height, max_height;
+
+    enum Property { size = 1, face, inset, color, first_indent };
+
+    int property, value;
+
+    bool matches(Target t) const {
+        return min_width <= t.width && t.width <= max_width && min_height <= t.height &&
+               t.height <= max_height;
+    }
+};
+
 struct Appearance {
     int size = 0, face = 0, inset = 0;
     std::vector<Span> spans;
     int color = -1, firstIndent = 0;
 
+    std::vector<StyleRule> rules;
+
     bool active() const {
-        return color != -1 || firstIndent || size || face || inset || !spans.empty();
+        return !rules.empty() || color != -1 || firstIndent || size || face || inset ||
+               !spans.empty();
     }
 };
 

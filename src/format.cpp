@@ -137,9 +137,31 @@ void validate(const Document& d) {
     size_t total = 0;
     size_t columns = 0;
     size_t pixels = 0;
+    size_t rule_count = 0;
     for (auto& b : d.blocks) {
         const auto& c = b.component;
         const auto& a = b.appearance;
+        rule_count += a.rules.size();
+        if (a.rules.size() > 256 || rule_count > 262144) {
+            throw std::runtime_error("too many style rules");
+        }
+        if (!a.rules.empty() &&
+            (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
+             b.role == Role::tableRow || b.role == Role::figure || c.style == NodeStyle::drawing)) {
+            throw std::runtime_error("conditional styles require a text block");
+        }
+        for (const auto& r : a.rules) {
+            const int v = r.value;
+            const bool valid = (r.property == StyleRule::size && v >= 6 && v <= 72) ||
+                               (r.property == StyleRule::face && v >= 1 && v <= 3) ||
+                               (r.property == StyleRule::inset && v >= 0 && v <= 256) ||
+                               (r.property == StyleRule::color && v >= 0 && v <= 0xffffff) ||
+                               (r.property == StyleRule::first_indent && v >= 0 && v <= 100);
+            if (!valid || r.min_width < 0 || r.min_width > r.max_width || r.max_width > 20000 ||
+                r.min_height < 0 || r.min_height > r.max_height || r.max_height > 20000) {
+                throw std::runtime_error("invalid conditional style");
+            }
+        }
         if (a.firstIndent < 0 || a.firstIndent > 100 || a.color < -1 || a.color > 0xffffff ||
             (a.size && (a.size < 6 || a.size > 72)) || a.face < 0 || a.face > 3 || a.inset < 0 ||
             a.inset > 256 || a.spans.size() > 65536) {
@@ -301,6 +323,10 @@ void validate(const Document& d) {
 // Choose the oldest wire format that can represent every feature.
 // The decoder reads cumulative fields using the same version thresholds.
 static int required_version(const Document& doc) {
+    if (std::ranges::any_of(doc.blocks,
+                            [](const Block& b) { return !b.appearance.rules.empty(); })) {
+        return 14;
+    }
     std::set<unsigned> regular;
     int version = doc.article ? 2 : 1;
     for (const auto& font : doc.fonts) {
@@ -445,6 +471,18 @@ std::string encode(const Document& d) {
                 put(rgba >> 16);
                 put(rgba & 65535);
                 put(b.appearance.firstIndent);
+            }
+        }
+        if (version >= 14) {
+            put(static_cast<unsigned>(b.appearance.rules.size()));
+            for (const auto& r : b.appearance.rules) {
+                put(r.min_width);
+                put(r.max_width);
+                put(r.min_height);
+                put(r.max_height);
+                put(r.property);
+                put(r.value >> 16);
+                put(r.value & 65535);
             }
         }
         if (b.role == Role::figure) {
@@ -615,7 +653,7 @@ class DocumentReader {
 
     Document read() {
         int version = s.starts_with("TYPS") ? get() : 0;
-        if (version < 1 || version > 13) {
+        if (version < 1 || version > 14) {
             throw std::runtime_error("unsupported TYPS file");
         }
         Document d;
@@ -641,6 +679,7 @@ class DocumentReader {
         if (n > 100000) {
             throw std::runtime_error("too many blocks");
         }
+        int rule_budget = 262144;
         while (n--) {
             int level = get();
             auto role = (d.article || version >= 4) ? static_cast<Role>(get()) : Role::normal;
@@ -648,6 +687,23 @@ class DocumentReader {
             auto& block = d.blocks.back();
             if (version >= 5) {
                 read_component(block, version);
+            }
+            if (version >= 14) {
+                int count = get();
+                rule_budget -= count;
+                if (count > 256 || rule_budget < 0) {
+                    throw std::runtime_error("too many style rules");
+                }
+                while (count-- > 0) {
+                    StyleRule r{get(), get(), get(), get(), get(), 0};
+                    const int hi = get();
+                    const int lo = get();
+                    if (hi > 255 || lo > 65535) {
+                        throw std::runtime_error("invalid style value");
+                    }
+                    r.value = hi * 65536 + lo;
+                    block.appearance.rules.push_back(r);
+                }
             }
             if (role >= Role::tableHead && version < 4) {
                 throw std::runtime_error("unsupported role");

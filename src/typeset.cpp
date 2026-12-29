@@ -700,13 +700,45 @@ void add_page_numbers(Layout& result, const Profile& profile) {
 }
 } // namespace
 
+static const Block& resolve_style(const Block& source, Target target, Block& scratch) {
+    if (source.appearance.rules.empty()) {
+        return source;
+    }
+    scratch = source;
+    auto& style = scratch.appearance;
+    for (const auto& r : source.appearance.rules) {
+        if (!r.matches(target)) {
+            continue;
+        }
+        switch (r.property) {
+        case StyleRule::size:
+            style.size = r.value;
+            break;
+        case StyleRule::face:
+            style.face = r.value;
+            break;
+        case StyleRule::inset:
+            style.inset = r.value;
+            break;
+        case StyleRule::color:
+            style.color = r.value;
+            break;
+        case StyleRule::first_indent:
+            style.firstIndent = r.value;
+            break;
+        }
+    }
+    return scratch;
+}
+
 Layout typeset(const Document& doc, Profile profile) {
     const PageGeometry page(profile);
     Layout result{profile.target, {{}}, doc.fonts};
     int top = profile.margin;
     flow::VBox body;
     for (size_t index = 0; index < doc.blocks.size(); ++index) {
-        const auto& block = doc.blocks[index];
+        Block scratch{};
+        const auto& block = resolve_style(doc.blocks[index], profile.target, scratch);
         bool front =
             block.level == 1 || (block.role > Role::normal && block.role < Role::reference);
         if (block.component.style == NodeStyle::aligned) {
