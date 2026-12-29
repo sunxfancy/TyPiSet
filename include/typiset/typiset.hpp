@@ -50,6 +50,7 @@ struct Component {
 };
 struct PackageSource {
   std::string name, code;
+  bool bibliography = false;
 };
 struct Span {
   int start, end, face;
@@ -59,6 +60,12 @@ struct Appearance {
   std::vector<Span> spans;
   bool active() const { return size || face || inset || !spans.empty(); }
 };
+// Half-open byte range in Block::text after math and inline markers are
+// lowered.
+struct LinkSpan {
+  int start, end;
+  std::string target;
+};
 struct Block {
   int level;
   std::string text;
@@ -67,6 +74,7 @@ struct Block {
   Raster image;
   Component component;
   Appearance appearance;
+  std::vector<LinkSpan> links;
 };
 struct Document {
   std::vector<Profile> profiles;
@@ -79,6 +87,11 @@ struct Run {
   std::string content;
   int face = 0; // scale == 0 denotes text, otherwise a vector outline
 };
+// Link fragments move with a line as the column and page breaks change.
+struct LinkArea {
+  double left, right;
+  std::string target;
+};
 struct Line {
   int x, y, size;
   std::string text;
@@ -87,6 +100,8 @@ struct Line {
   std::vector<Run> runs;
   Raster image;
   int drawWidth = 0, drawHeight = 0;
+  std::string anchor;
+  std::vector<LinkArea> links;
 };
 struct Layout {
   Target target;

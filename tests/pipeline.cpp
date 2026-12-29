@@ -56,7 +56,7 @@ TEST_CASE("article references follow citation order and survive round trip") {
       compile("@article\n# Paper\n@author A\n@abstract Summary\n## "
               "Results\nSee [@z], [@a], [@z].\n@ref a First\n@ref z Second");
   auto bytes = encode(a);
-  CHECK(bytes.at(4) == 2);
+  CHECK(bytes.at(4) == 8);
   auto b = decode(bytes);
   CHECK(b.article);
   CHECK(b.blocks.at(3).text == "1   Results");
@@ -238,7 +238,7 @@ See [@paper].
       st));
   auto doc = decode(bytes);
   auto &b = doc.blocks;
-  CHECK(bytes[4] == 5);
+  CHECK(bytes[4] == 8);
   CHECK(encode(doc) == bytes);
   CHECK(b.at(2).text == "See Lemma 1.1 and here.");
   CHECK(b.at(2).appearance.spans.at(0).face == 2);
@@ -371,7 +371,7 @@ TEST_CASE("tables feed vector charts and survive portable decoding") {
               "Size\tScore\n  A\t-2\n  B\t6\n@plot.bars Data\n  from #t: Size "
               "-> Score\n@plot.line Trend\n  A: -2\n  B: 6\nSee [#t].");
   auto bytes = encode(doc);
-  CHECK(bytes[4] == 6);
+  CHECK(bytes[4] == 8);
   auto d = decode(bytes);
   CHECK(encode(d) == bytes);
   CHECK(d.blocks.at(1).role == Role::tableHead);
@@ -484,7 +484,7 @@ end
 :::
 See [#example].)");
   auto bytes = encode(d);
-  CHECK(bytes[4] == 7);
+  CHECK(bytes[4] == 8);
   CHECK(d.blocks.at(3).text ==
         R"(2    <a>$x [#missing] [@missing] \eqref{missing}</a>)");
   CHECK(d.blocks.at(4).text == "3  ");
@@ -498,4 +498,19 @@ See [#example].)");
   CHECK(count > 4);
   bytes[4] = 6;
   CHECK(rejects([&] { decode(bytes); }));
+}
+
+TEST_CASE("forward and backward links include styled spans and bibliography "
+          "anchors") {
+  auto doc =
+      compile("@article\n# Links\n## First {#sec}\nSee [#later] and "
+              "[@work].\n@theorem #later\n  See [#sec].\n@ref work Paper.");
+  auto d = decode(encode(doc));
+  CHECK(d.blocks.at(1).component.anchor == "sec");
+  CHECK(d.blocks.at(2).links.at(0).target == "later");
+  CHECK(d.blocks.at(2).links.at(1).target == "bib:work");
+  CHECK(d.blocks.at(4).links.at(0).target == "sec");
+  CHECK(d.blocks.back().component.anchor == "bib:work");
+  auto bytes = pdf(layout(d, {200, 250}));
+  CHECK(bytes.find("/Link") != std::string::npos);
 }

@@ -101,7 +101,7 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
                 Face(span.face));
   }
   auto at = [&](size_t pos) { return faces.empty() ? face : faces[pos]; };
-  size_t formulaIndex = 0;
+  size_t formulaIndex = 0, linkIndex = 0;
   for (size_t start = 0; start < text.size();) {
     int inset = ref && start ? base : 0;
     int limit = (width - inset) * 1000;
@@ -150,8 +150,35 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
     if (centered)
       inset = (limit - used) / 2000;
     int gap = rows.empty() ? (b.level ? base : base / 2) : 0;
+    // Intersect ordered spans with this line. Count the same glyph advances,
+    // justified spaces and scaled inline formula widths as the text renderer.
+    std::vector<LinkArea> areas;
+    while (linkIndex < b.links.size() &&
+           size_t(b.links[linkIndex].end) <= offset)
+      ++linkIndex;
+    if (linkIndex < b.links.size() &&
+        size_t(b.links[linkIndex].start) < offset + s.size()) {
+      size_t index = linkIndex, formula = formulaIndex;
+      double x = 0;
+      for (size_t i = 0; i < s.size() && index < b.links.size(); ++i) {
+        const auto &link = b.links[index];
+        if (offset + i >= size_t(link.start) &&
+            (!i || offset + i == size_t(link.start)))
+          areas.push_back({x, x, link.target});
+        x +=
+            s[i] == 1
+                ? std::min(limit, size * b.formulas.at(formula++).width) / 1000.
+                : advance(at(offset + i), s[i]) * size / 1000. +
+                      (s[i] == ' ' ? extra : 0);
+        if (offset + i >= size_t(link.start))
+          areas.back().right = x;
+        if (offset + i + 1 == size_t(link.end))
+          ++index;
+      }
+    }
     if (!faces.empty() || probe != formulaIndex) {
       Line line{inset, 0, size, "", face, extra};
+      line.links = std::move(areas);
       double x = 0;
       int up = size, down = height - size;
       for (size_t i = 0; i < s.size();) {
@@ -185,6 +212,7 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
                     height,
                     gap,
                     b.level != 0});
+    rows.back().line.links = std::move(areas);
   }
   // Avoid leaving a single line at either end of a split paragraph.
   if (rows.size() > 1) {
@@ -374,6 +402,13 @@ Layout typeset(const Document &doc, Profile p) {
     auto rows = block_boxes(b, front ? full : width, base, bottom - m,
                             index + 1 == doc.blocks.size() ||
                                 doc.blocks[index + 1].role != Role::tableRow);
+    if (!b.component.anchor.empty()) {
+      if (rows.empty())
+        throw std::runtime_error("empty anchor destination");
+      auto &first = rows.front();
+      auto &item = first.children.empty() ? first.line : first.children.front();
+      item.anchor = b.component.anchor;
+    }
     if (!front) {
       for (auto &row : rows)
         body.append(std::move(row));

@@ -73,6 +73,26 @@ static std::string transform(const std::string &input, const std::string &css,
     throw std::runtime_error(origin + ": " + reason);
   };
   for (auto &package : packages) {
+    if (package.bibliography) {
+      // The bibliography is data. Never evaluate its contents as package code.
+      auto globals = JS_GetGlobalObject(c);
+      auto add = JS_GetPropertyStr(c, globals, "__addBib");
+      JS_FreeValue(c, globals);
+      if (JS_IsException(add))
+        fail(package.name);
+      auto text = JS_NewStringLen(c, package.code.data(), package.code.size());
+      if (JS_IsException(text)) {
+        JS_FreeValue(c, add);
+        fail(package.name);
+      }
+      auto value = JS_Call(c, add, JS_UNDEFINED, 1, &text);
+      JS_FreeValue(c, text);
+      JS_FreeValue(c, add);
+      if (JS_IsException(value))
+        fail(package.name);
+      JS_FreeValue(c, value);
+      continue;
+    }
     auto src = "(()=>{\n" + package.code + "\n})();";
     auto value = JS_Eval(c, src.c_str(), src.size(), package.name.c_str(),
                          JS_EVAL_TYPE_GLOBAL);
@@ -118,7 +138,8 @@ Document compile(std::string markdown, const std::string &script,
                  const Stylesheet &sheet, const std::filesystem::path &root,
                  const std::vector<PackageSource> &packages) {
   const auto &styles = sheet.pages;
-  if (markdown.find_first_of("\x1d\x1e\x02\x03") != std::string::npos)
+  if (markdown.find_first_of("\x1d\x1e\x02\x03\x04\x05\x06\x07\x08") !=
+      std::string::npos)
     throw std::runtime_error("reserved input character");
   if (!sheet.css.empty() || markdown.find('<') != markdown.npos ||
       !script.empty() || !packages.empty() ||
@@ -289,10 +310,12 @@ Document compile(std::string markdown, const std::string &script,
   }
   prepare_math(doc);
   for (auto &b : doc.blocks) {
-    if (b.text.find_first_of("\x02\x03") == b.text.npos)
+    if (b.text.find_first_of("\x02\x03\x04\x05\x06\x07\x08") == b.text.npos)
       continue;
     std::string clean;
     int face = 0, begin = 0;
+    int linkStart = -1;
+    std::string target;
     for (size_t i = 0; i < b.text.size(); ++i) {
       char c = b.text[i];
       if (c == 2 && !face && i + 1 < b.text.size()) {
@@ -301,9 +324,33 @@ Document compile(std::string markdown, const std::string &script,
       } else if (c == 3 && face) {
         b.appearance.spans.push_back({begin, int(clean.size()), face});
         face = 0;
+      } else if (c == 4 || c == 7) {
+        // Target/key markers are independent of inline face changes.
+        const auto end = b.text.find(char(c + 1), i + 1);
+        if (end == b.text.npos || end <= i + 1 || end - i - 1 > 96)
+          throw std::runtime_error("invalid reference target");
+        auto id = b.text.substr(i + 1, end - i - 1);
+        if (c == 7) {
+          if (!b.component.anchor.empty())
+            throw std::runtime_error("multiple block anchors");
+          b.component.anchor = std::move(id);
+        } else {
+          if (linkStart >= 0)
+            throw std::runtime_error("nested link");
+          target = std::move(id);
+          linkStart = int(clean.size());
+        }
+        i = end;
+      } else if (c == 6) {
+        if (linkStart < 0)
+          throw std::runtime_error("unexpected link end");
+        b.links.push_back({linkStart, int(clean.size()), std::move(target)});
+        linkStart = -1;
       } else
         clean += c;
     }
+    if (linkStart >= 0)
+      throw std::runtime_error("unclosed link");
     if (face)
       throw std::runtime_error("unclosed inline style");
     b.text = std::move(clean);

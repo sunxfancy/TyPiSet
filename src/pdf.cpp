@@ -1,6 +1,10 @@
+#include <algorithm>
+#include <cmath>
 #include <iomanip>
 #include <locale>
+#include <map>
 #include <sstream>
+#include <stdexcept>
 #include <typiset/typiset.hpp>
 namespace typiset {
 std::string pdf(const Layout &doc) {
@@ -15,6 +19,27 @@ std::string pdf(const Layout &doc) {
       "/WinAnsiEncoding >>",
       "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding "
       "/WinAnsiEncoding >>"};
+  // Each page owns its page dictionary, content stream and optional images.
+  // Index the final physical positions before emitting forward links.
+  std::map<std::string, std::string> destinations;
+  size_t pageId = objects.size() + 1;
+  for (const auto &page : doc.pages) {
+    size_t images = 0;
+    for (const auto &line : page) {
+      if (line.drawWidth)
+        ++images;
+      if (line.anchor.empty())
+        continue;
+      const int y = std::min(doc.target.height,
+                             doc.target.height - line.y + line.size + 2);
+      auto destination = "[" + to_string(pageId) + " 0 R /XYZ " +
+                         to_string(std::max(0, line.x - 2)) + " " +
+                         to_string(y) + " null]";
+      if (!destinations.emplace(line.anchor, std::move(destination)).second)
+        throw std::runtime_error("duplicate PDF destination");
+    }
+    pageId += 2 + images;
+  }
   std::string kids;
   for (auto &page : doc.pages) {
     auto id = objects.size() + 1;
@@ -34,12 +59,35 @@ std::string pdf(const Layout &doc) {
       }
     if (!images.empty())
       images = "/XObject << " + images + ">> ";
+    std::string annotations;
+    for (const auto &line : page) {
+      for (const auto &area : line.links) {
+        const auto dest = destinations.find(area.target);
+        if (dest == destinations.end())
+          throw std::runtime_error("unresolved PDF link");
+        int baseline = doc.target.height - line.y;
+        const int x1 = std::max(0, line.x + int(std::floor(area.left)));
+        const int x2 =
+            std::min(doc.target.width, line.x + int(std::ceil(area.right)));
+        const int y1 = std::max(0, baseline - (line.size + 3) / 4);
+        const int y2 = std::min(doc.target.height, baseline + line.size);
+        if (x1 >= x2 || y1 >= y2)
+          continue;
+        annotations +=
+            "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [" +
+            to_string(x1) + " " + to_string(y1) + " " + to_string(x2) + " " +
+            to_string(y2) + "] /Dest " + dest->second + " >> ";
+      }
+    }
+    if (!annotations.empty())
+      annotations = " /Annots [" + annotations + "]";
     objects.push_back("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
                       to_string(doc.target.width) + " " +
                       to_string(doc.target.height) +
                       "] /Resources << /Font << /F 3 0 R /R 4 0 R /B 5 0 R /I "
                       "6 0 R >> " +
-                      images + ">> /Contents " + to_string(id + 1) + " 0 R >>");
+                      images + ">> /Contents " + to_string(id + 1) + " 0 R" +
+                      annotations + " >>");
     std::string stream;
     size_t imageIndex = 0;
     for (auto &line : page) {

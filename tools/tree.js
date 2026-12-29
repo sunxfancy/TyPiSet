@@ -107,7 +107,15 @@
     }
     const root=add(null,'document');
     let table=false;let parent=root, para=null, group, env, display='';
-    const stack=[];
+    const stack=[], destinations=new Set();
+    const article=parts.find(p=>p.text.trim())?.text==='@article';
+    function destination(n){
+      if(!n||!n.attrs.id||!/^[-\w:.]{1,96}$/.test(n.attrs.id))return '';
+      const id=n.attrs.id;
+      if(destinations.has(id))return '';
+      destinations.add(id);
+      return '\x07'+id+'\x08';
+    }
     function identify(a,text){
       if(a.ref&&!a.id)a.id=a.ref;
       if(!a.id)return;
@@ -125,6 +133,7 @@
       if(part.group){
         para=null;
         if(part.group!==group){
+          if(part.group.anchor)destinations.add(part.group.anchor);
           group=part.group;
           env=add(parent,part.tag,group.anchor?{id:group.anchor,ref:group.anchor}:{});
         }
@@ -139,6 +148,7 @@
       if(text.startsWith('!['))add(parent,'figure');
       const bib=/^@ref (\S+) (.+)$/.exec(text);
       if(bib){
+        if(article&&/^[\w:.-]{1,92}$/.test(bib[1]))destinations.add('bib:'+bib[1]);
         const n=add(root,'reference',{ref:bib[1],id:bib[1]},bib[2]);
         rows.push({n,at,prefix:'@ref '+bib[1]+' '});para=null;continue;
       }
@@ -159,7 +169,7 @@
         identify(a,value);
         const n=add(parent,tag,a,value);
         rows.push({raw:''});
-        if(tail.trim()){rows.push({n,at});}
+        if(tail.trim()){n.target=destination(n);rows.push({n,at});}
         else if(!single){check(stack.length<64,'XML nesting too deep');stack.push(n);parent=n;}
         rows.push({raw:''});para=null;continue;
       }
@@ -175,7 +185,7 @@
           parent=add(parent,level===2?'section':'subsection',a);
           parent.level=level;
         }
-        n=add(parent,'h'+level,level===1?a:{},title);prefix=h[1]+' ';
+        n=add(parent,'h'+level,level===1?a:{},title);n.target=destination(level===1?n:parent);prefix=h[1]+' ';
       }else if(field){
         n=add(parent,field[1],{},field[2]);prefix='@'+field[1]+' ';
       }else if(text.startsWith('$$')||text.startsWith('\\[')){
@@ -184,7 +194,7 @@
         n=add(parent,'equation',{},text);
       }else{
         if(para){para.text+=' '+text;continue;}
-        para=add(parent,'p',{},text);rows.push({n:para,at});continue;
+        para=add(parent,'p',{},text);para.target=destination(parent);rows.push({n:para,at});continue;
       }
       para=null;rows.push({n,prefix,at});
     }
@@ -195,6 +205,13 @@
       if(raw!==undefined)return raw;
       const {face=0,size=0,inset=0}=n.style;
       const mark=size||face||inset?'\x1d'+[size,face,inset].join(' ')+'\t':'';
+      function render(id,value,tag='ref',args='',key=id) {
+        const child=add(n,tag,id?{target:id,ref:id}:attrs(args),value,true);
+        compute(child,list);
+        const f=child.style.face;
+        const shown=value&&f&&f!==face?'\x02'+f+value+'\x03':value;
+        return key&&destinations.has(key)?'\x04'+key+'\x05'+shown+'\x06':shown;
+      }
       const text=['code','drawing','equation','reference','thead','tr'].includes(n.tag)?n.text:n.text.replace(
         /\$[^$]*\$|\\\(.*?\\\)|\[([#@])([\w:.-]+)\]|<ref\s+target=["']([\w:.-]+)["']\s*\/>|<([a-zA-Z_][\w:-]*)([^<>]*)>([^<>]*)<\/\4>/g,
         (all,sigil,id,target,tag,args,value)=>{
@@ -205,12 +222,9 @@
             else {check(labels.has(id),'line '+at+': unknown anchor '+id);
             tag='ref';value=labels.get(id);}
           }
-          const child=add(n,tag,id?{target:id,ref:id}:attrs(args),value,true);
-          compute(child,list);
-          const f=child.style.face;
-          return value&&f&&f!==face?'\x02'+f+value+'\x03':value;
+          return render(id,value,tag,args,sigil==='@'?'bib:'+id:id);
         });
-      return mark+prefix+text;
+      return mark+prefix+(n.target||'')+text;
     }).join('\n');
   };
 })();

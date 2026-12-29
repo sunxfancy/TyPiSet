@@ -83,7 +83,7 @@
   }
   function expand(markdown,css) {
     check(typeof markdown==='string','Build script must yield a Markdown string');
-    check(!/[\x02\x03\x1d\x1e]/.test(markdown),'Reserved input character');
+    check(!/[\x02-\x08\x1d\x1e]/.test(markdown),'Reserved input character');
     const lines=markdown.split(/\r?\n/), parts=[], labels=new Map(), counts=new Map();
     let section=0, started=false, display='';
     const settings = new Set(), tables = new Map();

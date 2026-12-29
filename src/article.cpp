@@ -92,6 +92,10 @@ void prepare_article(Document &doc) {
                       "[" + std::to_string(ids.at(key)) + "] " + refs.at(key),
                       Role::reference});
     result.back().appearance = appearances.at(key);
+    if (key.size() <= 92 &&
+        key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV"
+                              "WXYZ0123456789_.:-") == key.npos)
+      result.back().component.anchor = "bib:" + key;
   }
   blocks = std::move(result);
 }

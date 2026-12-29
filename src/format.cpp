@@ -55,10 +55,14 @@ static void validate_formula(const Formula &f) {
   if (open || args || f.paths.back() != 'f')
     throw std::runtime_error("unfinished outline");
 }
+static bool needs_links(const Block &b) {
+  return !b.links.empty() ||
+         (b.component.command.empty() && !b.component.anchor.empty());
+}
 bool extended(const Document &d) {
   for (auto &b : d.blocks) {
-    if (!b.component.command.empty() || b.appearance.active() ||
-        b.role >= Role::tableHead)
+    if (needs_links(b) || !b.component.command.empty() ||
+        b.appearance.active() || b.role >= Role::tableHead)
       return true;
     for (auto &f : b.formulas)
       if (!f.breaks.empty())
@@ -96,6 +100,20 @@ void validate(const Document &d) {
         throw std::runtime_error("invalid inline style");
       prev = span.end;
     }
+    if (b.links.size() > 65536 ||
+        (!b.links.empty() &&
+         (c.style == NodeStyle::code || c.style == NodeStyle::drawing ||
+          b.role == Role::tableHead || b.role == Role::tableRow ||
+          (!b.formulas.empty() && b.formulas.front().display))))
+      throw std::runtime_error("invalid link container");
+    prev = 0;
+    for (const auto &link : b.links) {
+      if (link.start < prev || link.end <= link.start ||
+          link.end > int(b.text.size()) || link.target.empty() ||
+          link.target.size() > 96)
+        throw std::runtime_error("invalid link span");
+      prev = link.end;
+    }
     if (c.command.size() > 97 ||
         c.command.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") !=
             c.command.npos ||
@@ -105,11 +123,10 @@ void validate(const Document &d) {
             c.anchor.npos ||
         (!c.anchor.empty() && !anchors.insert(c.anchor).second) ||
         c.indent < 0 || c.indent > 8 || unsigned(c.style) > 6 ||
-        (c.command.empty()
-             ? (!c.anchor.empty() || c.indent || c.style != NodeStyle::text)
-             : (b.level ||
-                (b.role != Role::normal && b.role != Role::tableHead &&
-                 b.role != Role::tableRow))))
+        (c.command.empty() ? (c.indent || c.style != NodeStyle::text)
+                           : (b.level || (b.role != Role::normal &&
+                                          b.role != Role::tableHead &&
+                                          b.role != Role::tableRow))))
       throw std::runtime_error("invalid component");
     if (c.style == NodeStyle::code &&
         (b.role != Role::normal || !a.spans.empty() || !b.formulas.empty()))
@@ -155,6 +172,11 @@ void validate(const Document &d) {
       if (c != 1 && (c < 32 || c > 126))
         throw std::runtime_error("prototype requires printable ASCII text");
   }
+  // Resolve forward references only after collecting the complete anchor set.
+  for (const auto &b : d.blocks)
+    for (const auto &link : b.links)
+      if (!anchors.contains(link.target))
+        throw std::runtime_error("missing link target: " + link.target);
 }
 std::string encode(const Document &d) {
   validate(d);
@@ -167,9 +189,10 @@ std::string encode(const Document &d) {
   };
   bool math = has_math(d);
   bool v4 = extended(d);
-  bool v5 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
-    return !b.component.command.empty() || b.appearance.active();
-  });
+  bool v8 = std::any_of(d.blocks.begin(), d.blocks.end(), needs_links);
+  bool v5 = v8 || std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
+              return !b.component.command.empty() || b.appearance.active();
+            });
   bool v6 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
     return b.component.style == NodeStyle::drawing ||
            (!b.component.command.empty() && b.role != Role::normal);
@@ -177,7 +200,14 @@ std::string encode(const Document &d) {
   bool v7 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
     return b.component.style == NodeStyle::code;
   });
-  put(v7 ? 7 : v6 ? 6 : v5 ? 5 : v4 ? 4 : math ? 3 : d.article ? 2 : 1);
+  put(v8          ? 8
+      : v7        ? 7
+      : v6        ? 6
+      : v5        ? 5
+      : v4        ? 4
+      : math      ? 3
+      : d.article ? 2
+                  : 1);
   if (math || v4)
     put(d.article);
   put(static_cast<unsigned>(d.profiles.size()));
@@ -212,6 +242,15 @@ std::string encode(const Document &d) {
         put(span.start);
         put(span.end);
         put(span.face);
+      }
+    }
+    if (v8) {
+      put(unsigned(b.links.size()));
+      for (const auto &link : b.links) {
+        put(link.start);
+        put(link.end);
+        put(unsigned(link.target.size()));
+        out += link.target;
       }
     }
     if (b.role == Role::figure) {
@@ -257,7 +296,7 @@ Document decode(const std::string &s) {
     return static_cast<int>(v);
   };
   int version = s.starts_with("TYPS") ? get() : 0;
-  if (version < 1 || version > 7)
+  if (version < 1 || version > 8)
     throw std::runtime_error("unsupported TYPS file");
   Document d;
   d.article = version == 2;
@@ -296,6 +335,8 @@ Document decode(const std::string &s) {
       auto &b = d.blocks.back();
       auto &a = b.appearance;
       b.component = {field(), field(), static_cast<NodeStyle>(get()), get()};
+      if (version < 8 && needs_links(b))
+        throw std::runtime_error("unsupported anchor");
       if (version < 7 && b.component.style == NodeStyle::code)
         throw std::runtime_error("unsupported code node");
       if (version < 6 &&
@@ -310,6 +351,13 @@ Document decode(const std::string &s) {
         throw std::runtime_error("too many inline styles");
       while (n-- > 0)
         a.spans.push_back({get(), get(), get()});
+      if (version >= 8) {
+        int count = get();
+        if (count > 65536)
+          throw std::runtime_error("too many links");
+        while (count-- > 0)
+          b.links.push_back({get(), get(), field()});
+      }
     }
     if (role >= Role::tableHead && version < 4)
       throw std::runtime_error("unsupported role");
