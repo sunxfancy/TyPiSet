@@ -1,3 +1,4 @@
+import {readTag, inlineTags} from './grammar.mjs';
 // Build-time element tree. Text and executable callbacks never share a parser.
 import {cite} from '../packages/citations.mjs';
 import {smartRefs} from '../packages/refs.mjs';
@@ -105,15 +106,6 @@ function compute(n,list){
   }
   n.style=s;
 }
-function attrs(raw){
-  const out=Object.create(null);
-  while(raw.trim()){
-    const m=/^\s+([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(raw);
-    check(m&&!Object.hasOwn(out,m[1]),'Invalid XML attributes '+raw);
-    out[m[1]]=m[2]??m[3];raw=raw.slice(m[0].length);
-  }
-  return out;
-}
 export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   const list=rules(css), rows=[], ids=new Set(labels.keys());
   function add(parent,tag,attributes={},text='',inline=false){
@@ -159,7 +151,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       }
       if(part.sub)destinations.add(part.sub);
       const n=add(env,part.kind==='text'||part.kind==='emphasis'?'p':part.kind,part.sub?{id:part.sub,ref:part.sub}:{},text);
-      rows.push({n,prefix:part.prefix,at});continue;
+      rows.push({n,prefix:part.prefix,at,packageNode:true});continue;
     }
     if(!text.startsWith('|'))table=false;
     if(text.startsWith('|')&&text.endsWith('|')){
@@ -176,23 +168,30 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     if(!text.trim()||/^@(article|page|ref|cite-style)\b/.test(text)||/^!\[/.test(text)){
       rows.push({raw:text});para=null;continue;
     }
-    const close=/^\s*<\/([\w:-]+)>\s*$/.exec(text);
-    const open=/^\s*<([A-Za-z_][\w:-]*)([^<>]*?)>(.*)$/.exec(text);
-    if(close){
-      check(stack.length&&stack.at(-1).tag===close[1],'line '+at+': mismatched XML close');
+    const start=text.search(/\S/);
+    const element=readTag(text,at,start);
+    if(element?.close){
+      check(!text.slice(element.end).trim() && stack.at(-1)?.tag===element.name,
+            'line '+at+': mismatched XML close '+element.name);
       parent=stack.pop().parent;para=null;rows.push({raw:''});continue;
     }
-    if(open&&open[1]!=='ref'&&(!open[3].trim()||open[3].trimEnd().endsWith('</'+open[1]+'>'))){
-      const [,tag,raw,tail]=open;
-      const single=raw.endsWith('/');
-      const a=attrs(single?raw.slice(0,-1):raw);
-      const value=tail.trimEnd().slice(0,-tag.length-3);
-      identify(a,value);
-      const n=add(parent,tag,a,value);
-      rows.push({raw:''});
-      if(tail.trim()){n.target=destination(n);rows.push({n,at});}
-      else if(!single){check(stack.length<64,'XML nesting too deep');stack.push(n);parent=n;}
-      rows.push({raw:''});para=null;continue;
+    if(element && element.name!=='ref'){
+      const {name:tag,attributes:a,single,end}=element;
+      const tail=text.slice(end).trimEnd();
+      const last=tail.indexOf('</'+tag);
+      const close=last<0?null:readTag(text,at,end+last);
+      if(!tail || (!single && close?.name===tag && close.end===end+tail.length)){
+        const value=tail.slice(0,Math.max(last,0));
+        identify(a,value);
+        const n=add(parent,tag,a,value);
+        rows.push({raw:''});
+        if(tail){n.target=destination(n);rows.push({n,at});}
+        else if(!single){
+          check(stack.length<64,'line '+at+': XML nesting too deep');
+          n.line=at;stack.push(n);parent=n;
+        }
+        rows.push({raw:''});para=null;continue;
+      }
     }
     const h=/^(#{1,6}) (.*)$/.exec(text), field=/^@(author|affiliation|keywords|abstract) (.*)$/.exec(text);
     let n,prefix='';
@@ -223,30 +222,33 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     para=null;rows.push({n,prefix,at});
   }
-  check(!stack.length,'Unclosed XML element '+stack.at(-1)?.tag);
+  check(!stack.length,'line '+stack.at(-1)?.line+': unclosed XML element '+stack.at(-1)?.tag);
   function apply(n){compute(n,list);for(const child of n.children)apply(child);}
   apply(root);
-  return rows.map(({raw,n,prefix='',at})=>{
+  return rows.map(({raw,n,prefix='',at,packageNode})=>{
     if(raw!==undefined)return raw;
     const {face=0,size=0,inset=0,color=-1,firstIndent=0}=n.style;
     const mark=size||face||inset||color!==-1||firstIndent?'\x1d'+[size,face,inset,color,firstIndent].join(' ')+'\t':'';
     function render(id,value,tag='ref',args='',key=id) {
-      const child=add(n,tag,id?{target:id,ref:id}:attrs(args),value,true);
+      const child=add(n,tag,id?{target:id,ref:id}:(args||{}),value,true);
       compute(child,list);
       const f=child.style.face;
       const shown=value&&f&&f!==face?'\x02'+f+value+'\x03':value;
       return key&&destinations.has(key)?'\x04'+key+'\x05'+shown+'\x06':shown;
     }
-    const text=['aligned','code','drawing','equation','reference','thead','tr'].includes(n.tag)?n.text:n.text.replace(
-      /\$[^$]*\$|\\\(.*?\\\)|\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]|\[(#|\+?@)([\w:.-]+)\]|<ref\s+target=["']([\w:.-]+)["']\s*\/>|<([a-zA-Z_][\w:-]*)([^<>]*)>([^<>]*)<\/\4>/g,
-      (all,sigil,id,target,tag,args,value)=>{
-        if(!id&&!target&&!tag){
+    function reference(id){
+      check(labels.has(id),'line '+at+': unknown anchor '+id);
+      return render(id,labels.get(id),'ref');
+    }
+    const prose = source => source.replace(
+      /\$[^$]*\$|\\\(.*?\\\)|\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]|\[(#|\+?@)([\w:.-]+)\]/g,
+      (all,sigil,id)=>{
+        if(!id){
           if(!all.startsWith('[#'))return all;
           try{return smartRefs(all,labels,render,chinese);}
           catch(error){throw Error('line '+at+': '+error.message);}
         }
-        if(id||target){
-          id=id||target;
+        let value;
           if(sigil==='@'||sigil==='+@'){
             const narrative=sigil==='+@';
             if(citationStyle==='author-year'){
@@ -259,11 +261,12 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
             }
             return render(id,value,'ref','','bib:'+id);
           }
-          else {check(labels.has(id),'line '+at+': unknown anchor '+id);
-          tag='ref';value=labels.get(id);}
-        }
-        return render(id,value,tag,args);
+        return reference(id);
       });
+    const rawText=['aligned','code','drawing','equation','reference','thead','tr'].includes(n.tag);
+    // A package has already parsed its body. Do not treat its text as XML input.
+    const text=rawText ? n.text : packageNode ? prose(n.text) :
+      inlineTags(n.text,at,prose,render,reference);
     return mark+prefix+(n.target||'')+text;
   }).join('\n');
 }

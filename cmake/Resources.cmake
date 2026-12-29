@@ -3,6 +3,7 @@ function(typiset_embed_scripts)
   # Each file is a separate ES module. The compiler loads them by name.
   set(modules
     tools/math-api.mjs
+    tools/grammar.mjs
     tools/tree.mjs
     tools/dsl.mjs
     packages/index.mjs

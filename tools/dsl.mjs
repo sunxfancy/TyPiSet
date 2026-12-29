@@ -1,3 +1,4 @@
+import {readHeader, readOptions} from './grammar.mjs';
 // A registry belongs to one build and never survives into the reader.
 import {loadPackage} from 'typiset:native';
 import {builtins, preloaded} from '../packages/index.mjs';
@@ -124,9 +125,11 @@ export function addBibliography(text) {
 }
 export function expandDocument(markdown,css) {
   check(typeof markdown==='string','Build script must yield a Markdown string');
-  check(!/[\x02-\x08\x1d\x1e]/.test(markdown),'Reserved input character');
-  const lines=markdown.split(/\r?\n/), parts=[], labels=new Map(), counts=new Map();
-  let figureNumber=0, section=0, started=false, display='';
+  check(markdown.length <= 16 * 1024 * 1024, 'source exceeds size limit');
+  check(!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(markdown),'Reserved input character');
+  const lines=markdown.split(/\r\n?|\n/, 200001), parts=[], labels=new Map(), counts=new Map();
+  check(lines.length <= 200000, "too many input lines");
+  let figureNumber=0, section=0, started=false, display='', openedAt=0;
   const settings = new Set(), tables = new Map();
   function readTable(id) {
     check(tables.has(id),'Expected a preceding table #'+id);
@@ -134,7 +137,7 @@ export function expandDocument(markdown,css) {
   }
   let first=0, citationStyle='numeric';
   while(first<lines.length){
-    const line=lines[first];
+    const {text:line}=readHeader(lines[first],first+1);
     if(!line.trim()){first++;continue;}
     if(!/^@import\b/.test(line))break;
     const m=/^@import\s+([a-z][\w-]*)(?:\s+as\s+([a-z][\w-]*))?\s*$/.exec(line);
@@ -142,17 +145,24 @@ export function expandDocument(markdown,css) {
     try{load(m[1],m[2]);}catch(e){throw Error('line '+(first+1)+': '+e.message);}
     first++;
   }
-  const chinese=lines[first]?.trimEnd()==='@article zh-CN';
-  const article=chinese||lines[first]==='@article';
+  const initial=readHeader(lines[first] || '',first+1).text;
+  const chinese=initial==='@article zh-CN';
+  const article=chinese||initial==='@article';
+  let styleLine=first+1;
+  while(styleLine<lines.length && !lines[styleLine].trim()) styleLine++;
   for(let i=first;i<lines.length;i++){
-    const line=lines[i], at=i+1;
+    const at=i+1;
+    let line=lines[i];
     if(display){parts.push({text:line,at}); if(line.trimEnd().endsWith(display))display=''; continue;}
+    const header=readHeader(line,at);
+    line=header.text;
+    if(header.name==='article' && i!==first) throw Error('line '+at+': misplaced @article');
     if(line.startsWith('$$')||line.startsWith('\\[')){
       const end=line.startsWith('$$')?'$$':'\\]';
-      if(!line.slice(2).trimEnd().endsWith(end))display=end;
+      if(!line.slice(2).trimEnd().endsWith(end)){display=end;openedAt=at;}
     }
     if(/^@cite-style\b/.test(line)){
-      check(i===first+1&&article,'Place @cite-style immediately after @article');
+      check(i===styleLine&&article,'line '+at+': place @cite-style immediately after @article');
       const style=/^@cite-style\s+(numeric|author-year)\s*$/.exec(line);
       check(style,'Expected numeric or author-year');
       citationStyle=style[1];
@@ -161,29 +171,22 @@ export function expandDocument(markdown,css) {
     }
     if(/^!\[.*\]\(.*\)$/.test(line))figureNumber++;
     if(/^## /.test(line))section++;
-    const file=/^@document\b/.test(line), fence=line.startsWith(':::');
-    check(!/^@import\b/.test(line),'line '+at+': imports must precede content');
+    const {file,fence,name,args}=header;
+    check(name!=='import','line '+at+': imports must precede content');
     check(!file||i===first,'line '+at+': @document must follow imports');
-    const match=file?/^@document\s+([a-z][\w.-]*)(?:\s+(.*))?$/.exec(line):
-      fence?/^:::([a-z][\w.-]*)(?:\s+(.*))?$/.exec(line):
-      /^@([a-z][\w.-]*)(?:\s+(.*))?$/.exec(line);
-    if(file||fence)check(match&&!reserved.has(match[1]),'line '+at+': expected a DSL command');
-    if(!match || (reserved.has(match[1]) && match[1]!=='set')){
+    if(file||fence)check(!reserved.has(name),'line '+at+': expected a DSL command');
+    if(!name || (reserved.has(name) && name!=='set')){
       parts.push({text:line,at});continue;
     }
-    const [,name,args='']=match;
     try{
       if(name==='set'){
         check(!started,'@set must precede package commands');
-        const [target,...pairs]=args.trim().split(/\s+/);
-        check(pairs.length,'Expected @set command key=value');
-        for(const pair of pairs){
-          const m=/^([a-z]+)=(.+)$/.exec(pair);
-          check(m,'Invalid option '+pair);
-          const key=lookup(target).id+'.'+m[1];
+        const {target,pairs}=readOptions(lines[i],at,header.offset);
+        for(const [option,value] of pairs){
+          const key=lookup(target).id+'.'+option;
           check(!settings.has(key),'Duplicate option '+key);
           settings.add(key);
-          configure(target,{[m[1]]:m[2]==='false'?false:m[2]});
+          configure(target,{[option]:value});
         }
         continue;
       }
@@ -207,12 +210,15 @@ export function expandDocument(markdown,css) {
         while(++i<lines.length)body.push(lines[i]);
       }else if(fence){
         form='fence';
-        while(++i<lines.length&&lines[i].trimEnd()!==':::')body.push(lines[i]);
-        check(i<lines.length,'Unclosed ::: block');
-      }else if(/^(?:  |\t)/.test(lines[i+1]||'') && lines[i+1].trim()){
+        while(++i<lines.length && lines[i].trimEnd()!==header.indent+':::')body.push(lines[i]);
+        check(i<lines.length,'line '+at+': Unclosed ::: block');
+      }else if(lines[i+1]?.startsWith(header.indent) && lines[i+1].trim() &&
+               /^(?:  |\t)/.test(lines[i+1].slice(header.indent.length))){
         form='indent';
         while(i+1<lines.length){
-          const next=lines[i+1];
+          const raw=lines[i+1];
+          if(raw.trim() && !raw.startsWith(header.indent))break;
+          const next=raw.slice(header.indent.length);
           if(next.startsWith('  ')){body.push(next.slice(2));i++;}
           else if(next.startsWith('\t')){body.push(next.slice(1));i++;}
           else if(!next.trim()){body.push('');i++;}
@@ -232,7 +238,7 @@ export function expandDocument(markdown,css) {
       if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
       const input={locale:chinese?'zh-CN':'en',readTable,form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
       let nodes=cmd.parse(Object.freeze(input),emit);
-      check(Array.isArray(nodes)&&nodes.length>0,'Parser must return a non-empty node array');
+      check(Array.isArray(nodes)&&nodes.length>0&&nodes.length<=100000,'Parser must return a non-empty node array');
       if(nodes[0]?.panel)nodes=[emit.heading(nodes[0].panel.caption),...nodes];
       if(anchor&&nodes.some(item=>item?.type==='thead')){
         const rows=nodes.filter(item=>['thead','tr'].includes(item?.type))
@@ -276,10 +282,12 @@ export function expandDocument(markdown,css) {
           }
           fields.push(item.path,[item.width,item.top?1:0,p?p.index+1:0,p?p.count:0,...(item.crop||[0,0,0,0])].join(' '));
         }
+        check(parts.length<200000,'too many expanded lines');
         parts.push({at,text,sub:item.panel?.id||item.id,group:input,tag:cmd.id.split('.')[1],kind:item.type,prefix:[...fields,''].join('\t')});
       }
     }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
   }
+  check(!display,'line '+openedAt+': unclosed display formula');
   if(bibliography.size){
     check(article,'--bib requires @article');
     for(const {key,entry} of bibliography.values())
