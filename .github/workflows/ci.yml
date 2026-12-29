@@ -28,3 +28,5 @@ jobs:
           cmake -E compare_files methods.pdf build/methods-280x540.pdf
           "$exe" export build/engineering.typs engineering.pdf --target 280x540 --format pdf
           cmake -E compare_files engineering.pdf build/engineering-280x540.pdf
+          "$exe" export build/linked.typs linked.pdf --target 280x540 --format pdf
+          cmake -E compare_files linked.pdf build/linked-280x540.pdf
