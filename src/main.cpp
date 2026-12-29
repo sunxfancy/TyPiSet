@@ -121,7 +121,7 @@ static std::string single_page(typiset::Layout page) {
     }
     for (auto& line : page.pages.at(0)) {
         std::erase_if(line.links, [&](const auto& link) {
-            return !anchors.contains(link.target) && !typiset::doi_link(link.target);
+            return !anchors.contains(link.target) && !typiset::reference_url(link.target);
         });
     }
     return typiset::pdf(page);

@@ -126,7 +126,7 @@ std::string pdf(const Layout& doc) {
             for (const auto& area : line.links) {
                 const auto dest = destinations.find(area.target);
                 std::string action;
-                if (doi_link(area.target)) {
+                if (reference_url(area.target)) {
                     static constexpr char hex[] = "0123456789ABCDEF";
                     action = " /A << /S /URI /URI <";
                     for (unsigned char c : area.target) {

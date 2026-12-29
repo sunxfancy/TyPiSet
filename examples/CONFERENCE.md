@@ -215,3 +215,7 @@ Write the level-two heading at the start of a line as `## Acknowledgments {#ackn
 ### Hanging indentation
 
 Use `reference { text-indent: 16pt hanging; }` to leave the first line flush and indent every continuation by 16 points. The pocket template uses 20 points. A regular `text-indent: 8pt` indents only the first line. Use `text-indent: 0` to align all lines. Both forms inherit, accept lengths up to 100 points and work in target conditions. On very narrow columns the layout reserves at least two font sizes of available width where possible.
+
+### Software and data links
+
+Build `software-references.md` with either conference stylesheet. Separate links in an `@ref` entry with whitespace. Each DOI or supported HTTPS address gets its own PDF link, even across columns. Write `DOI 10.1093/comjnl/27.2.97`, `doi:10.1093/comjnl/27.2.97` or the full doi.org HTTPS URL. The compiler also recognizes GitHub and GitLab paths, Zenodo `/records/` and arXiv `/abs/` and `/pdf/`. Use plain ASCII paths with letters, digits, slashes, periods, hyphens, underscores or tildes. Other hosts, queries, fragments and addresses longer than 512 bytes stay plain text. This does not check whether a resource exists.

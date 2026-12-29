@@ -311,7 +311,7 @@ void validate(const Document& d) {
         prev = 0;
         for (const auto& link : b.links) {
             if (link.start < prev || link.end <= link.start || link.end > int(b.text.size()) ||
-                link.target.empty() || (link.target.size() > 96 && !doi_link(link.target))) {
+                link.target.empty() || (link.target.size() > 96 && !reference_url(link.target))) {
                 throw std::runtime_error("invalid link span");
             }
             prev = link.end;
@@ -449,7 +449,7 @@ void validate(const Document& d) {
             if (b.role == Role::normal && !b.level && b.component.command.empty()) {
                 footnotes.erase(link.target);
             }
-            if (!anchors.contains(link.target) && !doi_link(link.target)) {
+            if (!anchors.contains(link.target) && !reference_url(link.target)) {
                 throw std::runtime_error("missing link target: " + link.target);
             }
         }
@@ -761,7 +761,8 @@ class DocumentReader {
                 throw std::runtime_error("too many links");
             }
             while (count-- > 0) {
-                b.links.push_back({get(), get(), field(max_doi_url_bytes, "invalid link length")});
+                b.links.push_back(
+                    {get(), get(), field(max_reference_url_bytes, "invalid link length")});
             }
         }
         if (version >= 9) {

@@ -116,6 +116,51 @@ void lower_footnotes(Document& doc) {
     }
 }
 
+// Preserve byte offsets for wrapped and shaped link rectangles. Do not
+// guess bare identifiers without a DOI label, or turn arbitrary text into URLs.
+void link_reference(Block& block) {
+    const std::string_view text = block.text;
+    bool expect_doi = false;
+    for (size_t pos = 0; pos < text.size();) {
+        const auto start = text.find_first_not_of(" \t", pos);
+        if (start == text.npos) {
+            break;
+        }
+        pos = std::min(text.size(), text.find_first_of(" \t", start));
+        auto token = text.substr(start, pos - start);
+        if (token.ends_with('.') || token.ends_with(',') || token.ends_with(';')) {
+            token.remove_suffix(1);
+        }
+        if (token.starts_with('(') && token.ends_with(')')) {
+            token.remove_prefix(1);
+            token.remove_suffix(1);
+        }
+        size_t offset = static_cast<size_t>(token.data() - text.data());
+        if (token.starts_with("DOI:") || token.starts_with("doi:")) {
+            offset += 4;
+            token.remove_prefix(4);
+            expect_doi = true;
+            if (token.empty()) {
+                continue;
+            }
+        }
+        if (token == "DOI" || token == "doi") {
+            expect_doi = true;
+            continue;
+        }
+        const bool short_form = expect_doi && token.starts_with("10.");
+        expect_doi = false;
+        if (token.size() > max_reference_url_bytes ||
+            (!short_form && !token.starts_with("https://"))) {
+            continue;
+        }
+        auto url = short_form ? "https://doi.org/" + std::string(token) : std::string(token);
+        if (reference_url(url)) {
+            block.links.push_back({int(offset), int(offset + token.size()), std::move(url)});
+        }
+    }
+}
+
 void lower_inline_markers(Block& b) {
     if (b.text.find_first_of("\x02\x03\x04\x05\x06\x07\x08") == b.text.npos) {
         return;
@@ -245,20 +290,7 @@ Document lower_ir(const DocumentIR& ir,
     for (auto& block : doc.blocks) {
         lower_inline_markers(block);
         if (block.role == Role::reference && block.links.empty()) {
-            const auto at = block.text.rfind("DOI ");
-            if (at != std::string::npos && (at == 0 || block.text[at - 1] == ' ')) {
-                auto end = block.text.find(' ', at + 4);
-                if (end == std::string::npos) {
-                    end = block.text.size();
-                }
-                if (end > at + 4 && block.text[end - 1] == '.') {
-                    --end;
-                }
-                auto url = "https://doi.org/" + block.text.substr(at + 4, end - at - 4);
-                if (doi_link(url)) {
-                    block.links.push_back({int(at + 4), int(end), std::move(url)});
-                }
-            }
+            link_reference(block);
         }
     }
     embed_fonts(doc, fonts, bold_fonts, italic_fonts, bold_italic_fonts);

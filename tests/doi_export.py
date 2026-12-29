@@ -15,7 +15,7 @@ def fragments(page):
     for link in page.get_links():
         if link["kind"] != fitz.LINK_URI:
             continue
-        assert link["uri"] == "https://doi.org/" + doi
+        assert link["uri"] in labels
         box = link["from"]
         assert page.rect.contains(box) and not box.is_empty
         chars = []
@@ -27,7 +27,7 @@ def fragments(page):
                         if box.contains((rect.tl + rect.br) / 2):
                             chars.append(char["c"])
         assert chars
-        result.append(("".join(chars), tuple(box)))
+        result.append((link["uri"], "".join(chars), tuple(box)))
     return result
 
 
@@ -35,9 +35,12 @@ cli = Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     doi = "10.1093/" + "/".join(f"segment{i:03d}" for i in range(30))
+    repo = "https://github.com/example/research-project/tree/main/reproduction"
+    data = "https://zenodo.org/records/123456"
+    labels = {"https://doi.org/" + doi: doi, repo: repo, data: data}
     source = root / "article.md"
     source.write_text("@article\n@page 300 160 18 2 10\n@page 180 180 18 1 12\n"
-                      "# Paper\nSee [@a].\n@ref a Article. DOI " + doi + ".", encoding="utf8")
+                      "# Paper\nSee [@a].\n@ref a Article. DOI " + doi + "; Code " + repo + ", Data (" + data + ").", encoding="utf8")
     book = root / "article.typs"
     subprocess.run([cli, "build", source, book], check=True)
     for size in ("180x180", "300x160"):
@@ -53,6 +56,7 @@ with tempfile.TemporaryDirectory() as temp:
                 links = fragments(page)
                 with export("single.pdf", "--page", str(i + 1)) as single:
                     assert fragments(single[0]) == links
-                pieces.extend(text for text, box in links)
+                pieces.extend(links)
             assert len(pieces) >= 3
-            assert "".join(pieces) == doi, pieces
+            for uri, label in labels.items():
+                assert "".join(t for u, t, _ in pieces if u == uri) == label, pieces

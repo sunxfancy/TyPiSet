@@ -355,3 +355,27 @@ TEST_CASE("review numbers restart at each page without changing measured lines")
         CHECK(number > 0);
     }
 }
+
+TEST_CASE("references: explicit resolver URLs and labelled identifiers use bounded paths") {
+    using namespace typiset;
+    const std::string source = "@article\n# Paper\nSee [@a].\n@ref a Paper. ";
+    auto doc = decode(
+        encode(compile(source + "doi:10.1234/a(b); DOI: 10.2345/b. https://doi.org/10.3456/c. "
+                                "https://arxiv.org/abs/1234.56789v2")));
+    const auto& links = doc.blocks.back().links;
+    CHECK(links.size() == 4);
+    CHECK(links.at(0).target == "https://doi.org/10.1234/a(b)");
+    CHECK(links.at(1).target == "https://doi.org/10.2345/b");
+    CHECK(links.at(2).target == "https://doi.org/10.3456/c");
+    CHECK(links.at(3).target == "https://arxiv.org/abs/1234.56789v2");
+    for (auto bad : {"http://github.com/a/b",
+                     "https://github.com.evil.test/a/b",
+                     "https://github.com/a/../b",
+                     "https://github.com/a/b?q=1",
+                     "https://gitlab.com/a/b#frag",
+                     "https://arxiv.org/other/test",
+                     "https://zenodo.org/records/%00",
+                     "https://github.com@elsewhere.org/x"}) {
+        CHECK(compile(source + bad).blocks.back().links.empty());
+    }
+}
