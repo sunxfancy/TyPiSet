@@ -87,8 +87,8 @@ Stylesheet parse(std::string css) {
         throw std::runtime_error("duplicate page declaration");
       fields = m.suffix();
     }
-    if (!fields.empty() || values.size() != 4)
-      throw std::runtime_error("expected four page declarations");
+    if (!fields.empty() || values.size() != 4 + values.count("gutter"))
+      throw std::runtime_error("expected four page declarations and optional gutter");
     auto read = [&](const std::string &name, const char *pattern) {
       if (!values.contains(name) ||
           !std::regex_match(values.at(name), m, std::regex(pattern)))
@@ -101,6 +101,8 @@ Stylesheet parse(std::string css) {
                         read("margin", R"((\d+)pt)"),
                         read("column-count", R"((\d+))"),
                         read("font-size", R"((\d+)pt)")});
+    if (values.contains("gutter"))
+      profiles.back().gutter = read("gutter", R"((\d+)pt)");
   }
   if ((profiles.empty() && sheet.css.empty()) || profiles.size() > 256 ||
       css.find_first_not_of(" \t\r\n") != std::string::npos)

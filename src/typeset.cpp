@@ -536,7 +536,7 @@ std::vector<Box> panel_rows(const Document &doc, size_t start, int width,
 } // namespace
 Layout typeset(const Document &doc, Profile p) {
   auto [w, h] = p.target;
-  int base = p.size, m = p.margin, full = w - 2 * m,
+  int base = p.size, m = p.margin, full = w - 2 * m - p.gutter,
       width = (full - 16 * (p.columns - 1)) / p.columns;
   int bottom = h - std::max(m, base * 2);
   if (bottom - m < base * 3)
@@ -604,7 +604,7 @@ Layout typeset(const Document &doc, Profile p) {
         result.pages.emplace_back();
         top = m;
       }
-      row.place(result.pages.back(), m, top);
+      row.place(result.pages.back(), m + (result.pages.size() % 2 ? p.gutter : 0), top);
       top += row.height;
     }
   }
@@ -638,7 +638,7 @@ Layout typeset(const Document &doc, Profile p) {
       auto end = body.fit(at, capacity, true);
       if (end == at)
         throw std::runtime_error("article content does not fit");
-      body.place(result.pages.back(), at, end, m + c * (width + 16), top);
+      body.place(result.pages.back(), at, end, m + (result.pages.size() % 2 ? p.gutter : 0) + c * (width + 16), top);
       at = end;
     }
     if (at < body.size()) {
