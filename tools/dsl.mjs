@@ -131,6 +131,7 @@ export function expandDocument(markdown,css) {
   check(lines.length <= 200000, "too many input lines");
   let figureNumber=0, equationNumber=0, section=0, started=false, display='', openedAt=0;
   const settings = new Set(), tables = new Map();
+  const tableGroups = new Map();
   function readTable(id) {
     check(tables.has(id),'Expected a preceding table #'+id);
     return tables.get(id);
@@ -264,14 +265,18 @@ export function expandDocument(markdown,css) {
       }
       const reference=[config.label,number].filter(Boolean).join(' ')||title;
       if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
-      const input={equationStart:equationNumber+1,locale:chinese?'zh-CN':'en',readTable,form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
+      const input={equationStart:equationNumber+1,locale:chinese?'zh-CN':'en',readTable,readTableGroups:id=>tableGroups.get(id),form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
       let nodes=cmd.parse(Object.freeze(input),emit);
       check(Array.isArray(nodes)&&nodes.length>0&&nodes.length<=100000,'Parser must return a non-empty node array');
       if(nodes[0]?.panel)nodes=[emit.heading(nodes[0].panel.caption),...nodes];
       if(anchor&&nodes.some(item=>item?.type==='thead')){
         const rows=nodes.filter(item=>['thead','tr'].includes(item?.type))
           .map(item=>Object.freeze(item.text.slice(1,-1).split('|').map(v=>v.trim())));
-        if(nodes.some(item=>item?.type==='thead'&&item.grid==='labels'))rows.shift();
+        if(nodes.some(item=>item?.type==='thead'&&item.grid==='labels')){
+          let current='';
+          const groups=rows.shift().map(name=>name==='>'?current:(current=name));
+          tableGroups.set(anchor,Object.freeze(groups));
+        }
         for(let r=1;r<rows.length;r++){
           const prev=rows[r-1];
           rows[r]=Object.freeze(rows[r].map((value,c)=>value==='^'?prev[c]:value));

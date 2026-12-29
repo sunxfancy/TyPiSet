@@ -780,3 +780,29 @@ markdown;
     for venue in ("ieee", "acm"):
         subprocess.run([cli, "build", mixed.with_name("grouped-table.md"), book,
                         "--style", mixed.with_name(venue+".scss")], check=True)
+
+
+    # Group-qualified columns share the same vertical scale, even after reflow.
+    comparison = mixed.with_name("compare-series.md")
+    for venue in ("ieee", "acm"):
+        subprocess.run([cli, "build", comparison, book, "--style",
+                        mixed.with_name(venue+".scss")], check=True)
+        for target in ("612x792", "280x540"):
+            with export(target, "compare.pdf") as doc:
+                text = "".join(page.get_text() for page in doc)
+                for key in ("Serial.P50", "Parallel.P50", "Serial.P95", "Parallel.P95"):
+                    assert text.count(key) == 1
+                bars = [op for page in doc for op in page.get_drawings()
+                        if op["type"] in ("f", "fs") and op["rect"].width > 10 and op["rect"].height > 1]
+                assert len(bars) == 8
+                scale = bars[3]["rect"].height / 16
+                for op, value in zip(bars, [2, 4, 8, 16, 2.5, 3.2, 4, 6.4]):
+                    assert abs(op["rect"].height - value * scale) < 1
+                for i, page in enumerate(doc):
+                    with export(target, "compare-page.pdf", "--page", str(i+1)) as one:
+                        assert page.get_pixmap().digest == one[0].get_pixmap().digest
+    for invalid in ("P50", "Unknown.P50", "Serial.P50, Serial.P50", "Serial.P50,",
+                    "Serial.P50, Parallel.P50, Serial.P95"):
+        source.write_text(comparison.read_text(encoding="utf8").replace(
+            "Serial.P50, Parallel.P50", invalid), encoding="utf8")
+        assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0

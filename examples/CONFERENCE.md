@@ -419,4 +419,10 @@ Apply `font-size` and `color` on `table` for both Markdown pipe tables and `@tab
 
 ### Grouped column headings
 
-Place `groups: Input | Serial | > | Parallel | >` after optional `widths:` and before `Batch | Mean | P95 | Mean | P95`. Each `>` extends the preceding heading by one column. Use the same delimiter and column count as the data. Both header rows repeat together. Style them with `table > thead`, or select the groups with `table > thead:first-of-type`. The `auto` calculation uses the lower column names and data. Charts read the lower names, which must be unique for the selected axes. See [timings and chart](grouped-table.md). Grouped headers require a current reader.
+Place `groups: Input | Serial | > | Parallel | >` after optional `widths:` and before `Batch | Mean | P95 | Mean | P95`. Each `>` extends the preceding heading by one column. Use the same delimiter and column count as the data. Both header rows repeat together. Style them with `table > thead`, or select the groups with `table > thead:first-of-type`. The `auto` calculation uses the lower column names and data. Charts read the lower names and can qualify them by group. See [timings and chart](grouped-table.md). Grouped headers require a current reader.
+
+### Comparing two series from one table
+
+Import `tables` and `charts`. Inside `@bars` or `@line`, write `from #times: Batch -> Serial.P50, Parallel.P50`. The two series share a vertical scale and have separate legend markers. Use `Group.Column` when column labels repeat. An exact column name takes precedence. One series also accepts qualified names. Both measures must be numeric and refer to different columns. Categories follow table order at equal horizontal intervals. A line requires 2–12 categories, bars 1–12. See [runtime comparison](compare-series.md).
+
+A JavaScript parser receives `readTableGroups(id)` alongside `readTable(id)`. The former returns a frozen array with one expanded group name per column, or `undefined` without a grouping row. The latter still starts with column names.

@@ -419,4 +419,10 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 
 ### 分组表头
 
-在可选的 `widths:` 之后、列名 `Batch | Mean | P95 | Mean | P95` 之前写 `groups: Input | Serial | > | Parallel | >`。每个 `>` 让左侧组名向右多占一列。分隔符与列数须和数据一致。两层表头在跨页时一起重复。可用 `table > thead` 设置两层表头，或用 `table > thead:first-of-type` 单独设置组名。`auto` 根据下层列名和数据计算列宽。图表读取下层列名，所选列名须唯一。参见[耗时对比与柱状图](grouped-table.md)。分组表头需要新版阅读器。
+在可选的 `widths:` 之后、列名 `Batch | Mean | P95 | Mean | P95` 之前写 `groups: Input | Serial | > | Parallel | >`。每个 `>` 让左侧组名向右多占一列。分隔符与列数须和数据一致。两层表头在跨页时一起重复。可用 `table > thead` 设置两层表头，或用 `table > thead:first-of-type` 单独设置组名。`auto` 根据下层列名和数据计算列宽。图表读取下层列名，可用组名区分同名列。参见[耗时对比与柱状图](grouped-table.md)。分组表头需要新版阅读器。
+
+### 用一张表对比两组数据
+
+导入 `tables` 和 `charts`，在 `@bars` 或 `@line` 中写 `from #times: Batch -> Serial.P50, Parallel.P50`。两组数据共用纵轴，分别显示图例标记。列名重复时用 `组名.列名`，完全匹配的列名优先。单系列也能按组名取列。两列必须不同且为数值列。横轴按表中类别的顺序等距排列。折线图支持 2 至 12 个类别，柱状图支持 1 至 12 个类别。见[耗时对比](compare-series.md)。
+
+JavaScript 解析器可调用 `readTableGroups(id)` 获取与数据列一一对应的只读组名数组。没有分组时返回 `undefined`。`readTable(id)` 的第一行仍为列名。
