@@ -1,0 +1,98 @@
+#include "shaping.hpp"
+#include "utf8.hpp"
+#include <typiset/typiset.hpp>
+
+#include <hb-ot.h>
+#include <hb.h>
+
+#include <algorithm>
+#include <climits>
+#include <memory>
+#include <stdexcept>
+
+namespace typiset {
+namespace {
+void shape_run(hb_font_t *font, hb_buffer_t *buf, std::string_view text,
+               size_t begin, size_t end, hb_script_t script, bool rtl,
+               std::vector<Cluster> &out) {
+  hb_buffer_reset(buf);
+  hb_buffer_set_direction(buf, rtl ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
+  hb_buffer_set_script(buf, script);
+  hb_buffer_set_language(buf, hb_language_from_string("und", -1));
+  hb_buffer_set_cluster_level(buf, HB_BUFFER_CLUSTER_LEVEL_MONOTONE_GRAPHEMES);
+  hb_buffer_set_flags(buf, HB_BUFFER_FLAG_REMOVE_DEFAULT_IGNORABLES);
+  // Supply the whole string so HarfBuzz returns original byte indices.
+  hb_buffer_add_utf8(buf, text.data(), int(text.size()), unsigned(begin),
+                     int(end - begin));
+  if (!hb_buffer_allocation_successful(buf) ||
+      !hb_shape_full(font, buf, nullptr, 0, nullptr) ||
+      !hb_buffer_allocation_successful(buf))
+    throw std::runtime_error("HarfBuzz shaping failed");
+
+  unsigned count = 0;
+  const auto *info = hb_buffer_get_glyph_infos(buf, &count);
+  const auto *pos = hb_buffer_get_glyph_positions(buf, nullptr);
+  const auto first = out.size();
+  for (unsigned i = 0; i < count; ++i) {
+    if (!info[i].codepoint)
+      throw std::runtime_error("missing shaped glyph at UTF-8 byte " +
+                               std::to_string(info[i].cluster));
+    if (i == 0 || info[i].cluster != info[i - 1].cluster)
+      out.push_back({info[i].cluster, end, {}});
+    out.back().glyphs.push_back({info[i].codepoint, pos[i].x_advance,
+                                 pos[i].x_offset, pos[i].y_offset});
+  }
+  if (rtl)
+    std::reverse(out.begin() + first, out.end());
+  // Removed formatting controls still belong to the source range.
+  if (first == out.size())
+    out.push_back({begin, end, {}});
+  out[first].byte = begin;
+  for (size_t i = first + 1; i < out.size(); ++i)
+    out[i - 1].end = out[i].byte;
+}
+} // namespace
+
+std::vector<Cluster> shape_text(const FontResource &font, std::string_view text,
+                                bool rtl) {
+  if (text.empty())
+    return {};
+  if (text.size() > INT_MAX || font.data.size() > UINT_MAX)
+    throw std::runtime_error("shaping input too large");
+  std::unique_ptr<hb_blob_t, decltype(&hb_blob_destroy)> blob(
+      hb_blob_create_or_fail(font.data.data(), unsigned(font.data.size()),
+                             HB_MEMORY_MODE_READONLY, nullptr, nullptr),
+      hb_blob_destroy);
+  std::unique_ptr<hb_face_t, decltype(&hb_face_destroy)> face(
+      blob ? hb_face_create_or_fail(blob.get(), 0) : nullptr, hb_face_destroy);
+  if (!face || !hb_face_get_glyph_count(face.get()))
+    throw std::runtime_error("invalid embedded font for shaping");
+  std::unique_ptr<hb_font_t, decltype(&hb_font_destroy)> f(
+      hb_font_create(face.get()), hb_font_destroy);
+  hb_ot_font_set_funcs(f.get());
+  hb_font_set_scale(f.get(), 1000, 1000);
+  std::unique_ptr<hb_buffer_t, decltype(&hb_buffer_destroy)> buf(
+      hb_buffer_create(), hb_buffer_destroy);
+
+  // Marks, joiners and punctuation follow the previous strong script.
+  // Leading neutral characters take the first strong script in this span.
+  auto *unicode = hb_unicode_funcs_get_default();
+  hb_script_t script = HB_SCRIPT_COMMON;
+  std::vector<Cluster> out;
+  size_t start = 0;
+  for (size_t at = 0; at < text.size();) {
+    const size_t byte = at;
+    auto next = hb_unicode_script(unicode, next_utf8(text, at));
+    if (next == HB_SCRIPT_COMMON || next == HB_SCRIPT_INHERITED ||
+        next == HB_SCRIPT_UNKNOWN)
+      continue;
+    if (script != HB_SCRIPT_COMMON && script != next) {
+      shape_run(f.get(), buf.get(), text, start, byte, script, rtl, out);
+      start = byte;
+    }
+    script = next;
+  }
+  shape_run(f.get(), buf.get(), text, start, text.size(), script, rtl, out);
+  return out;
+}
+} // namespace typiset
