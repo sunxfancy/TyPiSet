@@ -134,6 +134,15 @@ Both templates use `footnote { text-indent: 12pt hanging; }` to offset continuat
 
 ## Floating figures and tables
 
+A standalone `![Sample trace](profile.png)` uses the `figure` selector. This example centers captions and spans the first figure in each parent across both columns on Letter and A4. Later images keep the column width. On narrow screens all images fit the text width.
+
+~~~scss
+figure { font-size: 11pt; text-align: center; }
+@media (min-width: 595pt) {
+  figure:first-of-type { column-span: all; font-size: 8pt; }
+}
+~~~
+
 Set `float` on a DSL environment such as `figure`, `panels` or `table`. A declaration on the image, drawing, first panel or table header takes precedence, including `float: none`. Values `top` and `bottom` place the object at the respective column edge with space reserved for footnotes. Use `auto` for source order with deferral when the object does not fit. The default `none` keeps source order. Adjacent package captions move with the object. Oversized tables retain row breaks and repeated headers. Deferral fills space with following prose only up to a legal break and never passes forced breaks, another float or a section heading.
 
 ~~~scss

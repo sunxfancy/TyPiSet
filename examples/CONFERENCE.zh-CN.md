@@ -134,6 +134,15 @@ section > p { line-height: 12pt; margin-bottom: 2pt; }
 
 ## 图表浮动
 
+单独一行的 `![采样曲线](profile.png)` 可以用 `figure` 选择器设定样式。下面的规则让图注居中，在 Letter 和 A4 双栏页面上将每个父节点下的首图通栏，其余插图保持单栏宽度。窄屏下所有图片均适应正文宽度。
+
+~~~scss
+figure { font-size: 11pt; text-align: center; }
+@media (min-width: 595pt) {
+  figure:first-of-type { column-span: all; font-size: 8pt; }
+}
+~~~
+
 可以直接在 `figure`、`panels` 或 `table` 等 DSL 环境上设置 `float`。图片、绘图、子图组首张图片或表头上的声明优先，包括 `float: none`。用 `top` 或 `bottom` 分别放到栏顶或栏底。栏底的脚注先占位。用 `auto` 保持原位，空间不足时允许后文补白并把图表推至下一栏。默认 `none` 按源码顺序排版。图表与相邻的包题注一起移动。超出整栏的长表保留换栏和重复表头。仅当后续正文有合法断点时才补白，不跨越强制分栏、另一浮动对象或章节标题。
 
 ~~~scss

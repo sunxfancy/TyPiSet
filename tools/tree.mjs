@@ -68,7 +68,6 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     if(text.startsWith('![')){
       const owner=add(parent,'figure',{},text);
-      owner.rawBlock=true;
       rows.push({raw:text,owner});para=null;continue;
     }
     const bib=/^@ref (\S+) (.+)$/.exec(text);
@@ -435,8 +434,6 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     n.nodeId=nodes.length;
     nodes.push([n.parent?.nodeId ?? 0,n.tag,n.text,+n.inline,
                 Object.entries(n.attrs).flat(),styleFields(n)]);
-    if(n.rawBlock && n.pending.length)
-      throw Error('Conditional styles unsupported on raw '+n.tag);
     for(const child of n.children)apply(child);
   }
   apply(root);

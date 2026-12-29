@@ -383,6 +383,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                             (chinese ? "图 " : "Figure ") + std::to_string(++figure) +
                                 (chinese ? "  " : ". ") + line.substr(2, split - 2),
                             Role::figure};
+                image.appearance = look;
                 image.image =
                     read_figure(root, line.substr(split + 2, line.size() - split - 3), remaining);
                 doc.blocks.push_back(std::move(image));

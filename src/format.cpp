@@ -305,7 +305,8 @@ void validate(const Document& d) {
                                            r.declaration.property != CssDeclaration::groupAfter;
                                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
-             b.role == Role::tableRow || b.role == Role::figure || c.style == NodeStyle::drawing)) {
+             b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||
+             c.style == NodeStyle::drawing)) {
             throw std::runtime_error("conditional styles require a text block");
         }
         a.validate_style();

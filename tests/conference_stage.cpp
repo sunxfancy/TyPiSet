@@ -250,6 +250,50 @@ TEST_CASE("Markdown column markers align values and reject malformed separators"
     }
 }
 
+TEST_CASE("Markdown figures: style captions and span columns only on wide targets") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 45, 2, 10});
+    sheet.pages.push_back({{280, 540}, 18, 1, 11});
+    sheet.css = R"(figure { font-size: 11pt; text-align: center; }
+                   @media (min-width: 600pt) {
+                       figure:first-of-type {column-span: all; font-size: 8pt;}
+                   })";
+    auto doc = decode(encode(compile("@article\n# Study\n## Results\n\n![Full](profile.png)\n\n"
+                                     "Discussion.\n\n![Detail](profile.png)\n\nEnd.",
+                                     "",
+                                     sheet,
+                                     TYPISET_EXAMPLES)));
+    for (int width : {612, 280}) {
+        const bool wide = width == 612;
+        const auto pages = layout(doc, {width, wide ? 792 : 540}).pages;
+        int figures = 0;
+        for (const auto& page : pages) {
+            const Line* image = nullptr;
+            for (const auto& line : page) {
+                if (line.drawWidth) {
+                    image = &line;
+                }
+                if (!line.text.starts_with("Figure ")) {
+                    continue;
+                }
+                CHECK(image != nullptr);
+                if (!image) {
+                    continue;
+                }
+                const bool full = line.text == "Figure 1. Full";
+                CHECK(image->drawWidth == (wide ? (full ? 522 : 253) : 244));
+                CHECK(line.size == (wide && full ? 8 : 11));
+                CHECK(line.x > image->x + 40);
+                CHECK(line.y >= image->y + image->drawHeight);
+                ++figures;
+                image = nullptr;
+            }
+        }
+        CHECK(figures == 2);
+    }
+}
+
 TEST_CASE("Markdown pipe tables: target styles and continuation headers survive archiving") {
     using namespace typiset;
     Stylesheet sheet;
