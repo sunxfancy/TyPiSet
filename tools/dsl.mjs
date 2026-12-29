@@ -271,6 +271,7 @@ export function expandDocument(markdown,css) {
       if(anchor&&nodes.some(item=>item?.type==='thead')){
         const rows=nodes.filter(item=>['thead','tr'].includes(item?.type))
           .map(item=>Object.freeze(item.text.slice(1,-1).split('|').map(v=>v.trim())));
+        if(nodes.some(item=>item?.type==='thead'&&item.grid==='labels'))rows.shift();
         for(let r=1;r<rows.length;r++){
           const prev=rows[r-1];
           rows[r]=Object.freeze(rows[r].map((value,c)=>value==='^'?prev[c]:value));
