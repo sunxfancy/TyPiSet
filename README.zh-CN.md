@@ -8,6 +8,8 @@ TyPiSet 是用 C++20 编写的文档编译器与排版引擎。`.typs` 文件保
 
 **0.1.0 原型**已在 Windows 上用 MSVC 构建并导出示例。[CI 配置](.github/workflows/ci.yml)覆盖 Windows、macOS 和 Linux，后两个平台尚待验证。二进制格式仍可能调整。
 
+构建入口见 [CMakeLists.txt](CMakeLists.txt)，[模块说明](cmake/README.zh-CN.md) 列出各项配置的维护位置。
+
 ## CFF 字体与整簇回退
 
 [字体样张](examples/outlines.md) 使用思源黑体 CN 和 Source Serif 4。第二个 e 带下加点，第三个同时带下加点和重音。思源黑体缺少下加点，排版器会将基字与附标一起交给 Source Serif 4。以下命令可在 Windows 包根目录运行。
@@ -50,7 +52,7 @@ Windows 分发包附带 [Noto Serif SC](https://github.com/google/fonts/tree/mai
 
 ## 用同一篇论文生成两种版式
 
-在仓库根目录运行以下命令。需要 CMake 3.28 以上版本和支持 C++20 的 C/C++ 工具链。无需 Node.js、npm 或系统 TeX。首次配置会下载 [原生排版依赖](Native.cmake)、 [QuickJS-NG](https://github.com/quickjs-ng/quickjs) 和 [ZeroErr](https://github.com/sunxfancy/zeroerr) 源码包，并校验 SHA-256。配置时传入 `-DBUILD_TESTING=OFF` 可跳过测试和 ZeroErr。
+在仓库根目录运行以下命令。需要 CMake 3.28 以上版本和支持 C++20 的 C/C++ 工具链。无需 Node.js、npm 或系统 TeX。首次配置会下载 [原生排版依赖](cmake/Dependencies.cmake)、 [QuickJS-NG](https://github.com/quickjs-ng/quickjs) 和 [ZeroErr](https://github.com/sunxfancy/zeroerr) 源码包，并校验 SHA-256。配置时传入 `-DBUILD_TESTING=OFF` 可跳过测试和 ZeroErr。
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

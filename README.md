@@ -8,6 +8,8 @@ TyPiSet is a C++20 document compiler and layout engine. A `.typs` file carries r
 
 **Prototype · 0.1.0** — The sample builds and exports on Windows with MSVC. [CI](.github/workflows/ci.yml) targets Windows, macOS and Linux. The macOS and Linux jobs have yet to be verified. The binary format is experimental.
 
+See [CMakeLists.txt](CMakeLists.txt) for build targets and the [module guide](cmake/README.md) for configuration and maintenance.
+
 ## CFF outlines and grapheme fallback
 
 The [specimen](examples/outlines.md) pairs Source Han Sans CN with Source Serif 4. Its second e has a dot below and its third adds an acute accent. Source Han Sans lacks that dot, so the base and marks move to Source Serif together. Run from the Windows bundle root.
@@ -50,7 +52,7 @@ HarfBuzz 10.4.0 subsets glyphs at compile time. TYPS v11 stores fonts and advanc
 
 ## Try one paper at two sizes
 
-From the repository root, use CMake 3.28+ and a C/C++ toolchain with C++20 support. No Node.js, npm or system TeX installation is required. The first configure downloads pinned, SHA-256-verified source archives for [native dependencies](Native.cmake), [QuickJS-NG](https://github.com/quickjs-ng/quickjs) and [ZeroErr](https://github.com/sunxfancy/zeroerr). Set `-DBUILD_TESTING=OFF` to omit tests and ZeroErr.
+From the repository root, use CMake 3.28+ and a C/C++ toolchain with C++20 support. No Node.js, npm or system TeX installation is required. The first configure downloads pinned, SHA-256-verified source archives for [native dependencies](cmake/Dependencies.cmake), [QuickJS-NG](https://github.com/quickjs-ng/quickjs) and [ZeroErr](https://github.com/sunxfancy/zeroerr). Set `-DBUILD_TESTING=OFF` to omit tests and ZeroErr.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

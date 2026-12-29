@@ -6,6 +6,6 @@ The source and font subset comes from [NanoMichael/MicroTeX, revision 0e3707f](h
 
 Keep [LICENSE](LICENSE) and all font notices in `res/fonts`. The import contains core C++ sources and headers plus the original fonts. Platform, demo and upstream build files are omitted.
 
-TyPiSet adds a root-box accessor, operator break metadata and a drawing callback for outline offsets. The Unix resource lookup frees the buffer allocated by asprintf. See [Native.cmake](../../Native.cmake) for the static target and embedded font generation. On upgrades, preserve these changes and run the display-math, old-document and reflow tests.
+TyPiSet adds a root-box accessor, operator break metadata and a drawing callback for outline offsets. The Unix resource lookup frees the buffer allocated by asprintf. See [cmake/Native.cmake](../../cmake/Native.cmake) for the static target and embedded font generation. On upgrades, preserve these changes and run the display-math, old-document and reflow tests.
 
 Imported text files use normalized whitespace. Font binaries are unchanged.
