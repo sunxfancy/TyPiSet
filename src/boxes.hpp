@@ -2,147 +2,174 @@
 #include <algorithm>
 #include <typiset/typiset.hpp>
 #include <vector>
+
 namespace typiset::flow {
 // Horizontal units are 1/1000 pt. Vertical metrics and positioned lines use pt.
 struct Glue {
-  int natural, stretch, shrink;
-  double adjustment(int remaining, int count) const {
-    if (count == 0)
-      return 0;
-    double delta = double(remaining) / count;
-    return delta <= stretch && delta >= -shrink ? delta / 1000. : 0;
-  }
+    int natural, stretch, shrink;
+
+    double adjustment(int remaining, int count) const {
+        if (count == 0) {
+            return 0;
+        }
+        double delta = double(remaining) / count;
+        return delta <= stretch && delta >= -shrink ? delta / 1000. : 0;
+    }
 };
+
 struct Atom {
-  int advance;
-  bool space = false;
-  int penalty = 0;
+    int advance;
+    bool space = false;
+    int penalty = 0;
 };
+
 struct HBox {
-  int limit, used = 0, spaces = 0;
-  bool append(Atom a) {
-    if (a.advance > limit - used)
-      return false;
-    used += a.advance;
-    spaces += a.space;
-    return true;
-  }
+    int limit, used = 0, spaces = 0;
+
+    bool append(Atom a) {
+        if (a.advance > limit - used) {
+            return false;
+        }
+        used += a.advance;
+        spaces += a.space;
+        return true;
+    }
 };
+
 // One indivisible vertical item. Children have relative x and baseline y.
 struct Box {
-  Line line;
-  int height;
-  int gap;
-  bool avoidAfter;
-  int rise = 0;
-  std::vector<Line> children;
-  size_t repeat = 0; // One-based continuation header index.
-  void place(std::vector<Line> &page, int x, int top) const {
-    auto emit = [&](Line item) {
-      item.x += x;
-      item.y += top;
-      page.push_back(std::move(item));
-    };
-    if (children.empty()) {
-      auto item = line;
-      item.y = item.size + rise;
-      emit(std::move(item));
-    } else
-      for (auto &child : children)
-        emit(child);
-  }
-};
-class VBox {
-  std::vector<Box> rows;
-  std::vector<Box> headers;
+    Line line;
+    int height;
+    int gap;
+    bool avoidAfter;
+    int rise = 0;
+    std::vector<Line> children;
+    size_t repeat = 0; // One-based continuation header index.
 
-public:
-  void append(Box box) { rows.push_back(std::move(box)); }
-  void appendTable(std::vector<Box> table, int size, int capacity) {
-    if (table.size() < 2)
-      throw std::runtime_error("table needs a data row");
-    Box header = table.front();
-    int firstHeight = header.height;
-    for (auto &item : header.children) {
-      item.anchor.clear();
-      item.y += size + 4;
+    void place(std::vector<Line>& page, int x, int top) const {
+        auto emit = [&](Line item) {
+            item.x += x;
+            item.y += top;
+            page.push_back(std::move(item));
+        };
+        if (children.empty()) {
+            auto item = line;
+            item.y = item.size + rise;
+            emit(std::move(item));
+        } else {
+            for (auto& child : children) {
+                emit(child);
+            }
+        }
     }
-    header.height += size + 4;
-    header.children.push_back({0, size, size, "(continued)", Face::italic});
-    headers.push_back(std::move(header));
-    for (size_t i = 0; i < table.size(); ++i) {
-      if (i > 0) {
-        if (table[i].height + (i == 1 ? firstHeight : headers.back().height) >
-            capacity)
-          throw std::runtime_error(
-              "table row group and header exceed column height");
-        if (i > 1)
-          table[i].repeat = headers.size();
-      }
-      append(std::move(table[i]));
+};
+
+class VBox {
+    std::vector<Box> rows;
+    std::vector<Box> headers;
+
+  public:
+    void append(Box box) {
+        rows.push_back(std::move(box));
     }
-  }
-  size_t size() const { return rows.size(); }
-  // Greedily fill one column, backtracking to the latest legal break.
-  size_t fit(size_t start, int capacity, bool force) const {
-    if (start < rows.size() && rows[start].repeat)
-      capacity -= headers[rows[start].repeat - 1].height;
-    size_t end = start, legal = start;
-    while (end < rows.size()) {
-      auto &r = rows[end];
-      capacity -= r.height + (end == start ? 0 : r.gap);
-      if (capacity < 0)
-        break;
-      if (!r.avoidAfter)
-        legal = end + 1;
-      ++end;
+
+    void append_table(std::vector<Box> table, int size, int capacity) {
+        if (table.size() < 2) {
+            throw std::runtime_error("table needs a data row");
+        }
+        Box header = table.front();
+        int first_height = header.height;
+        for (auto& item : header.children) {
+            item.anchor.clear();
+            item.y += size + 4;
+        }
+        header.height += size + 4;
+        header.children.push_back({0, size, size, "(continued)", Face::italic});
+        headers.push_back(std::move(header));
+        for (size_t i = 0; i < table.size(); ++i) {
+            if (i > 0) {
+                if (table[i].height + (i == 1 ? first_height : headers.back().height) > capacity) {
+                    throw std::runtime_error("table row group and header exceed column height");
+                }
+                if (i > 1) {
+                    table[i].repeat = headers.size();
+                }
+            }
+            append(std::move(table[i]));
+        }
     }
-    if (end == rows.size())
-      return end;
-    return legal == start && force ? end : legal;
-  }
-  void place(std::vector<Line> &page, size_t first, size_t end, int x,
-             int y) const {
-    if (first < end && rows[first].repeat) {
-      const auto &header = headers[rows[first].repeat - 1];
-      header.place(page, x, y);
-      y += header.height;
+
+    size_t size() const {
+        return rows.size();
     }
-    for (auto i = first; i < end; i++) {
-      auto &r = rows[i];
-      if (i != first)
-        y += r.gap;
-      r.place(page, x, y);
-      y += r.height;
+
+    // Greedily fill one column, backtracking to the latest legal break.
+    size_t fit(size_t start, int capacity, bool force) const {
+        if (start < rows.size() && rows[start].repeat) {
+            capacity -= headers[rows[start].repeat - 1].height;
+        }
+        size_t end = start;
+        size_t legal = start;
+        while (end < rows.size()) {
+            auto& r = rows[end];
+            capacity -= r.height + (end == start ? 0 : r.gap);
+            if (capacity < 0) {
+                break;
+            }
+            if (!r.avoidAfter) {
+                legal = end + 1;
+            }
+            ++end;
+        }
+        if (end == rows.size()) {
+            return end;
+        }
+        return legal == start && force ? end : legal;
     }
-  }
+
+    void place(std::vector<Line>& page, size_t first, size_t end, int x, int y) const {
+        if (first < end && rows[first].repeat) {
+            const auto& header = headers[rows[first].repeat - 1];
+            header.place(page, x, y);
+            y += header.height;
+        }
+        for (auto i = first; i < end; i++) {
+            auto& r = rows[i];
+            if (i != first) {
+                y += r.gap;
+            }
+            r.place(page, x, y);
+            y += r.height;
+        }
+    }
 };
 
 // An overlong unbreakable group occupies its own line and scales as a unit.
 // On a nearly full line prefer a relation over a binary operator.
-inline std::vector<MathBreak> split(const Formula &f, int available, int size) {
-  std::vector<MathBreak> result{{0, 0, 0}};
-  auto boundaries = f.breaks;
-  boundaries.push_back({f.width, static_cast<int>(f.paths.size()), 0});
-  for (size_t start = 0; start < boundaries.size();) {
-    HBox h{available * 1000};
-    size_t best = start;
-    int score = 2147483647;
-    for (size_t next = start; next < boundaries.size(); ++next) {
-      auto &end = boundaries[next];
-      auto prev = next ? boundaries[next - 1].x : 0;
-      Atom part{(end.x - prev) * size, false, end.penalty};
-      if (!h.append(part))
-        break;
-      int cost = (h.limit - h.used) * 10 / size / 1000 + part.penalty;
-      if (cost <= score || next + 1 == boundaries.size()) {
-        score = cost;
-        best = next;
-      }
+inline std::vector<MathBreak> split(const Formula& f, int available, int size) {
+    std::vector<MathBreak> result{{0, 0, 0}};
+    auto boundaries = f.breaks;
+    boundaries.push_back({f.width, static_cast<int>(f.paths.size()), 0});
+    for (size_t start = 0; start < boundaries.size();) {
+        HBox h{available * 1000};
+        size_t best = start;
+        int score = 2147483647;
+        for (size_t next = start; next < boundaries.size(); ++next) {
+            auto& end = boundaries[next];
+            auto prev = next ? boundaries[next - 1].x : 0;
+            Atom part{(end.x - prev) * size, false, end.penalty};
+            if (!h.append(part)) {
+                break;
+            }
+            int cost = (h.limit - h.used) * 10 / size / 1000 + part.penalty;
+            if (cost <= score || next + 1 == boundaries.size()) {
+                score = cost;
+                best = next;
+            }
+        }
+        result.push_back(boundaries[best]);
+        start = best + 1;
     }
-    result.push_back(boundaries[best]);
-    start = best + 1;
-  }
-  return result;
+    return result;
 }
 } // namespace typiset::flow

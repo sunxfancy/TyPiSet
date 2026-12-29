@@ -3,113 +3,127 @@
 #include <map>
 #include <stdexcept>
 #include "compiler_internal.hpp"
+
 namespace typiset {
-void prepare_article(Document &doc, bool chinese) {
-  auto &blocks = doc.blocks;
-  bool authorYear = !blocks.empty() &&
-                    blocks.front().text == "@cite-style author-year" &&
-                    blocks.front().level == 0;
-  if (authorYear)
-    blocks.erase(blocks.begin());
-  if (blocks.empty() || blocks.front().level != 1)
-    throw std::runtime_error("expected # title after @article");
-  std::map<std::string, std::string> refs;
-  std::map<std::string, Appearance> appearances;
-  std::map<std::string, int> ids;
-  std::vector<std::string> order;
-  std::array<int, 7> counter{};
-  bool body = false;
-  std::vector<Block> result;
-  const std::map<std::string, Role> tags = {{"@author", Role::author},
-                                            {"@affiliation", Role::affiliation},
-                                            {"@abstract", Role::abstract},
-                                            {"@keywords", Role::keywords}};
-  for (auto &b : blocks) {
-    if (b.level == 1 && !result.empty())
-      throw std::runtime_error("multiple article titles");
-    if (b.component.command.empty() && b.level == 0 &&
-        b.text.starts_with('@')) {
-      auto sep = b.text.find(' ');
-      if (sep == std::string::npos)
-        throw std::runtime_error("missing article field");
-      auto tag = b.text.substr(0, sep);
-      b.text.erase(0, sep + 1);
-      if (tag == "@ref") {
-        auto pos = b.text.find(' ');
-        if (pos == 0 || pos == std::string::npos || pos + 1 >= b.text.size() ||
-            !refs.emplace(b.text.substr(0, pos), b.text.substr(pos + 1)).second)
-          throw std::runtime_error("invalid or duplicate reference");
-        appearances[b.text.substr(0, pos)] = b.appearance;
-        continue;
-      }
-      if (body || !tags.contains(tag) || b.text.empty())
-        throw std::runtime_error("unknown or misplaced front matter: " + tag);
-      b.role = tags.at(tag);
-      if (b.role == Role::abstract)
-        b.text = (chinese ? "摘要：" : "Abstract.  ") + b.text;
-      if (b.role == Role::keywords)
-        b.text = (chinese ? "关键词：" : "Keywords: ") + b.text;
-    } else if (b.level != 1) {
-      body = true;
-      if (b.level >= 2) {
-        if (b.level > 2 && !counter[b.level - 1])
-          throw std::runtime_error("skipped section level");
-        ++counter[b.level];
-        std::fill(counter.begin() + b.level + 1, counter.end(), 0);
-        std::string label;
-        for (int i = 2; i <= b.level; ++i)
-          label += (i == 2 ? "" : ".") + std::to_string(counter[i]);
-        b.text = label + "   " + b.text;
-      }
+void prepare_article(Document& doc, bool chinese) {
+    auto& blocks = doc.blocks;
+    bool author_year = !blocks.empty() && blocks.front().text == "@cite-style author-year" &&
+                       blocks.front().level == 0;
+    if (author_year) {
+        blocks.erase(blocks.begin());
     }
-    if (b.component.style == NodeStyle::code) {
-      result.push_back(std::move(b));
-      continue;
+    if (blocks.empty() || blocks.front().level != 1) {
+        throw std::runtime_error("expected # title after @article");
     }
-    std::string resolved;
-    size_t cursor = 0;
-    for (;;) {
-      auto start = b.text.find("[@", cursor);
-      if (start == std::string::npos)
-        break;
-      if (authorYear && !(start >= 1 && b.text[start - 1] == '\x05') &&
-          !(start >= 3 && b.text[start - 3] == '\x05' &&
-            b.text[start - 2] == '\x02'))
-        throw std::runtime_error(
-            "author-year citation requires a prose context");
-      auto end = b.text.find(']', start + 2);
-      if (end == std::string::npos)
-        throw std::runtime_error("unclosed citation");
-      auto key = b.text.substr(start + 2, end - start - 2);
-      if (!ids.contains(key)) {
-        order.push_back(key);
-        ids.emplace(key, static_cast<int>(order.size()));
-      }
-      resolved.append(b.text, cursor, start - cursor);
-      if (!authorYear)
-        resolved += "[" + std::to_string(ids.at(key)) + "]";
-      cursor = end + 1;
+    std::map<std::string, std::string> refs;
+    std::map<std::string, Appearance> appearances;
+    std::map<std::string, int> ids;
+    std::vector<std::string> order;
+    std::array<int, 7> counter{};
+    bool body = false;
+    std::vector<Block> result;
+    const std::map<std::string, Role> tags = {{"@author", Role::author},
+                                              {"@affiliation", Role::affiliation},
+                                              {"@abstract", Role::abstract},
+                                              {"@keywords", Role::keywords}};
+    for (auto& b : blocks) {
+        if (b.level == 1 && !result.empty()) {
+            throw std::runtime_error("multiple article titles");
+        }
+        if (b.component.command.empty() && b.level == 0 && b.text.starts_with('@')) {
+            auto sep = b.text.find(' ');
+            if (sep == std::string::npos) {
+                throw std::runtime_error("missing article field");
+            }
+            auto tag = b.text.substr(0, sep);
+            b.text.erase(0, sep + 1);
+            if (tag == "@ref") {
+                auto pos = b.text.find(' ');
+                if (pos == 0 || pos == std::string::npos || pos + 1 >= b.text.size() ||
+                    !refs.emplace(b.text.substr(0, pos), b.text.substr(pos + 1)).second) {
+                    throw std::runtime_error("invalid or duplicate reference");
+                }
+                appearances[b.text.substr(0, pos)] = b.appearance;
+                continue;
+            }
+            if (body || !tags.contains(tag) || b.text.empty()) {
+                throw std::runtime_error("unknown or misplaced front matter: " + tag);
+            }
+            b.role = tags.at(tag);
+            if (b.role == Role::abstract) {
+                b.text = (chinese ? "摘要：" : "Abstract.  ") + b.text;
+            }
+            if (b.role == Role::keywords) {
+                b.text = (chinese ? "关键词：" : "Keywords: ") + b.text;
+            }
+        } else if (b.level != 1) {
+            body = true;
+            if (b.level >= 2) {
+                if (b.level > 2 && !counter[b.level - 1]) {
+                    throw std::runtime_error("skipped section level");
+                }
+                ++counter[b.level];
+                std::fill(counter.begin() + b.level + 1, counter.end(), 0);
+                std::string label;
+                for (int i = 2; i <= b.level; ++i) {
+                    label += (i == 2 ? "" : ".") + std::to_string(counter[i]);
+                }
+                b.text = label + "   " + b.text;
+            }
+        }
+        if (b.component.style == NodeStyle::code) {
+            result.push_back(std::move(b));
+            continue;
+        }
+        std::string resolved;
+        size_t cursor = 0;
+        for (;;) {
+            auto start = b.text.find("[@", cursor);
+            if (start == std::string::npos) {
+                break;
+            }
+            if (author_year && !(start >= 1 && b.text[start - 1] == '\x05') &&
+                !(start >= 3 && b.text[start - 3] == '\x05' && b.text[start - 2] == '\x02')) {
+                throw std::runtime_error("author-year citation requires a prose context");
+            }
+            auto end = b.text.find(']', start + 2);
+            if (end == std::string::npos) {
+                throw std::runtime_error("unclosed citation");
+            }
+            auto key = b.text.substr(start + 2, end - start - 2);
+            if (!ids.contains(key)) {
+                order.push_back(key);
+                ids.emplace(key, static_cast<int>(order.size()));
+            }
+            resolved.append(b.text, cursor, start - cursor);
+            if (!author_year) {
+                resolved += "[" + std::to_string(ids.at(key)) + "]";
+            }
+            cursor = end + 1;
+        }
+        if (cursor) {
+            b.text = resolved + b.text.substr(cursor);
+        }
+        result.push_back(std::move(b));
     }
-    if (cursor)
-      b.text = resolved + b.text.substr(cursor);
-    result.push_back(std::move(b));
-  }
-  if (!order.empty())
-    result.push_back({2, chinese ? "参考文献" : "References"});
-  for (auto &key : order) {
-    if (!refs.contains(key))
-      throw std::runtime_error("undefined citation: " + key);
-    result.push_back({0,
-                      (authorYear ? std::string{}
-                                  : "[" + std::to_string(ids.at(key)) + "] ") +
-                          refs.at(key),
-                      Role::reference});
-    result.back().appearance = appearances.at(key);
-    if (key.size() <= 92 &&
-        key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV"
-                              "WXYZ0123456789_.:-") == key.npos)
-      result.back().component.anchor = "bib:" + key;
-  }
-  blocks = std::move(result);
+    if (!order.empty()) {
+        result.push_back({2, chinese ? "参考文献" : "References"});
+    }
+    for (auto& key : order) {
+        if (!refs.contains(key)) {
+            throw std::runtime_error("undefined citation: " + key);
+        }
+        result.push_back({0,
+                          (author_year ? std::string{} : "[" + std::to_string(ids.at(key)) + "] ") +
+                              refs.at(key),
+                          Role::reference});
+        result.back().appearance = appearances.at(key);
+        if (key.size() <= 92 &&
+            key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV"
+                                  "WXYZ0123456789_.:-") == key.npos) {
+            result.back().component.anchor = "bib:" + key;
+        }
+    }
+    blocks = std::move(result);
 }
 } // namespace typiset

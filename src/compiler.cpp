@@ -7,100 +7,118 @@
 namespace typiset {
 namespace {
 void validate_source(const Document& doc) {
-  // Bound source data before asking the math renderer to allocate paths.
-  size_t textBytes = 0;
-  for (const auto &block : doc.blocks) {
-    textBytes += block.text.size();
-    if (textBytes > 8 * 1024 * 1024 || doc.blocks.size() > 100000 ||
-        block.text.find('\x01') != std::string::npos)
-      throw std::runtime_error("invalid source block or document too large");
-  }
+    // Bound source data before asking the math renderer to allocate paths.
+    size_t text_bytes = 0;
+    for (const auto& block : doc.blocks) {
+        text_bytes += block.text.size();
+        if (text_bytes > 8 * 1024 * 1024 || doc.blocks.size() > 100000 ||
+            block.text.find('\x01') != std::string::npos) {
+            throw std::runtime_error("invalid source block or document too large");
+        }
+    }
 }
+
 void lower_inline_markers(Block& b) {
-    if (b.text.find_first_of("\x02\x03\x04\x05\x06\x07\x08") == b.text.npos)
-      return;
+    if (b.text.find_first_of("\x02\x03\x04\x05\x06\x07\x08") == b.text.npos) {
+        return;
+    }
     std::string clean;
-    int face = 0, begin = 0;
-    int linkStart = -1;
+    int face = 0;
+    int begin = 0;
+    int link_start = -1;
     std::string target;
     for (size_t i = 0; i < b.text.size(); ++i) {
-      char c = b.text[i];
-      if (c == 2 && !face && i + 1 < b.text.size()) {
-        face = b.text[++i] - '0';
-        begin = int(clean.size());
-      } else if (c == 3 && face) {
-        b.appearance.spans.push_back({begin, int(clean.size()), face});
-        face = 0;
-      } else if (c == 4 || c == 7) {
-        // Target/key markers are independent of inline face changes.
-        const auto end = b.text.find(char(c + 1), i + 1);
-        if (end == b.text.npos || end <= i + 1 || end - i - 1 > 96)
-          throw std::runtime_error("invalid reference target");
-        auto id = b.text.substr(i + 1, end - i - 1);
-        if (c == 7) {
-          if (!b.component.anchor.empty())
-            throw std::runtime_error("multiple block anchors");
-          b.component.anchor = std::move(id);
+        char c = b.text[i];
+        if (c == 2 && !face && i + 1 < b.text.size()) {
+            face = b.text[++i] - '0';
+            begin = int(clean.size());
+        } else if (c == 3 && face) {
+            b.appearance.spans.push_back({begin, int(clean.size()), face});
+            face = 0;
+        } else if (c == 4 || c == 7) {
+            // Target/key markers are independent of inline face changes.
+            const auto end = b.text.find(char(c + 1), i + 1);
+            if (end == b.text.npos || end <= i + 1 || end - i - 1 > 96) {
+                throw std::runtime_error("invalid reference target");
+            }
+            auto id = b.text.substr(i + 1, end - i - 1);
+            if (c == 7) {
+                if (!b.component.anchor.empty()) {
+                    throw std::runtime_error("multiple block anchors");
+                }
+                b.component.anchor = std::move(id);
+            } else {
+                if (link_start >= 0) {
+                    throw std::runtime_error("nested link");
+                }
+                target = std::move(id);
+                link_start = int(clean.size());
+            }
+            i = end;
+        } else if (c == 6) {
+            if (link_start < 0) {
+                throw std::runtime_error("unexpected link end");
+            }
+            b.links.push_back({link_start, int(clean.size()), std::exchange(target, {})});
+            link_start = -1;
         } else {
-          if (linkStart >= 0)
-            throw std::runtime_error("nested link");
-          target = std::move(id);
-          linkStart = int(clean.size());
+            clean += c;
         }
-        i = end;
-      } else if (c == 6) {
-        if (linkStart < 0)
-          throw std::runtime_error("unexpected link end");
-        b.links.push_back({linkStart, int(clean.size()), std::exchange(target, {})});
-        linkStart = -1;
-      } else
-        clean += c;
     }
-    if (linkStart >= 0)
-      throw std::runtime_error("unclosed link");
-    if (face)
-      throw std::runtime_error("unclosed inline style");
+    if (link_start >= 0) {
+        throw std::runtime_error("unclosed link");
+    }
+    if (face) {
+        throw std::runtime_error("unclosed inline style");
+    }
     b.text = std::move(clean);
 }
 } // namespace
-Document compile(std::string markdown, const std::string &script,
-                 const Stylesheet &sheet, const std::filesystem::path &root,
-                 const std::vector<PackageSource> &packages,
-                 const FontPaths &fonts, const FontPaths &boldFonts,
-                 const FontPaths &italicFonts) {
-  const auto &styles = sheet.pages;
-  if (markdown.starts_with("\xef\xbb\xbf"))
-    markdown.erase(0, 3);
-  for (size_t pos = 0; pos < markdown.size();)
-    next_utf8(markdown, pos);
-  if (markdown.find_first_of("\x1d\x1e\x02\x03\x04\x05\x06\x07\x08") !=
-      std::string::npos)
-    throw std::runtime_error("reserved input character");
-  if (non_ascii(markdown) || !sheet.css.empty() ||
-      markdown.find('<') != markdown.npos || !script.empty() ||
-      !packages.empty() || markdown.find('@') != markdown.npos ||
-      markdown.find(":::") != markdown.npos ||
-      markdown.find("[#") != markdown.npos)
-    markdown = transform(markdown, sheet.css, script, packages);
-  auto doc = parse_markdown(markdown, root);
-  validate_source(doc);
-  prepare_math(doc);
-  for (auto& block : doc.blocks) {
-    lower_inline_markers(block);
-  }
-  embed_fonts(doc, fonts, boldFonts, italicFonts);
-  validate(doc);
-  if (!styles.empty()) {
-    // A stylesheet replaces a complete matching Markdown profile.
-    std::erase_if(doc.profiles, [&](const Profile &original) {
-      for (auto &p : styles)
-        if (original.target == p.target)
-          return true;
-      return false;
-    });
-    doc.profiles.insert(doc.profiles.end(), styles.begin(), styles.end());
+
+Document compile(std::string markdown,
+                 const std::string& script,
+                 const Stylesheet& sheet,
+                 const std::filesystem::path& root,
+                 const std::vector<PackageSource>& packages,
+                 const FontPaths& fonts,
+                 const FontPaths& bold_fonts,
+                 const FontPaths& italic_fonts) {
+    const auto& styles = sheet.pages;
+    if (markdown.starts_with("\xef\xbb\xbf")) {
+        markdown.erase(0, 3);
+    }
+    for (size_t pos = 0; pos < markdown.size();) {
+        next_utf8(markdown, pos);
+    }
+    if (markdown.find_first_of("\x1d\x1e\x02\x03\x04\x05\x06\x07\x08") != std::string::npos) {
+        throw std::runtime_error("reserved input character");
+    }
+    if (non_ascii(markdown) || !sheet.css.empty() || markdown.find('<') != markdown.npos ||
+        !script.empty() || !packages.empty() || markdown.find('@') != markdown.npos ||
+        markdown.find(":::") != markdown.npos || markdown.find("[#") != markdown.npos) {
+        markdown = transform(markdown, sheet.css, script, packages);
+    }
+    auto doc = parse_markdown(markdown, root);
+    validate_source(doc);
+    prepare_math(doc);
+    for (auto& block : doc.blocks) {
+        lower_inline_markers(block);
+    }
+    embed_fonts(doc, fonts, bold_fonts, italic_fonts);
     validate(doc);
-  }
-  return doc;
+    if (!styles.empty()) {
+        // A stylesheet replaces a complete matching Markdown profile.
+        std::erase_if(doc.profiles, [&](const Profile& original) {
+            for (auto& p : styles) {
+                if (original.target == p.target) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        doc.profiles.insert(doc.profiles.end(), styles.begin(), styles.end());
+        validate(doc);
+    }
+    return doc;
 }
 } // namespace typiset

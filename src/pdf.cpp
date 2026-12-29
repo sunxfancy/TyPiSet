@@ -7,225 +7,243 @@
 #include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
+
 namespace typiset {
-std::string pdf(const Layout &doc) {
-  using std::to_string;
-  std::vector<std::string> objects = {
-      "<< /Type /Catalog /Pages 2 0 R >>",
-      "",
-      "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
-      "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding "
-      "/WinAnsiEncoding >>",
-      "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding "
-      "/WinAnsiEncoding >>",
-      "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding "
-      "/WinAnsiEncoding >>"};
-  std::vector<pdf_fonts::Coverage> coverage(doc.fonts.size());
-  for (const auto &page : doc.pages)
-    for (const auto &line : page)
-      for (const auto &run : line.runs) {
-        if (run.gid && run.font < 0)
-          throw std::runtime_error("missing PDF font for shaped glyph");
-        if (run.font < 0)
-          continue;
-        if (size_t(run.font) >= doc.fonts.size() || run.scale != 0)
-          throw std::runtime_error("invalid PDF text run");
-        auto &used = coverage[run.font];
-        if (run.gid)
-          used.shaped.try_emplace(pdf_fonts::Coverage::key(run), 0);
-        else
-          used.nominal = true;
-      }
-  std::string unicodeFonts;
-  for (size_t i = 0; i < doc.fonts.size(); ++i)
-    unicodeFonts += pdf_fonts::embed(objects, doc.fonts[i], i, coverage[i]);
-  // Each page owns its page dictionary, content stream and optional images.
-  // Index the final physical positions before emitting forward links.
-  std::map<std::string, std::string> destinations;
-  size_t pageId = objects.size() + 1;
-  for (const auto &page : doc.pages) {
-    size_t images = 0;
-    for (const auto &line : page) {
-      if (line.drawWidth)
-        ++images;
-      if (line.anchor.empty())
-        continue;
-      const int y = std::min(doc.target.height,
-                             doc.target.height - line.y + line.size + 2);
-      auto destination = "[" + to_string(pageId) + " 0 R /XYZ " +
-                         to_string(std::max(0, line.x - 2)) + " " +
-                         to_string(y) + " null]";
-      if (!destinations.emplace(line.anchor, std::move(destination)).second)
-        throw std::runtime_error("duplicate PDF destination");
+std::string pdf(const Layout& doc) {
+    using std::to_string;
+    std::vector<std::string> objects = {
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding "
+        "/WinAnsiEncoding >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding "
+        "/WinAnsiEncoding >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding "
+        "/WinAnsiEncoding >>"};
+    std::vector<pdf_fonts::Coverage> coverage(doc.fonts.size());
+    for (const auto& page : doc.pages) {
+        for (const auto& line : page) {
+            for (const auto& run : line.runs) {
+                if (run.gid && run.font < 0) {
+                    throw std::runtime_error("missing PDF font for shaped glyph");
+                }
+                if (run.font < 0) {
+                    continue;
+                }
+                if (size_t(run.font) >= doc.fonts.size() || run.scale != 0) {
+                    throw std::runtime_error("invalid PDF text run");
+                }
+                auto& used = coverage[run.font];
+                if (run.gid) {
+                    used.shaped.try_emplace(pdf_fonts::Coverage::key(run), 0);
+                } else {
+                    used.nominal = true;
+                }
+            }
+        }
     }
-    pageId += 2 + images;
-  }
-  std::string kids;
-  for (auto &page : doc.pages) {
-    auto id = objects.size() + 1;
-    kids += to_string(id) + " 0 R ";
-    std::string images;
-    std::vector<std::string> streams;
-    for (auto &l : page)
-      if (l.drawWidth) {
-        images += "/Im" + to_string(streams.size()) + " " +
-                  to_string(id + 2 + streams.size()) + " 0 R ";
-        streams.push_back(
-            "<< /Type /XObject /Subtype /Image /Width " +
-            to_string(l.image.width) + " /Height " + to_string(l.image.height) +
-            " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length " +
-            to_string(l.image.rgb.size()) + " >>\nstream\n" + l.image.rgb +
-            "\nendstream");
-      }
-    if (!images.empty())
-      images = "/XObject << " + images + ">> ";
-    std::string annotations;
-    for (const auto &line : page) {
-      for (const auto &area : line.links) {
-        const auto dest = destinations.find(area.target);
-        if (dest == destinations.end())
-          throw std::runtime_error("unresolved PDF link");
-        int baseline = doc.target.height - line.y;
-        const int x1 = std::max(0, line.x + int(std::floor(area.left)));
-        const int x2 =
-            std::min(doc.target.width, line.x + int(std::ceil(area.right)));
-        const int y1 = std::max(0, baseline - (line.size + 3) / 4);
-        const int y2 = std::min(doc.target.height, baseline + line.size);
-        if (x1 >= x2 || y1 >= y2)
-          continue;
-        annotations +=
-            "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [" +
-            to_string(x1) + " " + to_string(y1) + " " + to_string(x2) + " " +
-            to_string(y2) + "] /Dest " + dest->second + " >> ";
-      }
+    std::string unicode_fonts;
+    for (size_t i = 0; i < doc.fonts.size(); ++i) {
+        unicode_fonts += pdf_fonts::embed(objects, doc.fonts[i], i, coverage[i]);
     }
-    if (!annotations.empty())
-      annotations = " /Annots [" + annotations + "]";
-    objects.push_back("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
-                      to_string(doc.target.width) + " " +
-                      to_string(doc.target.height) +
-                      "] /Resources << /Font << /F 3 0 R /R 4 0 R /B 5 0 R /I "
-                      "6 0 R" +
-                      unicodeFonts + " >> " + images + ">> /Contents " +
-                      to_string(id + 1) + " 0 R" + annotations + " >>");
-    std::string stream;
-    size_t imageIndex = 0;
-    for (auto &line : page) {
-      if (line.drawWidth) {
-        stream += "q " + to_string(line.drawWidth) + " 0 0 " +
-                  to_string(line.drawHeight) + " " + to_string(line.x) + " " +
-                  to_string(doc.target.height - line.y - line.drawHeight) +
-                  " cm /Im" + to_string(imageIndex++) + " Do Q\n";
-        continue;
-      }
-      // Set both fill and stroke so synthetic bold matches regular text.
-      // Scope the color to one line, including its inline math outlines.
-      if (line.color != -1) {
-        if (line.color < 0 || line.color > 0xffffff)
-          throw std::runtime_error("invalid PDF text color");
-        std::ostringstream rgb;
-        rgb.imbue(std::locale::classic());
-        rgb << std::fixed << std::setprecision(6);
-        for (int shift : {16, 8, 0})
-          rgb << ((line.color >> shift) & 255) / 255.0 << ' ';
-        stream += "q " + rgb.str() + "rg " + rgb.str() + "RG\n";
-      }
-      static constexpr const char *names[] = {"F", "R", "B", "I"};
-      auto text = [&](double offset, const std::string &fragment,
-                      int face = 0) {
-        stream += "BT /";
-        stream += names[face ? face : static_cast<int>(line.face)];
-        stream += " " + to_string(line.size) + " Tf ";
-        if (line.face != Face::mono) {
-          std::ostringstream tw;
-          tw.imbue(std::locale::classic());
-          tw << std::fixed << std::setprecision(4) << line.spacing << " Tw ";
-          stream += tw.str();
+    // Each page owns its page dictionary, content stream and optional images.
+    // Index the final physical positions before emitting forward links.
+    std::map<std::string, std::string> destinations;
+    size_t page_id = objects.size() + 1;
+    for (const auto& page : doc.pages) {
+        size_t images = 0;
+        for (const auto& line : page) {
+            if (line.drawWidth) {
+                ++images;
+            }
+            if (line.anchor.empty()) {
+                continue;
+            }
+            const int y = std::min(doc.target.height, doc.target.height - line.y + line.size + 2);
+            auto destination = "[" + to_string(page_id) + " 0 R /XYZ " +
+                               to_string(std::max(0, line.x - 2)) + " " + to_string(y) + " null]";
+            if (!destinations.emplace(line.anchor, std::move(destination)).second) {
+                throw std::runtime_error("duplicate PDF destination");
+            }
         }
-        stream +=
-            (offset == 0 ? to_string(line.x) : to_string(line.x + offset)) +
-            " " + to_string(doc.target.height - line.y) + " Td (";
-        for (char c : fragment) {
-          if (c == '(' || c == ')' || c == '\\')
-            stream += '\\';
-          stream += c;
-        }
-        stream += ") Tj ET\n";
-      };
-      if (line.runs.empty())
-        text(0, line.text);
-      // MuPDF reconciles ActualText with the first text object it sees.
-      // A visual RTL line often starts with the logical suffix (e.g. "!").
-      // Put the replacement on one cluster that does not match that suffix,
-      // preserving paint order and the original ToUnicode fallback.
-      auto anchor = line.runs.begin();
-      if (line.bidi && !line.runs.empty()) {
-        auto candidate =
-            std::find_if(anchor, line.runs.end(), [&](const Run &r) {
-              return r.scale == 0 && !r.content.empty() &&
-                     !line.text.ends_with(r.content);
-            });
-        if (candidate != line.runs.end())
-          anchor = candidate;
-        if (anchor != line.runs.begin())
-          stream += "/Span << /ActualText <FEFF> >> BDC\n";
-      }
-      for (auto it = line.runs.begin(); it != line.runs.end(); ++it) {
-        const auto &run = *it;
-        if (line.bidi && it == anchor) {
-          if (it != line.runs.begin())
-            stream += "EMC\n";
-          stream += "/Span << /ActualText <FEFF";
-          for (size_t pos = 0; pos < line.text.size();) {
-            unsigned cp = next_utf8(line.text, pos);
-            pdf_fonts::utf16(stream, cp == 1 ? 0xfffc : cp);
-          }
-          stream += "> >> BDC\n";
-        } else if (line.bidi && it == anchor + 1) {
-          stream += "EMC\n/Span << /ActualText <FEFF> >> BDC\n";
-        }
-        if (run.font >= 0) {
-          stream +=
-              pdf_fonts::show(doc.fonts[run.font], line, run,
-                              doc.target.height - line.y, coverage[run.font]);
-          continue;
-        }
-        if (run.scale == 0) {
-          text(run.offset, run.content, run.face);
-          continue;
-        }
-        std::ostringstream cm;
-        cm.imbue(std::locale::classic());
-        cm << std::fixed << std::setprecision(9) << "q " << run.scale << " 0 0 "
-           << run.scale << " " << line.x + run.offset << " "
-           << doc.target.height - line.y << " cm\n";
-        stream += cm.str() + run.content + "\nQ\n";
-      }
-      if (line.bidi && !line.runs.empty())
-        stream += "EMC\n";
-      if (line.color != -1)
-        stream += "Q\n";
+        page_id += 2 + images;
     }
-    objects.push_back("<< /Length " + to_string(stream.size()) +
-                      " >>\nstream\n" + stream + "endstream");
-    for (auto &image : streams)
-      objects.push_back(std::move(image));
-  }
-  objects[1] = "<< /Type /Pages /Kids [" + kids + "] /Count " +
-               to_string(doc.pages.size()) + " >>";
-  std::string bytes = "%PDF-1.4\n";
-  if (!doc.fonts.empty())
-    bytes += "%\xe2\xe3\xcf\xd3\n";
-  std::ostringstream xref;
-  xref.imbue(std::locale::classic());
-  xref << "xref\n0 " << objects.size() + 1 << "\n0000000000 65535 f \n";
-  size_t id = 0;
-  for (auto &obj : objects) {
-    xref << std::setw(10) << std::setfill('0') << bytes.size() << " 00000 n \n";
-    bytes += to_string(++id) + " 0 obj\n" + obj + "\nendobj\n";
-  }
-  return bytes + xref.str() + "trailer\n<< /Size " +
-         to_string(objects.size() + 1) + " /Root 1 0 R >>\nstartxref\n" +
-         to_string(bytes.size()) + "\n%%EOF\n";
+    std::string kids;
+    for (auto& page : doc.pages) {
+        auto id = objects.size() + 1;
+        kids += to_string(id) + " 0 R ";
+        std::string images;
+        std::vector<std::string> streams;
+        for (auto& l : page) {
+            if (l.drawWidth) {
+                images += "/Im" + to_string(streams.size()) + " " +
+                          to_string(id + 2 + streams.size()) + " 0 R ";
+                streams.push_back(
+                    "<< /Type /XObject /Subtype /Image /Width " + to_string(l.image.width) +
+                    " /Height " + to_string(l.image.height) +
+                    " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length " +
+                    to_string(l.image.rgb.size()) + " >>\nstream\n" + l.image.rgb + "\nendstream");
+            }
+        }
+        if (!images.empty()) {
+            images = "/XObject << " + images + ">> ";
+        }
+        std::string annotations;
+        for (const auto& line : page) {
+            for (const auto& area : line.links) {
+                const auto dest = destinations.find(area.target);
+                if (dest == destinations.end()) {
+                    throw std::runtime_error("unresolved PDF link");
+                }
+                int baseline = doc.target.height - line.y;
+                const int x1 = std::max(0, line.x + int(std::floor(area.left)));
+                const int x2 = std::min(doc.target.width, line.x + int(std::ceil(area.right)));
+                const int y1 = std::max(0, baseline - (line.size + 3) / 4);
+                const int y2 = std::min(doc.target.height, baseline + line.size);
+                if (x1 >= x2 || y1 >= y2) {
+                    continue;
+                }
+                annotations += "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [" +
+                               to_string(x1) + " " + to_string(y1) + " " + to_string(x2) + " " +
+                               to_string(y2) + "] /Dest " + dest->second + " >> ";
+            }
+        }
+        if (!annotations.empty()) {
+            annotations = " /Annots [" + annotations + "]";
+        }
+        objects.push_back("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
+                          to_string(doc.target.width) + " " + to_string(doc.target.height) +
+                          "] /Resources << /Font << /F 3 0 R /R 4 0 R /B 5 0 R /I "
+                          "6 0 R" +
+                          unicode_fonts + " >> " + images + ">> /Contents " + to_string(id + 1) +
+                          " 0 R" + annotations + " >>");
+        std::string stream;
+        size_t image_index = 0;
+        for (auto& line : page) {
+            if (line.drawWidth) {
+                stream += "q " + to_string(line.drawWidth) + " 0 0 " + to_string(line.drawHeight) +
+                          " " + to_string(line.x) + " " +
+                          to_string(doc.target.height - line.y - line.drawHeight) + " cm /Im" +
+                          to_string(image_index++) + " Do Q\n";
+                continue;
+            }
+            // Set both fill and stroke so synthetic bold matches regular text.
+            // Scope the color to one line, including its inline math outlines.
+            if (line.color != -1) {
+                if (line.color < 0 || line.color > 0xffffff) {
+                    throw std::runtime_error("invalid PDF text color");
+                }
+                std::ostringstream rgb;
+                rgb.imbue(std::locale::classic());
+                rgb << std::fixed << std::setprecision(6);
+                for (int shift : {16, 8, 0}) {
+                    rgb << ((line.color >> shift) & 255) / 255.0 << ' ';
+                }
+                stream += "q " + rgb.str() + "rg " + rgb.str() + "RG\n";
+            }
+            static constexpr const char* names[] = {"F", "R", "B", "I"};
+            auto text = [&](double offset, const std::string& fragment, int face = 0) {
+                stream += "BT /";
+                stream += names[face ? face : static_cast<int>(line.face)];
+                stream += " " + to_string(line.size) + " Tf ";
+                if (line.face != Face::mono) {
+                    std::ostringstream tw;
+                    tw.imbue(std::locale::classic());
+                    tw << std::fixed << std::setprecision(4) << line.spacing << " Tw ";
+                    stream += tw.str();
+                }
+                stream += (offset == 0 ? to_string(line.x) : to_string(line.x + offset)) + " " +
+                          to_string(doc.target.height - line.y) + " Td (";
+                for (char c : fragment) {
+                    if (c == '(' || c == ')' || c == '\\') {
+                        stream += '\\';
+                    }
+                    stream += c;
+                }
+                stream += ") Tj ET\n";
+            };
+            if (line.runs.empty()) {
+                text(0, line.text);
+            }
+            // MuPDF reconciles ActualText with the first text object it sees.
+            // A visual RTL line often starts with the logical suffix (e.g. "!").
+            // Put the replacement on one cluster that does not match that suffix,
+            // preserving paint order and the original ToUnicode fallback.
+            auto anchor = line.runs.begin();
+            if (line.bidi && !line.runs.empty()) {
+                auto candidate = std::find_if(anchor, line.runs.end(), [&](const Run& r) {
+                    return r.scale == 0 && !r.content.empty() && !line.text.ends_with(r.content);
+                });
+                if (candidate != line.runs.end()) {
+                    anchor = candidate;
+                }
+                if (anchor != line.runs.begin()) {
+                    stream += "/Span << /ActualText <FEFF> >> BDC\n";
+                }
+            }
+            for (auto it = line.runs.begin(); it != line.runs.end(); ++it) {
+                const auto& run = *it;
+                if (line.bidi && it == anchor) {
+                    if (it != line.runs.begin()) {
+                        stream += "EMC\n";
+                    }
+                    stream += "/Span << /ActualText <FEFF";
+                    for (size_t pos = 0; pos < line.text.size();) {
+                        unsigned cp = next_utf8(line.text, pos);
+                        pdf_fonts::utf16(stream, cp == 1 ? 0xfffc : cp);
+                    }
+                    stream += "> >> BDC\n";
+                } else if (line.bidi && it == anchor + 1) {
+                    stream += "EMC\n/Span << /ActualText <FEFF> >> BDC\n";
+                }
+                if (run.font >= 0) {
+                    stream += pdf_fonts::show(doc.fonts[run.font],
+                                              line,
+                                              run,
+                                              doc.target.height - line.y,
+                                              coverage[run.font]);
+                    continue;
+                }
+                if (run.scale == 0) {
+                    text(run.offset, run.content, run.face);
+                    continue;
+                }
+                std::ostringstream cm;
+                cm.imbue(std::locale::classic());
+                cm << std::fixed << std::setprecision(9) << "q " << run.scale << " 0 0 "
+                   << run.scale << " " << line.x + run.offset << " " << doc.target.height - line.y
+                   << " cm\n";
+                stream += cm.str() + run.content + "\nQ\n";
+            }
+            if (line.bidi && !line.runs.empty()) {
+                stream += "EMC\n";
+            }
+            if (line.color != -1) {
+                stream += "Q\n";
+            }
+        }
+        objects.push_back("<< /Length " + to_string(stream.size()) + " >>\nstream\n" + stream +
+                          "endstream");
+        for (auto& image : streams) {
+            objects.push_back(std::move(image));
+        }
+    }
+    objects[1] =
+        "<< /Type /Pages /Kids [" + kids + "] /Count " + to_string(doc.pages.size()) + " >>";
+    std::string bytes = "%PDF-1.4\n";
+    if (!doc.fonts.empty()) {
+        bytes += "%\xe2\xe3\xcf\xd3\n";
+    }
+    std::ostringstream xref;
+    xref.imbue(std::locale::classic());
+    xref << "xref\n0 " << objects.size() + 1 << "\n0000000000 65535 f \n";
+    size_t id = 0;
+    for (auto& obj : objects) {
+        xref << std::setw(10) << std::setfill('0') << bytes.size() << " 00000 n \n";
+        bytes += to_string(++id) + " 0 obj\n" + obj + "\nendobj\n";
+    }
+    return bytes + xref.str() + "trailer\n<< /Size " + to_string(objects.size() + 1) +
+           " /Root 1 0 R >>\nstartxref\n" + to_string(bytes.size()) + "\n%%EOF\n";
 }
 } // namespace typiset

@@ -12,262 +12,344 @@
 #include "stb_truetype.h"
 
 #include "math-fonts.hpp"
+
 namespace tex {
 namespace {
 struct OutlineFont final : Font {
 
-  stbtt_fontinfo info{};
-  float size, unit;
-  std::string path;
-  OutlineFont(const std::string &p, float s) : size(s), path(p) {
-    if (!stbtt_InitFont(
-            &info, font_data(std::filesystem::path(p).filename().string()), 0))
-      throw std::runtime_error("cannot load math font " + p);
-    unit = stbtt_ScaleForMappingEmToPixels(&info, s);
-  }
-  float getSize() const override { return size; }
-  sptr<Font> deriveFont(int) const override {
-    return std::make_shared<OutlineFont>(path, size);
-  }
-  bool operator==(const Font &other) const override { return this == &other; }
-  bool operator!=(const Font &other) const override { return this != &other; }
-  float advance(wchar_t c) const {
-    int w;
-    stbtt_GetCodepointHMetrics(&info, c, &w, nullptr);
-    return unit * w;
-  }
+    stbtt_fontinfo info{};
+    float size, unit;
+    std::string path;
+
+    OutlineFont(const std::string& p, float s) : size(s), path(p) {
+        if (!stbtt_InitFont(&info, font_data(std::filesystem::path(p).filename().string()), 0)) {
+            throw std::runtime_error("cannot load math font " + p);
+        }
+        unit = stbtt_ScaleForMappingEmToPixels(&info, s);
+    }
+
+    float getSize() const override {
+        return size;
+    }
+
+    sptr<Font> deriveFont(int) const override {
+        return std::make_shared<OutlineFont>(path, size);
+    }
+
+    bool operator==(const Font& other) const override {
+        return this == &other;
+    }
+
+    bool operator!=(const Font& other) const override {
+        return this != &other;
+    }
+
+    float advance(wchar_t c) const {
+        int w;
+        stbtt_GetCodepointHMetrics(&info, c, &w, nullptr);
+        return unit * static_cast<float>(w);
+    }
 };
 
 struct Text final : TextLayout {
-  std::wstring value;
-  sptr<Font> font;
-  Text(std::wstring s, sptr<Font> f)
-      : value(std::move(s)), font(std::move(f)) {}
-  void getBounds(Rect &r) override {
-    auto &f = static_cast<const OutlineFont &>(*font);
-    r = Rect(0, -0.75f * f.size, 0, f.size);
-    for (auto c : value)
-      r.w += f.advance(c);
-  }
-  void draw(Graphics2D &g, float x, float y) override {
-    auto prev = g.getFont();
-    g.setFont(font.get());
-    g.drawText(value, x, y);
-    g.setFont(prev);
-  }
+    std::wstring value;
+    sptr<Font> font;
+
+    Text(std::wstring s, sptr<Font> f) : value(std::move(s)), font(std::move(f)) {}
+
+    void getBounds(Rect& r) override {
+        auto& f = static_cast<const OutlineFont&>(*font);
+        r = Rect(0, -0.75f * f.size, 0, f.size);
+        for (auto c : value) {
+            r.w += f.advance(c);
+        }
+    }
+
+    void draw(Graphics2D& g, float x, float y) override {
+        auto prev = g.getFont();
+        g.setFont(font.get());
+        g.drawText(value, x, y);
+        g.setFont(prev);
+    }
 };
 
 struct Canvas final : Graphics2D {
-  const Font *font = nullptr;
-  color ink = 0;
-  Stroke pen;
-  double tx = 0, ty = 0, ax = 1, ay = 1;
-  std::string path, svg;
-  const Box *root = nullptr;
-  std::vector<typiset::MathBreak> breaks;
-  void flowBreak(const Box *box, float x, bool relation) override {
-    if (box != root || path.empty())
-      return;
-    int pos = static_cast<int>(std::lround(tx + ax * x));
-    int offset = static_cast<int>(path.size());
-    if (pos > 0 && (breaks.empty() ||
-                    (breaks.back().x < pos && breaks.back().offset < offset)))
-      breaks.push_back({pos, offset, relation ? 0 : 20});
-  }
-  void setColor(color c) override { ink = c; }
-  color getColor() const override { return ink; }
-  void setStroke(const Stroke &s) override { pen = s; }
-  const Stroke &getStroke() const override { return pen; }
-  void setStrokeWidth(float w) override { pen.lineWidth = w; }
-  const Font *getFont() const override { return font; }
-  void setFont(const Font *f) override { font = f; }
-  void translate(float x, float y) override {
-    tx += ax * x;
-    ty += ay * y;
-  }
-  void scale(float x, float y) override {
-    ax *= x;
-    ay *= y;
-  }
-  void rotate(float) override {
-    throw std::runtime_error("rotated TeX unsupported");
-  }
-  void rotate(float angle, float, float) override { rotate(angle); }
-  void reset() override {
-    tx = ty = 0;
-    ax = ay = 1;
-  }
-  float sx() const override { return static_cast<float>(ax); }
-  float sy() const override { return static_cast<float>(ay); }
-  void point(double x, double y, char op) {
-    auto px = tx + x * ax, py = ty + y * ay;
-    if (!(std::abs(px) < 2000000 && std::abs(py) < 2000000) ||
-        path.size() > 8388500)
-      throw std::runtime_error("math geometry too large");
-    auto pair = std::to_string(std::lround(px)) + " " +
-                std::to_string(-std::lround(py)) + " ";
-    path += pair;
-    svg += pair;
-    if (op) {
-      path += op;
-      path += ' ';
-    }
-  }
-  void move(double x, double y) {
-    svg += 'M';
-    point(x, y, 'm');
-  }
-  void line(double x, double y) {
-    svg += 'L';
-    point(x, y, 'l');
-  }
-  void close() {
-    path += "h ";
-    svg += 'Z';
-  }
-  void fill() { path += "f "; }
-  void drawChar(wchar_t code, float x, float y) override {
-    auto &f = static_cast<const OutlineFont &>(*font);
-    stbtt_vertex *data = nullptr;
-    int n = stbtt_GetCodepointShape(&f.info, code, &data);
-    auto freeShape = [&](stbtt_vertex *v) { stbtt_FreeShape(&f.info, v); };
-    std::unique_ptr<stbtt_vertex, decltype(freeShape)> guard(data, freeShape);
-    if (!n) {
-      if (code == ' ')
-        return;
-      throw std::runtime_error("missing math glyph " + std::to_string(code));
-    }
-    double lastX = 0, lastY = 0;
-    for (int i = 0; i < n; i++) {
-      const auto &v = data[i];
-      double u = x + f.unit * v.x, w = y - f.unit * v.y;
-      if (v.type == STBTT_vmove) {
-        if (i)
-          close();
-        move(u, w);
-      } else if (v.type == STBTT_vline)
-        line(u, w);
-      else {
-        double a = x + f.unit * v.cx, b = y - f.unit * v.cy;
-        svg += 'C';
-        if (v.type == STBTT_vcurve) {
-          point((lastX + 2 * a) / 3, (lastY + 2 * b) / 3, 0);
-          point((u + 2 * a) / 3, (w + 2 * b) / 3, 0);
-        } else {
-          point(a, b, 0);
-          point(x + f.unit * v.cx1, y - f.unit * v.cy1, 0);
+    const Font* font = nullptr;
+    color ink = 0;
+    Stroke pen;
+    double tx = 0, ty = 0, ax = 1, ay = 1;
+    std::string path, svg;
+    const Box* root = nullptr;
+    std::vector<typiset::MathBreak> breaks;
+
+    void flowBreak(const Box* box, float x, bool relation) override {
+        if (box != root || path.empty()) {
+            return;
         }
-        point(u, w, 'c');
-      }
-      lastX = u;
-      lastY = w;
+        int pos = static_cast<int>(std::lround(tx + ax * x));
+        int offset = static_cast<int>(path.size());
+        if (pos > 0 &&
+            (breaks.empty() || (breaks.back().x < pos && breaks.back().offset < offset))) {
+            breaks.push_back({pos, offset, relation ? 0 : 20});
+        }
     }
-    close();
-    fill();
-  }
-  void drawText(const std::wstring &text, float x, float y) override {
-    for (auto c : text) {
-      drawChar(c, x, y);
-      x += static_cast<const OutlineFont &>(*font).advance(c);
+
+    void setColor(color c) override {
+        ink = c;
     }
-  }
-  void drawLine(float x, float y, float u, float v) override {
-    double len = std::hypot(u - x, v - y);
-    if (!len)
-      return;
-    double a = (v - y) * pen.lineWidth / (2 * len),
-           b = (x - u) * pen.lineWidth / (2 * len);
-    move(x + a, y + b);
-    line(u + a, v + b);
-    line(u - a, v - b);
-    line(x - a, y - b);
-    close();
-    fill();
-  }
-  void fillRect(float x, float y, float w, float h) override {
-    move(x, y);
-    line(x + w, y);
-    line(x + w, y + h);
-    line(x, y + h);
-    close();
-    fill();
-  }
-  void drawRect(float x, float y, float w, float h) override {
-    drawLine(x, y, x + w, y);
-    drawLine(x + w, y, x + w, y + h);
-    drawLine(x + w, y + h, x, y + h);
-    drawLine(x, y + h, x, y);
-  }
-  void drawRoundRect(float x, float y, float w, float h, float,
-                     float) override {
-    drawRect(x, y, w, h);
-  }
-  void fillRoundRect(float x, float y, float w, float h, float,
-                     float) override {
-    fillRect(x, y, w, h);
-  }
+
+    color getColor() const override {
+        return ink;
+    }
+
+    void setStroke(const Stroke& s) override {
+        pen = s;
+    }
+
+    const Stroke& getStroke() const override {
+        return pen;
+    }
+
+    void setStrokeWidth(float w) override {
+        pen.lineWidth = w;
+    }
+
+    const Font* getFont() const override {
+        return font;
+    }
+
+    void setFont(const Font* f) override {
+        font = f;
+    }
+
+    void translate(float x, float y) override {
+        tx += ax * x;
+        ty += ay * y;
+    }
+
+    void scale(float x, float y) override {
+        ax *= x;
+        ay *= y;
+    }
+
+    void rotate(float) override {
+        throw std::runtime_error("rotated TeX unsupported");
+    }
+
+    void rotate(float angle, float, float) override {
+        rotate(angle);
+    }
+
+    void reset() override {
+        tx = ty = 0;
+        ax = ay = 1;
+    }
+
+    float sx() const override {
+        return static_cast<float>(ax);
+    }
+
+    float sy() const override {
+        return static_cast<float>(ay);
+    }
+
+    void point(double x, double y, char op) {
+        auto px = tx + x * ax;
+        auto py = ty + y * ay;
+        if (!(std::abs(px) < 2000000 && std::abs(py) < 2000000) || path.size() > 8388500) {
+            throw std::runtime_error("math geometry too large");
+        }
+        auto pair = std::to_string(std::lround(px)) + " " + std::to_string(-std::lround(py)) + " ";
+        path += pair;
+        svg += pair;
+        if (op) {
+            path += op;
+            path += ' ';
+        }
+    }
+
+    void move(double x, double y) {
+        svg += 'M';
+        point(x, y, 'm');
+    }
+
+    void line(double x, double y) {
+        svg += 'L';
+        point(x, y, 'l');
+    }
+
+    void close() {
+        path += "h ";
+        svg += 'Z';
+    }
+
+    void fill() {
+        path += "f ";
+    }
+
+    void drawChar(wchar_t code, float x, float y) override {
+        auto& f = static_cast<const OutlineFont&>(*font);
+        stbtt_vertex* data = nullptr;
+        int n = stbtt_GetCodepointShape(&f.info, code, &data);
+        auto free_shape = [&](stbtt_vertex* v) {
+            stbtt_FreeShape(&f.info, v);
+        };
+        std::unique_ptr<stbtt_vertex, decltype(free_shape)> guard(data, free_shape);
+        if (!n) {
+            if (code == ' ') {
+                return;
+            }
+            throw std::runtime_error("missing math glyph " + std::to_string(code));
+        }
+        double last_x = 0;
+        double last_y = 0;
+        for (int i = 0; i < n; i++) {
+            const auto& v = data[i];
+            double u = x + f.unit * static_cast<float>(v.x);
+            double w = y - f.unit * static_cast<float>(v.y);
+            if (v.type == STBTT_vmove) {
+                if (i) {
+                    close();
+                }
+                move(u, w);
+            } else if (v.type == STBTT_vline) {
+                line(u, w);
+            } else {
+                double a = x + f.unit * static_cast<float>(v.cx);
+                double b = y - f.unit * static_cast<float>(v.cy);
+                svg += 'C';
+                if (v.type == STBTT_vcurve) {
+                    point((last_x + 2 * a) / 3, (last_y + 2 * b) / 3, 0);
+                    point((u + 2 * a) / 3, (w + 2 * b) / 3, 0);
+                } else {
+                    point(a, b, 0);
+                    point(x + f.unit * static_cast<float>(v.cx1),
+                          y - f.unit * static_cast<float>(v.cy1),
+                          0);
+                }
+                point(u, w, 'c');
+            }
+            last_x = u;
+            last_y = w;
+        }
+        close();
+        fill();
+    }
+
+    void drawText(const std::wstring& text, float x, float y) override {
+        for (auto c : text) {
+            drawChar(c, x, y);
+            x += static_cast<const OutlineFont&>(*font).advance(c);
+        }
+    }
+
+    void drawLine(float x, float y, float u, float v) override {
+        double len = std::hypot(u - x, v - y);
+        if (len == 0.0) {
+            return;
+        }
+        double a = (v - y) * pen.lineWidth / (2 * len);
+        double b = (x - u) * pen.lineWidth / (2 * len);
+        move(x + a, y + b);
+        line(u + a, v + b);
+        line(u - a, v - b);
+        line(x - a, y - b);
+        close();
+        fill();
+    }
+
+    void fillRect(float x, float y, float w, float h) override {
+        move(x, y);
+        line(x + w, y);
+        line(x + w, y + h);
+        line(x, y + h);
+        close();
+        fill();
+    }
+
+    void drawRect(float x, float y, float w, float h) override {
+        drawLine(x, y, x + w, y);
+        drawLine(x + w, y, x + w, y + h);
+        drawLine(x + w, y + h, x, y + h);
+        drawLine(x, y + h, x, y);
+    }
+
+    void drawRoundRect(float x, float y, float w, float h, float, float) override {
+        drawRect(x, y, w, h);
+    }
+
+    void fillRoundRect(float x, float y, float w, float h, float, float) override {
+        fillRect(x, y, w, h);
+    }
 };
 } // namespace
-Font *Font::create(const std::string &file, float size) {
-  return new OutlineFont(file, size);
+
+Font* Font::create(const std::string& file, float size) {
+    return new OutlineFont(file, size);
 }
-sptr<Font> Font::_create(const std::string &, int, float size) {
-  return std::make_shared<OutlineFont>(
-      LaTeX::getResRootPath() + "/fonts/latin/cmr10.ttf", size);
+
+sptr<Font> Font::_create(const std::string&, int, float size) {
+    return std::make_shared<OutlineFont>(LaTeX::getResRootPath() + "/fonts/latin/cmr10.ttf", size);
 }
-sptr<TextLayout> TextLayout::create(const std::wstring &text,
-                                    const sptr<Font> &font) {
-  return std::make_shared<Text>(text, font);
+
+sptr<TextLayout> TextLayout::create(const std::wstring& text, const sptr<Font>& font) {
+    return std::make_shared<Text>(text, font);
 }
 } // namespace tex
 
 namespace typiset {
-MathResult render_math(const std::string &source, bool display) {
-  if (source.size() > 8192 ||
-      source.find_first_not_of(" \t\r\n") == std::string::npos)
-    throw std::runtime_error("expected 1..8192 characters of TeX");
-  static std::mutex mutex;
-  std::lock_guard lock(mutex);
-  static const bool initialized = []() {
-    tex::LaTeX::init();
-    return true;
-  }();
-  (void)initialized;
-  tex::Formula formula;
-  try {
-    tex::TeXParser parser(false, std::wstring(source.begin(), source.end()),
-                          &formula);
-    parser.parse();
-  } catch (const tex::ex_tex &e) {
-    throw std::runtime_error(e.what());
-  }
-  tex::TeXRenderBuilder builder;
-  std::unique_ptr<tex::TeXRender> render(
-      builder.setTextSize(1000)
-          .setTrueValues(true)
-          .setStyle(display ? tex::TexStyle::display : tex::TexStyle::text)
-          .build(formula));
-  int height = render->getHeight(), up = height - render->getDepth(),
-      width = render->getWidth();
-  tex::Canvas canvas;
-  if (display)
-    canvas.root = render->rootBox();
-  render->draw(canvas, 0, -up);
-  if (canvas.path.empty() || width <= 0)
-    throw std::runtime_error("empty equation");
-  canvas.path.pop_back();
-  while (!canvas.breaks.empty() &&
-         (canvas.breaks.back().x >= width ||
-          canvas.breaks.back().offset >= canvas.path.size()))
-    canvas.breaks.pop_back();
-  std::string svg =
-      "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 " +
-      std::to_string(-up) + " " + std::to_string(width) + " " +
-      std::to_string(height) +
-      "\"><path transform=\"scale(1,-1)\" fill=\"currentColor\" d=\"" +
-      canvas.svg + "\"/></svg>";
-  return {{int(display), 0, width, std::max(0, up), std::max(0, height - up),
-           source, std::move(canvas.path), std::move(canvas.breaks)},
-          std::move(svg)};
+MathResult render_math(const std::string& source, bool display) {
+    if (source.size() > 8192 || source.find_first_not_of(" \t\r\n") == std::string::npos) {
+        throw std::runtime_error("expected 1..8192 characters of TeX");
+    }
+    static std::mutex mutex;
+    std::lock_guard lock(mutex);
+    static const bool initialized = []() {
+        tex::LaTeX::init();
+        return true;
+    }();
+    (void)initialized;
+    tex::Formula formula;
+    try {
+        tex::TeXParser parser(false, std::wstring(source.begin(), source.end()), &formula);
+        parser.parse();
+    } catch (const tex::ex_tex& e) {
+        throw std::runtime_error(e.what());
+    }
+    tex::TeXRenderBuilder builder;
+    std::unique_ptr<tex::TeXRender> render(
+        builder.setTextSize(1000)
+            .setTrueValues(true)
+            .setStyle(display ? tex::TexStyle::display : tex::TexStyle::text)
+            .build(formula));
+    int height = render->getHeight();
+    int up = height - render->getDepth();
+    int width = render->getWidth();
+    tex::Canvas canvas;
+    if (display) {
+        canvas.root = render->rootBox();
+    }
+    render->draw(canvas, 0, -up);
+    if (canvas.path.empty() || width <= 0) {
+        throw std::runtime_error("empty equation");
+    }
+    canvas.path.pop_back();
+    while (!canvas.breaks.empty() &&
+           (canvas.breaks.back().x >= width || canvas.breaks.back().offset >= canvas.path.size())) {
+        canvas.breaks.pop_back();
+    }
+    std::string svg =
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 " + std::to_string(-up) + " " +
+        std::to_string(width) + " " + std::to_string(height) +
+        "\"><path transform=\"scale(1,-1)\" fill=\"currentColor\" d=\"" + canvas.svg + "\"/></svg>";
+    return {{int(display),
+             0,
+             width,
+             std::max(0, up),
+             std::max(0, height - up),
+             source,
+             std::move(canvas.path),
+             std::move(canvas.breaks)},
+            std::move(svg)};
 }
 } // namespace typiset

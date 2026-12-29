@@ -6,571 +6,679 @@
 #include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
+
 namespace typiset {
-bool has_math(const Document &d) {
-  return std::any_of(d.blocks.begin(), d.blocks.end(),
-                     [](auto &b) { return !b.formulas.empty(); });
+bool has_math(const Document& d) {
+    return std::any_of(
+        d.blocks.begin(), d.blocks.end(), [](auto& b) { return !b.formulas.empty(); });
 }
+
 // Accept only a bounded sequence of numeric outline operations.
-static void validate_formula(const Formula &f) {
-  if (f.display < 0 || f.display > 1 || f.number < 0 || f.number > 100000 ||
-      (!f.display && f.number) || f.width <= 0 || f.width > 1000000 ||
-      f.ascent < 0 || f.descent < 0 || f.ascent > 100000 ||
-      f.descent > 100000 || f.tex.empty() || f.tex.size() > 8192 ||
-      f.paths.empty() || f.paths.size() > 8388608 ||
-      f.paths.find_first_not_of("0123456789- mlchf") != std::string::npos)
-    throw std::runtime_error("invalid formula metrics or outline");
-  if (f.breaks.size() > 8192 || (!f.display && !f.breaks.empty()))
-    throw std::runtime_error("invalid math breaks");
-  int lastX = 0, lastOffset = 0;
-  for (auto cut : f.breaks) {
-    if (cut.x <= lastX || cut.x >= f.width || cut.offset <= lastOffset ||
-        cut.offset < 2 || static_cast<size_t>(cut.offset) >= f.paths.size() ||
-        f.paths.substr(cut.offset - 2, 2) != "f " || cut.penalty < 0 ||
-        cut.penalty > 1000)
-      throw std::runtime_error("invalid formula split");
-    lastX = cut.x;
-    lastOffset = cut.offset;
-  }
-  std::istringstream path(f.paths);
-  std::string token;
-  int args = 0;
-  bool open = false;
-  while (path >> token) {
-    if (token == "m" || token == "l" || token == "c" || token == "h" ||
-        token == "f") {
-      int count = token == "c" ? 6 : token == "m" || token == "l" ? 2 : 0;
-      if (args != count || (!open && token != "m"))
-        throw std::runtime_error("invalid path operator");
-      open = token != "f";
-      args = 0;
-    } else {
-      int v;
-      auto [p, ec] =
-          std::from_chars(token.data(), token.data() + token.size(), v);
-      if (ec != std::errc{} || p != token.data() + token.size() ||
-          v < -2000000 || v > 2000000 || ++args > 6)
-        throw std::runtime_error("invalid path coordinate");
+static void validate_formula(const Formula& f) {
+    if (f.display < 0 || f.display > 1 || f.number < 0 || f.number > 100000 ||
+        (!f.display && f.number) || f.width <= 0 || f.width > 1000000 || f.ascent < 0 ||
+        f.descent < 0 || f.ascent > 100000 || f.descent > 100000 || f.tex.empty() ||
+        f.tex.size() > 8192 || f.paths.empty() || f.paths.size() > 8388608 ||
+        f.paths.find_first_not_of("0123456789- mlchf") != std::string::npos) {
+        throw std::runtime_error("invalid formula metrics or outline");
     }
-  }
-  if (open || args || f.paths.back() != 'f')
-    throw std::runtime_error("unfinished outline");
+    if (f.breaks.size() > 8192 || (!f.display && !f.breaks.empty())) {
+        throw std::runtime_error("invalid math breaks");
+    }
+    int last_x = 0;
+    int last_offset = 0;
+    for (auto cut : f.breaks) {
+        if (cut.x <= last_x || cut.x >= f.width || cut.offset <= last_offset || cut.offset < 2 ||
+            static_cast<size_t>(cut.offset) >= f.paths.size() ||
+            f.paths.substr(cut.offset - 2, 2) != "f " || cut.penalty < 0 || cut.penalty > 1000) {
+            throw std::runtime_error("invalid formula split");
+        }
+        last_x = cut.x;
+        last_offset = cut.offset;
+    }
+    std::istringstream path(f.paths);
+    std::string token;
+    int args = 0;
+    bool open = false;
+    while (path >> token) {
+        if (token == "m" || token == "l" || token == "c" || token == "h" || token == "f") {
+            int count = token == "c" ? 6 : token == "m" || token == "l" ? 2 : 0;
+            if (args != count || (!open && token != "m")) {
+                throw std::runtime_error("invalid path operator");
+            }
+            open = token != "f";
+            args = 0;
+        } else {
+            int v;
+            auto [p, ec] = std::from_chars(token.data(), token.data() + token.size(), v);
+            if (ec != std::errc{} || p != token.data() + token.size() || v < -2000000 ||
+                v > 2000000 || ++args > 6) {
+                throw std::runtime_error("invalid path coordinate");
+            }
+        }
+    }
+    if (open || args || f.paths.back() != 'f') {
+        throw std::runtime_error("unfinished outline");
+    }
 }
-static bool needs_links(const Block &b) {
-  return !b.links.empty() ||
-         (b.component.command.empty() && !b.component.anchor.empty());
+
+static bool needs_links(const Block& b) {
+    return !b.links.empty() || (b.component.command.empty() && !b.component.anchor.empty());
 }
-bool extended(const Document &d) {
-  if (!d.fonts.empty() || std::any_of(d.profiles.begin(), d.profiles.end(),
-                                      [](auto &p) { return p.gutter != 0; }))
-    return true;
-  for (auto &b : d.blocks) {
-    if (needs_links(b) || !b.component.command.empty() ||
-        b.appearance.active() || b.role >= Role::tableHead)
-      return true;
-    for (auto &f : b.formulas)
-      if (!f.breaks.empty())
+
+bool extended(const Document& d) {
+    if (!d.fonts.empty() ||
+        std::any_of(d.profiles.begin(), d.profiles.end(), [](auto& p) { return p.gutter != 0; })) {
         return true;
-  }
-  return false;
+    }
+    for (auto& b : d.blocks) {
+        if (needs_links(b) || !b.component.command.empty() || b.appearance.active() ||
+            b.role >= Role::tableHead) {
+            return true;
+        }
+        for (auto& f : b.formulas) {
+            if (!f.breaks.empty()) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
-void validate(const Document &d) {
-  if (d.blocks.empty() || d.blocks.size() > 100000 || d.profiles.size() > 256)
-    throw std::runtime_error("invalid block or profile count");
-  if (d.fonts.size() > 16)
-    throw std::runtime_error("too many fonts");
-  std::set<unsigned> coverage;
-  size_t fontBytes = 0;
-  for (const auto &f : d.fonts) {
-    if ((f.style != 0 && f.style != 2 && f.style != 3) || f.name.empty() ||
-        f.name.size() > 128 ||
-        f.name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrs"
-                                 "tuvwxyz0123456789-") != f.name.npos ||
-        f.data.size() < 12 || !f.data.starts_with(std::string("\0\1\0\0", 4)) ||
-        (fontBytes += f.data.size()) > 8388608 || f.glyphs.empty() ||
-        f.glyphs.size() > 65534)
-      throw std::runtime_error(
-          "invalid embedded font or 8 MiB budget exceeded");
-    unsigned last = 0;
-    for (auto g : f.glyphs) {
-      if (g.codepoint <= last || g.codepoint > 0x10ffff ||
-          (g.codepoint >= 0xd800 && g.codepoint <= 0xdfff) || !g.gid ||
-          g.gid > 65535 || g.advance < 0 || g.advance > 16000)
-        throw std::runtime_error("invalid font glyph");
-      if (!f.style)
-        coverage.insert(g.codepoint);
-      last = g.codepoint;
+
+void validate(const Document& d) {
+    if (d.blocks.empty() || d.blocks.size() > 100000 || d.profiles.size() > 256) {
+        throw std::runtime_error("invalid block or profile count");
     }
-  }
-  std::set<std::pair<int, int>> seen;
-  for (auto p : d.profiles) {
-    auto [w, h] = p.target;
-    if (w < 120 || h < 120 || w > 20000 || h > 20000 || p.margin < 0 ||
-        p.gutter < 0 || p.gutter > 10000 || p.margin > 10000 || p.size < 6 ||
-        p.size > 48 || p.columns < 1 || p.columns > 4 ||
-        (w - 2 * p.margin - p.gutter - 16 * (p.columns - 1)) / p.columns <
-            3 * p.size ||
-        h - 2 * p.margin < 3 * p.size || !seen.emplace(w, h).second)
-      throw std::runtime_error("invalid or duplicate page profile");
-  }
-  if (d.article && d.blocks.front().level != 1)
-    throw std::runtime_error("article requires a title");
-  std::set<std::string> anchors;
-  int pending = 0, groupSize = 0;
-  size_t total = 0, columns = 0, pixels = 0;
-  for (auto &b : d.blocks) {
-    const auto &c = b.component;
-    const auto &a = b.appearance;
-    if (a.firstIndent < 0 || a.firstIndent > 100 || a.color < -1 ||
-        a.color > 0xffffff || (a.size && (a.size < 6 || a.size > 72)) ||
-        a.face < 0 || a.face > 3 || a.inset < 0 || a.inset > 256 ||
-        a.spans.size() > 65536)
-      throw std::runtime_error("invalid block style");
-    int prev = 0;
-    for (auto span : a.spans) {
-      if (span.start < prev || span.end <= span.start ||
-          span.end > int(b.text.size()) || span.face < 1 || span.face > 3)
-        throw std::runtime_error("invalid inline style");
-      prev = span.end;
+    if (d.fonts.size() > 16) {
+        throw std::runtime_error("too many fonts");
     }
-    if (b.links.size() > 65536 ||
-        (!b.links.empty() &&
-         (c.style == NodeStyle::code || c.style == NodeStyle::drawing ||
-          b.role == Role::tableHead || b.role == Role::tableRow ||
-          (!b.formulas.empty() && b.formulas.front().display))))
-      throw std::runtime_error("invalid link container");
-    prev = 0;
-    for (const auto &link : b.links) {
-      if (link.start < prev || link.end <= link.start ||
-          link.end > int(b.text.size()) || link.target.empty() ||
-          link.target.size() > 96)
-        throw std::runtime_error("invalid link span");
-      prev = link.end;
+    std::set<unsigned> coverage;
+    size_t font_bytes = 0;
+    for (const auto& f : d.fonts) {
+        if ((f.style != 0 && f.style != 2 && f.style != 3) || f.name.empty() ||
+            f.name.size() > 128 ||
+            f.name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrs"
+                                     "tuvwxyz0123456789-") != f.name.npos ||
+            f.data.size() < 12 || !f.data.starts_with(std::string("\0\1\0\0", 4)) ||
+            (font_bytes += f.data.size()) > 8388608 || f.glyphs.empty() ||
+            f.glyphs.size() > 65534) {
+            throw std::runtime_error("invalid embedded font or 8 MiB budget exceeded");
+        }
+        unsigned last = 0;
+        for (auto g : f.glyphs) {
+            if (g.codepoint <= last || g.codepoint > 0x10ffff ||
+                (g.codepoint >= 0xd800 && g.codepoint <= 0xdfff) || !g.gid || g.gid > 65535 ||
+                g.advance < 0 || g.advance > 16000) {
+                throw std::runtime_error("invalid font glyph");
+            }
+            if (!f.style) {
+                coverage.insert(g.codepoint);
+            }
+            last = g.codepoint;
+        }
     }
-    if (c.widthPercent < 1 || c.widthPercent > 100 || c.captionTop < 0 ||
-        c.captionTop > 1 || c.panelIndex < 0 || c.panelCount < 0 ||
-        c.panelCount > 4 ||
-        ((c.widthPercent != 100 || c.panelIndex || c.panelCount ||
-          c.captionTop) &&
-         (b.role != Role::figure || c.command.empty())) ||
-        c.grid.size() > 97 ||
-        (!c.grid.empty() &&
-         (c.command.empty() ||
-          !(b.role == Role::tableHead
-                ? c.grid.find_first_not_of("0123456789*,") == c.grid.npos
-                : b.role == Role::tableRow && c.grid == "rule"))))
-      throw std::runtime_error("invalid layout constraints");
-    if (c.panelCount || pending) {
-      if (!pending)
-        groupSize = c.panelCount;
-      if (groupSize < 2 || groupSize != c.panelCount ||
-          c.panelIndex != pending + 1)
-        throw std::runtime_error("invalid panel sequence");
-      if (++pending == groupSize)
-        pending = 0;
-    } else if (c.panelIndex)
-      throw std::runtime_error("unexpected panel index");
-    if (c.command.size() > 97 ||
-        c.command.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") !=
-            c.command.npos ||
-        c.anchor.size() > 96 ||
-        c.anchor.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
-                                   "RSTUVWXYZ0123456789_.:-") !=
-            c.anchor.npos ||
-        (!c.anchor.empty() && !anchors.insert(c.anchor).second) ||
-        c.indent < 0 || c.indent > 8 || unsigned(c.style) > 7 ||
-        (c.command.empty()
-             ? (c.indent || c.style != NodeStyle::text)
-             : (b.level ||
-                (b.role != Role::normal && b.role != Role::tableHead &&
-                 b.role != Role::tableRow && b.role != Role::figure))))
-      throw std::runtime_error("invalid component");
-    if (c.style == NodeStyle::aligned &&
-        (b.text != "\x01\x01" || b.formulas.size() != 2 ||
-         !b.formulas[0].display || !b.formulas[1].display ||
-         b.formulas[0].number || !b.formulas[1].number || c.indent > 1 ||
-         !a.spans.empty()))
-      throw std::runtime_error("invalid aligned equation");
-    if (c.style == NodeStyle::code &&
-        (b.role != Role::normal || !a.spans.empty() || !b.formulas.empty()))
-      throw std::runtime_error("invalid code block");
-    if (c.style == NodeStyle::drawing) {
-      if (b.role != Role::normal || !b.formulas.empty() || !a.spans.empty())
-        throw std::runtime_error("invalid drawing data");
-      (void)Drawing(b.text);
+    std::set<std::pair<int, int>> seen;
+    for (auto p : d.profiles) {
+        auto [w, h] = p.target;
+        if (w < 120 || h < 120 || w > 20000 || h > 20000 || p.margin < 0 || p.gutter < 0 ||
+            p.gutter > 10000 || p.margin > 10000 || p.size < 6 || p.size > 48 || p.columns < 1 ||
+            p.columns > 4 ||
+            (w - 2 * p.margin - p.gutter - 16 * (p.columns - 1)) / p.columns < 3 * p.size ||
+            h - 2 * p.margin < 3 * p.size || !seen.emplace(w, h).second) {
+            throw std::runtime_error("invalid or duplicate page profile");
+        }
     }
-    if (static_cast<unsigned>(b.role) > static_cast<unsigned>(Role::figure) ||
-        (b.role != Role::normal &&
-         ((!d.article && b.role < Role::tableHead) || b.level)))
-      throw std::runtime_error("invalid role");
-    if (b.role == Role::tableHead || b.role == Role::tableRow) {
-      size_t n = std::count(b.text.begin(), b.text.end(), '|');
-      if (n < 3 || n > 17 || b.text.front() != '|' || b.text.back() != '|' ||
-          (b.role == Role::tableRow && columns != n))
-        throw std::runtime_error("invalid table row");
-      columns = n;
-    } else
-      columns = 0;
-    const auto &im = b.image;
-    if (b.role == Role::figure) {
-      if (im.width <= 0 || im.height <= 0 || im.width > 8192 ||
-          im.height > 8192 || im.rgb.size() != 3ULL * im.width * im.height ||
-          (pixels += im.rgb.size()) > 8388608)
-        throw std::runtime_error("invalid image dimensions");
-    } else if (im.width || im.height || !im.rgb.empty())
-      throw std::runtime_error("unexpected image");
-    total += b.text.size();
-    if (b.level < 0 || b.level > 6 || b.text.empty() || total > 8 * 1024 * 1024)
-      throw std::runtime_error("invalid block or text limit exceeded");
-    if (static_cast<size_t>(std::count(b.text.begin(), b.text.end(), '\x01')) !=
-        b.formulas.size())
-      throw std::runtime_error("missing formula");
-    for (auto &f : b.formulas) {
-      if (f.display && ((b.text.size() != 1 && c.style != NodeStyle::aligned) ||
-                        b.level || b.role != Role::normal))
-        throw std::runtime_error("misplaced display");
-      validate_formula(f);
+    if (d.article && d.blocks.front().level != 1) {
+        throw std::runtime_error("article requires a title");
     }
-    for (size_t i = 0; i < b.text.size();) {
-      auto cp = next_utf8(b.text, i);
-      if (cp != 1 && ((cp < 32) || (cp >= 127 && cp <= 159)))
-        throw std::runtime_error("unsupported control character");
-      if (cp >= 128 && cp != 0x200b && cp != 0xad && !format_control(cp) &&
-          !coverage.contains(cp))
-        throw std::runtime_error("missing embedded glyph for Unicode text");
+    std::set<std::string> anchors;
+    int pending = 0;
+    int group_size = 0;
+    size_t total = 0;
+    size_t columns = 0;
+    size_t pixels = 0;
+    for (auto& b : d.blocks) {
+        const auto& c = b.component;
+        const auto& a = b.appearance;
+        if (a.firstIndent < 0 || a.firstIndent > 100 || a.color < -1 || a.color > 0xffffff ||
+            (a.size && (a.size < 6 || a.size > 72)) || a.face < 0 || a.face > 3 || a.inset < 0 ||
+            a.inset > 256 || a.spans.size() > 65536) {
+            throw std::runtime_error("invalid block style");
+        }
+        int prev = 0;
+        for (auto span : a.spans) {
+            if (span.start < prev || span.end <= span.start || span.end > int(b.text.size()) ||
+                span.face < 1 || span.face > 3) {
+                throw std::runtime_error("invalid inline style");
+            }
+            prev = span.end;
+        }
+        if (b.links.size() > 65536 ||
+            (!b.links.empty() && (c.style == NodeStyle::code || c.style == NodeStyle::drawing ||
+                                  b.role == Role::tableHead || b.role == Role::tableRow ||
+                                  (!b.formulas.empty() && b.formulas.front().display)))) {
+            throw std::runtime_error("invalid link container");
+        }
+        prev = 0;
+        for (const auto& link : b.links) {
+            if (link.start < prev || link.end <= link.start || link.end > int(b.text.size()) ||
+                link.target.empty() || link.target.size() > 96) {
+                throw std::runtime_error("invalid link span");
+            }
+            prev = link.end;
+        }
+        if (c.widthPercent < 1 || c.widthPercent > 100 || c.captionTop < 0 || c.captionTop > 1 ||
+            c.panelIndex < 0 || c.panelCount < 0 || c.panelCount > 4 ||
+            ((c.widthPercent != 100 || c.panelIndex || c.panelCount || c.captionTop) &&
+             (b.role != Role::figure || c.command.empty())) ||
+            c.grid.size() > 97 ||
+            (!c.grid.empty() &&
+             (c.command.empty() ||
+              !(b.role == Role::tableHead ? c.grid.find_first_not_of("0123456789*,") == c.grid.npos
+                                          : b.role == Role::tableRow && c.grid == "rule")))) {
+            throw std::runtime_error("invalid layout constraints");
+        }
+        if (c.panelCount || pending) {
+            if (!pending) {
+                group_size = c.panelCount;
+            }
+            if (group_size < 2 || group_size != c.panelCount || c.panelIndex != pending + 1) {
+                throw std::runtime_error("invalid panel sequence");
+            }
+            if (++pending == group_size) {
+                pending = 0;
+            }
+        } else if (c.panelIndex) {
+            throw std::runtime_error("unexpected panel index");
+        }
+        if (c.command.size() > 97 ||
+            c.command.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") !=
+                c.command.npos ||
+            c.anchor.size() > 96 ||
+            c.anchor.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
+                                       "RSTUVWXYZ0123456789_.:-") != c.anchor.npos ||
+            (!c.anchor.empty() && !anchors.insert(c.anchor).second) || c.indent < 0 ||
+            c.indent > 8 || unsigned(c.style) > 7 ||
+            (c.command.empty()
+                 ? (c.indent || c.style != NodeStyle::text)
+                 : (b.level || (b.role != Role::normal && b.role != Role::tableHead &&
+                                b.role != Role::tableRow && b.role != Role::figure)))) {
+            throw std::runtime_error("invalid component");
+        }
+        if (c.style == NodeStyle::aligned &&
+            (b.text != "\x01\x01" || b.formulas.size() != 2 || !b.formulas[0].display ||
+             !b.formulas[1].display || b.formulas[0].number || !b.formulas[1].number ||
+             c.indent > 1 || !a.spans.empty())) {
+            throw std::runtime_error("invalid aligned equation");
+        }
+        if (c.style == NodeStyle::code &&
+            (b.role != Role::normal || !a.spans.empty() || !b.formulas.empty())) {
+            throw std::runtime_error("invalid code block");
+        }
+        if (c.style == NodeStyle::drawing) {
+            if (b.role != Role::normal || !b.formulas.empty() || !a.spans.empty()) {
+                throw std::runtime_error("invalid drawing data");
+            }
+            (void)Drawing(b.text);
+        }
+        if (static_cast<unsigned>(b.role) > static_cast<unsigned>(Role::figure) ||
+            (b.role != Role::normal && ((!d.article && b.role < Role::tableHead) || b.level))) {
+            throw std::runtime_error("invalid role");
+        }
+        if (b.role == Role::tableHead || b.role == Role::tableRow) {
+            size_t n = std::count(b.text.begin(), b.text.end(), '|');
+            if (n < 3 || n > 17 || b.text.front() != '|' || b.text.back() != '|' ||
+                (b.role == Role::tableRow && columns != n)) {
+                throw std::runtime_error("invalid table row");
+            }
+            columns = n;
+        } else {
+            columns = 0;
+        }
+        const auto& im = b.image;
+        if (b.role == Role::figure) {
+            if (im.width <= 0 || im.height <= 0 || im.width > 8192 || im.height > 8192 ||
+                im.rgb.size() != 3ULL * im.width * im.height ||
+                (pixels += im.rgb.size()) > 8388608) {
+                throw std::runtime_error("invalid image dimensions");
+            }
+        } else if (im.width || im.height || !im.rgb.empty()) {
+            throw std::runtime_error("unexpected image");
+        }
+        total += b.text.size();
+        if (b.level < 0 || b.level > 6 || b.text.empty() || total > 8 * 1024 * 1024) {
+            throw std::runtime_error("invalid block or text limit exceeded");
+        }
+        if (static_cast<size_t>(std::count(b.text.begin(), b.text.end(), '\x01')) !=
+            b.formulas.size()) {
+            throw std::runtime_error("missing formula");
+        }
+        for (auto& f : b.formulas) {
+            if (f.display && ((b.text.size() != 1 && c.style != NodeStyle::aligned) || b.level ||
+                              b.role != Role::normal)) {
+                throw std::runtime_error("misplaced display");
+            }
+            validate_formula(f);
+        }
+        for (size_t i = 0; i < b.text.size();) {
+            auto cp = next_utf8(b.text, i);
+            if (cp != 1 && ((cp < 32) || (cp >= 127 && cp <= 159))) {
+                throw std::runtime_error("unsupported control character");
+            }
+            if (cp >= 128 && cp != 0x200b && cp != 0xad && !format_control(cp) &&
+                !coverage.contains(cp)) {
+                throw std::runtime_error("missing embedded glyph for Unicode text");
+            }
+        }
+        auto boundary = [&](int i) {
+            return size_t(i) == b.text.size() ||
+                   (static_cast<unsigned char>(b.text[i]) & 0xc0) != 0x80;
+        };
+        for (auto& span : a.spans) {
+            if (!boundary(span.start) || !boundary(span.end)) {
+                throw std::runtime_error("style splits UTF-8");
+            }
+        }
+        for (auto& link : b.links) {
+            if (!boundary(link.start) || !boundary(link.end)) {
+                throw std::runtime_error("link splits UTF-8");
+            }
+        }
     }
-    auto boundary = [&](int i) {
-      return size_t(i) == b.text.size() ||
-             (static_cast<unsigned char>(b.text[i]) & 0xc0) != 0x80;
-    };
-    for (auto &span : a.spans)
-      if (!boundary(span.start) || !boundary(span.end))
-        throw std::runtime_error("style splits UTF-8");
-    for (auto &link : b.links)
-      if (!boundary(link.start) || !boundary(link.end))
-        throw std::runtime_error("link splits UTF-8");
-  }
-  if (pending)
-    throw std::runtime_error("incomplete panel group");
-  // Resolve forward references only after collecting the complete anchor set.
-  for (const auto &b : d.blocks)
-    for (const auto &link : b.links)
-      if (!anchors.contains(link.target))
-        throw std::runtime_error("missing link target: " + link.target);
+    if (pending) {
+        throw std::runtime_error("incomplete panel group");
+    }
+    // Resolve forward references only after collecting the complete anchor set.
+    for (const auto& b : d.blocks) {
+        for (const auto& link : b.links) {
+            if (!anchors.contains(link.target)) {
+                throw std::runtime_error("missing link target: " + link.target);
+            }
+        }
+    }
 }
+
 // Choose the oldest wire format that can represent every feature.
 // The decoder reads cumulative fields using the same version thresholds.
 static int required_version(const Document& doc) {
-  std::set<unsigned> regular;
-  int version = doc.article ? 2 : 1;
-  for (const auto& font : doc.fonts) {
-    if (font.style) {
-      version = 12;
-      continue;
-    }
-    for (const auto& glyph : font.glyphs) {
-      if (!regular.insert(glyph.codepoint).second) return 13;
-    }
-  }
-  if (!doc.fonts.empty()) return std::max(version, 11);
-  if (std::ranges::any_of(doc.profiles, [](const auto& profile) {return profile.gutter != 0;}))
-    return 11;
-  for (const auto& block : doc.blocks) {
-    const auto& component = block.component;
-    if (block.appearance.firstIndent || block.appearance.color != -1) return 11;
-    if (component.style == NodeStyle::aligned) version = std::max(version, 10);
-    else if (!component.grid.empty() ||
-        (!component.command.empty() && (block.role == Role::figure ||
-        (block.role == Role::tableRow && block.text.find("|^|") != block.text.npos))))
-      version = std::max(version, 9);
-    else if (needs_links(block)) version = std::max(version,8);
-    else if (component.style == NodeStyle::code) version = std::max(version,7);
-    else if (component.style == NodeStyle::drawing ||
-             (!component.command.empty() && block.role != Role::normal))
-      version = std::max(version,6);
-    else if (!component.command.empty() || block.appearance.active())
-      version = std::max(version,5);
-  }
-  if (version >= 5) return version;
-  if (extended(doc)) return 4;
-  return has_math(doc) ? 3 : version;
-}
-std::string encode(const Document &d) {
-  validate(d);
-  std::string out = "TYPS";
-  auto put = [&](unsigned v) {
-    for (int i = 0; i < 4; i++) {
-      out.push_back(static_cast<char>(v & 255));
-      v >>= 8;
-    }
-  };
-  const int version = required_version(d);
-  put(version);
-  if (version >= 3)
-    put(d.article);
-  if (version >= 11) {
-    put(unsigned(d.fonts.size()));
-    for (auto &f : d.fonts) {
-      if (version >= 12)
-        put(f.style);
-      put(unsigned(f.name.size()));
-      out += f.name;
-      put(unsigned(f.data.size()));
-      out += f.data;
-      put(unsigned(f.glyphs.size()));
-      for (auto g : f.glyphs) {
-        put(g.codepoint);
-        put(g.gid);
-        put(g.advance);
-      }
-    }
-  }
-  put(static_cast<unsigned>(d.profiles.size()));
-  for (auto p : d.profiles) {
-    put(p.target.width);
-    put(p.target.height);
-    put(p.margin);
-    put(p.columns);
-    put(p.size);
-    if (version >= 11)
-      put(p.gutter);
-  }
-  put(static_cast<unsigned>(d.blocks.size()));
-  for (auto &b : d.blocks) {
-    put(b.level);
-    if (d.article || version >= 4)
-      put(static_cast<unsigned>(b.role));
-    put(static_cast<unsigned>(b.text.size()));
-    out += b.text;
-    if (version >= 5) {
-      auto &c = b.component;
-      auto &a = b.appearance;
-      put(unsigned(c.command.size()));
-      out += c.command;
-      put(unsigned(c.anchor.size()));
-      out += c.anchor;
-      put(unsigned(c.style));
-      put(c.indent);
-      put(a.size);
-      put(a.face);
-      put(a.inset);
-      put(unsigned(a.spans.size()));
-      for (auto span : a.spans) {
-        put(span.start);
-        put(span.end);
-        put(span.face);
-      }
-    }
-    if (version >= 8) {
-      put(unsigned(b.links.size()));
-      for (const auto &link : b.links) {
-        put(link.start);
-        put(link.end);
-        put(unsigned(link.target.size()));
-        out += link.target;
-      }
-    }
-    if (version >= 9) {
-      auto &c = b.component;
-      put(unsigned(c.grid.size()));
-      out += c.grid;
-      put(c.widthPercent);
-      put(c.captionTop);
-      put(c.panelIndex);
-      put(c.panelCount);
-      if (version >= 11) {
-        int rgba = b.appearance.color + 1;
-        put(rgba >> 16);
-        put(rgba & 65535);
-        put(b.appearance.firstIndent);
-      }
-    }
-    if (b.role == Role::figure) {
-      put(b.image.width);
-      put(b.image.height);
-      out += b.image.rgb;
-    }
-    for (auto &f : b.formulas) {
-      put(f.display);
-      put(f.number);
-      put(f.width);
-      put(f.ascent);
-      put(f.descent);
-      for (auto s : {&f.tex, &f.paths}) {
-        put(static_cast<unsigned>(s->size()));
-        out += *s;
-      }
-      if (version >= 4) {
-        put(static_cast<unsigned>(f.breaks.size()));
-        for (auto cut : f.breaks) {
-          put(cut.x);
-          put(cut.offset);
-          put(cut.penalty);
+    std::set<unsigned> regular;
+    int version = doc.article ? 2 : 1;
+    for (const auto& font : doc.fonts) {
+        if (font.style) {
+            version = 12;
+            continue;
         }
-      }
+        for (const auto& glyph : font.glyphs) {
+            if (!regular.insert(glyph.codepoint).second) {
+                return 13;
+            }
+        }
     }
-    if (out.size() > 16 * 1024 * 1024)
-      throw std::runtime_error("TYPS exceeds 16 MiB");
-  }
-  return out;
+    if (!doc.fonts.empty()) {
+        return std::max(version, 11);
+    }
+    if (std::ranges::any_of(doc.profiles,
+                            [](const auto& profile) { return profile.gutter != 0; })) {
+        return 11;
+    }
+    for (const auto& block : doc.blocks) {
+        const auto& component = block.component;
+        if (block.appearance.firstIndent || block.appearance.color != -1) {
+            return 11;
+        }
+        if (component.style == NodeStyle::aligned) {
+            version = std::max(version, 10);
+        } else if (!component.grid.empty() ||
+                   (!component.command.empty() &&
+                    (block.role == Role::figure || (block.role == Role::tableRow &&
+                                                    block.text.find("|^|") != block.text.npos)))) {
+            version = std::max(version, 9);
+        } else if (needs_links(block)) {
+            version = std::max(version, 8);
+        } else if (component.style == NodeStyle::code) {
+            version = std::max(version, 7);
+        } else if (component.style == NodeStyle::drawing ||
+                   (!component.command.empty() && block.role != Role::normal)) {
+            version = std::max(version, 6);
+        } else if (!component.command.empty() || block.appearance.active()) {
+            version = std::max(version, 5);
+        }
+    }
+    if (version >= 5) {
+        return version;
+    }
+    if (extended(doc)) {
+        return 4;
+    }
+    return has_math(doc) ? 3 : version;
 }
+
+std::string encode(const Document& d) {
+    validate(d);
+    std::string out = "TYPS";
+    auto put = [&](unsigned v) {
+        for (int i = 0; i < 4; i++) {
+            out.push_back(static_cast<char>(v & 255));
+            v >>= 8;
+        }
+    };
+    const int version = required_version(d);
+    put(version);
+    if (version >= 3) {
+        put(d.article);
+    }
+    if (version >= 11) {
+        put(unsigned(d.fonts.size()));
+        for (auto& f : d.fonts) {
+            if (version >= 12) {
+                put(f.style);
+            }
+            put(unsigned(f.name.size()));
+            out += f.name;
+            put(unsigned(f.data.size()));
+            out += f.data;
+            put(unsigned(f.glyphs.size()));
+            for (auto g : f.glyphs) {
+                put(g.codepoint);
+                put(g.gid);
+                put(g.advance);
+            }
+        }
+    }
+    put(static_cast<unsigned>(d.profiles.size()));
+    for (auto p : d.profiles) {
+        put(p.target.width);
+        put(p.target.height);
+        put(p.margin);
+        put(p.columns);
+        put(p.size);
+        if (version >= 11) {
+            put(p.gutter);
+        }
+    }
+    put(static_cast<unsigned>(d.blocks.size()));
+    for (auto& b : d.blocks) {
+        put(b.level);
+        if (d.article || version >= 4) {
+            put(static_cast<unsigned>(b.role));
+        }
+        put(static_cast<unsigned>(b.text.size()));
+        out += b.text;
+        if (version >= 5) {
+            auto& c = b.component;
+            auto& a = b.appearance;
+            put(unsigned(c.command.size()));
+            out += c.command;
+            put(unsigned(c.anchor.size()));
+            out += c.anchor;
+            put(unsigned(c.style));
+            put(c.indent);
+            put(a.size);
+            put(a.face);
+            put(a.inset);
+            put(unsigned(a.spans.size()));
+            for (auto span : a.spans) {
+                put(span.start);
+                put(span.end);
+                put(span.face);
+            }
+        }
+        if (version >= 8) {
+            put(unsigned(b.links.size()));
+            for (const auto& link : b.links) {
+                put(link.start);
+                put(link.end);
+                put(unsigned(link.target.size()));
+                out += link.target;
+            }
+        }
+        if (version >= 9) {
+            auto& c = b.component;
+            put(unsigned(c.grid.size()));
+            out += c.grid;
+            put(c.widthPercent);
+            put(c.captionTop);
+            put(c.panelIndex);
+            put(c.panelCount);
+            if (version >= 11) {
+                int rgba = b.appearance.color + 1;
+                put(rgba >> 16);
+                put(rgba & 65535);
+                put(b.appearance.firstIndent);
+            }
+        }
+        if (b.role == Role::figure) {
+            put(b.image.width);
+            put(b.image.height);
+            out += b.image.rgb;
+        }
+        for (auto& f : b.formulas) {
+            put(f.display);
+            put(f.number);
+            put(f.width);
+            put(f.ascent);
+            put(f.descent);
+            for (auto s : {&f.tex, &f.paths}) {
+                put(static_cast<unsigned>(s->size()));
+                out += *s;
+            }
+            if (version >= 4) {
+                put(static_cast<unsigned>(f.breaks.size()));
+                for (auto cut : f.breaks) {
+                    put(cut.x);
+                    put(cut.offset);
+                    put(cut.penalty);
+                }
+            }
+        }
+        if (out.size() > 16 * 1024 * 1024) {
+            throw std::runtime_error("TYPS exceeds 16 MiB");
+        }
+    }
+    return out;
+}
+
 namespace {
 class DocumentReader {
-  const std::string& s;
-  size_t pos = 4;
+    const std::string& s;
+    size_t pos = 4;
 
-  int get() {
-    if (s.size() - pos < 4)
-      throw std::runtime_error("truncated TYPS");
-    unsigned v = 0;
-    for (int i = 0; i < 4; i++)
-      v |= static_cast<unsigned>(static_cast<unsigned char>(s[pos++]))
-           << (8 * i);
-    if (v > 8388608)
-      throw std::runtime_error("oversized field");
-    return static_cast<int>(v);
-
-  }
-  std::string read_bytes(size_t length,const char* error) {
-    if(length>s.size()-pos) throw std::runtime_error(error);
-    auto value=s.substr(pos,length);
-    pos+=length;
-    return value;
-  }
-  std::string field(size_t limit=97,const char* error="bad component string") {
-    const size_t length=get();
-    if(length>limit) throw std::runtime_error(error);
-    return read_bytes(length,error);
-  }
-  void read_fonts(Document& d,int version) {
-    int fonts = get();
-    if (fonts > 16)
-      throw std::runtime_error("too many fonts");
-    while (fonts--) {
-      FontResource f;
-      if (version >= 12)
-        f.style = get();
-      f.name = field(128,"invalid font extent");
-      f.data = field(8388608,"invalid font extent");
-      int count = get();
-      if (count > 65534)
-        throw std::runtime_error("too many glyphs");
-      while (count-- > 0)
-        f.glyphs.push_back({unsigned(get()), unsigned(get()), get()});
-      d.fonts.push_back(std::move(f));
-    }
-  }
-  void read_component(Block& b,int version) {
-      auto &a = b.appearance;
-      b.component = {field(), field(), static_cast<NodeStyle>(get()), get()};
-      if (version < 10 && b.component.style == NodeStyle::aligned)
-        throw std::runtime_error("unsupported aligned equation");
-      if (version < 8 && needs_links(b))
-        throw std::runtime_error("unsupported anchor");
-      if (version < 7 && b.component.style == NodeStyle::code)
-        throw std::runtime_error("unsupported code node");
-      if (version < 6 &&
-          (b.component.style == NodeStyle::drawing ||
-           (!b.component.command.empty() && b.role != Role::normal)))
-        throw std::runtime_error("unsupported v5 component");
-      a.size = get();
-      a.face = get();
-      a.inset = get();
-      int n = get();
-      if (n > 65536)
-        throw std::runtime_error("too many inline styles");
-      while (n-- > 0)
-        a.spans.push_back({get(), get(), get()});
-      if (version >= 8) {
-        int count = get();
-        if (count > 65536)
-          throw std::runtime_error("too many links");
-        while (count-- > 0)
-          b.links.push_back({get(), get(), field()});
-      }
-      if (version >= 9) {
-        auto &c = b.component;
-        c.grid = field();
-        c.widthPercent = get();
-        c.captionTop = get();
-        c.panelIndex = get();
-        c.panelCount = get();
-        if (version >= 11) {
-          int hi = get(), lo = get();
-          if (hi > 256 || lo > 65535)
-            throw std::runtime_error("invalid text color");
-          a.color = hi * 65536 + lo - 1;
-          a.firstIndent = get();
+    int get() {
+        if (s.size() - pos < 4) {
+            throw std::runtime_error("truncated TYPS");
         }
-      } else if (b.role == Role::figure && !b.component.command.empty())
-        throw std::runtime_error("unsupported figure component");
-  }
-  Formula read_formula(int version) {
-          Formula f{get(), get(), get(), get(), get()};
-          for (auto field : {&f.tex, &f.paths}) {
+        unsigned v = 0;
+        for (int i = 0; i < 4; i++) {
+            v |= static_cast<unsigned>(static_cast<unsigned char>(s[pos++])) << (8 * i);
+        }
+        if (v > 8388608) {
+            throw std::runtime_error("oversized field");
+        }
+        return static_cast<int>(v);
+    }
+
+    std::string read_bytes(size_t length, const char* error) {
+        if (length > s.size() - pos) {
+            throw std::runtime_error(error);
+        }
+        auto value = s.substr(pos, length);
+        pos += length;
+        return value;
+    }
+
+    std::string field(size_t limit = 97, const char* error = "bad component string") {
+        const size_t length = get();
+        if (length > limit) {
+            throw std::runtime_error(error);
+        }
+        return read_bytes(length, error);
+    }
+
+    void read_fonts(Document& d, int version) {
+        int fonts = get();
+        if (fonts > 16) {
+            throw std::runtime_error("too many fonts");
+        }
+        while (fonts--) {
+            FontResource f;
+            if (version >= 12) {
+                f.style = get();
+            }
+            f.name = field(128, "invalid font extent");
+            f.data = field(8388608, "invalid font extent");
+            int count = get();
+            if (count > 65534) {
+                throw std::runtime_error("too many glyphs");
+            }
+            while (count-- > 0) {
+                f.glyphs.push_back({unsigned(get()), unsigned(get()), get()});
+            }
+            d.fonts.push_back(std::move(f));
+        }
+    }
+
+    void read_component(Block& b, int version) {
+        auto& a = b.appearance;
+        b.component = {field(), field(), static_cast<NodeStyle>(get()), get()};
+        if (version < 10 && b.component.style == NodeStyle::aligned) {
+            throw std::runtime_error("unsupported aligned equation");
+        }
+        if (version < 8 && needs_links(b)) {
+            throw std::runtime_error("unsupported anchor");
+        }
+        if (version < 7 && b.component.style == NodeStyle::code) {
+            throw std::runtime_error("unsupported code node");
+        }
+        if (version < 6 && (b.component.style == NodeStyle::drawing ||
+                            (!b.component.command.empty() && b.role != Role::normal))) {
+            throw std::runtime_error("unsupported v5 component");
+        }
+        a.size = get();
+        a.face = get();
+        a.inset = get();
+        int n = get();
+        if (n > 65536) {
+            throw std::runtime_error("too many inline styles");
+        }
+        while (n-- > 0) {
+            a.spans.push_back({get(), get(), get()});
+        }
+        if (version >= 8) {
+            int count = get();
+            if (count > 65536) {
+                throw std::runtime_error("too many links");
+            }
+            while (count-- > 0) {
+                b.links.push_back({get(), get(), field()});
+            }
+        }
+        if (version >= 9) {
+            auto& c = b.component;
+            c.grid = field();
+            c.widthPercent = get();
+            c.captionTop = get();
+            c.panelIndex = get();
+            c.panelCount = get();
+            if (version >= 11) {
+                int hi = get();
+                int lo = get();
+                if (hi > 256 || lo > 65535) {
+                    throw std::runtime_error("invalid text color");
+                }
+                a.color = hi * 65536 + lo - 1;
+                a.firstIndent = get();
+            }
+        } else if (b.role == Role::figure && !b.component.command.empty()) {
+            throw std::runtime_error("unsupported figure component");
+        }
+    }
+
+    Formula read_formula(int version) {
+        Formula f{get(), get(), get(), get(), get()};
+        for (auto field : {&f.tex, &f.paths}) {
             *field = read_bytes(get(), "truncated formula");
-          }
-          if (version >= 4) {
+        }
+        if (version >= 4) {
             int cuts = get();
-            if (cuts > 8192)
-              throw std::runtime_error("excessive break count");
-            while (cuts--)
-              f.breaks.push_back({get(), get(), get()});
-          }
-    return f;
-  }
-public:
-  explicit DocumentReader(const std::string& bytes):s(bytes){}
-  Document read() {
-  int version = s.starts_with("TYPS") ? get() : 0;
-  if (version < 1 || version > 13)
-    throw std::runtime_error("unsupported TYPS file");
-  Document d;
-  d.article = version == 2;
-  if (version >= 3) {
-    int flag = get();
-    if (flag > 1)
-      throw std::runtime_error("invalid article flag");
-    d.article = flag != 0;
-  }
-  if(version>=11) read_fonts(d,version);
-  int n = get();
-  if (n > 256)
-    throw std::runtime_error("too many profiles");
-  while (n--)
-    d.profiles.push_back(
-        {{get(), get()}, get(), get(), get(), version >= 11 ? get() : 0});
-  n = get();
-  if (n > 100000)
-    throw std::runtime_error("too many blocks");
-  while (n--) {
-    int level = get();
-    auto role =
-        (d.article || version >= 4) ? static_cast<Role>(get()) : Role::normal;
-    d.blocks.push_back({level,read_bytes(get(),"truncated block"),role});
-    auto& block=d.blocks.back();
-    if (version >= 5) read_component(block,version);
-    if (role >= Role::tableHead && version < 4)
-      throw std::runtime_error("unsupported role");
-    if (role == Role::figure) {
-      int w = get(), h = get();
-      auto count = 3ULL * w * h;
-      if (count > 8388608) throw std::runtime_error("truncated raster");
-      block.image = {w,h,read_bytes(count,"truncated raster")};
+            if (cuts > 8192) {
+                throw std::runtime_error("excessive break count");
+            }
+            while (cuts--) {
+                f.breaks.push_back({get(), get(), get()});
+            }
+        }
+        return f;
     }
-    if (version >= 3) {
-      for (char c : block.text)
-        if (c == 1) block.formulas.push_back(read_formula(version));
+
+  public:
+    explicit DocumentReader(const std::string& bytes) : s(bytes) {}
+
+    Document read() {
+        int version = s.starts_with("TYPS") ? get() : 0;
+        if (version < 1 || version > 13) {
+            throw std::runtime_error("unsupported TYPS file");
+        }
+        Document d;
+        d.article = version == 2;
+        if (version >= 3) {
+            int flag = get();
+            if (flag > 1) {
+                throw std::runtime_error("invalid article flag");
+            }
+            d.article = flag != 0;
+        }
+        if (version >= 11) {
+            read_fonts(d, version);
+        }
+        int n = get();
+        if (n > 256) {
+            throw std::runtime_error("too many profiles");
+        }
+        while (n--) {
+            d.profiles.push_back({{get(), get()}, get(), get(), get(), version >= 11 ? get() : 0});
+        }
+        n = get();
+        if (n > 100000) {
+            throw std::runtime_error("too many blocks");
+        }
+        while (n--) {
+            int level = get();
+            auto role = (d.article || version >= 4) ? static_cast<Role>(get()) : Role::normal;
+            d.blocks.push_back({level, read_bytes(get(), "truncated block"), role});
+            auto& block = d.blocks.back();
+            if (version >= 5) {
+                read_component(block, version);
+            }
+            if (role >= Role::tableHead && version < 4) {
+                throw std::runtime_error("unsupported role");
+            }
+            if (role == Role::figure) {
+                int w = get();
+                int h = get();
+                auto count = 3ULL * w * h;
+                if (count > 8388608) {
+                    throw std::runtime_error("truncated raster");
+                }
+                block.image = {w, h, read_bytes(count, "truncated raster")};
+            }
+            if (version >= 3) {
+                for (char c : block.text) {
+                    if (c == 1) {
+                        block.formulas.push_back(read_formula(version));
+                    }
+                }
+            }
+        }
+        if (pos != s.size()) {
+            throw std::runtime_error("trailing data");
+        }
+        validate(d);
+        return d;
     }
-  }
-  if (pos != s.size())
-    throw std::runtime_error("trailing data");
-  validate(d);
-  return d;
-}
 };
 } // namespace
+
 Document decode(const std::string& bytes) {
-  return DocumentReader(bytes).read();
+    return DocumentReader(bytes).read();
 }
 } // namespace typiset
