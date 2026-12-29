@@ -1,3 +1,4 @@
+@import stats
 @article
 @set theorem label=Result
 # Bounds on Frame Time

@@ -1,0 +1,12 @@
+One phrase, three
+faces
+1   Regular
+Reading between the lines
+2   Bold
+Reading between the lines
+3   Italic
+Reading between the lines
+The upright samples share a variable CFF2
+source. Compare the stems of the letter R, then
+look at the italic g.
+1

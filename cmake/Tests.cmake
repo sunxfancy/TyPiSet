@@ -3,6 +3,7 @@ set(sample "${PROJECT_SOURCE_DIR}/examples")
 set(TYPISET_CFF_FONTS "" CACHE PATH "Directory with the Adobe CFF sample fonts")
 set(TYPISET_SCRIPT_FONTS "" CACHE PATH "Directory with the Noto script sample fonts")
 set(TYPISET_TEST_FONT "" CACHE FILEPATH "Optional TrueType font for Chinese tests")
+find_package(Python3 COMPONENTS Interpreter QUIET)
 
 add_executable(typiset_tests tests/pipeline.cpp tests/unicode.cpp)
 target_link_libraries(typiset_tests PRIVATE typiset_compiler zeroerr harfbuzz)
@@ -10,6 +11,22 @@ target_compile_definitions(typiset_tests PRIVATE TYPISET_EXAMPLES="${sample}")
 if(MSVC)
   target_compile_options(typiset_tests PRIVATE /utf-8)
 endif()
+
+# Compare extracted PDF text with tests/golden/<stem>.txt when a golden exists.
+function(typiset_test_extract pdf fixture)
+  if(NOT Python3_Interpreter_FOUND)
+    return()
+  endif()
+  get_filename_component(stem "${pdf}" NAME_WE)
+  if(NOT EXISTS "${PROJECT_SOURCE_DIR}/tests/golden/${stem}.txt")
+    return()
+  endif()
+  add_test(NAME extract_${stem} COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/pdf_extract.py"
+    "${CMAKE_CURRENT_BINARY_DIR}/${pdf}")
+  set_tests_properties(extract_${stem} PROPERTIES
+    FIXTURES_REQUIRED "${fixture}" SKIP_RETURN_CODE 77)
+endfunction()
 
 # Compile once per document. The fixture also works with filtered or parallel runs.
 function(typiset_test_document name phone)
@@ -24,6 +41,7 @@ function(typiset_test_document name phone)
     add_test(NAME ${name}_${size} COMMAND typiset export
       "${name}.typs" "${name}-${size}.pdf" --target ${size} --format pdf)
     set_tests_properties(${name}_${size} PROPERTIES FIXTURES_REQUIRED ${name})
+    typiset_test_extract("${name}-${size}.pdf" ${name})
   endforeach()
 endfunction()
 
@@ -64,7 +82,7 @@ foreach(name IN ITEMS engineering methods lab)
 endforeach()
 typiset_test_document(linked 280x540 --style "${sample}/linked.scss" --bib "${sample}/references.bib")
 typiset_test_document(citations 280x540 --bib "${sample}/references.bib")
-typiset_test_document(domains 280x540 --package "${sample}/stats.js" --style "${sample}/domains.scss")
+typiset_test_document(domains 280x540 --package "${sample}/stats.mjs" --style "${sample}/domains.scss")
 typiset_test_document(math 320x600 --script "${sample}/math.js")
 add_test(NAME compile_series COMMAND typiset build "${sample}/series.md" series.typs)
 
@@ -83,4 +101,5 @@ foreach(size IN ITEMS 595x842 320x600)
   add_test(NAME export_${size} COMMAND typiset export paper.typs
            ${size}.pdf --target ${size} --format pdf)
   set_tests_properties(export_${size} PROPERTIES FIXTURES_REQUIRED paper)
+  typiset_test_extract("${size}.pdf" paper)
 endforeach()

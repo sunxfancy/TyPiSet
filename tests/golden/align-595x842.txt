@@ -1,0 +1,17 @@
+Constant Acceleration
+Mechanics Notes
+1   Motion in one dimension
+In System 1, velocity changes at a constant rate. Integrating Equation 1 gives Equation 2.
+System 1. Equations of motion
+(1)
+(2)
+(3)
+2   From rest
+Setting 
+ and 
+ gives a simpler pair of equations.
+System 2. Initial conditions at the origin
+(4)
+(5)
+By Equation 5, doubling the elapsed time multiplies the displacement by four.
+1

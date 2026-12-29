@@ -308,11 +308,19 @@ TEST_CASE("package scoping, numbering, errors") {
   CHECK(d.blocks.at(6).text == "Lemma 2.1.");
   CHECK(d.blocks.at(8).text == "Proof.");
   std::vector<PackageSource> pkg = {
-      {"test.js",
-       R"(typiset.package('other',{lemma:{parse:({body},n)=>[n.text(body)]}}))"}};
-  CHECK(compile("@other.lemma\n  Yes", "", {}, {}, pkg).blocks.at(0).text ==
-        "Yes");
-  CHECK(rejects([&] { compile("@lemma\n  No", "", {}, {}, pkg); }));
+      {"other.mjs",
+       R"(export default {lemma:{parse:({body},n)=>[n.text(body)]}})"}};
+  CHECK(compile("@import other\n@other.lemma\n  Yes", "", {}, {}, pkg)
+            .blocks.at(0)
+            .text == "Yes");
+  CHECK(compile("@lemma\n  No", "", {}, {}, pkg).blocks.at(0).text ==
+        "Lemma 1.");
+  CHECK(rejects(
+      [&] { compile("@import other\n@lemma\n  No", "", {}, {}, pkg); }));
+  CHECK(rejects([&] {
+    compile("@other.lemma\n  Yes", "", {}, {},
+            {{"other.js", "export default {lemma:{parse:({body},n)=>[n.text(body)]}}"}});
+  }));
   CHECK(rejects([] { compile("@lemma #x\n  A\n@proof #x\n  B"); }));
   CHECK(rejects([] { compile("See [#missing]"); }));
   CHECK(rejects([] { compile("<note>\nA\n</other>"); }));
@@ -343,11 +351,25 @@ TEST_CASE("module imports are explicit, local and alias aware") {
   CHECK(rejects([] { compile("@import statistics\n@summary 1,,3"); }));
   CHECK(rejects([] { compile("@import statistics\n@summary 1"); }));
 }
+TEST_CASE("packages load on import") {
+  std::vector<PackageSource> broken = {{"broken.mjs", "throw Error('unused')"}};
+  CHECK(compile("Text", "", {}, {}, broken).blocks.at(0).text == "Text");
+  CHECK(rejects([&] { compile("@import broken\nText", "", {}, {}, broken); }));
+  std::vector<PackageSource> styled = {
+      {"hooky.mjs",
+       R"(export const styles = {paint(){return {'margin-left':'12pt'};}};
+export default {note:{parse:({title},n)=>[n.text(title)]}})"}};
+  Stylesheet sheet;
+  sheet.css = "p { typiset-js: paint; }";
+  CHECK(rejects([&] { compile("Plain.", "", sheet, {}, styled); }));
+  auto painted = compile("@import hooky\nPlain.", "", sheet, {}, styled);
+  CHECK(painted.blocks.at(0).appearance.inset == 12);
+}
 TEST_CASE("custom module boundaries are explicit") {
   std::vector<PackageSource> pkg = {
-      {"data.js", R"(typiset.module('demo',()=>({raw:{
+      {"demo.mjs", R"(export default {raw:{
  document:true,parse:({form,body},n)=>[n.text(form+' '+body.trim().replaceAll('\n','|'))]
- }})))"}};
+ }})"}};
   auto read = [&](std::string source) {
     return compile("@import demo\n" + source, "", {}, {}, pkg);
   };

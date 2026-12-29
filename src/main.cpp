@@ -107,8 +107,12 @@ int main(int argc, char **args) try {
         boldFonts.emplace_back(argv[i + 1]);
       else if (flag == "--font-italic")
         italicFonts.emplace_back(argv[i + 1]);
-      else if (flag == "--package")
-        packages.push_back({path_utf8(argv[i + 1]), read(argv[i + 1])});
+      else if (flag == "--package") {
+        auto name = path_utf8(argv[i + 1]);
+        if (!name.ends_with(".mjs"))
+          throw std::runtime_error(name + ": expected a .mjs package");
+        packages.push_back({std::move(name), read(argv[i + 1])});
+      }
       else if (flag == "--bib")
         packages.push_back({path_utf8(argv[i + 1]), read(argv[i + 1]), true});
       else if (flag == "--style" && !style)
@@ -149,7 +153,7 @@ int main(int argc, char **args) try {
 #ifndef TYPISET_READER_ONLY
     std::cerr << "typiset build INPUT.md OUTPUT.typs [--font face.ttf] "
                  "[--font-bold bold.ttf] [--font-italic italic.ttf] "
-                 "[--package parser.js] "
+                 "[--package parser.mjs] "
                  "[--bib references.bib] "
                  "[--script build.js] "
                  "[--style FILE.scss|FILE.sass]\n";

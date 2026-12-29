@@ -22,7 +22,7 @@ typiset export outlines.typs outlines.pdf --target 300x640 --format pdf
 - 支持 OpenType 内的 CFF1 和可变 CFF2。编译器固定字重并提取子集，将三次曲线近似为 TrueType 二次曲线，保留字形编号、字宽与 OpenType 布局表。转换不保留原有提示指令。独立阅读器无需原字体。
 - 对常见组合附标、连字序列、变体选择符、旗帜和 ZWJ 序列，按指定样式、常规字体的顺序优先寻找整簇覆盖。没有完整覆盖时再逐字符回退。重叠的常规字体映射使用 TYPS v13。分簇覆盖常见场景，尚未验证完整 Unicode 一致性，不保证彩色表情或所有变体字形。
 - 使用 `cmake -P tests/fonts.cmake` 准备样例字体，将路径中的 `fonts/` 改为 `test-fonts/`。配置时添加 `-DTYPISET_CFF_FONTS=test-fonts` 可验证 CFF1、CFF2 和整簇回退。
-- PDF 通过 ToUnicode 记录连字，通过 ActualText 记录双向行。使用 PyMuPDF 1.26.7 执行 `python tests/pdf_extract.py build/scripts-595x842.pdf build/scripts-300x640.pdf` 校验全文。忽略 ActualText 的提取器（如本次测试的 pypdf）仍可能误排双向文字或输出多余字符。部分阅读器对整行逻辑文本的选区可能偏窄。
+- PDF 通过 ToUnicode 记录连字，通过 ActualText 记录双向行。使用 PyMuPDF 1.26.7 执行 `python tests/pdf_extract.py --from-dir build`，提取每份 PDF 并与 `tests/golden/<name>.txt` 比较。传入 `--update` 可重写这些基准文件。忽略 ActualText 的提取器（如本次测试的 pypdf）仍可能误排双向文字或输出多余字符。部分阅读器对整行逻辑文本的选区可能偏窄。
 
 ## 多语种塑形与双向排版
 
@@ -312,13 +312,13 @@ typiset export methods.typs methods.pdf --target 595x842 --format pdf
 - **tables** 首行为表头，支持竖线、制表符或简单逗号分隔，不解析带引号的 CSV。支持 2 至 16 列。首列之后的简单文本单元格右对齐。可跨页，单行不拆分，续页重复表头。支持行内公式。用 `table > thead` 和 `table > tr` 设置表头和正文的字号。
 - **charts** 单系列分类图支持每行一个 `Small: 12`，也可直接读取同一文档前面表格的两列，列名须精确匹配。按输入顺序等距排列，最多 12 个点，折线至少两个点。支持负数和包含零的自动刻度。柱状图和折线图共享编号。
 - **flow** 用箭头描述路径，同名节点自动合并，问号结尾生成判断菱形。箭头后用冒号分隔分支名与节点。支持最多 10 层、每层 4 个节点、48 条边的有向无环图。连线需连接相邻层。建议使用短标签，密集图可能出现交叉。
-- **阅读器** 使用 TYPS v6 保存包生成的表格和绘图，仍可读取旧文件。每张图整体分页，包含矢量图形和可选中文字。标签过长时可能无法适应窄页。自定义解析器可返回 `node.row(cells, header)` 和 `node.drawing(width, height, primitives)`，参见 [charts.js](packages/charts.js) 与 [flow.js](packages/flow.js)。
+- **阅读器** 使用 TYPS v6 保存包生成的表格和绘图，仍可读取旧文件。每张图整体分页，包含矢量图形和可选中文字。标签过长时可能无法适应窄页。自定义解析器可返回 `node.row(cells, header)` 和 `node.drawing(width, height, primitives)`，参见 [charts.mjs](packages/charts.mjs) 与 [flow.mjs](packages/flow.mjs)。
 
 ## 导入领域语言
 
 [实验报告](examples/lab.md) · [样式](examples/lab.scss) · [整份文件示例](examples/series.md)
 
-导入放在所有内容之前，包括 `@article`。普通导入可使用包名限定的命令及无冲突的短命令。设置别名后仅通过别名调用。导入只影响当前编译，重复导入和命名空间冲突会报错。academic 和 algorithms 仍默认启用。
+导入放在所有内容之前，包括 `@article`。普通导入可使用包名限定的命令及无冲突的短命令。设置别名后仅通过别名调用。导入只影响当前编译，重复导入和命名空间冲突会报错。编译器先登记包名，文档导入时再加载对应模块。academic 和 algorithms 仍默认启用。
 
 ```md
 @import chemistry as chem
@@ -356,14 +356,14 @@ typiset build examples/series.md series.typs
 
 正文按文本传入，不递归执行其中的命令。返回的节点继续参与样式匹配和引用解析。普通段落不会隐式切换语言。
 
-- [chemistry](packages/chemistry.js) 检查中性反应式的原子守恒，支持整数系数、括号、物态 (s)、(l)、(g)、(aq) 和箭头 ->、<->。离子写法见专业学术表达，暂不自动配平。
-- [units](packages/units.js) 对支持的单位按从左到右的乘除顺序换算，幂可写 m3 或 m^3。前缀支持 G、M、k、c、m、u、n。暂不支持有偏移量的单位，最多显示 12 位有效数字。
-- [statistics](packages/statistics.js) 接受 2 至 100000 个逗号或空白分隔的数字，输出均值、样本标准差（分母 n−1）、中位数和范围，保留至多六位有效数字。反应式和单位换算在块内每行一条。
+- [chemistry](packages/chemistry.mjs) 检查中性反应式的原子守恒，支持整数系数、括号、物态 (s)、(l)、(g)、(aq) 和箭头 ->、<->。离子写法见专业学术表达，暂不自动配平。
+- [units](packages/units.mjs) 对支持的单位按从左到右的乘除顺序换算，幂可写 m3 或 m^3。前缀支持 G、M、k、c、m、u、n。暂不支持有偏移量的单位，最多显示 12 位有效数字。
+- [statistics](packages/statistics.mjs) 接受 2 至 100000 个逗号或空白分隔的数字，输出均值、样本标准差（分母 n−1）、中位数和范围，保留至多六位有效数字。反应式和单位换算在块内每行一条。
 
-要添加自己的语言，将以下可信模块保存为 notes.js，构建时传入 `--package notes.js`。文档开头写 `@import notes`，即可使用 `@note Hello`。导入只查找已注册的名称，不从 Markdown 指定的路径读取或执行代码。原有 `typiset.package` 仍直接注册命令。
+要添加自己的语言，将以下可信 ES 模块保存为 notes.mjs，构建时传入 `--package notes.mjs`。文档开头写 `@import notes`，即可使用 `@note Hello`。包名取自文件名。导入只查找已注册的名称，不从 Markdown 指定的路径读取或执行代码。`--package` 只登记名称，模块在 `@import` 之后才执行。包还可以导出 `styles` 对象来注册样式回调。`--script` 仍是普通脚本，可以继续调用 `typiset.package` 直接注册命令。
 
 ```js
-typiset.module('notes', () => ({
+export default {
   note: {
     document: true,
     parse({form, title, body}, node) {
@@ -371,12 +371,12 @@ typiset.module('notes', () => ({
       return text.trim().split(/\r?\n/).filter(s => s.trim()).map(s => node.text(s.trim()));
     }
   }
-}));
+};
 ```
 
 ## 文档元素与学术扩展包
 
-Markdown、内嵌 XML 元素和包输出在编译期共用一棵以 `document` 为根的元素树。公式内使用 TeX 数学语法，正文使用原生命令。[论文示例](examples/domains.md) · [样式表](examples/domains.scss) · [解析器与样式回调](examples/stats.js)
+Markdown、内嵌 XML 元素和包输出在编译期共用一棵以 `document` 为根的元素树。公式内使用 TeX 数学语法，正文使用原生命令。[论文示例](examples/domains.md) · [样式表](examples/domains.scss) · [解析器与样式回调](examples/stats.mjs)
 
 ```md
 ## Method {#method}
@@ -401,7 +401,7 @@ note.practical { typiset-js: callout; }
 ```
 
 ```sh
-typiset build examples/domains.md domains.typs --package examples/stats.js --style examples/domains.scss
+typiset build examples/domains.md domains.typs --package examples/stats.mjs --style examples/domains.scss
 typiset export domains.typs domains.pdf --target 595x842 --format pdf
 ```
 
@@ -409,9 +409,9 @@ typiset export domains.typs domains.pdf --target 595x842 --format pdf
 
 - 用 `#bound` 或 `theorem[ref="bound"]` 定位目标，用 `ref[target="bound"]` 选中 `[#bound]` 或 `<ref target="bound"/>` 生成的引用文字。对于 `[@paper]`，正文引用用 `ref[target="paper"]`，文末条目用 `reference[ref="paper"]`。
 - 目前实现 XML 子集。容器的起止标签各占一行，属性值加引号。独占一行的成对标签视为块，句内支持一层成对标签。块文本支持整数磅的 font-size（6–72pt）和 margin-left（0–256pt，最多栏宽三分之一）。行内和块文本均支持 font-weight（normal 或 bold）与 font-style（normal 或 italic），同一处只用一种字形。表格和图片保留专用布局。暂不支持完整 XML、浏览器 CSS 或通用 LaTeX 导入。
-- 用 `typiset.style('callout', fn)` 注册同步回调，接收 tag、attrs、index、ordinal 和 text，返回属性对象。样式只指定回调名。仅加载可信包和样式表。
+- 包的 `styles` 导出，或脚本中的 `typiset.style('callout', fn)`，注册同步回调，接收 tag、attrs、index、ordinal 和 text，返回属性对象。包样式在文档导入该包时注册。样式只指定回调名。仅加载可信包和样式表。
 - 内置 theorem、lemma、proposition、corollary、definition、example、assumption、proof、remark 和 algorithm。前四种默认按节共享编号。命令前可写 `@set theorem label=Result scope=document`，另可设置 counter（名称或 false）、style（text 或 emphasis）。正文缩进两空格。算法使用可选的输入输出字段和缩进伪代码。
-- 可重复使用 `--package` 加载解析器。用 `typiset.package('stats', {sample: {parse(input, node) { return [node.text(input.body)] }}})` 注册。输入包含 title、body、line、config、number、reference 和 anchor。同步返回由 text、heading、emphasis、step 或 equation 节点组成的非空数组。可用 `@stats.sample` 或无歧义的简称。`--script` 可调用 `typiset.configure`，最终须返回 Markdown 字符串。
+- 可重复使用 `--package` 加载 `.mjs` 解析模块。默认导出命令表，例如 `export default {sample: {parse(input, node) { return [node.text(input.body)] }}}`。输入包含 title、body、line、config、number、reference 和 anchor。同步返回由 text、heading、emphasis、step 或 equation 节点组成的非空数组。先导入该包，再用 `@stats.sample` 或无歧义的简称。`--script` 可调用 `typiset.configure`，最终须返回 Markdown 字符串。
 - TYPS v5 在 v4 块文本后增加命令、锚点、节点类型、缩进、字号、字形、左边距和行内字形区间。未使用组件及元素样式的文档沿用旧格式。阅读器无需执行 JS 或匹配选择器。
 
 ## 期刊论文

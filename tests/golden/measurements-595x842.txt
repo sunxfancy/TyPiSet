@@ -1,0 +1,29 @@
+Measuring a Voltage Reference
+Instrumentation Notes
+1   Readings
+The two notations in Measurement 1 describe the same voltage and absolute uncertainty. The final
+zero in the reading is significant.
+Measurement 1. Reference voltage
+Measurement 2. Load current
+2   Range checks
+The sweep below uses illustrative data. Each row reports the indicated voltage and its absolute
+uncertainty.
+Table 1. Range sweep
+Range
+Voltage (V)
+Error (V)
+Low
+0.9952
+0.0004
+Mid
+5.013
+0.003
+High
+12.340
+0.015
+Max
+100.02
+0.12
+The current in Measurement 2 can also be expressed in milliamperes.
+Conversion 1
+1

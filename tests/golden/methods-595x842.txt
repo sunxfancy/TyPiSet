@@ -1,0 +1,70 @@
+Choosing a Batch Size
+Systems Lab    /    Methods Note
+Abstract.  We compare four batch sizes using illustrative measurements. The latency budget is 15 ms
+per batch.
+1   Selection rule
+We keep the fastest configuration that meets the latency budget. See Table 1 for the measured values.
+Algorithm 1. Select a configuration
+Input: runs, budget
+Output: best feasible run
+1.  best = none
+2.  for run in runs
+3.  if run.latency <= budget
+4.  best = faster(best, run)
+5.  return best
+Table 1. Benchmark results
+Batch
+Time (ms)
+Items/s
+8
+5
+1600
+16
+8
+2000
+32
+12
+2667
+64
+24
+2667
+Chart 1. Throughput by batch size (items/s)
+0
+1000
+2000
+3000
+1600
+8
+2000
+16
+2667
+32
+2667
+64
+1
+2   Latency and decision
+Throughput levels off in Chart 1. The largest batch doubles latency without increasing throughput.
+Chart 2. Latency by batch size (ms)
+0
+10
+20
+30
+5
+8
+8
+16
+12
+32
+24
+64
+Flow 1. Screening a run
+Yes
+No
+Measure
+In budget?
+Compare speed
+Reject run
+Record result
+3   Result
+Applying Algorithm 1 to Table 1 selects a batch of 32. At 12 ms it retains 3 ms of headroom.
+2

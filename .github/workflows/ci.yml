@@ -11,19 +11,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pymupdf==1.26.7
       - run: cmake -P tests/fonts.cmake
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTYPISET_TEST_FONT=test-fonts/NotoSerifSC.ttf -DTYPISET_SCRIPT_FONTS=test-fonts -DTYPISET_CFF_FONTS=test-fonts
       - run: cmake --build build --config Release --parallel 4
       - run: ctest --test-dir build -C Release --output-on-failure
       - run: cmake -P examples/render.cmake
-      - uses: actions/setup-python@v5
-        if: runner.os == 'Linux'
-        with:
-          python-version: "3.12"
-      - if: runner.os == 'Linux'
-        run: |
-          python -m pip install pymupdf==1.26.7
-          python tests/pdf_extract.py build/scripts-595x842.pdf build/scripts-300x640.pdf
+      - run: python tests/pdf_extract.py --from-dir build --from-dir build-examples
       - run: cmake -S . -B build-reader -DTYPISET_READER_ONLY=ON -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build-reader --config Release --parallel 4
       - shell: bash

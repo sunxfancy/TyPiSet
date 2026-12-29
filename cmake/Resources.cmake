@@ -1,36 +1,50 @@
 # Keep the large intermediate strings local to each generator.
 function(typiset_embed_scripts)
-  # Load the runtime first. Built-in packages register against that API.
-  set(MATH_API "")
+  # Each file is a separate ES module. The compiler loads them by name.
   set(modules
-    tools/math-api.js
-    tools/tree.js
-    tools/dsl.js
-    packages/academic.js
-    packages/algorithms.js
-    packages/chemistry.js
-    packages/units.js
-    packages/statistics.js
-    packages/tables.js
-    packages/charts.js
-    packages/flow.js
-    packages/circuit.js
-    packages/sequence.js
-    packages/gantt.js
-    packages/plot.js
-    packages/listings.js
-    packages/refs.js
-    packages/bibliography.js
-    packages/citations.js
-    packages/figures.js
-    packages/align.js
+    tools/math-api.mjs
+    tools/tree.mjs
+    tools/dsl.mjs
+    packages/index.mjs
+    packages/academic.mjs
+    packages/algorithms.mjs
+    packages/chemistry.mjs
+    packages/units.mjs
+    packages/statistics.mjs
+    packages/tables.mjs
+    packages/charts.mjs
+    packages/flow.mjs
+    packages/circuit.mjs
+    packages/sequence.mjs
+    packages/gantt.mjs
+    packages/plot.mjs
+    packages/listings.mjs
+    packages/refs.mjs
+    packages/bibliography.mjs
+    packages/citations.mjs
+    packages/figures.mjs
+    packages/align.mjs
   )
+  set(entries "")
   foreach(module IN LISTS modules)
-    file(READ "${module}" code)
-    string(APPEND MATH_API "${code}\n)TYPISET\" R\"TYPISET(")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${module}")
+    set(path "${PROJECT_SOURCE_DIR}/${module}")
+    file(READ "${path}" code)
+    string(APPEND entries
+      "  {\"typiset:/${module}\", R\"TYPISET(${code})TYPISET\"},\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
   endforeach()
-  configure_file(src/math-api.hpp.in generated/math-api.hpp @ONLY)
+  set(header
+    "#pragma once\nstruct EmbeddedScript {\n  const char *name;\n  const char *source;\n};\ninline constexpr EmbeddedScript embedded_scripts[] = {\n${entries}};\n")
+  set(output "${CMAKE_CURRENT_BINARY_DIR}/generated/scripts.hpp")
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  if(EXISTS "${output}")
+    file(READ "${output}" previous)
+  else()
+    set(previous "")
+  endif()
+  if(NOT previous STREQUAL header)
+    file(WRITE "${output}" "${header}")
+  endif()
 endfunction()
 
 function(typiset_embed_fonts)

@@ -1,0 +1,46 @@
+Reading a Search Algorithm
+Methods Notes
+Abstract.  A sorted list supports a compact search procedure. This note connects the proof, the
+pseudocode and a small comparison chart.
+1   A guide to the argument
+Knuth (1984) describes literate programming. Here the reader can move directly from the claims in
+Theorems 1.1-1.3 to Algorithm 1 and Chart 1.
+Theorem 1.1 (Order).
+If the middle element is less than the key, every element to its left is also less than the key.
+Theorem 1.2 (Progress).
+Each comparison leaves at most half of the array elements in the active interval.
+Theorem 1.3 (Termination).
+Repeated applications of Theorem 1.2 eventually leave an empty interval at the insertion index.
+2   Implementation
+We use a half-open interval. A failed search returns the insertion index. For background on
+algorithm analysis, see (Knuth, 1997).
+Algorithm 1. Lower bound
+Input: sorted array A, key k
+1.  low = 0, high = length(A)
+2.  while low < high
+3.  mid = floor((low + high) / 2)
+4.  if A[mid] < k
+5.  low = mid + 1
+6.  else
+7.  high = mid
+8.  return low
+1
+Chart 1. Worst-case comparisons
+0
+2
+4
+6
+3
+7
+4
+15
+5
+31
+6
+63
+The bars show comparisons for four array lengths. Return to A guide to the argument for the proof
+outline and the discussion of presentation (Knuth, 1984).
+References
+Knuth, Donald E. (1984). Literate Programming. The Computer Journal 27(2), 97-111. DOI 10.1093/comjnl/27.2.97
+Donald E. Knuth (1997). The Art of Computer Programming, Volume 1: Fundamental Algorithms. Addison-Wesley.
+2

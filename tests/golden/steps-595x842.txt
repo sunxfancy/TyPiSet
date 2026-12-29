@@ -1,0 +1,24 @@
+Finding the First Match
+Algorithms Notes
+1   Search invariant
+The loop in Algorithm 1 keeps the insertion point between low and high. At Algorithm 1, line 5 the
+comparison rules out every index through mid.
+Algorithm 1. First occurrence
+Input: sorted array A and key k
+Output: first index of k, or -1
+1.  low = 0, high = length(A)
+2.  while low < high
+3.  mid = floor((low + high) / 2)
+4.  if A[mid] < k
+5.  low = mid + 1
+6.  else
+// Keep mid: an earlier copy may exist.
+7.  high = mid
+8.  if low < length(A)
+9.  if A[low] == k
+10.  return low
+11.  return -1
+The update at Algorithm 1, line 7 retains a possible match. Both branches shorten the interval, so
+Algorithm 1, line 2 terminates. The equality check before Algorithm 1, line 10 distinguishes a match
+from an insertion point.
+1

@@ -1,0 +1,4 @@
+Sample 1. Concentration (mg/L)
+n = 5    Mean = 20    Sample SD = 1.58114
+Median = 20    Range = 18 to 22
+1

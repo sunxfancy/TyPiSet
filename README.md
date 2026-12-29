@@ -22,7 +22,7 @@ typiset export outlines.typs outlines.pdf --target 300x640 --format pdf
 - The compiler accepts OpenType CFF1 and variable CFF2. It pins weights, subsets the font and approximates cubic outlines with TrueType quadratics. Glyph IDs, advances and OpenType layout tables survive conversion. Original hint instructions are discarded. The reader needs no installed source fonts.
 - Common combining marks, conjuncts, variation selectors, flags and ZWJ sequences prefer a matching style covering the whole cluster, then a regular face, then per-character fallback. Overlapping regular coverage uses TYPS v13. Full Unicode segmentation conformance, color emoji and all variation glyphs are not guaranteed.
 - Run `cmake -P tests/fonts.cmake` and substitute `test-fonts/` for `fonts/`. Configure with `-DTYPISET_CFF_FONTS=test-fonts` to test both CFF flavors and cluster fallback.
-- PDF uses ToUnicode for ligatures and ActualText for logical bidi lines. With PyMuPDF 1.26.7, run `python tests/pdf_extract.py build/scripts-595x842.pdf build/scripts-300x640.pdf` to compare complete pages. Extractors ignoring ActualText, including the tested pypdf version, may misorder bidi text or emit extra characters. Selection highlights can be narrow in some viewers.
+- PDF uses ToUnicode for ligatures and ActualText for logical bidi lines. With PyMuPDF 1.26.7, run `python tests/pdf_extract.py --from-dir build` to extract each PDF and compare it with `tests/golden/<name>.txt`. Pass `--update` to rewrite those goldens. Extractors ignoring ActualText, including the tested pypdf version, may misorder bidi text or emit extra characters. Selection highlights can be narrow in some viewers.
 
 ## Shaping and bidirectional text
 
@@ -312,13 +312,13 @@ typiset export methods.typs methods.pdf --target 595x842 --format pdf
 - **tables** reads a header and rows separated by pipes, tabs or simple commas without CSV quoting. Use 2–16 columns. Text after the first column is right aligned for simple cells. Rows stay together across page breaks. Headers repeat on continuation pages. Inline math is supported. Thead and body selectors are `table > thead` and `table > tr` (font size).
 - **charts** takes one series of category/value pairs, one per line such as `Small: 12`, or two named columns from a preceding table in the same document. Column names must match exactly. Categories are equally spaced in source order. Use up to 12 points, at least two for lines. Signed values are allowed. Axes include zero. Bars and lines share a counter.
 - **flow** reads directed paths. Identical names merge. A trailing question mark makes a decision diamond. Write a branch label before a colon after the arrow. Supports acyclic graphs up to 10 levels, 4 nodes per level and 48 edges. Edges must connect adjacent levels. Keep labels short. Dense graphs may have crossings.
-- **Reader** uses TYPS v6 for package tables and drawings, keeping older files readable. A drawing is one unbreakable box. Charts and diagrams contain vector paths and selectable text. Too-long labels can fail on narrow targets. Custom parsers can return `node.row(cells, header)` and `node.drawing(width, height, primitives)`. See [charts.js](packages/charts.js) and [flow.js](packages/flow.js) for drawing examples.
+- **Reader** uses TYPS v6 for package tables and drawings, keeping older files readable. A drawing is one unbreakable box. Charts and diagrams contain vector paths and selectable text. Too-long labels can fail on narrow targets. Custom parsers can return `node.row(cells, header)` and `node.drawing(width, height, primitives)`. See [charts.mjs](packages/charts.mjs) and [flow.mjs](packages/flow.mjs) for drawing examples.
 
 ## Importing domain languages
 
 [Lab report](examples/lab.md) · [Styles](examples/lab.scss) · [Whole-file example](examples/series.md)
 
-Put imports before all other content, including `@article`. An unaliased import enables both qualified names and unique short names. An alias exposes qualified commands only. Imports apply to one compilation. Duplicate modules and namespace collisions are errors. The academic and algorithms packages remain available by default.
+Put imports before all other content, including `@article`. An unaliased import enables both qualified names and unique short names. An alias exposes qualified commands only. Imports apply to one compilation. Duplicate modules and namespace collisions are errors. The compiler registers package names up front and loads a package when the document imports it. The academic and algorithms packages remain available by default.
 
 ```md
 @import chemistry as chem
@@ -356,14 +356,14 @@ The host owns boundaries. A parser receives one invocation. The form field is in
 
 Bodies are passed as text without recursive command expansion. Output nodes still participate in styles and references. A paragraph in ordinary prose never selects a parser implicitly.
 
-- [chemistry](packages/chemistry.js) checks conservation of atoms in neutral formulas with integer coefficients, groups and optional (s), (l), (g), (aq). Use -> or <->. See Research notation for ion syntax. No automatic balancing.
-- [units](packages/units.js) converts products and quotients of supported units, evaluated left to right. Use m3 or m^3. Prefixes are G, M, k, c, m, u and n. No offset units. Output uses up to 12 significant digits.
-- [statistics](packages/statistics.js) accepts 2–100000 comma or whitespace separated numbers. Reports mean, sample standard deviation (n−1), median and range to six significant digits. Each reaction or conversion occupies one line in a block.
+- [chemistry](packages/chemistry.mjs) checks conservation of atoms in neutral formulas with integer coefficients, groups and optional (s), (l), (g), (aq). Use -> or <->. See Research notation for ion syntax. No automatic balancing.
+- [units](packages/units.mjs) converts products and quotients of supported units, evaluated left to right. Use m3 or m^3. Prefixes are G, M, k, c, m, u and n. No offset units. Output uses up to 12 significant digits.
+- [statistics](packages/statistics.mjs) accepts 2–100000 comma or whitespace separated numbers. Reports mean, sample standard deviation (n−1), median and range to six significant digits. Each reaction or conversion occupies one line in a block.
 
-To add a language, save the following trusted module as notes.js and supply `--package notes.js`. The document can then use `@import notes` followed by `@note Hello`. Imports resolve registered names only. They never fetch files or execute a path specified in Markdown. Legacy `typiset.package` still registers commands eagerly.
+To add a language, save the following trusted ES module as notes.mjs and supply `--package notes.mjs`. The document can then use `@import notes` followed by `@note Hello`. The package name comes from the file name. Imports resolve registered names only. They never fetch files or execute a path specified in Markdown. `--package` records the name; the module runs after `@import`. A package may also export a `styles` object of callbacks. `--script` files remain classic scripts and can still call `typiset.package` to register commands eagerly.
 
 ```js
-typiset.module('notes', () => ({
+export default {
   note: {
     document: true,
     parse({form, title, body}, node) {
@@ -371,12 +371,12 @@ typiset.module('notes', () => ({
       return text.trim().split(/\r?\n/).filter(s => s.trim()).map(s => node.text(s.trim()));
     }
   }
-}));
+};
 ```
 
 ## Document elements and academic packages
 
-Markdown, embedded XML elements and package output share a build-time element tree rooted at `document`. Use TeX syntax inside math. Use native commands elsewhere. [Manuscript](examples/domains.md) · [SCSS](examples/domains.scss) · [Parser and style callback](examples/stats.js)
+Markdown, embedded XML elements and package output share a build-time element tree rooted at `document`. Use TeX syntax inside math. Use native commands elsewhere. [Manuscript](examples/domains.md) · [SCSS](examples/domains.scss) · [Parser and style callback](examples/stats.mjs)
 
 ```md
 ## Method {#method}
@@ -401,7 +401,7 @@ note.practical { typiset-js: callout; }
 ```
 
 ```sh
-typiset build examples/domains.md domains.typs --package examples/stats.js --style examples/domains.scss
+typiset build examples/domains.md domains.typs --package examples/stats.mjs --style examples/domains.scss
 typiset export domains.typs domains.pdf --target 595x842 --format pdf
 ```
 
@@ -409,9 +409,9 @@ A single # creates h1. Two hashes start a section containing h2. Deeper headings
 
 - Select a target with `#bound` or `theorem[ref="bound"]`. Select mentions with `ref[target="bound"]` for `[#bound]` and `<ref target="bound"/>`. For `[@paper]`, use `ref[target="paper"]` for the citation and `reference[ref="paper"]` for its bibliography entry.
 - XML subset only. Place container tags on separate lines with quoted attributes. A single-line element occupying a whole line is a block. Simple paired tags inside prose support one inline level. Block text accepts integer font-size (6–72pt) and margin-left (0–256pt, capped at one third of the column). Inline and block text support font-weight (normal/bold) and font-style (normal/italic), one face at a time. Tables and images retain dedicated layout. No full XML parser, browser CSS or general LaTeX import.
-- `typiset.style('callout', fn)` registers a synchronous callback receiving tag, attrs, index, ordinal and text. Return a property object. Only load trusted packages and styles. A style names a callback and cannot inject JS source.
+- A package `styles` export, or `typiset.style('callout', fn)` in a script, registers a synchronous callback receiving tag, attrs, index, ordinal and text. Return a property object. Package styles register when the document imports that package. Only load trusted packages and styles. A style names a callback and cannot inject JS source.
 - Built-ins include theorem, lemma, proposition, corollary, definition, example, assumption, proof, remark and algorithm. The first four share a section counter. Put `@set theorem label=Result scope=document` before commands. Other options include counter (name or false) and style (text or emphasis). Indent the body by two spaces. Algorithm lines accept in/out fields and indented pseudocode.
-- Repeat `--package` to load parser files. Register `typiset.package('stats', {sample: {parse(input, node) { return [node.text(input.body)] }}})`. Input contains title, body, line, config, number, reference and anchor. Return a nonempty array of text, heading, emphasis, step or equation nodes synchronously. Use `@stats.sample` or the unambiguous short name. `--script` may call `typiset.configure` and must yield Markdown.
+- Repeat `--package` to load `.mjs` parser modules. The default export is the command table, as in `export default {sample: {parse(input, node) { return [node.text(input.body)] }}}`. Input contains title, body, line, config, number, reference and anchor. Return a nonempty array of text, heading, emphasis, step or equation nodes synchronously. Import the package, then use `@stats.sample` or the unambiguous short name. `--script` may call `typiset.configure` and must yield Markdown.
 - TYPS v5 extends v4 after each block text with command, anchor, node kind, indent, size, face, inset and inline face ranges. Documents without components or element styles retain earlier formats. No JS or selector matching runs in the reader.
 
 ## Journal articles

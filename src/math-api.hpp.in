@@ -1,2 +1,0 @@
-#pragma once
-inline constexpr char math_api[] = R"TYPISET(@MATH_API@)TYPISET";

@@ -59,7 +59,7 @@ cmake -P examples/render.cmake
 | 17 | 离子与电荷守恒 | [ions.md](ions.md) | — | 280×540 |
 | 18 | 化学、单位与统计 | [lab.md](lab.md) | [lab.scss](lab.scss) | 280×540 |
 | 19 | 整篇文档使用 DSL | [series.md](series.md) | — | 280×540 |
-| 20 | 自定义 JS 解析器 | [domains.md](domains.md) | [stats.js](stats.js) · [domains.scss](domains.scss) | 280×540 |
+| 20 | 自定义 JS 解析器 | [domains.md](domains.md) | [stats.mjs](stats.mjs) · [domains.scss](domains.scss) | 280×540 |
 
 
 ## 字体与多语种排版
@@ -77,8 +77,8 @@ cmake -P examples/render.cmake
 ## 字体验收
 
 - 22 比较同一句话的 400、700 字重和斜体。23 对照 e、ẹ、ẹ́ 的附标位置，24 结合样式表观察 CFF 字体轮廓。
-- 25 检查括号和数字顺序。26 可用 PyMuPDF 1.26.7 和下方命令逐字符核对两份 PDF。27 可手工复制，检查重音、天城文连字和阿拉伯文句末标点。
+- 25 检查括号和数字顺序。26 可用 PyMuPDF 1.26.7 和下方命令，提取所有带基准文件的渲染 PDF 并逐字符核对。27 可手工复制，检查重音、天城文连字和阿拉伯文句末标点。
 
 ```sh
-python tests/pdf_extract.py build-examples/scripts-595x842.pdf build-examples/scripts-300x640.pdf
+python tests/pdf_extract.py --from-dir build-examples
 ```

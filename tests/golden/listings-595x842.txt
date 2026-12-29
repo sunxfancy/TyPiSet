@@ -1,0 +1,9 @@
+Literal Source Text
+The characters in Listing 1 are part of a program.
+Listing 1. JavaScript
+1  function render(price) {
+2    // Keep [#literal] and [@key] as plain text.
+3    return "<price>$" + price + "</price>";
+4  }
+Commands resume outside the source block.
+1

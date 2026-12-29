@@ -1,0 +1,50 @@
+Approximating a Bell
+Curve Near Its Peak
+TyPiSet   /   Numerical Methods
+Technical Note 03
+Abstract.  A short polynomial captures the shape
+of a bell curve near its peak. We compare the
+approximation with the exact function at four
+points and examine how the error changes with
+distance from the origin.
+Keywords: Taylor expansion, Gaussian profile,
+approximation error
+1   A local model
+Consider the even function 
+.
+Substituting 
+ into the exponential series and
+retaining terms up to degree sixteen gives the
+polynomial in (1).
+(1)
+The alternating signs matter. For 
+ the
+magnitude of each successive term decreases, so
+the first omitted term bounds the error.
+1
+2   Comparison
+Figure 1. Exact profile (blue) and degree-sixteen
+polynomial (orange) on the interval from -1.75 to
+1.75. The curves separate near the endpoints.
+Position 
+Exact 
+Model 
+0.00
+1.000000
+1.000000
+0.50
+0.778801
+0.778801
+1.00
+0.367879
+0.367882
+1.50
+0.105399
+0.108713
+3   Interpretation
+Near zero the two functions agree to six decimal
+places. Farther from the origin, the approximation
+overshoots the true curve. The table reports
+rounded values, so equal entries do not imply
+exact equality.
+2

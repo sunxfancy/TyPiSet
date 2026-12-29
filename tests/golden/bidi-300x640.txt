@@ -1,0 +1,12 @@
+Reading in both
+directions
+1   Arabic
+الصفحة (12) من كتاب TyPiSet 2026.
+2   Hebrew
+שלום עולם! הספר יצא בשנת 2026.
+3   Mixed
+Chapter 12 — مرحبًا — שלום
+Check the order of 12 and 2026. In the Arabic
+sentence the parentheses should still enclose
+both digits.
+1

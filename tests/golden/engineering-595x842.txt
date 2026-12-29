@@ -1,0 +1,89 @@
+A Sensor Sampling Pipeline
+Engineering Notes    /    03
+Abstract.  We trace an input signal from a passive low-pass filter to a digital acquisition service. The
+traces and schedule are illustrative.
+1   Signal conditioning
+In Circuit 1 the capacitor shunts high-frequency components to ground. The output is measured across
+the capacitor.
+Circuit 1. RC input stage
+Vin
+R1 10k
+Vout
+C1 100nF
+The horizontal axis in Plot 1 is frequency normalized by the cutoff frequency. At the cutoff the gain is
+approximately 0.707.
+Plot 1. Magnitude response
+0
+0
+1
+0.25
+2
+0.5
+3
+0.75
+4
+1
+1/sqrt(1+x^2)
+1
+2   Acquisition
+The sampler waits for a conversion before returning a reading.
+Sequence 1. Read request
+Client
+Sampler
+ADC
+read
+convert
+sample
+result
+Timing 1. One conversion
+0
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+CLK
+START
+BUSY
+READY
+2
+3   Integration
+Schedule 1. Delivery plan
+05-04
+05-06
+05-08
+05-10
+05-12
+05-14
+05-16
+Design
+Board
+Firmware
+Test
+Review
+Firmware and board work run in parallel. Testing starts when both tasks finish.
+4   Verification
+For the input stage in Circuit 1, one time constant is 1 ms. We use the ideal step response as a
+baseline. The solid trace shows charging and the dashed trace shows discharge. Time is measured in
+milliseconds.
+Plot 2. Normalized step response
+0
+0
+1.25
+0.25
+2.5
+0.5
+3.75
+0.75
+5
+1
+1 - exp(-x)
+exp(-x)
+After five time constants, the remaining error is below one percent of the initial step.
+3

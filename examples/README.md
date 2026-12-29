@@ -59,7 +59,7 @@ The script looks for typiset in build/Release or build. Override it with `-DCLI=
 | 17 | Ions and charge balance | [ions.md](ions.md) | — | 280×540 |
 | 18 | Chemistry, units and statistics | [lab.md](lab.md) | [lab.scss](lab.scss) | 280×540 |
 | 19 | Document-wide DSL | [series.md](series.md) | — | 280×540 |
-| 20 | Custom JavaScript parser | [domains.md](domains.md) | [stats.js](stats.js) · [domains.scss](domains.scss) | 280×540 |
+| 20 | Custom JavaScript parser | [domains.md](domains.md) | [stats.mjs](stats.mjs) · [domains.scss](domains.scss) | 280×540 |
 
 
 ## Typography and Unicode
@@ -77,8 +77,8 @@ The script looks for typiset in build/Release or build. Override it with `-DCLI=
 ## Typography checks
 
 - Compare weights 400 and 700 with italic in 22. Inspect the marks on e, ẹ and ẹ́ in 23 and the CFF shapes in 24.
-- Check parentheses and digits in 25. With PyMuPDF 1.26.7, run the command below to compare both pages of 26 character by character. Copy the lines in 27 to check accents, Devanagari conjuncts and Arabic punctuation.
+- Check parentheses and digits in 25. With PyMuPDF 1.26.7, run the command below to extract every rendered PDF that has a golden file and compare the text character by character. Copy the lines in 27 to check accents, Devanagari conjuncts and Arabic punctuation.
 
 ```sh
-python tests/pdf_extract.py build-examples/scripts-595x842.pdf build-examples/scripts-300x640.pdf
+python tests/pdf_extract.py --from-dir build-examples
 ```

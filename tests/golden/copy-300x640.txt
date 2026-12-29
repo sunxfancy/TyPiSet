@@ -1,0 +1,14 @@
+Copy and compare
+1   Ligatures and marks
+office affinity café
+2   Conjuncts
+नमस्ते दुनिया।
+3   Punctuation
+مرحبًا بالعالم!
+שלום עולם!
+4   Mixed direction
+TyPiSet 2026 — שלום עולם
+Copy each line into a plain text editor.
+Compare the original spelling, combining
+marks and final punctuation.
+1
