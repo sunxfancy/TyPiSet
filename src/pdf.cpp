@@ -220,16 +220,25 @@ std::string pdf(const Layout& doc) {
                 } else if (line.bidi && it == anchor + 1) {
                     stream += "EMC\n/Span << /ActualText <FEFF> >> BDC\n";
                 }
-                if (run.font >= 0) {
-                    stream += pdf_fonts::show(doc.fonts[run.font],
-                                              line,
-                                              run,
-                                              doc.target.height - line.y,
-                                              coverage[run.font]);
-                    continue;
-                }
                 if (run.scale == 0) {
-                    text(run.offset, run.content, run.face);
+                    // Keep the visible glyph while excluding layout-only punctuation
+                    // from copied text. RTL lines already have a replacement span.
+                    const bool omitHyphen = run.discretionaryHyphen && !line.bidi;
+                    if (omitHyphen) {
+                        stream += "/Span << /ActualText <FEFF> >> BDC\n";
+                    }
+                    if (run.font >= 0) {
+                        stream += pdf_fonts::show(doc.fonts[run.font],
+                                                  line,
+                                                  run,
+                                                  doc.target.height - line.y,
+                                                  coverage[run.font]);
+                    } else {
+                        text(run.offset, run.content, run.face);
+                    }
+                    if (omitHyphen) {
+                        stream += "EMC\n";
+                    }
                     continue;
                 }
                 std::ostringstream cm;

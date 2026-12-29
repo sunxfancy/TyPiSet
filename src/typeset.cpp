@@ -257,13 +257,17 @@ std::vector<Box> wrap(
                 }
             }
         }
-        if (!faces.empty() || probe != formula_index) {
+        if (insert || !faces.empty() || probe != formula_index) {
             Line line{inset, 0, size, "", face, extra};
             line.links = std::move(areas);
+            if (insert && faces.empty() && probe == formula_index) {
+                line.text = s;
+            }
             double x = 0;
             int up = size;
             int down = height - size;
-            for (size_t i = 0; i < s.size();) {
+            const auto sourceLength = s.size() - (insert ? 1 : 0);
+            for (size_t i = 0; i < sourceLength;) {
                 if (s[i] == 1) {
                     auto& f = b.formulas.at(formula_index++);
                     double scale = std::min(size / 1000., limit / (1000. * f.width));
@@ -276,12 +280,16 @@ std::vector<Box> wrap(
                     auto first = i;
                     auto origin = x;
                     auto current = at(offset + i);
-                    while (i < s.size() && s[i] != 1 && at(offset + i) == current) {
+                    while (i < sourceLength && s[i] != 1 && at(offset + i) == current) {
                         x += advance(current, s[i]) * size / 1000. + (s[i] == ' ' ? extra : 0);
                         ++i;
                     }
                     line.runs.push_back({origin, 0, s.substr(first, i - first), int(current)});
                 }
+            }
+            if (insert) {
+                line.runs.push_back({x, 0, "-", int(at(end - 1))});
+                line.runs.back().discretionaryHyphen = true;
             }
             rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
             continue;

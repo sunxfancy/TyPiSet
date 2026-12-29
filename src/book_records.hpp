@@ -176,7 +176,16 @@ class Record {
                     l.drawHeight <= 1000000);
             require(l.color >= -1 && l.color <= 0xffffff);
             list(l.runs, 262144, [&](Run& r) {
-                (*this)(r.offset, r.scale, r.content, r.face, r.font, r.gid, r.rise, r.advance);
+                // Bit 2 of the face word identifies a layout-only hyphen.
+                constexpr int discretionary = 4;
+                if (!reading) {
+                    require(r.face >= 0 && r.face <= 3);
+                }
+                int flags = r.face | (r.discretionaryHyphen ? discretionary : 0);
+                (*this)(r.offset, r.scale, r.content, flags, r.font, r.gid, r.rise, r.advance);
+                r.discretionaryHyphen = (flags & discretionary) != 0;
+                r.face = flags & ~discretionary;
+                require(!r.discretionaryHyphen || (r.scale == 0 && !r.gid && r.content == "-"));
                 require(r.face >= 0 && r.face <= 3 && r.font >= -1 && r.font < 16 &&
                         r.gid <= 65535 && r.advance >= -1000000 && r.advance <= 1000000);
                 // Vector runs are embedded as graphics operators by the PDF backend.

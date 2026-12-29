@@ -194,6 +194,7 @@ struct Run {
     unsigned gid = 0;
     double rise = 0;
     int advance = 0;
+    bool discretionaryHyphen = false;
 };
 
 // Link fragments move with a line as the column and page breaks change.

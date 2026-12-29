@@ -542,11 +542,8 @@ std::vector<Box> unicode_wrap(const Block& b,
                     pen += g.advance * size / 1000.;
                 }
             } else if (u.cp == 0xad) {
-                if (line.runs.empty() || line.runs.back().gid || dx != 0 || line.runs.empty() ||
-                    line.runs.back().font != u.font || line.runs.back().face != int(u.face)) {
-                    line.runs.push_back({x, 0, {}, int(u.face), u.font});
-                }
-                line.runs.back().content.append(literal);
+                line.runs.push_back({x, 0, "-", int(u.face), u.font});
+                line.runs.back().discretionaryHyphen = true;
             }
             while (link && size_t(b.links[link - 1].end) > u.byte) {
                 --link;

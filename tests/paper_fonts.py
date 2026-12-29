@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     source, sheet = root / "word.md", root / "word.scss"
     word = "characteristically"
-    source.write_text("@article\n# Test\n" + word, encoding="utf8")
+    source.write_text("@article\n# Test\n" + word + "\n\nwell-known", encoding="utf8")
     sheet.write_text("@page test {size:160pt 400pt; margin:44pt; column-count:1; font-size:12pt;}"
                      "p { hyphens:auto; text-wrap:pretty; }", encoding="utf8")
     for args in ([], ["--font", fonts / "NotoSerif.ttf"]):
@@ -48,6 +48,9 @@ with tempfile.TemporaryDirectory() as tmp:
                             "--format", "pdf", *opts], check=True)
             with fitz.open(pdf) as doc:
                 lines = [w for w in doc[0].get_text("words") if w[4] not in ("Test", "1")]
-                assert len(lines) >= 2 and lines[0][4].endswith("-"), lines
-                assert "".join(w[4].rstrip("-") for w in lines) == word, lines
+                assert len(lines) >= 2 and not lines[0][4].endswith("-"), lines
+                assert "".join(w[4] for w in lines) == word + "well-known", lines
+                # Text tracing sees the painted glyphs before ActualText substitution.
+                painted = [c[0] for span in doc[0].get_texttrace() for c in span["chars"]]
+                assert painted.count(ord("-")) >= 2, painted
                 assert all(43.9 <= w[0] and w[2] <= 116.1 for w in lines), lines
