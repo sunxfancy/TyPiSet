@@ -99,7 +99,7 @@
       check(tables.has(id),'Expected a preceding table #'+id);
       return tables.get(id);
     }
-    let first=0;
+    let first=0, citationStyle='numeric';
     while(first<lines.length){
       const line=lines[first];
       if(!line.trim()){first++;continue;}
@@ -115,6 +115,14 @@
       if(line.startsWith('$$')||line.startsWith('\\[')){
         const end=line.startsWith('$$')?'$$':'\\]';
         if(!line.slice(2).trimEnd().endsWith(end))display=end;
+      }
+      if(/^@cite-style\b/.test(line)){
+        check(i===first+1&&lines[first]==='@article','Place @cite-style immediately after @article');
+        const style=/^@cite-style\s+(numeric|author-year)\s*$/.exec(line);
+        check(style,'Expected numeric or author-year');
+        citationStyle=style[1];
+        if(citationStyle==='author-year')parts.push({at,text:'@cite-style author-year'});
+        continue;
       }
       if(/^## /.test(line))section++;
       const file=/^@document\b/.test(line), fence=line.startsWith(':::');
@@ -204,7 +212,7 @@
       for(const {key,entry} of bibliography.values())
         parts.push({text:'@ref '+key+' '+entry,at:lines.length+1});
     }
-    return __tree(parts,labels,css);
+    return __tree(parts,labels,css,citationStyle,bibliography);
   }
   globalThis.typiset=Object.freeze({...typiset,module:define,package:(name,defs)=>{
     check(!modules.has(name),'Module already registered: '+name);

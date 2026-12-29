@@ -6,6 +6,11 @@
 namespace typiset {
 void prepare_article(Document &doc) {
   auto &blocks = doc.blocks;
+  bool authorYear = !blocks.empty() &&
+                    blocks.front().text == "@cite-style author-year" &&
+                    blocks.front().level == 0;
+  if (authorYear)
+    blocks.erase(blocks.begin());
   if (blocks.empty() || blocks.front().level != 1)
     throw std::runtime_error("expected # title after @article");
   std::map<std::string, std::string> refs;
@@ -67,6 +72,11 @@ void prepare_article(Document &doc) {
       auto start = b.text.find("[@", cursor);
       if (start == std::string::npos)
         break;
+      if (authorYear && !(start >= 1 && b.text[start - 1] == '\x05') &&
+          !(start >= 3 && b.text[start - 3] == '\x05' &&
+            b.text[start - 2] == '\x02'))
+        throw std::runtime_error(
+            "author-year citation requires a prose context");
       auto end = b.text.find(']', start + 2);
       if (end == std::string::npos)
         throw std::runtime_error("unclosed citation");
@@ -76,7 +86,8 @@ void prepare_article(Document &doc) {
         ids.emplace(key, static_cast<int>(order.size()));
       }
       resolved.append(b.text, cursor, start - cursor);
-      resolved += "[" + std::to_string(ids.at(key)) + "]";
+      if (!authorYear)
+        resolved += "[" + std::to_string(ids.at(key)) + "]";
       cursor = end + 1;
     }
     if (cursor)
@@ -89,7 +100,9 @@ void prepare_article(Document &doc) {
     if (!refs.contains(key))
       throw std::runtime_error("undefined citation: " + key);
     result.push_back({0,
-                      "[" + std::to_string(ids.at(key)) + "] " + refs.at(key),
+                      (authorYear ? std::string{}
+                                  : "[" + std::to_string(ids.at(key)) + "] ") +
+                          refs.at(key),
                       Role::reference});
     result.back().appearance = appearances.at(key);
     if (key.size() <= 92 &&

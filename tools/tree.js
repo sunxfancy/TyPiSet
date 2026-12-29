@@ -94,7 +94,7 @@
     }
     return out;
   }
-  globalThis.__tree=(parts,labels,css)=>{
+  globalThis.__tree=(parts,labels,css,citationStyle,bibliography)=>{
     const list=rules(css), rows=[], ids=new Set(labels.keys());
     function add(parent,tag,attributes={},text='',inline=false){
       const n={tag,attrs:attributes,parent,text,inline,counts:new Map(),children:[],index:1,ordinal:1};
@@ -152,7 +152,7 @@
         const n=add(root,'reference',{ref:bib[1],id:bib[1]},bib[2]);
         rows.push({n,at,prefix:'@ref '+bib[1]+' '});para=null;continue;
       }
-      if(!text.trim()||/^@(article|page|ref)\b/.test(text)||/^!\[/.test(text)){
+      if(!text.trim()||/^@(article|page|ref|cite-style)\b/.test(text)||/^!\[/.test(text)){
         rows.push({raw:text});para=null;continue;
       }
       const close=/^\s*<\/([\w:-]+)>\s*$/.exec(text);
@@ -213,7 +213,7 @@
         return key&&destinations.has(key)?'\x04'+key+'\x05'+shown+'\x06':shown;
       }
       const text=['code','drawing','equation','reference','thead','tr'].includes(n.tag)?n.text:n.text.replace(
-        /\$[^$]*\$|\\\(.*?\\\)|\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]|\[([#@])([\w:.-]+)\]|<ref\s+target=["']([\w:.-]+)["']\s*\/>|<([a-zA-Z_][\w:-]*)([^<>]*)>([^<>]*)<\/\4>/g,
+        /\$[^$]*\$|\\\(.*?\\\)|\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]|\[(#|\+?@)([\w:.-]+)\]|<ref\s+target=["']([\w:.-]+)["']\s*\/>|<([a-zA-Z_][\w:-]*)([^<>]*)>([^<>]*)<\/\4>/g,
         (all,sigil,id,target,tag,args,value)=>{
           if(!id&&!target&&!tag){
             if(!all.startsWith('[#'))return all;
@@ -222,11 +222,22 @@
           }
           if(id||target){
             id=id||target;
-            if(sigil==='@'){tag='ref';value=all;}
+            if(sigil==='@'||sigil==='+@'){
+              const narrative=sigil==='+@';
+              if(citationStyle==='author-year'){
+                const record=bibliography.get(id);
+                check(record,'line '+at+': missing BibTeX record '+id);
+                value='[@'+id+']'+__cite([record],citationStyle,id,narrative);
+              }else{
+                check(!narrative,'Narrative citations require @cite-style author-year');
+                value=all;
+              }
+              return render(id,value,'ref','','bib:'+id);
+            }
             else {check(labels.has(id),'line '+at+': unknown anchor '+id);
             tag='ref';value=labels.get(id);}
           }
-          return render(id,value,tag,args,sigil==='@'?'bib:'+id:id);
+          return render(id,value,tag,args);
         });
       return mark+prefix+(n.target||'')+text;
     }).join('\n');

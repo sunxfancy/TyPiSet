@@ -28,7 +28,7 @@ foreach(module tools/math-api.js tools/tree.js tools/dsl.js packages/academic.js
                packages/chemistry.js packages/units.js packages/statistics.js
                packages/tables.js packages/charts.js packages/flow.js
                packages/circuit.js packages/sequence.js packages/gantt.js packages/plot.js packages/listings.js packages/refs.js
-               packages/bibliography.js)
+               packages/bibliography.js packages/citations.js)
   file(READ "${module}" code)
   string(APPEND MATH_API "${code}\n)TYPISET\" R\"TYPISET(")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${module}")
@@ -52,6 +52,12 @@ if(BUILD_TESTING)
   target_link_libraries(typiset_tests PRIVATE typiset_compiler zeroerr)
   add_test(NAME pipeline COMMAND typiset_tests)
   set(sample "${CMAKE_CURRENT_SOURCE_DIR}/examples")
+  add_test(NAME compile_citations COMMAND typiset build "${sample}/citations.md" citations.typs --bib "${sample}/references.bib")
+  set_tests_properties(compile_citations PROPERTIES FIXTURES_SETUP citations)
+  foreach(size IN ITEMS 595x842 280x540)
+    add_test(NAME citations_${size} COMMAND typiset export citations.typs citations-${size}.pdf --target ${size} --format pdf)
+    set_tests_properties(citations_${size} PROPERTIES FIXTURES_REQUIRED citations)
+  endforeach()
   add_test(NAME compile_refs COMMAND typiset build "${sample}/refs.md" refs.typs)
   set_tests_properties(compile_refs PROPERTIES FIXTURES_SETUP refs)
   foreach(size IN ITEMS 595x842 280x540)

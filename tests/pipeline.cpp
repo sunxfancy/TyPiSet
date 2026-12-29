@@ -544,3 +544,20 @@ TEST_CASE("BibTeX inputs are data and only cited records appear") {
             {{"bad.bib", "@book{bad,title={No year}}", true}});
   }));
 }
+
+TEST_CASE("author-year narrative and parenthetical forms") {
+  PackageSource bib{
+      "work.bib", "@book{a,author={Knuth, Donald E.},title={A test},year=1984}",
+      true};
+  auto d = compile(
+      "@article\n@cite-style author-year\n# Title\n[+@a] wrote a test [@a].",
+      "", {}, {}, {bib});
+  CHECK(d.blocks.at(1).text == "Knuth (1984) wrote a test (Knuth, 1984).");
+  CHECK(d.blocks.at(1).links.size() == 2);
+  CHECK(!d.blocks.back().text.starts_with("[1]"));
+  CHECK(
+      rejects([&] { compile("@article\n# Title\n[+@a]", "", {}, {}, {bib}); }));
+  CHECK(rejects([] {
+    compile("@article\n@cite-style author-year\n# T\nSee [@unknown]");
+  }));
+}
