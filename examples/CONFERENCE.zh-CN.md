@@ -412,3 +412,7 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 ### 表格行内留白
 
 用 `table { table-row-padding: 2pt; }` 设置 Markdown 管道表格和 `@table` 的行内留白。该属性可继承，内容上、下各留出指定的距离，不改变列宽。支持相当于 0 至 72pt 的绝对长度。省略时每侧取单元格字号的三分之一并向下取整，最少 2pt。`@table` 可用 `table > thead` 设置重复表头，用 `table > tr` 设置数据行。Markdown 管道表格的所有行共用一个样式。参见[测量示例](row-spacing.md)及 [IEEE](ieee-rows.scss)、[ACM](acm-rows.scss) 样式。含此属性的存档需要新版阅读器。
+
+### 响应式表格文字
+
+在 `table` 上设置 `font-size` 和 `color` 可同时控制 Markdown 管道表格和 `@table`。后者还可通过 `table > thead` 和 `table > tr` 区分重复表头与数据行。自动列宽使用当前页面实际生效的字号计算。用 [IEEE](ieee-table-type.scss) 或 [ACM](acm-table-type.scss) 样式编译[校准读数](auto-columns.md)，窄屏下可见较小的字号和蓝色表头。含表格条件样式的存档请用新版阅读器打开。

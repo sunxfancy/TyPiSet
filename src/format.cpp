@@ -323,8 +323,10 @@ void validate(const Document& d) {
         const bool pipeTable = b.role == Role::tableHead && c.command.empty();
         if (std::ranges::any_of(
                 a.rules,
-                [pipeTable](const StyleRule& r) {
-                    if (pipeTable && r.declaration.property == CssDeclaration::size) {
+                [table =
+                     b.role == Role::tableHead || b.role == Role::tableRow](const StyleRule& r) {
+                    if (table && (r.declaration.property == CssDeclaration::size ||
+                                  r.declaration.property == CssDeclaration::color)) {
                         return false;
                     }
                     return r.declaration.property != CssDeclaration::tableRowPadding &&

@@ -207,11 +207,17 @@ struct ColumnMetrics {
     }
 };
 
+// Resolve each row once. Intrinsic widths and final placement must use the
+// same target-specific font size, even when a header repeats in another column.
+struct RowStyle {
+    int size, vertical, color;
+};
+
 std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
                                           size_t first,
                                           size_t end,
                                           size_t cols,
-                                          int base,
+                                          const std::vector<RowStyle>& styles,
                                           const Fonts& fonts) {
     std::vector<ColumnMetrics> info(cols);
     const bool automatic = blocks[first].component.grid.find("auto") != std::string::npos;
@@ -228,7 +234,7 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
     }
     for (size_t i = automatic ? first : first + 1; i < end; ++i) {
         const auto& b = blocks[i];
-        int size = b.appearance.size ? b.appearance.size : std::max(6, base - 1);
+        const int size = styles[i - first].size;
         size_t start = 1, formula = 0;
         for (auto& column : info) {
             auto stop = b.text.find('|', start);
@@ -370,17 +376,13 @@ boundaries(const Block& header, int width, int minimum, const std::vector<Column
 
 Row measure(const Block& b,
             const std::vector<int>& edges,
-            int base,
+            const RowStyle& style,
             const std::vector<ColumnMetrics>& numbers,
-            const Fonts& fonts,
-            Target target) {
+            const Fonts& fonts) {
     const bool header = b.role == Role::tableHead;
-    const int size = b.appearance.size ? b.appearance.size : std::max(6, base - 1);
+    const int size = style.size;
     const int pad = std::max(2, size / 3);
-    const int requested = b.appearance.rules.empty()
-                              ? b.appearance.tableRowPadding
-                              : b.appearance.resolved(target).tableRowPadding;
-    const int vertical = requested < 0 ? pad : requested;
+    const int vertical = style.vertical;
     Row row;
     bool populated = false;
     row.height = 2 * vertical + size + (size + 3) / 4;
@@ -434,7 +436,7 @@ Row measure(const Block& b,
                 }
                 shift = std::max(0, room - (measure + 999) / 1000);
             }
-            line.line.color = b.appearance.color;
+            line.line.color = style.color;
             line.line.x += edges[col] + pad + shift;
             cell.height += line.height;
         }
@@ -536,22 +538,29 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
     if (first >= end || end > blocks.size() || blocks[first].role != Role::tableHead) {
         throw std::runtime_error("invalid table bounds");
     }
+    std::vector<grid::RowStyle> styles;
+    styles.reserve(end - first);
     int minimum = 0;
     for (size_t i = first; i < end; ++i) {
-        const int size = blocks[i].appearance.size;
-        minimum = std::max(minimum, 2 * (size ? size : std::max(6, base - 1)));
+        const auto& source = blocks[i].appearance;
+        const auto look = source.resolved(target);
+        const int size = look.size ? look.size : std::max(6, base - 1);
+        const int vertical =
+            look.tableRowPadding < 0 ? std::max(2, size / 3) : look.tableRowPadding;
+        styles.push_back({size, vertical, look.color});
+        minimum = std::max(minimum, 2 * size);
     }
     const auto cols = std::count(blocks[first].text.begin(), blocks[first].text.end(), '|') - 1;
     if (cols < 2 || cols > 16) {
         throw std::runtime_error("invalid table column count");
     }
-    auto numbers = grid::column_metrics(blocks, first, end, cols, base, fonts);
+    auto numbers = grid::column_metrics(blocks, first, end, cols, styles, fonts);
     auto edges = grid::boundaries(blocks[first], width, minimum, numbers);
     std::vector<Box> result;
     std::vector<grid::Row> rows;
     int min_height = 0;
     for (size_t i = first; i < end; ++i) {
-        auto row = grid::measure(blocks[i], edges, base, numbers, fonts, target);
+        auto row = grid::measure(blocks[i], edges, styles[i - first], numbers, fonts);
         if (row.joins && i == first + 1) {
             throw std::runtime_error("cannot extend a header into the table body");
         }

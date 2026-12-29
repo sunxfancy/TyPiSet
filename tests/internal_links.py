@@ -716,3 +716,34 @@ markdown;
         style.write_text("table { table-row-padding: " + value + "; }", encoding="utf8")
         assert subprocess.run([cli, "build", source, book, "--style", style],
                               capture_output=True).returncode != 0
+
+
+    # Reuse the long mixed table and compare a single conditional archive
+    # with independently compiled fixed styles at both target widths.
+    source.write_text(source.read_text(encoding="utf8").replace(
+        "  Group | Value", "  widths: 9*,auto\n  Group | Value"), encoding="utf8")
+    wide = "table {font-size:11pt; color:#123456;} table > thead {font-size:12pt;}"
+    narrow = ("table {font-size:8pt; color:#185521;}"
+              "table > thead {font-size:9pt; color:#812341;}")
+    style.write_text(wide + "@media (max-width:360pt){" + narrow + "}", encoding="utf8")
+    subprocess.run([cli, "build", source, book, "--style", style], check=True)
+    for target, css, size, ink, title_ink in (("612x792", wide, 11, 0x123456, 0x123456),
+                                              ("280x540", narrow, 8, 0x185521, 0x812341)):
+        fixed = root / "fixed.typs"
+        style.write_text(css, encoding="utf8")
+        subprocess.run([cli, "build", source, fixed, "--style", style], check=True)
+        reference = root / "fixed.pdf"
+        subprocess.run([cli, "export", fixed, reference, "--target", target, "--format", "pdf"],
+                       check=True)
+        with fitz.open(reference) as expected, export(target, "responsive-table.pdf") as doc:
+            assert len(doc) == len(expected) > 1
+            for i, page in enumerate(doc):
+                spans = {span["text"]: (span["size"], span["color"])
+                         for block in page.get_text("dict")["blocks"]
+                         for line in block["lines"] for span in line["spans"]}
+                assert spans["Group"] == (size + 1, title_ink)
+                if not i:
+                    assert spans["Plain"] == spans["Alpha"] == spans["Gamma"] == (size, ink)
+                assert page.get_pixmap().digest == expected[i].get_pixmap().digest
+                with export(target, "responsive-page.pdf", "--page", str(i+1)) as one:
+                    assert page.get_pixmap().digest == one[0].get_pixmap().digest

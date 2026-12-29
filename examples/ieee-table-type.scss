@@ -1,0 +1,9 @@
+@use "ieee";
+
+table { font-size: 9pt; }
+table > thead { font-size: 10pt; }
+
+@media (max-width: 360pt) {
+  table { font-size: 8pt; }
+  table > thead { font-size: 9pt; color: #174b88; }
+}

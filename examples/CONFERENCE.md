@@ -412,3 +412,7 @@ For a column of paired readings, type `12.3 ± 0.04` or `12.3 +/- 0.04`. Use `--
 ### Table row spacing
 
 Use `table { table-row-padding: 2pt; }` for Markdown pipe tables and `@table`. The inherited value adds equal space above and below the content, preserving column widths. Use an absolute length from 0 to 72 pt. If omitted, each side uses one third of the cell font size rounded down, with a minimum of 2 pt. In `@table`, use `table > thead` for the repeated header and `table > tr` for body rows. A Markdown pipe table has one style for all rows. See [measurements](row-spacing.md) with [IEEE](ieee-rows.scss) or [ACM](acm-rows.scss). Files using this property require a reader that understands it.
+
+### Responsive table type
+
+Apply `font-size` and `color` on `table` for both Markdown pipe tables and `@table`. The latter also accepts `table > thead` and `table > tr` to distinguish the repeated header and body rows. Each target measures automatic tracks with the resolved font sizes. Build [calibration readings](auto-columns.md) with [IEEE](ieee-table-type.scss) or [ACM](acm-table-type.scss) to see smaller type and a blue header on narrow pages. Use a current reader for conditional table styles.
