@@ -1,12 +1,18 @@
 #include "inline_math.hpp"
 #include <map>
+#include <set>
 #include <stdexcept>
 #include <string_view>
 #include "compiler_internal.hpp"
 
 namespace typiset {
 namespace {
-using Labels = std::map<std::string, int>;
+struct Equation {
+    int number;
+    Block* block;
+};
+
+using Labels = std::map<std::string, Equation>;
 
 std::string key(const std::string& s, size_t start, size_t end) {
     if (end == std::string::npos || end <= start ||
@@ -63,7 +69,7 @@ void prepare_math(Document& doc) {
                 auto end = tex.find('}', p + 7);
                 auto name = key(tex, p + 7, end);
                 number = static_cast<int>(labels.size()) + 1;
-                if (!labels.emplace(name, number).second) {
+                if (!labels.emplace(name, Equation{number, &b}).second) {
                     throw std::runtime_error("duplicate equation label: " + name);
                 }
                 tex.erase(p, end - p + 1);
@@ -95,21 +101,68 @@ void prepare_math(Document& doc) {
         }
         s = std::move(out);
     }
+    // Explicit anchors may still be encoded as inline markers at this stage.
+    std::set<std::string> occupied;
+    if (!labels.empty()) {
+        for (const auto& block : doc.blocks) {
+            if (!block.component.anchor.empty()) {
+                occupied.insert(block.component.anchor);
+            }
+            const auto& text = block.text;
+            for (size_t i = 0; (i = text.find('\x07', i)) != text.npos;) {
+                const auto end = text.find('\x08', ++i);
+                if (end == text.npos) {
+                    throw std::runtime_error("unclosed block anchor");
+                }
+                occupied.insert(text.substr(i, end - i));
+                i = end + 1;
+            }
+        }
+    }
+    size_t next = 0;
     for (auto& b : doc.blocks) {
-        if (b.component.style == NodeStyle::code) {
+        auto& s = b.text;
+        if (b.component.style == NodeStyle::code || s.find("\\eqref{") == s.npos) {
             continue;
         }
-        auto& s = b.text;
-        for (size_t pos = 0; (pos = s.find("\\eqref{", pos)) != std::string::npos;) {
-            auto end = s.find('}', pos + 7);
-            auto name = key(s, pos + 7, end);
-            if (!labels.contains(name)) {
+        std::string out;
+        bool linked = false;
+        for (size_t pos = 0; pos < s.size();) {
+            if (!std::string_view(s).substr(pos).starts_with("\\eqref{")) {
+                if (s[pos] == '\x04') {
+                    linked = true;
+                }
+                if (s[pos] == '\x06') {
+                    linked = false;
+                }
+                out += s[pos++];
+                continue;
+            }
+            const auto end = s.find('}', pos + 7);
+            const auto name = key(s, pos + 7, end);
+            const auto it = labels.find(name);
+            if (it == labels.end()) {
                 throw std::runtime_error("undefined equation: " + name);
             }
-            auto ref = "(" + std::to_string(labels.at(name)) + ")";
-            s.replace(pos, end - pos + 1, ref);
-            pos += ref.size();
+            const auto& eq = it->second;
+            // Table cells have no link spans. Respect an enclosing explicit link.
+            const bool jump = !linked && b.role != Role::tableHead && b.role != Role::tableRow;
+            if (jump) {
+                auto& anchor = eq.block->component.anchor;
+                if (anchor.empty()) {
+                    do {
+                        anchor = "eqref:" + std::to_string(++next);
+                    } while (!occupied.insert(anchor).second);
+                }
+                out += '\x04' + anchor + '\x05';
+            }
+            out += "(" + std::to_string(eq.number) + ")";
+            if (jump) {
+                out += '\x06';
+            }
+            pos = end + 1;
         }
+        s = std::move(out);
     }
 }
 } // namespace typiset

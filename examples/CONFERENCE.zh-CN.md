@@ -82,6 +82,16 @@ For a sample period $T$, see [#sizes] and [@queue].
 3. 在样式文件开头的 `@use` 中调整正文字号、Letter 页边距、标题字号和首行缩进。页面配置位于共享样式中。请避免在稿件中重复声明相同尺寸的 `@page`。
 4. ACM 稿件应从 [ACM 计算分类系统](https://www.acm.org/publications/class-2012)选择分类词并写入 `concepts` 元素，再将主办方提供的出版信息填入 `publication`。匿名审稿前请检查署名和自引信息块。
 
+## 公式编号与引用
+
+在独立公式中设置唯一标签。正文中的引用可以点击跳转到公式，也可以先引用后定义。表格单元格仅显示编号。单页导出保留页内跳转。
+
+~~~md
+The total energy follows from \eqref{energy}.
+
+$$E = mc^2 \label{energy}$$
+~~~
+
 ## 出版前检查
 
 - **IEEE** 的 [DCAS 作者指南](https://ewh.ieee.org/soc/cas/dallas/dcas2014/authors_kit.pdf)展示了一个 Letter 双栏实例，正文字号 10 pt，栏宽 3.5 英寸，栏间距 0.25 英寸。此处草稿的四边页边距均为 45 pt，栏宽 252 pt，栏间距 18 pt。请核对具体会议要求的页边距、栏间距、标题编号、篇幅、隐藏页码规则和 PDF 检测流程。一级标题使用罗马数字，摘要排在第一栏。

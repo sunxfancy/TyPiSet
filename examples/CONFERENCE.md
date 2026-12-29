@@ -82,6 +82,16 @@ Write `A\|B` for a literal bar in a cell. Inline math such as `$|x|$` or `\(P(A|
 3. Adjust the numeric parameters in the opening `@use` for body size, Letter margin, title size and indent. Set page profiles in the shared partial. Avoid duplicating the same dimensions in manuscript `@page` directives.
 4. For ACM replace the `concepts` element with terms selected from the [ACM Computing Classification System](https://www.acm.org/publications/class-2012) and update `publication` with the assigned publication data. Check both the byline and the self-citation block before anonymous review.
 
+## Numbered equations
+
+Use a unique label inside a display equation. References in prose link to the equation, including forward references. Table cells show the number only. A single-page export keeps jumps within that page.
+
+~~~md
+The total energy follows from \eqref{energy}.
+
+$$E = mc^2 \label{energy}$$
+~~~
+
 ## Publication checks
 
 - **IEEE.** The [IEEE DCAS author kit](https://ewh.ieee.org/soc/cas/dallas/dcas2014/authors_kit.pdf) illustrates a Letter conference layout with 10 pt body text and two 3.5 inch columns separated by 0.25 inch. This draft uses a 45 pt uniform margin, 252 pt columns and a 18 pt gap. Check the conference's exact margins, column spacing, numbering, page limits, absence of page numbers and PDF validation requirements. First-level headings use Roman numerals. The abstract starts in the first column.

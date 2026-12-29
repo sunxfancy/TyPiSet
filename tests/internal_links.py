@@ -127,3 +127,38 @@ Repeated[^data].
         boxes = [link["from"] for link in page.get_links()]
         for i, box in enumerate(boxes):
             assert all(not box.intersects(other) for other in boxes[:i]), boxes
+
+    source.write_text(r"""@article
+@page 280 540 18 1 10
+# Study
+
+## Method {#eqref:1}
+
+Compare \eqref{energy} with \eqref{mass}. Repeat \eqref{energy}.
+
+$$m=1\label{mass}$$
+
+## Results {#results}
+
+$$E=mc^2\label{energy}$$
+
+See \eqref{mass}.
+""", encoding="utf8")
+    style.write_text("section#results > h2 {break-before:page;}", encoding="utf8")
+    subprocess.run([cli, "build", source, book, "--style", style], check=True)
+    with export("280x540", "equations.pdf") as full:
+        assert len(full) == 2
+        for n, expected in enumerate(([1, 0, 1], [0])):
+            page = full[n]
+            links = page.get_links()
+            assert [link["page"] for link in links] == expected, links
+            for link in links:
+                target = link["page"]
+                label = f"({target + 1})"
+                assert any(link["from"].contains((r.tl + r.br) / 2) for r in page.search_for(label))
+                numbers = full[target].search_for(label)
+                assert any(r.x0 > 220 and 0 <= r.y0 - link["to"].y < 24
+                           for r in numbers), (numbers, link)
+            with export("280x540", "equation-page.pdf", "--page", str(n + 1)) as one:
+                assert len(one[0].get_links()) == expected.count(n)
+                assert one[0].get_pixmap().digest == page.get_pixmap().digest
