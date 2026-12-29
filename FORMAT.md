@@ -1,5 +1,7 @@
 # TyPiSet adaptive document format draft
 
+[XML + CSS + Condition](CASCADE.md) · [Fast opening and random page access](PAGING.md)
+
 [简体中文](FORMAT.zh-CN.md) · [Project](README.md) · [Source grammar](PARSER.md)
 
 **Draft 0.1 · Architecture and acceptance requirements**. Draft and binary versions are independent. Sections 1–4 define the target contract. MUST marks an acceptance condition and SHOULD a recommendation. Section 5 records current behavior. Section 6 lists open decisions. This draft assigns no new wire version and changes no files on disk at runtime.
@@ -54,6 +56,7 @@ Use this checklist for a target release. Record the fixture, reader version, pla
 | A4 | Jump to the final chapter from a cold start and record byte ranges and expansion. | Only the index, necessary shared state, target content and dependencies are needed. Unrelated chapters stay compressed. |
 | A5 | Inject invalid lengths, duplicate IDs, missing assets, unknown required features and excessive expansion. | Fail within budget with a reason. No crash, code execution or silent partial success. |
 | A6 | Export one document to PDF, HTML and EPUB and reopen historical fixtures. | PDF follows the selected profile. Other exports preserve semantics and references. Historical fixtures remain readable. |
+| A7 | Cold-open page 2345 of a 3000-page illustrated book and compare with full layout. | Use the indexed profile and required ranges only. Figures, tables, notes and page boundaries agree. See the long-book benchmark. |
 
 ## 5. TYPS implementation baseline
 
@@ -63,6 +66,8 @@ This snapshot refers to commit `101acd5`. Current commands use `.typs`. This imp
 - The [codec](src/format.cpp) begins with four `TYPS` bytes and a little-endian 32-bit version. The writer selects a version by features. The reader accepts v1–v13, reads the article flag, fonts, profiles and blocks as applicable and rejects trailing data. Limits are 256 profiles and 100000 blocks. `encode` and `decode` use complete byte strings. Container compression, a chapter index and incremental input are absent.
 - [Profile selection](src/layout.cpp) accepts width and height each in 120–20000 pt. Exact matches win. Otherwise use one column, 12 pt type, zero binding gutter and `min(36, width / 12, height / 12)` pt margins with integer division.
 - The [CLI](src/main.cpp) exports PDF. HTML and EPUB exports and full acceptance coverage remain targets.
+
+v14 extends this baseline with conditional declarations on text blocks. See the cascade specification above. Chunking and page indexes remain in design.
 
 ## 6. Open decisions
 
