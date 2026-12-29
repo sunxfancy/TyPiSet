@@ -4,7 +4,7 @@ export function style(name,fn){
   check(/^[\w-]+$/.test(name)&&typeof fn==='function'&&!hooks.has(name),'Invalid style hook '+name);
   hooks.set(name,fn);
 }
-const attr=/^\[([\w:-]+)(?:=(?:"([^"]*)"|'([^']*)'|([\w.:-]+)))?\]/;
+const attr=/^\[([\w:-]+)(?:(\^?=)(?:"([^"]*)"|'([^']*)'|([\w.:-]+)))?\]/;
 function selector(src){
   let score=[0,0,0], path=[];
   for(let token of tokens(src,false)){
@@ -24,8 +24,10 @@ function selector(src){
         else {score[1]++;tests.push(n=>(n.attrs.class||'').split(/\s+/).includes(m[2]));}
       }else if(a){
         score[1]++;
-        const v=a[2]??a[3]??a[4];
-        tests.push(n=>Object.hasOwn(n.attrs,a[1])&&(v===undefined||n.attrs[a[1]]===v));
+        const v=a[3]??a[4]??a[5];
+        tests.push(n=>Object.hasOwn(n.attrs,a[1])&&(a[2]==='^='
+          ? v!=='' && String(n.attrs[a[1]]).startsWith(v)
+          : v===undefined || n.attrs[a[1]]===v));
       }else if(nth){
         score[1]++;
         tests.push(n=>{
@@ -252,7 +254,7 @@ function declaration(k,v) {
     if (value >= 0) return {key:'citationRanges',value};
   }
   if (k === 'typiset-numbering') {
-    const value = ['decimal', 'upper-roman', 'upper-alpha'].indexOf(v);
+    const value = ['decimal', 'upper-roman', 'upper-alpha', 'none', 'appendix'].indexOf(v);
     if (value >= 0) return {key:'sectionLabel',value};
   }
   if (k === 'typiset-running-head') {

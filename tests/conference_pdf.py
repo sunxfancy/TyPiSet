@@ -47,6 +47,10 @@ with fitz.open(path) as doc:
         assert "A. Failure outside the bound" in text and "REFERENCES" in text
     toc = doc.get_toc()
     assert toc[0][:2] == [1, "I. INTRODUCTION" if ieee else "1 Introduction"]
+    if not ieee:
+        assert [title for _, title, _ in toc[-5:-1]] == [
+            "5 Conclusion", "Data availability", "Appendix A Reproduction",
+            "Appendix B Numerical check"], toc
     assert toc[-1][1].lower() == "references"
     assert any(level == 2 for level, _, _ in toc)
     for level, title, number in toc:

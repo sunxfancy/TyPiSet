@@ -43,6 +43,57 @@ static std::string roman_section(int n) {
     return result;
 }
 
+namespace {
+class SectionNumbers {
+    std::array<int, 7> counters{};
+    int last_level = 1;
+    int hidden_level = 0;
+    int main_sections = 0;
+    int appendices = 0;
+    bool appendix = false;
+
+  public:
+    std::string next(int level, int style, bool chinese) {
+        if (level < 2 || level > 6 || level > last_level + 1) {
+            throw std::runtime_error("skipped section level");
+        }
+        if (style == 4 && level != 2) {
+            throw std::runtime_error("appendix numbering requires h2");
+        }
+        last_level = level;
+        // Structural nesting remains valid even without a printed counter.
+        if (hidden_level && level > hidden_level) {
+            return {};
+        }
+        hidden_level = style == 3 ? level : 0;
+        if (hidden_level) {
+            return {};
+        }
+        std::fill(counters.begin() + level + 1, counters.end(), 0);
+        if (level == 2) {
+            appendix = style == 4;
+            counters[2] = appendix ? ++appendices : ++main_sections;
+        } else {
+            ++counters[level];
+        }
+        if (appendix && level == 2) {
+            return (chinese ? "附录 " : "Appendix ") + alphabetic_section(appendices);
+        }
+        if (style == 2) {
+            return alphabetic_section(counters[level]) + ".";
+        }
+        if (style == 1) {
+            return roman_section(counters[level]) + ".";
+        }
+        std::string label = appendix ? alphabetic_section(appendices) : std::to_string(counters[2]);
+        for (int i = 3; i <= level; ++i) {
+            label += "." + std::to_string(counters[i]);
+        }
+        return label;
+    }
+};
+} // namespace
+
 void prepare_article(Document& doc, bool chinese) {
     auto& blocks = doc.blocks;
     bool author_year = !blocks.empty() && blocks.front().text == "@cite-style author-year" &&
@@ -57,7 +108,7 @@ void prepare_article(Document& doc, bool chinese) {
     std::map<std::string, Appearance> appearances;
     std::map<std::string, int> ids;
     std::vector<std::string> order;
-    std::array<int, 7> counter{};
+    SectionNumbers sections;
     Appearance bibliography_heading;
     bool roman_headings = false;
     bool body = false;
@@ -99,26 +150,15 @@ void prepare_article(Document& doc, bool chinese) {
         } else if (b.level != 1) {
             body = true;
             if (b.level >= 2) {
-                if (b.level > 2 && !counter[b.level - 1]) {
-                    throw std::runtime_error("skipped section level");
-                }
-                ++counter[b.level];
-                std::fill(counter.begin() + b.level + 1, counter.end(), 0);
-                std::string label;
-                for (int i = 2; i <= b.level; ++i) {
-                    label += (i == 2 ? "" : ".") + std::to_string(counter[i]);
-                }
                 if (b.level == 2 && !roman_headings && b.appearance.sectionLabel == 1) {
                     roman_headings = true;
                     bibliography_heading = b.appearance;
                     bibliography_heading.spans.clear();
                 }
-                if (b.appearance.sectionLabel == 2) {
-                    label = alphabetic_section(counter[b.level]) + ".";
-                } else if (b.appearance.sectionLabel == 1) {
-                    label = roman_section(counter[b.level]) + ".";
+                const auto label = sections.next(b.level, b.appearance.sectionLabel, chinese);
+                if (!label.empty()) {
+                    b.text = label + "   " + b.text;
                 }
-                b.text = label + "   " + b.text;
             }
         }
         if (b.component.style == NodeStyle::code) {

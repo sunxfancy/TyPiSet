@@ -108,7 +108,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::alignment, &Appearance::alignment, 0, 4, 0},
     {CssDeclaration::columnSpan, &Appearance::columnSpan, 0, 2, 0},
     {CssDeclaration::folio, &Appearance::folio, 0, 1, 0},
-    {CssDeclaration::sectionLabel, &Appearance::sectionLabel, 0, 2, 0},
+    {CssDeclaration::sectionLabel, &Appearance::sectionLabel, 0, 4, 0},
     {CssDeclaration::columnGap, &Appearance::columnGap, 0, 72, -1},
     {CssDeclaration::breakBefore, &Appearance::breakBefore, 0, 2, 0},
     {CssDeclaration::breakInside, &Appearance::breakInside, 0, 1, 0},

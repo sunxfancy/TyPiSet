@@ -301,3 +301,26 @@ TEST_CASE("compact citation ranges retain endpoints and all bibliography entries
     CHECK(doc.blocks.at(4).text == "[2] Beta");
     CHECK(doc.blocks.at(5).text == "[3] Gamma");
 }
+
+TEST_CASE("appendices and unnumbered sections keep structural depth and independent counters") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(section#thanks > h2 { typiset-numbering:none; }
+                 section[id^="app-"] > h2 {typiset-numbering:appendix;})";
+    auto doc = decode(encode(compile(
+        "@article\n# Title\n## Main\n## Thanks {#thanks}\n### Support\n"
+        "## Method {#app}\n## Data {#app-data}\n### Samples\n## More\n## Proof {#app-proof}\n"
+        "See [#app-data] and [#thanks].",
+        "",
+        sheet)));
+    const auto& b = doc.blocks;
+    CHECK(b.at(2).text == "Thanks");
+    CHECK(b.at(3).text == "Support");
+    CHECK(b.at(4).text == "2   Method");
+    CHECK(b.at(5).text == "Appendix A   Data");
+    CHECK(b.at(6).text == "A.1   Samples");
+    CHECK(b.at(7).text == "3   More");
+    CHECK(b.at(8).text == "Appendix B   Proof");
+    CHECK(b.at(9).links.size() == 2);
+    CHECK(b.at(9).links.at(0).target == "app-data");
+}

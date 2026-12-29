@@ -80,13 +80,21 @@ The worst phase for endpoint sampling places the event midway between retained e
 
 The pixel grid introduces another source of loss. A renderer may quantize nearby amplitudes to the same row or cover a local maximum with a thick stroke. The peak test compares data values before rasterization. A separate perceptual study would be needed to characterize visible differences [@cleveland].
 
-### Reproduction
-
-To reproduce each row, form all samples in the centered interval including both endpoints. Run [#extrema] on the resulting array. Compute the loss separately for each policy, multiply by 100 and round only the final percentage to two decimal places. The accompanying image is unnecessary for this calculation.
-
 ## Conclusion
 
 Retaining extrema preserves a sampled maximum at the same point budget as endpoint sampling on the synthetic pulse. The method can still discard a secondary peak or distort the apparent duration of an event. Applications that depend on timing should evaluate those errors independently.
+
+## Data availability {#data-availability}
+
+The pulse is synthetic. All inputs are specified in [#data]. See [#app-reproduce] for the calculation and [#app-check] for a numerical check.
+
+## Reproduction {#app-reproduce}
+
+To reproduce each row, form all samples in the centered interval including both endpoints. Run [#extrema] on the resulting array. Compute the loss separately for each policy, multiply by 100 and round only the final percentage to two decimal places. The accompanying image is unnecessary for this calculation.
+
+## Numerical check {#app-check}
+
+At width two, the two endpoints have the same amplitude. Subtracting 0.60653066 from one gives a loss of 0.39346934, or 39.35 percent after rounding.
 
 @ref munzner Tamara Munzner. 2014. Visualization Analysis and Design. CRC Press, Boca Raton, FL, USA.
 @ref cleveland William S. Cleveland and Robert McGill. 1984. Graphical perception: Theory, experimentation, and application to the development of graphical methods. Journal of the American Statistical Association 79, 387 (1984), 531-554.
