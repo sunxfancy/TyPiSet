@@ -1,3 +1,4 @@
+#include "pdf_fonts.hpp"
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -19,6 +20,9 @@ std::string pdf(const Layout &doc) {
       "/WinAnsiEncoding >>",
       "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding "
       "/WinAnsiEncoding >>"};
+  std::string unicodeFonts;
+  for (size_t i = 0; i < doc.fonts.size(); ++i)
+    unicodeFonts += pdf_fonts::embed(objects, doc.fonts[i], i);
   // Each page owns its page dictionary, content stream and optional images.
   // Index the final physical positions before emitting forward links.
   std::map<std::string, std::string> destinations;
@@ -85,9 +89,9 @@ std::string pdf(const Layout &doc) {
                       to_string(doc.target.width) + " " +
                       to_string(doc.target.height) +
                       "] /Resources << /Font << /F 3 0 R /R 4 0 R /B 5 0 R /I "
-                      "6 0 R >> " +
-                      images + ">> /Contents " + to_string(id + 1) + " 0 R" +
-                      annotations + " >>");
+                      "6 0 R" +
+                      unicodeFonts + " >> " + images + ">> /Contents " +
+                      to_string(id + 1) + " 0 R" + annotations + " >>");
     std::string stream;
     size_t imageIndex = 0;
     for (auto &line : page) {
@@ -123,6 +127,13 @@ std::string pdf(const Layout &doc) {
       if (line.runs.empty())
         text(0, line.text);
       for (auto &run : line.runs) {
+        if (run.font >= 0) {
+          if (size_t(run.font) >= doc.fonts.size() || run.scale != 0)
+            throw std::runtime_error("invalid PDF text run");
+          stream += pdf_fonts::show(doc.fonts[run.font], line, run,
+                                    doc.target.height - line.y);
+          continue;
+        }
         if (run.scale == 0) {
           text(run.offset, run.content, run.face);
           continue;
@@ -143,6 +154,8 @@ std::string pdf(const Layout &doc) {
   objects[1] = "<< /Type /Pages /Kids [" + kids + "] /Count " +
                to_string(doc.pages.size()) + " >>";
   std::string bytes = "%PDF-1.4\n";
+  if (!doc.fonts.empty())
+    bytes += "%\xe2\xe3\xcf\xd3\n";
   std::ostringstream xref;
   xref.imbue(std::locale::classic());
   xref << "xref\n0 " << objects.size() + 1 << "\n0000000000 65535 f \n";
