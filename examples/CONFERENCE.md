@@ -214,6 +214,8 @@ Write the level-two heading at the start of a line as `## Acknowledgments {#ackn
 
 ### Hanging indentation
 
+The adjacent sibling selector `section > h2 + p` matches a paragraph immediately following its heading under the same parent. Blank lines do not interrupt adjacency. A table, equation or list does. Both templates suppress the opening indent only after a heading. To change the spacing after a table, use `table + p { margin-top: 6pt; }`. Matching uses XML order even if the table floats.
+
 Use `reference { text-indent: 16pt hanging; }` to leave the first line flush and indent every continuation by 16 points. The pocket template uses 20 points. A regular `text-indent: 8pt` indents only the first line. Use `text-indent: 0` to align all lines. Both forms inherit, accept lengths up to 100 points and work in target conditions. On very narrow columns the layout reserves at least two font sizes of available width where possible.
 
 ### Software and data links

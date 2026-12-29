@@ -214,6 +214,8 @@ typiset export review.typs review.pdf --target 612x792 --format pdf
 
 ### 悬挂缩进
 
+相邻兄弟选择器 `section > h2 + p` 匹配同一父节点下紧跟标题的段落。空行不影响相邻关系，表格、公式或列表会隔开两个节点。两个模板只对紧跟标题的段落取消首行缩进。要调整表格后正文的间距，可写 `table + p { margin-top: 6pt; }`。即使表格浮动，选择器仍按 XML 顺序匹配。
+
 使用 `reference { text-indent: 16pt hanging; }` 可让首行顶格，后续各行缩进 16pt。手机模板使用 20pt。普通的 `text-indent: 8pt` 只缩进首行，`text-indent: 0` 则让各行对齐。两种写法均可继承，支持目标条件，最大长度为 100pt。在很窄的栏中，排版引擎会尽量保留至少两倍字号的可用宽度。
 
 ### 软件和数据链接

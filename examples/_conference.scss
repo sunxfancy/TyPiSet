@@ -35,7 +35,8 @@ $indent: 10pt !default;
   section[id^="app-"] > h2 { typiset-numbering: appendix; }
   h2 { margin-top: 8pt; margin-bottom: 4pt; }
   h3 { margin-top: 5pt; margin-bottom: 3pt; }
-  section > p:nth-of-type(1), subsection > p:nth-of-type(1) { text-indent: 0; }
+  section > h2 + p, subsection > h3 + p, subsection > h4 + p,
+  subsection > h5 + p, subsection > h6 + p { text-indent: 0; }
   li:has(> ol, > ul), li:nth-last-of-type(2) { break-after: avoid; }
   ol > li { text-indent: 16pt hanging; margin-bottom: 3pt; }
   ul > li { text-indent: 10pt hanging; margin-bottom: 3pt; }

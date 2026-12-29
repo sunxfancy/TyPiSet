@@ -23,7 +23,11 @@ function selector(src){
   let score=[0,0,0], path=[];
   for(let token of tokens(src,false)){
     check(token,'Empty selector');
-    if(token==='>'){check(path.length&&path.at(-1),src);path.push(null);continue;}
+    if(token==='>'||token==='+'){
+      check(typeof path.at(-1)==='function','Invalid selector '+src);
+      path.push(token);
+      continue;
+    }
     const tests=[];
     const tag=/^([\w-]+|\*)/.exec(token);
     if(tag){
@@ -67,7 +71,7 @@ function selector(src){
     }
     path.push(n=>tests.every(f=>f(n)));
   }
-  check(path.at(-1)&&path.length<=64,'Invalid selector '+src);
+  check(typeof path.at(-1)==='function'&&path.length<=64,'Invalid selector '+src);
   // Evaluate each ancestor at most once per selector position. In particular,
   // repeated descendant combinators cannot cause exponential backtracking.
   function matches(n) {
@@ -75,16 +79,20 @@ function selector(src){
     if (!path[i](n)) return false;
     let candidates = [n];
     while (i > 0) {
-      const direct = !path[--i];
-      if (direct) --i;
+      const relation = path[--i];
       const next = [];
-      for (const node of candidates) {
-        for (let p = node.parent; p; p = p.parent) {
-          if (path[i](p)) next.push(p);
-          if (direct) break;
+      if (typeof relation === 'string') {
+        --i;
+        for (const node of candidates) {
+          const relative = relation === '>' ? node.parent :
+            node.parent?.children[node.index-2];
+          if (relative && path[i](relative)) next.push(relative);
         }
-        // Candidates are ordered nearest first and share one ancestor chain.
-        if (!direct) break;
+      } else {
+        // Candidates are nearest first. A previous sibling shares the
+        // same ancestors, so the deepest candidate still covers them all.
+        for (let p = candidates[0].parent; p; p = p.parent)
+          if (relation(p)) next.push(p);
       }
       if (!next.length) return false;
       candidates = next;
@@ -106,10 +114,10 @@ function tokens(source, list) {
     if (ch === '"' || ch === "'") quote = ch;
     else if (ch === '[' || ch === '(') ++depth;
     else if (ch === ']' || ch === ')') --depth;
-    else if (!depth && (list ? ch === ',' : ch === '>' || /\s/.test(ch))) {
+    else if (!depth && (list ? ch === ',' : ch === '>' || ch === '+' || /\s/.test(ch))) {
       const token = source.slice(start, i).trim();
       if (list || token) result.push(token);
-      if (!list && ch === '>') result.push(ch);
+      if (!list && (ch === '>' || ch === '+')) result.push(ch);
       start = i + 1;
     }
   }

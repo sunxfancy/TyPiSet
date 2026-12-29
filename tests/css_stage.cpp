@@ -201,3 +201,40 @@ TEST_CASE("css: keeping the last two items prevents a lone item in the next colu
     }
     CHECK(reproduced);
 }
+
+TEST_CASE("css: only prose immediately after a heading loses its first-line indent") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(
+        section > p, subsection > p { text-indent:10pt; }
+        section > h2 + p, subsection>h3+p { text-indent:0; }
+        document section h2 + ol > li:nth-child(2n + 1) {margin-left:14pt;}
+        section > ol+p+p { margin-top:6pt; }
+        @media (max-width:300pt) { ol + p {margin-top:12pt;} }
+    )";
+    const auto doc = decode(encode(
+        compile("@article\n# Paper\n## Results\n\nOpening.\n\nLater.\n\n### Detail\nMore.\n\n"
+                "## Protocol\n1. Sample\n1. Repeat\n\nAfter.\n\nEnd.",
+                "",
+                sheet)));
+    const auto& b = doc.blocks;
+    REQUIRE(b.size() == 11);
+    CHECK(b[2].appearance.firstIndent == 0);
+    CHECK(b[3].appearance.firstIndent == 10);
+    CHECK(b[5].appearance.firstIndent == 0);
+    CHECK(b[7].appearance.inset == 14);
+    CHECK(b[8].appearance.inset == 0);
+    CHECK(b[9].appearance.firstIndent == 10);
+    CHECK(b[9].appearance.resolved({280, 540}).marginTop == 12);
+    CHECK(b[10].appearance.marginTop == 6);
+    for (const auto& bad : {"+ p", "h2 +", "h2 + > p", "h2 ++ p"}) {
+        sheet.css = std::string(bad) + "{font-size:11pt;}";
+        bool rejected = false;
+        try {
+            (void)compile("Text", "", sheet);
+        } catch (const std::exception&) {
+            rejected = true;
+        }
+        CHECK(rejected);
+    }
+}
