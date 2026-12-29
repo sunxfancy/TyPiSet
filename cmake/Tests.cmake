@@ -29,7 +29,7 @@ if(MSVC)
 endif()
 
 # Compare extracted PDF text with tests/golden/<stem>.txt when a golden exists.
-function(typiset_test_extract pdf fixture)
+function(typiset_test_extract pdf producer)
   if(NOT Python3_Interpreter_FOUND)
     return()
   endif()
@@ -37,11 +37,12 @@ function(typiset_test_extract pdf fixture)
   if(NOT EXISTS "${PROJECT_SOURCE_DIR}/tests/golden/${stem}.txt")
     return()
   endif()
+  set_tests_properties(${producer} PROPERTIES FIXTURES_SETUP "pdf_${stem}")
   add_test(NAME extract_${stem} COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/pdf_extract.py"
     "${CMAKE_CURRENT_BINARY_DIR}/${pdf}")
   set_tests_properties(extract_${stem} PROPERTIES
-    FIXTURES_REQUIRED "${fixture}" SKIP_RETURN_CODE 77)
+    FIXTURES_REQUIRED "pdf_${stem}" SKIP_RETURN_CODE 77)
 endfunction()
 
 # Compile once per document. The fixture also works with filtered or parallel runs.
@@ -57,7 +58,7 @@ function(typiset_test_document name phone)
     add_test(NAME ${name}_${size} COMMAND typiset export
       "${name}.typs" "${name}-${size}.pdf" --target ${size} --format pdf)
     set_tests_properties(${name}_${size} PROPERTIES FIXTURES_REQUIRED ${name})
-    typiset_test_extract("${name}-${size}.pdf" ${name})
+    typiset_test_extract("${name}-${size}.pdf" ${name}_${size})
   endforeach()
 endfunction()
 
@@ -117,7 +118,7 @@ foreach(size IN ITEMS 595x842 320x600)
   add_test(NAME export_${size} COMMAND typiset export paper.typs
            ${size}.pdf --target ${size} --format pdf)
   set_tests_properties(export_${size} PROPERTIES FIXTURES_REQUIRED paper)
-  typiset_test_extract("${size}.pdf" paper)
+  typiset_test_extract("${size}.pdf" export_${size})
 endforeach()
 
 # Build each manuscript once per author policy, then reflow across targets.
