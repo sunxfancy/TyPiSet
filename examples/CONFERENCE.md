@@ -436,3 +436,7 @@ For base-10 axes put `scale: log-x`, `scale: log-y` or `scale: log-log` on the f
 ### Discontinuous functions
 
 Import `plot` and put `exclude: -pi/2, pi/2` directly after `tan(x)` inside `@plot`. Each function accepts one list of up to 32 distinct constant expressions within the x range. The renderer skips intervals touching those positions for that function only. It also refines sharp bends and breaks unresolved jumps. Sampling can miss narrow features, so specify known poles and set `y: -4..4` to keep nearby finite values from overwhelming the scale. See [discontinuous functions](discontinuities.md).
+
+### Four-state timing diagrams
+
+Import `sequence` and write `@timing` with one indented `Data: X101 ZZX0 1010` row per signal. Use `0` and `1` for low and high, `X` for unknown (crossed diagonals) and `Z` for high impedance (center line). Lowercase x and z work too. Spaces and tabs group slots without adding time. Use 1–14 unique signal names and an equal count of 1–16 slots per row. See [bus turnaround](bus-timing.md).

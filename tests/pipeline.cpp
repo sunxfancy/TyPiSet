@@ -464,6 +464,28 @@ TEST_CASE("circuit rail, shunts and component diagnostics") {
         [] { compile("@import circuit\n@circuit\n  A -- R 10 -- B\n  Z -- C 12 -- GND"); }));
 }
 
+TEST_CASE("four-state timing transitions and dense portable drawings") {
+    auto trace = [](const std::string& rows) {
+        return compile("@import sequence\n@timing\n  " + rows);
+    };
+    auto d = trace("Bus: 0x z1");
+    const auto& ops = d.blocks.at(1).text;
+    CHECK(ops.find("line 154 28 234 45|line 154 45 234 28") != std::string::npos);
+    CHECK(ops.find("line 234 37 314 37") != std::string::npos);
+    CHECK(ops.find("line 314 37 314 28") != std::string::npos);
+    CHECK(ops == trace("Bus: 0XZ1").blocks.at(1).text);
+    std::string rows;
+    for (int i = 0; i < 14; ++i) {
+        rows += "D" + std::to_string(i) + ": ZXZXZXZXZXZXZXZX\n  ";
+    }
+    auto bytes = encode(trace(rows));
+    CHECK(encode(decode(bytes)) == bytes);
+    CHECK(rejects([&] { trace("A: 01Y0"); }));
+    CHECK(rejects([&] { trace("A: XZ\n  B: Z"); }));
+    CHECK(rejects([&] { trace("A: XZ\n  A: 10"); }));
+    CHECK(rejects([&] { trace("A: XZXZXZXZXZXZXZXZX"); }));
+}
+
 TEST_CASE("messages, replies and equal length waveforms") {
     auto d = compile("@import sequence as s\n@s.sequence API\n  User -> App: read\n  "
                      "App --> User: ok\n@s.timing Bus\n  A: 01 10\n  B: 0011");

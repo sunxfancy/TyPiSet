@@ -45,9 +45,9 @@ export default {
     let length=0;
     const names=new Set();
     rows.forEach((row,i)=>{
-      const m=/^([^:]+):\s*([01 ]+)$/.exec(row);
-      if(!m)throw Error('Expected signal: 0101');
-      const bits=m[2].replaceAll(' ','');
+      const m=/^([^:]+):\s*([01xXzZ \t]+)$/.exec(row);
+      if(!m)throw Error('Expected signal: 01XZ');
+      const bits=m[2].replace(/[ \t]/g,'').toUpperCase();
       if(!bits.length||bits.length>16||length&&bits.length!==length)
         throw Error('Signals require the same 1-16 time slots');
       if(names.has(m[1].trim()))throw Error('Duplicate signal');
@@ -59,11 +59,20 @@ export default {
         if(j<length)d.push(['text',Math.round((x(j)+x(j+1))/2),9,18,String(j)]);
       }
       d.push(['text',34,y+8,65,m[1].trim()]);
-      let prev;
+      const high=y, low=y+17, floating=y+9;
+      const level=bit=>bit==='1'?high:bit==='0'?low:floating;
       for(let j=0;j<length;j++){
-        const level=bits[j]==='1'?y:y+17;
-        if(j&&level!==prev)d.push(['line',x(j),prev,x(j),level]);
-        d.push(['line',x(j),level,x(j+1),level]);prev=level;
+        const bit=bits[j], prev=bits[j-1], left=x(j), right=x(j+1);
+        // X spans both rails. The slot grid separates it from a floating trace.
+        // Keep every slot within two strokes, even on a full 14 by 16 bus.
+        if(j && bit!==prev && bit!=='X' && prev!=='X'){
+          d.push(['line',left,level(prev),left,level(bit)]);
+        }
+        if(bit==='X'){
+          d.push(['line',left,high,right,low],['line',left,low,right,high]);
+        }else{
+          d.push(['line',left,level(bit),right,level(bit)]);
+        }
       }
     });
     return rows.length*33+22;
