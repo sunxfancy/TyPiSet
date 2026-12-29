@@ -491,7 +491,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         Line line{inset, 0, size, {}, face};
         line.text.reserve(offset(end) - offset(start));
         int up = size;
-        int down = line_height(b.appearance, size, size + (size + 3) / 4) - size;
+        int down = line_height(b.appearance, size, size + (size + 3) / 4, rows.size()) - size;
         double x = 0;
         size_t active = b.links.size();
         for (size_t i = start; i < end; ++i) {

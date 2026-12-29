@@ -101,7 +101,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::inset, &Appearance::inset, 0, 256, 0},
     {CssDeclaration::color, &Appearance::color, 0, 0xffffff, -1},
     {CssDeclaration::first_indent, &Appearance::firstIndent, 0, 100, 0},
-    {CssDeclaration::line_height, &Appearance::lineHeight, 1, 256, -1},
+    {CssDeclaration::line_height, &Appearance::lineHeight, 0, Appearance::maxLeading, -1},
     {CssDeclaration::margin_top, &Appearance::marginTop, 0, 256, -1},
     {CssDeclaration::margin_bottom, &Appearance::marginBottom, 0, 256, -1},
     {CssDeclaration::balance, &Appearance::balance, 0, 2, 0},

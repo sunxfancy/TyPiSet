@@ -266,6 +266,15 @@ function declaration(k,v) {
   if (k === 'font-style' && ['italic','normal'].includes(v))
     return {key:'face',value:v === 'italic' ? 3 : 1};
   if (k === 'color') return {key:'color',value:textColor(v)};
+  if (k === 'line-height') {
+    if (v === 'normal') return {key:'lineHeight',value:0};
+    if (/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(v)) {
+      const ratio = Number(v);
+      check(ratio >= .001 && ratio <= 8, 'Invalid line-height multiplier');
+      // Preserve the multiplier across inheritance and target-specific font changes.
+      return {key:'lineHeight',value:256 + Math.round(ratio * 1000)};
+    }
+  }
   const p = lengths.get(k);
   if (p) {
     const value = lengthInPoints(v);

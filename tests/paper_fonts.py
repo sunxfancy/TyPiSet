@@ -54,3 +54,24 @@ with tempfile.TemporaryDirectory() as tmp:
                 painted = [c[0] for span in doc[0].get_texttrace() for c in span["chars"]]
                 assert painted.count(ord("-")) >= 2, painted
                 assert all(43.9 <= w[0] and w[2] <= 116.1 for w in lines), lines
+
+# Measure fractional leading in the exported PDF, also for shaped text.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    source, sheet = root / "leading.md", root / "leading.scss"
+    source.write_text("@article\n# Test\n" + "measured " * 48, encoding="utf8")
+    sheet.write_text("@page test {size:180pt 640pt; margin:24pt; column-count:1; font-size:12pt;}"
+                     "document {line-height:1.2;} p {font-size:9pt;}", encoding="utf8")
+    for args in ([], ["--font", fonts / "NotoSerif.ttf"]):
+        book = root / "leading.typs"
+        subprocess.run([cli, "build", source, book, "--style", sheet, *args], check=True)
+        for opts in ([], ["--page", "1"]):
+            pdf = root / "leading.pdf"
+            subprocess.run([cli, "export", book, pdf, "--target", "180x640",
+                            "--format", "pdf", *opts], check=True)
+            with fitz.open(pdf) as doc:
+                ys = sorted({span["origin"][1] for block in doc[0].get_text("dict")["blocks"]
+                             for line in block["lines"] for span in line["spans"]
+                             if "measured" in span["text"]})
+                assert len(ys) > 10, ys
+                assert all(abs(y - ys[0] - i * 10.8) <= .5 for i, y in enumerate(ys)), ys

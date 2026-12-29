@@ -119,3 +119,27 @@ TEST_CASE("footnotes: a citation on a later page links back without duplicating 
     }
     CHECK(pages.pages[1].front().links.at(0).target == "fn:x");
 }
+
+TEST_CASE("footnotes: proportional leading follows note size and survives archive reflow") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{180, 520}, 20, 1, 12});
+    sheet.css = "document { line-height: 1.5; }";
+    std::string text = "@article\n# Notes\nSource[^a].\n\n[^a]:";
+    for (int i = 0; i < 24; ++i) {
+        text += " measured";
+    }
+    auto doc = decode(encode(compile(text, "", sheet)));
+    auto page = layout(doc, {180, 520}).pages.front();
+    std::vector<int> baselines;
+    for (const auto& line : page) {
+        if (line.text.find("measured") != std::string::npos) {
+            CHECK(line.size == 10);
+            baselines.push_back(line.y);
+        }
+    }
+    CHECK(baselines.size() >= 3);
+    for (size_t i = 1; i < baselines.size(); ++i) {
+        CHECK(baselines[i] - baselines[i - 1] == 15);
+    }
+}

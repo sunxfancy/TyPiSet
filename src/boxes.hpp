@@ -5,9 +5,19 @@
 
 namespace typiset::flow {
 // Horizontal units are 1/1000 pt. Vertical metrics and positioned lines use pt.
-inline int line_height(const Appearance& style, int size, int natural) {
-    // A requested baseline step may remove leading but must leave room for ink.
-    return style.lineHeight < 0 ? natural : std::max(size + 1, style.lineHeight);
+inline int line_height(const Appearance& style, int size, int natural, size_t row = 0) {
+    if (style.lineHeight <= 0) {
+        return natural;
+    }
+    if (style.lineHeight <= Appearance::fixedLeadingLimit) {
+        return std::max(size + 1, style.lineHeight);
+    }
+    // Round cumulative advances, not each step independently. A 9pt font at
+    // 1.2 leading spans exactly 54pt over five intervals, even on an integer grid.
+    const int milli = (style.lineHeight - Appearance::fixedLeadingLimit) * size;
+    const int phase = static_cast<int>(row % 1000);
+    const int step = ((phase + 1) * milli + 500) / 1000 - (phase * milli + 500) / 1000;
+    return std::max(size + 1, step);
 }
 
 inline bool justify_text(const Block& b, bool centered, bool reference) {

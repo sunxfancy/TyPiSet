@@ -154,6 +154,10 @@ struct Appearance {
     std::vector<StyleRule> rules;
 
     // Whole points. -1 keeps automatic leading and block spacing.
+    // -1 is unset, 0 resets inherited leading, 1..256 are whole points.
+    // Higher values encode a unitless multiplier in thousandths above 256.
+    static constexpr int fixedLeadingLimit = 256;
+    static constexpr int maxLeading = fixedLeadingLimit + 8000;
     int lineHeight = -1, marginTop = -1, marginBottom = -1;
 
     int balance = 0;

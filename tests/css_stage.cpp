@@ -42,7 +42,9 @@ TEST_CASE("css: physical lengths, inherited leading and non-inherited margins su
 TEST_CASE("css: invalid lengths and property identifiers fail closed") {
     using namespace typiset;
     for (const auto* field : {"line-height:0",
-                              "line-height:1.2",
+                              "line-height:8.1",
+                              "line-height:1.2x",
+                              "line-height:-1.2",
                               "margin-top:-2pt",
                               "margin-bottom:10in",
                               "margin-top:3unknown"}) {
@@ -65,4 +67,29 @@ TEST_CASE("css: invalid lengths and property identifiers fail closed") {
         failed = true;
     }
     CHECK(failed);
+}
+
+TEST_CASE("css: inherited leading follows actual font sizes without cumulative rounding") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{180, 640}, 24, 1, 10});
+    sheet.css = R"(document {line-height:1.2;}
+                 p {font-size:9pt;}
+                 @media(max-width:160pt){ p{font-size:12pt;} document{line-height:1.5;} }
+                 p:nth-of-type(2){line-height:normal;})";
+    std::string text;
+    for (int i = 0; i < 45; ++i) {
+        text += "Alpha ";
+    }
+    auto ir = compile_ir(text + "\n\n" + text, "", sheet);
+    auto doc = lower_ir(ir);
+    for (const auto& restored :
+         {doc, decode(encode(doc)), decode(encode_book(ir, doc, {{180, 640}}))}) {
+        auto page = layout(restored, {180, 640}).pages.front();
+        CHECK(page.at(5).y - page.front().y == 54);
+        CHECK(page.at(page.size() - 2).y - page.at(page.size() - 3).y == 12);
+        auto phone = layout(restored, {160, 640}).pages.front();
+        CHECK(phone.at(5).y - phone.front().y == 90);
+        CHECK(phone.at(phone.size() - 2).y - phone.at(phone.size() - 3).y == 15);
+    }
 }

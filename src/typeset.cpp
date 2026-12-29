@@ -77,7 +77,6 @@ std::vector<Box> wrap(
         (b.formulas.empty() || !b.formulas.front().display)) {
         return unicode_wrap(b, width, base, size, face, centered, ref, fonts);
     }
-    const int height = line_height(b.appearance, size, size + (size + 3) / 4);
     std::vector<Box> rows;
     auto& text = b.text;
     if (!b.formulas.empty() && b.formulas.front().display) {
@@ -257,6 +256,7 @@ std::vector<Box> wrap(
                 }
             }
         }
+        const int height = line_height(b.appearance, size, size + (size + 3) / 4, rows.size());
         if (insert || !faces.empty() || probe != formula_index) {
             Line line{inset, 0, size, "", face, extra};
             line.links = std::move(areas);
@@ -459,7 +459,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
             pos += fragment.size();
             rows.push_back(
                 {{inset + hanging * size * 6 / 10, 0, size, std::move(fragment), Face::mono},
-                 line_height(b.appearance, size, size + 3),
+                 line_height(b.appearance, size, size + 3, rows.size()),
                  0,
                  false});
         }
@@ -1078,7 +1078,11 @@ static void attach_footnotes(std::vector<Box>& rows,
             const auto size = std::max(6, page.profile.size - 2);
             note.appearance.size = size;
             note.appearance.firstIndent = 0;
-            note.appearance.lineHeight = -1;
+            // Keep inherited ratios relative to the smaller note face. Fixed
+            // body leading does not apply to the footnote area.
+            if (note.appearance.lineHeight <= Appearance::fixedLeadingLimit) {
+                note.appearance.lineHeight = -1;
+            }
             note.appearance.balance = 0;
             auto lines = wrap(note, width, size, doc.fonts);
             if (lines.empty()) {
