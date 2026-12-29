@@ -492,7 +492,24 @@ TEST_CASE("messages, replies and equal length waveforms") {
     CHECK(d.blocks.at(1).text.find("read") != std::string::npos);
     CHECK(d.blocks.at(3).text.find("line 154 45 154 28") != std::string::npos);
     CHECK(rejects([] { compile("@import sequence\n@timing\n  A: 10\n  B: 0"); }));
-    CHECK(rejects([] { compile("@import sequence\n@sequence\n  A -> A: invalid"); }));
+    auto sequence = [](const std::string& body) {
+        return compile("@import sequence\n@sequence\n  " + body);
+    };
+    auto loop = sequence("A -> A: retry");
+    CHECK(loop.blocks.at(1).text.find("line 200 61 260 61") != std::string::npos);
+    auto calls = sequence("A => B: read\n  B => B: parse\n  return: key\n  "
+                          "B => C: find\n  return: value\n  return: done");
+    const auto& ink = calls.blocks.at(1).text;
+    CHECK(ink.find("box 195 61 205 267") != std::string::npos);
+    CHECK(ink.find("box 200 113 210 147") != std::string::npos);
+    CHECK(ink.find("box 353 199 363 233") != std::string::npos);
+    CHECK(ink.find("line 353 233 346 233") != std::string::npos);
+    auto bytes = encode(calls);
+    CHECK(encode(decode(bytes)) == bytes);
+    CHECK(rejects([&] { sequence("return: none"); }));
+    CHECK(rejects([&] { sequence("A => B: open"); }));
+    CHECK(rejects([&] { sequence("A => B: read\n  A => C: parallel\n  return: x\n  return: y"); }));
+    CHECK(rejects([&] { sequence("A => B: read\n  return:"); }));
 }
 
 TEST_CASE("gantt dependencies and calendar boundaries") {

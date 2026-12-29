@@ -440,3 +440,7 @@ Import `plot` and put `exclude: -pi/2, pi/2` directly after `tan(x)` inside `@pl
 ### Four-state timing diagrams
 
 Import `sequence` and write `@timing` with one indented `Data: X101 ZZX0 1010` row per signal. Use `0` and `1` for low and high, `X` for unknown (crossed diagonals) and `Z` for high impedance (center line). Lowercase x and z work too. Spaces and tabs group slots without adding time. Use 1–14 unique signal names and an equal count of 1–16 slots per row. See [bus turnaround](bus-timing.md).
+
+### Nested sequence calls
+
+Import `sequence` and use `@sequence`. Write `Client => Server: fetch` to open an activation and `return: response` to close it with a dashed reply to the caller. Only the current callee can open a nested call. Self calls such as `Server => Server: parse` get an offset bar. Plain `->` messages and dashed `-->` replies leave the stack unchanged, including `Worker -> Worker: retry`. Use up to five participants and 14 lines including returns. See [nested calls](nested-calls.md).
