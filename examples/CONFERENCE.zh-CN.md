@@ -84,7 +84,7 @@ For a sample period $T$, see [#sizes] and [@queue].
 
 ## 公式编号与引用
 
-在独立公式中设置唯一标签。正文中的引用可以点击跳转到公式，也可以先引用后定义。表格单元格仅显示编号。单页导出保留页内跳转。
+在独立公式中设置唯一标签。正文中的引用可以点击跳转到公式，也可以先引用后定义。Markdown 表格和 `@table` 的单元格、续表表头中的公式编号也支持跳转。单页导出保留页内跳转。
 
 ~~~md
 The total energy follows from \eqref{energy}.

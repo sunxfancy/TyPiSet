@@ -162,3 +162,57 @@ See \eqref{mass}.
             with export("280x540", "equation-page.pdf", "--page", str(n + 1)) as one:
                 assert len(one[0].get_links()) == expected.count(n)
                 assert one[0].get_pixmap().digest == page.get_pixmap().digest
+
+    # Both table renderers translate row-relative link offsets before wrapping.
+    source.write_text(r"""@import tables
+@article
+@page 280 540 18 1 10
+# Study
+
+$$m=1\label{mass}$$
+
+| Term \eqref{mass} | Reference |
+| :--- | ---: |
+| A\|B \eqref{energy} |  \eqref{mass}  |
+| A long wrapped description ending in \eqref{mass} | \eqref{energy} |
+
+@table #values Measurements
+  Term | Reference
+  Test | \eqref{energy}
+
+## Results {#results}
+
+$$E=mc^2\label{energy}$$
+""", encoding="utf8")
+    subprocess.run([cli, "build", source, book, "--style", style], check=True)
+    with export("280x540", "table-links.pdf") as full:
+        page = full[0]
+        assert "A|B" in page.get_text()
+        links = page.get_links()
+        assert len(links) == 6, links
+        for target in (0, 1):
+            hits = [link["from"] for link in links if link["page"] == target]
+            assert len(hits) == 3
+            markers = page.search_for(f"({target + 1})")
+            for hit in hits:
+                assert sum(hit.contains((r.tl + r.br) / 2) for r in markers) == 1, (hit, markers)
+        with export("280x540", "cells.pdf", "--page", "1") as one:
+            assert len(one[0].get_links()) == 3
+            assert one[0].get_pixmap().digest == page.get_pixmap().digest
+
+    source.write_text(r"""@article
+@page 280 360 18 1 10
+# Study
+
+$$m=1\label{mass}$$
+
+| Model | Source \eqref{mass} |
+| --- | ---: |
+""" + "".join(f"| M{i} | sample |\n" for i in range(48)), encoding="utf8")
+    subprocess.run([cli, "build", source, book], check=True)
+    with export("280x360", "repeat.pdf") as full:
+        assert len(full) >= 3
+        for page in full:
+            link, = page.get_links()
+            assert link["page"] == 0
+            assert any(link["from"].contains((r.tl + r.br) / 2) for r in page.search_for("(1)"))

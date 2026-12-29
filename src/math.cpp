@@ -145,9 +145,7 @@ void prepare_math(Document& doc) {
                 throw std::runtime_error("undefined equation: " + name);
             }
             const auto& eq = it->second;
-            // Table cells have no link spans. Respect an enclosing explicit link.
-            const bool jump = !linked && b.role != Role::tableHead && b.role != Role::tableRow;
-            if (jump) {
+            if (!linked) {
                 auto& anchor = eq.block->component.anchor;
                 if (anchor.empty()) {
                     do {
@@ -157,7 +155,7 @@ void prepare_math(Document& doc) {
                 out += '\x04' + anchor + '\x05';
             }
             out += "(" + std::to_string(eq.number) + ")";
-            if (jump) {
+            if (!linked) {
                 out += '\x06';
             }
             pos = end + 1;

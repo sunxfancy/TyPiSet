@@ -308,6 +308,32 @@ std::vector<Box> wrap(
     return rows;
 }
 
+// Link offsets address the encoded row, whereas wrap() measures a trimmed
+// cell with Markdown escapes removed. Translate each span once, before wrapping.
+Block table_cell(const Block& row, size_t begin, size_t end, size_t& linkIndex) {
+    while (begin < end && row.text[begin] == ' ') {
+        ++begin;
+    }
+    while (end > begin && row.text[end - 1] == ' ') {
+        --end;
+    }
+    Block cell{};
+    cell.text.reserve(end - begin);
+    for (size_t i = begin; i < end; ++i) {
+        if (linkIndex < row.links.size() && size_t(row.links[linkIndex].start) == i) {
+            const auto& link = row.links[linkIndex++];
+            const int offset = static_cast<int>(cell.text.size());
+            cell.links.push_back({offset, offset + link.end - link.start, link.target});
+        }
+        if (row.component.command.empty() && row.text[i] == '\\' && i + 1 < end &&
+            row.text[i + 1] == '|') {
+            ++i;
+        }
+        cell.text += row.text[i];
+    }
+    return cell;
+}
+
 #include "grid.hpp"
 
 // Cells use the same paragraph and inline-math layout as the body.
@@ -334,17 +360,15 @@ Box grid_row(const Block& b,
     int padding = std::max(2, size / 3);
     Box row{{}, 0, header ? base / 2 : 0, header};
     size_t cursor = 1;
+    size_t linkIndex = 0;
     size_t formula = 0;
     for (int col = 0; col < n; col++) {
         auto end = plain ? next_pipe(b.text, cursor) : b.text.find('|', cursor);
-        auto raw = std::string_view(b.text).substr(cursor, end - cursor);
-        auto value = plain ? pipe_cell(raw) : std::string(raw);
+        auto cell = table_cell(b, cursor, end, linkIndex);
         cursor = end + 1;
-        auto begin = value.find_first_not_of(' ');
-        if (begin == std::string::npos) {
+        if (cell.text.empty()) {
             continue;
         }
-        Block cell{0, value.substr(begin, value.find_last_not_of(' ') - begin + 1)};
         if (!alignment.empty()) {
             const char mode = alignment[col];
             cell.appearance.alignment = mode == 'r' ? 3 : mode == 'c' ? 2 : mode == 'l' ? 1 : 0;

@@ -320,7 +320,6 @@ void validate(const Document& d) {
         }
         if (b.links.size() > 65536 ||
             (!b.links.empty() && (c.style == NodeStyle::code || c.style == NodeStyle::drawing ||
-                                  b.role == Role::tableHead || b.role == Role::tableRow ||
                                   (!b.formulas.empty() && b.formulas.front().display)))) {
             throw std::runtime_error("invalid link container");
         }
@@ -329,6 +328,14 @@ void validate(const Document& d) {
             if (link.start < prev || link.end <= link.start || link.end > int(b.text.size()) ||
                 link.target.empty() || (link.target.size() > 96 && !reference_url(link.target))) {
                 throw std::runtime_error("invalid link span");
+            }
+            if (b.role == Role::tableHead || b.role == Role::tableRow) {
+                const auto label =
+                    std::string_view(b.text).substr(link.start, link.end - link.start);
+                if (label.find('|') != label.npos || label.front() == ' ' || label.back() == ' ' ||
+                    label == "^") {
+                    throw std::runtime_error("invalid table cell link");
+                }
             }
             prev = link.end;
         }

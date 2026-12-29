@@ -84,7 +84,7 @@ Write `A\|B` for a literal bar in a cell. Inline math such as `$|x|$` or `\(P(A|
 
 ## Numbered equations
 
-Use a unique label inside a display equation. References in prose link to the equation, including forward references. Table cells show the number only. A single-page export keeps jumps within that page.
+Use a unique label inside a display equation. References in prose link to the equation, including forward references. Markdown tables and `@table` also link equation numbers in cells and repeated headers. A single-page export keeps jumps within that page.
 
 ~~~md
 The total energy follows from \eqref{energy}.

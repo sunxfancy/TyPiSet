@@ -187,6 +187,7 @@ Row measure(const Block& b,
     row.height = 2 * pad + size + (size + 3) / 4;
     row.rule = !header && b.component.grid == "rule";
     size_t cursor = 1;
+    size_t linkIndex = 0;
     size_t formula = 0;
     for (size_t col = 0; col + 1 < edges.size(); ++col) {
         const int pitch = edges[col + 1] - edges[col];
@@ -198,14 +199,12 @@ Row measure(const Block& b,
         if (end == b.text.npos) {
             throw std::runtime_error("missing table cell");
         }
-        auto value = b.text.substr(cursor, end - cursor);
+        auto content = table_cell(b, cursor, end, linkIndex);
         cursor = end + 1;
         auto& cell = row.cells.emplace_back();
-        auto begin = value.find_first_not_of(' ');
-        if (begin == value.npos) {
+        if (content.text.empty()) {
             continue;
         }
-        Block content{0, value.substr(begin, value.find_last_not_of(' ') - begin + 1)};
         populated = true;
         if (content.text == "^") {
             if (header) {

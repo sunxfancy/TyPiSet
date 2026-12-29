@@ -43,15 +43,4 @@ inline size_t pipe_count(std::string_view row, bool source = false) {
     return count;
 }
 
-inline std::string pipe_cell(std::string_view cell) {
-    std::string result;
-    result.reserve(cell.size());
-    for (size_t i = 0; i < cell.size(); ++i) {
-        if (cell[i] == '\\' && i + 1 < cell.size() && cell[i + 1] == '|') {
-            ++i;
-        }
-        result += cell[i];
-    }
-    return result;
-}
 } // namespace typiset
