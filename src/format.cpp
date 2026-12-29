@@ -257,7 +257,10 @@ void validate(const Document& d) {
         if (a.wire_rule_count() > 256 || rule_count > 262144) {
             throw std::runtime_error("too many style rules");
         }
-        if (!a.rules.empty() &&
+        if (std::ranges::any_of(a.rules,
+                                [](const StyleRule& r) {
+                                    return r.declaration.property != CssDeclaration::columnSpan;
+                                }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || b.role == Role::figure || c.style == NodeStyle::drawing)) {
             throw std::runtime_error("conditional styles require a text block");

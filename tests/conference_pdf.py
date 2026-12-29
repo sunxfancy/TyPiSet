@@ -49,5 +49,10 @@ with fitz.open(path) as doc:
             assert x >= -1 and y >= -1 and right <= width+1 and bottom <= height+1, (page.number, word, x, y, right, bottom)
         if ieee and width >= 595:
             assert not any(top > height - 36 for _, top, *_ in words)
+    if not ieee and width >= 595:
+        page = doc[next(number for _, title, number in toc if "Inspecting" in title)-1]
+        captions = [page.search_for(label)[0] for label in ("Rising side", "Falling side")]
+        assert captions[0].x1 < width/2 <= captions[1].x0
+        assert abs(captions[0].y0-captions[1].y0) < 1
     if width == 612:
         assert any(w[0] >= 312 and w[1] > 180 for w in doc[0].get_text("words"))

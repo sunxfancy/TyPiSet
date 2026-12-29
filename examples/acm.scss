@@ -16,3 +16,8 @@ label { font-weight: bold; }
   concepts, publication { font-size: 11pt; }
   section > p, subsection > p { line-height: 15pt; }
 }
+
+// Compare the same source at equal scale across the full print measure.
+@media (min-width: 595pt) {
+  panels > heading, panels > image { column-span: all; }
+}

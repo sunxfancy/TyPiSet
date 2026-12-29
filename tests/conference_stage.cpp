@@ -57,3 +57,33 @@ TEST_CASE("bibliography DOI links remain live after reflow and ignore unsafe suf
     CHECK(pdf(layout(doc, {180, 360})).find("/S /URI") != std::string::npos);
     CHECK(compile(source + "10.1093/bad?x").blocks.back().links.empty());
 }
+
+TEST_CASE("spanning table balances preceding columns and resumes the body below the grid") {
+    using namespace typiset;
+    Stylesheet styles;
+    styles.pages.push_back({{612, 792}, 45, 2, 10});
+    styles.css = "@media (min-width: 600pt){table > heading, table > thead {column-span:all;}}";
+    auto doc = decode(encode(compile("@import tables\n@article\n# Test\n## "
+                                     "Analysis\nBefore\n\n@table #t Results\n  A|B\n  1|2\n\nAfter",
+                                     "",
+                                     styles)));
+    const auto out = layout(doc, {612, 792});
+    CHECK(out.pages.size() == 1);
+    int before = 0, header = 0, after = 0;
+    for (auto& l : out.pages.front()) {
+        if (l.text == "Before") {
+            before = l.y;
+        }
+        if (l.text == "B") {
+            header = l.y;
+            CHECK(l.x > 500);
+        }
+        if (l.text == "After") {
+            after = l.y;
+            CHECK(l.x < 300);
+        }
+    }
+    CHECK(before > 0);
+    CHECK(header > before);
+    CHECK(after > header);
+}

@@ -98,7 +98,7 @@ section > p { line-height: 12pt; margin-bottom: 2pt; }
 
 - Lengths accept pt, pc, in, cm, mm and px. 96 px equals 72 pt. Values round to whole points. Size and leading inherit. Positive vertical margins collapse to the larger value and disappear at column boundaries.
 - `text-wrap: balance` minimizes line count then balances Latin lines. Complex scripts and paragraphs over budget retain normal wrapping. `text-align` accepts auto, left or center.
-- The article title h1 controls `column-gap` and `typiset-folio: auto | none`. Give abstract and keywords `column-span: none` to enter body columns. Keep full-width fields first. This option does not float figures across columns.
+- The article title h1 controls `column-gap` and `typiset-folio: auto | none`. Give abstract and keywords `column-span: none` to enter body columns. Keep full-width fields first. In two-column papers, use `panels > heading, panels > image { column-span: all; }` for a wide comparison or target `table > heading, table > thead` for tables. Columns balance on either side of the object. Spans stay in source order without floating.
 - Static `typiset-numbering` accepts decimal, upper-roman or upper-alpha. Roman sections also style the bibliography heading. Full PDF exports include hierarchical bookmarks. Individual page exports omit them. Short reference identifiers such as `DOI 10.1093/comjnl/27.2.97` link to doi.org.
 - Body paragraphs and headings accept `break-before: column | page | auto`. Use `break-after: avoid` to keep headings with following text and `break-inside: avoid` for short paragraphs. Content taller than one column can still split.
 

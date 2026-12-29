@@ -149,7 +149,7 @@ class VBox {
         return legal == start && force ? end : legal;
     }
 
-    void place(std::vector<Line>& page, size_t first, size_t end, int x, int y) const {
+    int place(std::vector<Line>& page, size_t first, size_t end, int x, int y) const {
         if (first < end && rows[first].repeat) {
             const auto& header = headers[rows[first].repeat - 1];
             header.place(page, x, y);
@@ -160,6 +160,7 @@ class VBox {
             y += r.extent(i == first);
             r.place(page, x, y - r.height);
         }
+        return y;
     }
 };
 

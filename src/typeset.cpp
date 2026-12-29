@@ -685,7 +685,7 @@ void place_front_matter(
     }
 }
 
-void paginate(const flow::VBox& body, const PageGeometry& page, Layout& result, int top) {
+int paginate(const flow::VBox& body, const PageGeometry& page, Layout& result, int top) {
     size_t at = 0;
     while (at < body.size()) {
         int capacity = page.bottom - top;
@@ -694,27 +694,34 @@ void paginate(const flow::VBox& body, const PageGeometry& page, Layout& result, 
             top = page.profile.margin;
             continue;
         }
+        int bottom = top;
         capacity = balanced_height(body, at, capacity, page.profile.columns);
         for (int c = 0; c < page.profile.columns && at < body.size(); ++c) {
             auto end = body.fit(at, capacity, true);
             if (end == at) {
                 throw std::runtime_error("article content does not fit");
             }
-            body.place(result.pages.back(),
-                       at,
-                       end,
-                       page.left(result.pages.size()) + c * (page.column_width + page.column_gap),
-                       top);
+            bottom = std::max(bottom,
+                              body.place(result.pages.back(),
+                                         at,
+                                         end,
+                                         page.left(result.pages.size()) +
+                                             c * (page.column_width + page.column_gap),
+                                         top));
             at = end;
             if (body.page_start(at)) {
                 break;
             }
+        }
+        if (at == body.size()) {
+            return bottom;
         }
         if (at < body.size()) {
             result.pages.emplace_back();
             top = page.profile.margin;
         }
     }
+    return top;
 }
 
 void add_page_numbers(Layout& result, const Profile& profile) {
@@ -929,6 +936,31 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     int after = 0;
     int bodyGap = profile.size;
     flow::VBox body;
+    auto wide_profile = profile;
+    wide_profile.columns = 1;
+    const PageGeometry wide(wide_profile, 0);
+    bool spanning = false;
+    // Close and balance the preceding columns before changing the available
+    // width. Consecutive spanning captions and figures stay in the same flow.
+    auto flush = [&] {
+        if (!body.size()) {
+            return;
+        }
+        const auto& geometry = spanning ? wide : page;
+        if (body.page_start(0) && !result.pages.back().empty()) {
+            result.pages.emplace_back();
+            top = profile.margin;
+            bodyGap = after = 0;
+        }
+        int gap = std::max(bodyGap, after);
+        if (top == profile.margin && body.fit(0, geometry.available_height - gap, false) == 0) {
+            gap = 0;
+        }
+        top = paginate(body, geometry, result, top + gap);
+        body = flow::VBox{};
+        after = 0;
+        bodyGap = profile.size;
+    };
     for (size_t index = 0; index < doc.blocks.size(); ++index) {
         Block scratch{};
         const auto& block = resolve_style(doc.blocks[index], profile.target, scratch);
@@ -950,6 +982,21 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                 front = false;
             }
         }
+        bool fullWidth = !front && profile.columns > 1 && block.appearance.columnSpan == 2;
+        // A heading immediately introducing a wide object belongs with it.
+        // Measure it at that width before balancing the preceding columns.
+        if (!front && profile.columns > 1 && !block.appearance.columnSpan &&
+            (block.level || block.component.style == NodeStyle::heading) &&
+            index + 1 < doc.blocks.size()) {
+            const auto& next = doc.blocks[index + 1].appearance;
+            fullWidth = (next.rules.empty() ? next.columnSpan
+                                            : next.resolved(profile.target).columnSpan) == 2;
+        }
+        if (fullWidth != spanning) {
+            flush();
+            spanning = fullWidth;
+        }
+        const int trackWidth = spanning ? page.content_width : page.column_width;
         if (block.component.style == NodeStyle::aligned) {
             auto end = index + 1;
             while (end < doc.blocks.size() &&
@@ -957,7 +1004,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                    !doc.blocks[end].component.indent) {
                 ++end;
             }
-            aligned_boxes(body, doc.blocks, index, end, page.column_width, page.profile.size);
+            aligned_boxes(body, doc.blocks, index, end, trackWidth, page.profile.size);
             index = end - 1;
             continue;
         }
@@ -970,7 +1017,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             auto table = advanced_grid(doc.blocks,
                                        index,
                                        end,
-                                       page.column_width,
+                                       trackWidth,
                                        page.profile.size,
                                        page.available_height,
                                        doc.fonts);
@@ -984,7 +1031,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         }
         if (block.component.panelCount) {
             auto rows =
-                panel_rows(doc, index, page.column_width, page.profile.size, page.available_height);
+                panel_rows(doc, index, trackWidth, page.profile.size, page.available_height);
             for (auto& row : rows) {
                 body.append(std::move(row));
             }
@@ -1000,7 +1047,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                 }
             }
             auto rows = block_boxes(block,
-                                    front ? page.content_width : page.column_width,
+                                    front ? page.content_width : trackWidth,
                                     page.profile.size,
                                     page.available_height,
                                     index + 1 == doc.blocks.size() ||
@@ -1048,19 +1095,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         }
         place_front_matter(rows, page, result, top, after);
     }
-    // A collapsed vertical margin is discardable at a page boundary.
-    if (body.page_start(0) && !result.pages.back().empty()) {
-        result.pages.emplace_back();
-        top = profile.margin;
-        bodyGap = after = 0;
-    }
-    const int gap = std::max(bodyGap, after);
-    if (top == profile.margin && body.size() &&
-        body.fit(0, page.available_height - gap, true) == 0) {
-        paginate(body, page, result, top);
-    } else {
-        paginate(body, page, result, top + gap);
-    }
+    flush();
     if (!title.folio) {
         add_page_numbers(result, profile);
     }
