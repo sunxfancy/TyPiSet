@@ -130,6 +130,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::groupKeep, &Appearance::groupKeep, 0, 2, 0},
     {CssDeclaration::groupBefore, &Appearance::groupBefore, 0, 2, 0},
     {CssDeclaration::groupAfter, &Appearance::groupAfter, 0, 3, 0},
+    {CssDeclaration::captionGap, &Appearance::captionGap, 0, 256, -1},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {
@@ -299,7 +300,8 @@ void validate(const Document& d) {
                                         r.declaration.property == CssDeclaration::size) {
                                         return false;
                                     }
-                                    return r.declaration.property != CssDeclaration::columnSpan &&
+                                    return r.declaration.property != CssDeclaration::captionGap &&
+                                           r.declaration.property != CssDeclaration::columnSpan &&
                                            r.declaration.property != CssDeclaration::floating &&
                                            r.declaration.property != CssDeclaration::groupKeep &&
                                            r.declaration.property != CssDeclaration::groupBefore &&

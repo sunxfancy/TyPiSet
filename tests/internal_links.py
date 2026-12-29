@@ -527,3 +527,44 @@ markdown;
         source.write_text(manuscript.replace("rotate=90", "rotate=" + value), encoding="utf8")
         result = subprocess.run([cli, "build", source, book], capture_output=True)
         assert result.returncode != 0 and b"rotate" in result.stderr, result.stderr
+
+    # Compare relative distances so font metrics and page origins cancel.
+    source.write_text("""@import figures
+@article
+@page 280 540 18 1 10
+@page 612 792 45 1 10
+# Test
+@figure #top Above
+  profile.png | width=15% | caption=top
+@figure #bottom Below
+  profile.png | width=15%
+@panels #pair Paired
+  profile.png | #left First | width=15%
+  profile.png | #right Second | width=15%
+""", encoding="utf8")
+    for css in ("image {caption-gap:0;}",
+                "figure {caption-gap:11pt;} panels {caption-gap:7pt;} "
+                "@media (max-width:360pt) { image#right {caption-gap:17pt;} }"):
+        style.write_text(css, encoding="utf8")
+        subprocess.run([cli, "build", source, book, "--style", style], check=True)
+        if css.startswith("image"):
+            baseline = {}
+        for target in ("612x792", "280x540"):
+            with export(target, "gaps.pdf") as doc:
+                page = doc[0]
+                images = [fitz.Rect(item["bbox"]) for item in page.get_image_info()]
+                assert len(images) == 4
+                captions = [page.search_for(name)[0] for name in ("Above", "Below", "First", "Second")]
+                gaps = [images[0].y0 - captions[0].y1] + [
+                    captions[i].y0 - images[i].y1 for i in range(1, 4)]
+                if target not in baseline:
+                    baseline[target] = gaps
+                else:
+                    delta = [round(x - y) for x, y in zip(gaps, baseline[target])]
+                    assert delta == [11, 11, 7, 17 if target == "280x540" else 7], delta
+                with export(target, "gaps-index.pdf", "--page", "1") as one:
+                    assert page.get_pixmap().digest == one[0].get_pixmap().digest
+    for value in ("-1pt", "257pt", "50%", "auto"):
+        style.write_text("figure {caption-gap:" + value + ";}", encoding="utf8")
+        assert subprocess.run([cli, "build", source, book, "--style", style],
+                              capture_output=True).returncode != 0

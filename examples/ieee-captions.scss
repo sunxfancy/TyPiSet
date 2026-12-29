@@ -1,0 +1,8 @@
+@use "ieee";
+
+figure { caption-gap: 6pt; }
+panels { caption-gap: 4pt; }
+
+@media (max-width: 360pt) {
+  figure, panels { caption-gap: 3pt; }
+}

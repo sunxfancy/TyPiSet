@@ -384,3 +384,7 @@ Use a `wide-` ID such as `:::code #wide-merge Merge two summaries` to span both 
 ## Rotating figures and panels
 
 With `@import figures`, add `| rotate=90` to an image line in `@figure` or `@panels`. Positive degrees turn clockwise. Use 0, ±90, ±180 or ±270. The compiler crops in original pixel coordinates, rotates the RGB samples without interpolation, then leaves sizing to layout. Captions stay upright. Custom parsers can pass `{rotate: -90}` in the options for `node.image` or `node.panel`. See [scan orientations](rotated-panels.md).
+
+### Image caption spacing
+
+Set `caption-gap` on `figure` or `panels` to control the space between the image and its caption on either side. The property inherits. Target a single panel with `image#reverse { caption-gap: 2pt; }`. Use absolute lengths from 0 to 256 pt. When omitted the gap is half the base text size rounded down to whole points. Outer margins are separate. Build `rotated-panels.md` with [IEEE](ieee-captions.scss) or [ACM](acm-captions.scss) to compare print and pocket spacing. Archives using this declaration require a reader that recognizes it.

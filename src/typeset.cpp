@@ -589,7 +589,8 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     }
     Box box{{}, 0, base / 2, false};
     auto caption = wrap(b, width, std::max(6, base - 1), fonts);
-    int reserved = base / 2;
+    const int gap = b.appearance.captionGap < 0 ? base / 2 : b.appearance.captionGap;
+    int reserved = gap;
     for (auto& line : caption) {
         reserved += line.height;
     }
@@ -604,14 +605,14 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     item.drawWidth = std::max(1, int(img.width * scale));
     item.drawHeight = std::max(1, int(img.height * scale));
     item.x = (width - item.drawWidth) / 2;
-    const int image_height = item.drawHeight + base / 2;
+    const int image_height = item.drawHeight + gap;
     box.height = b.component.captionTop ? 0 : image_height;
     for (auto& line : caption) {
         line.place(box.children, 0, box.height);
         box.height += line.height;
     }
     if (b.component.captionTop) {
-        item.y = box.height + base / 2;
+        item.y = box.height + gap;
         box.height += image_height;
         box.children.push_back(std::move(item));
     } else {
@@ -714,8 +715,19 @@ void aligned_boxes(flow::VBox& body,
     }
 }
 
+static const Block& resolve_style(const Block& source, Target target, Block& scratch) {
+    if (source.appearance.rules.empty() && source.appearance.weight < 0 &&
+        source.appearance.slant < 0) {
+        return source;
+    }
+    scratch = source;
+    scratch.appearance = source.appearance.resolved(target);
+    return scratch;
+}
+
 // One row of panels is indivisible. At smaller widths reflow into more rows.
-std::vector<Box> panel_rows(const Document& doc, size_t start, int width, int base, int capacity) {
+std::vector<Box>
+panel_rows(const Document& doc, size_t start, int width, int base, int capacity, Target target) {
     const int count = doc.blocks.at(start).component.panelCount;
     int columns = std::min(count, std::max(1, (width + base) / (15 * base)));
     if (count == 4 && columns == 3) {
@@ -727,7 +739,8 @@ std::vector<Box> panel_rows(const Document& doc, size_t start, int width, int ba
         const int pitch = (width + base) / columns;
         Box row{{}, 0, base / 2, false};
         for (int col = 0; col < n; ++col) {
-            auto& panel = doc.blocks.at(start + i + col);
+            Block scratch{};
+            const auto& panel = resolve_style(doc.blocks.at(start + i + col), target, scratch);
             auto items = block_boxes(panel, pitch - base, base, capacity, true, doc.fonts);
             auto& box = items.front();
             box.children.front().anchor = panel.component.anchor;
@@ -959,16 +972,6 @@ void add_page_numbers(Layout& result, const Profile& profile) {
     }
 }
 } // namespace
-
-static const Block& resolve_style(const Block& source, Target target, Block& scratch) {
-    if (source.appearance.rules.empty() && source.appearance.weight < 0 &&
-        source.appearance.slant < 0) {
-        return source;
-    }
-    scratch = source;
-    scratch.appearance = source.appearance.resolved(target);
-    return scratch;
-}
 
 // A byline owns the affiliations up to the next author. Keep each group
 // intact, using another column only when both groups have room.
@@ -1497,8 +1500,12 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             continue;
         }
         if (block.component.panelCount) {
-            auto rows =
-                panel_rows(doc, index, trackWidth, page.profile.size, page.available_height);
+            auto rows = panel_rows(doc,
+                                   index,
+                                   trackWidth,
+                                   page.profile.size,
+                                   page.available_height,
+                                   page.profile.target);
             for (auto& row : rows) {
                 body.append(std::move(row));
             }

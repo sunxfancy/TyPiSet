@@ -384,3 +384,7 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 ## 旋转插图与子图
 
 用 `@import figures` 导入后，在 `@figure` 或 `@panels` 的图片行添加 `| rotate=90`。正数表示顺时针，可用角度为 0、±90、±180、±270。编译器先按原图像素坐标裁剪，再无插值旋转 RGB 像素，最后由排版引擎确定显示尺寸。图注始终保持正向。自定义解析器也可向 `node.image` 或 `node.panel` 的选项传入 `{rotate: -90}`。参见[扫描方向示例](rotated-panels.md)。
+
+### 图注间距
+
+在 `figure` 或 `panels` 上设置 `caption-gap`，控制图片与上方或下方图注之间的距离。该属性可继承，也可通过 `image#reverse { caption-gap: 2pt; }` 单独调整子图。支持相当于 0 至 256pt 的绝对长度。省略时取正文基础字号的一半并向下取整，外边距独立设置。用 [IEEE](ieee-captions.scss) 或 [ACM](acm-captions.scss) 样式编译 `rotated-panels.md`，对比纸张与窄屏的间距。使用此声明的存档需用支持该属性的阅读器打开。

@@ -254,7 +254,8 @@ const properties = [
   {key:'bibOrder', inherit:false},
   {key:'groupKeep', inherit:false},
   {key:'groupBefore', inherit:false},
-  {key:'groupAfter', inherit:false}
+  {key:'groupAfter', inherit:false},
+  {key:'captionGap', name:'caption-gap', min:0, max:256, inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));

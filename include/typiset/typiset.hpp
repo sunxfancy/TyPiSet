@@ -147,7 +147,8 @@ struct CssDeclaration {
         bibOrder,
         groupKeep,
         groupBefore,
-        groupAfter
+        groupAfter,
+        captionGap
     };
 
     Property property;
@@ -194,7 +195,8 @@ struct Appearance {
     int bibStyle = 0;
     int bibOrder = 0;
     int groupBefore = 0, groupAfter = 0;
-    int groupKeep = 0; // 1 keeps this block, 2 also keeps the following sibling.
+    int captionGap = -1;
+    int groupKeep = 0;      // 1 keeps this block, 2 also keeps the following sibling.
     int hangingIndent = -1; // Implicit reference indent until text-indent is specified.
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
