@@ -5,6 +5,7 @@
 #include <hb.h>
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <memory>
@@ -19,6 +20,8 @@ using FontFace = std::unique_ptr<hb_face_t, decltype(&hb_face_destroy)>;
 using Font = std::unique_ptr<hb_font_t, decltype(&hb_font_destroy)>;
 using Input =
     std::unique_ptr<hb_subset_input_t, decltype(&hb_subset_input_destroy)>;
+
+#include "cff_to_glyf.hpp"
 
 std::string read_font(const std::filesystem::path &path) {
   // Use a native filesystem path so Windows does not reinterpret a UTF-8 path
@@ -52,8 +55,8 @@ std::string font_name(hb_face_t *face) {
 void check_embedding(hb_face_t *face) {
   Blob glyf(hb_face_reference_table(face, HB_TAG('g', 'l', 'y', 'f')),
             hb_blob_destroy);
-  if (!hb_blob_get_length(glyf.get()))
-    throw std::runtime_error("expected TrueType glyf outlines");
+  if (!hb_blob_get_length(glyf.get()) && !cff::has_outlines(face))
+    throw std::runtime_error("expected TrueType glyf or OpenType CFF outlines");
   Blob os2(hb_face_reference_table(face, HB_TAG('O', 'S', '/', '2')),
            hb_blob_destroy);
   unsigned length = 0;
@@ -101,7 +104,9 @@ FontResource subset(hb_face_t *face, const std::vector<unsigned> &chars,
   FontFace reduced(hb_subset_or_fail(face, input.get()), hb_face_destroy);
   if (!reduced)
     throw std::runtime_error("HarfBuzz failed to subset font");
-  Blob bytes(hb_face_reference_blob(reduced.get()), hb_blob_destroy);
+  Blob bytes(cff::has_outlines(face) ? cff::convert(reduced.get())
+                                     : hb_face_reference_blob(reduced.get()),
+             hb_blob_destroy);
   unsigned size = 0;
   auto data = hb_blob_get_data(bytes.get(), &size);
   if (!data || size < 12)
