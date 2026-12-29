@@ -10,6 +10,11 @@ inline int line_height(const Appearance& style, int size, int natural) {
     return style.lineHeight < 0 ? natural : std::max(size + 1, style.lineHeight);
 }
 
+inline bool justify_text(const Block& b, bool centered, bool reference) {
+    return b.appearance.alignment == 4 ||
+           (!b.appearance.alignment && !centered && !reference && !b.level);
+}
+
 struct Glue {
     int natural, stretch, shrink;
 

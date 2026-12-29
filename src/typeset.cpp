@@ -198,12 +198,15 @@ std::vector<Box> wrap(
         }
         auto spaces = std::count(s.begin(), s.end(), ' ');
         double extra = 0;
-        if (!centered && b.appearance.alignment != 1 && !b.level && !ref && start < text.size() &&
-            spaces) {
-            extra = glue.adjustment(limit - used, static_cast<int>(spaces));
+        if (justify_text(b, centered, ref) && start < text.size() && spaces) {
+            extra = b.appearance.alignment == 4
+                        ? double(limit - used) / (1000. * spaces)
+                        : glue.adjustment(limit - used, static_cast<int>(spaces));
         }
         if (centered) {
-            inset = (limit - used) / 2000;
+            inset += (limit - used) / 2000;
+        } else if (b.appearance.alignment == 3) {
+            inset += std::max(0, (limit - used) / 1000);
         }
         int gap = rows.empty() ? (b.level ? base : base / 2) : 0;
         // Intersect ordered spans with this line. Count the same glyph advances,

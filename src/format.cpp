@@ -103,7 +103,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::margin_top, &Appearance::marginTop, 0, 256, -1},
     {CssDeclaration::margin_bottom, &Appearance::marginBottom, 0, 256, -1},
     {CssDeclaration::balance, &Appearance::balance, 0, 2, 0},
-    {CssDeclaration::alignment, &Appearance::alignment, 0, 2, 0},
+    {CssDeclaration::alignment, &Appearance::alignment, 0, 4, 0},
     {CssDeclaration::columnSpan, &Appearance::columnSpan, 0, 2, 0},
     {CssDeclaration::folio, &Appearance::folio, 0, 1, 0},
     {CssDeclaration::sectionLabel, &Appearance::sectionLabel, 0, 2, 0},

@@ -351,7 +351,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             inset = std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
         }
         const double limit = width - inset;
-        const bool justify = b.appearance.alignment != 1 && !code && !centered && !ref && !b.level;
+        const bool justify = !code && justify_text(b, centered, ref);
         auto tracking = [&](size_t i) {
             return i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1 : 0.;
         };
@@ -447,11 +447,14 @@ std::vector<Box> unicode_wrap(const Block& b,
                 elasticity += cjk::weight(units[i - 1].cp, units[i].cp);
             }
         }
-        // Keep the last line ragged. Avoid exaggerated gaps in short columns,
+        // Keep the last line ragged. Limit automatic stretch in short columns,
         // and use actual glyph offsets instead of PDF word-space adjustments.
         double stretch = 0;
         if (justify && next < count && elasticity > 0 && limit > used) {
-            stretch = std::min(size * .10, (limit - used) / elasticity);
+            stretch = (limit - used) / elasticity;
+            if (b.appearance.alignment != 4) {
+                stretch = std::min(size * .10, stretch);
+            }
         }
         if (centered) {
             inset += std::max(0, int((limit - used) / 2));
@@ -459,8 +462,8 @@ std::vector<Box> unicode_wrap(const Block& b,
         auto offset = [&](size_t i) {
             return i < count ? units[i].byte : b.text.size();
         };
-        if (rtl && !centered) {
-            inset = std::max(0, int(std::round(limit - used - stretch * elasticity)));
+        if (b.appearance.alignment == 3 || (rtl && !centered && b.appearance.alignment != 1)) {
+            inset += std::max(0, int(limit - used - stretch * elasticity + 1e-7));
         }
         Line line{inset, 0, size, {}, face};
         line.text.reserve(offset(end) - offset(start));

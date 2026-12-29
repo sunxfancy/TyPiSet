@@ -244,7 +244,7 @@ function declaration(k,v) {
     if (value >= 0) return {key:'columnSpan',value};
   }
   if (k === 'text-align') {
-    const value = ['auto', 'left', 'center'].indexOf(v);
+    const value = ['auto', 'left', 'center', 'right', 'justify'].indexOf(v);
     if (value >= 0) return {key:'alignment',value};
   }
   if (k === 'text-wrap') {

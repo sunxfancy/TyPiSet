@@ -21,6 +21,7 @@ $indent: 10pt !default;
   abstract, keywords { column-span: none; font-size: 9pt; }
   section > p, subsection > p {
     text-wrap: pretty;
+    text-align: justify;
     text-indent: $indent;
     line-height: $body + 2pt;
     margin-bottom: 2pt;
@@ -34,6 +35,6 @@ $indent: 10pt !default;
     h1 { font-size: 17pt; }
     author, affiliation, abstract, keywords { font-size: 11pt; }
     reference { font-size: 10pt; }
-    section > p, subsection > p { line-height: 15pt; margin-bottom: 5pt; }
+    section > p, subsection > p { text-align: auto; line-height: 15pt; margin-bottom: 5pt; }
   }
 }

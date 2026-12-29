@@ -50,3 +50,22 @@ TEST_CASE("pretty: conference paragraph wrapping survives archive roundtrip") {
     CHECK(doc.blocks.back().appearance.balance == 2);
     CHECK(layout(doc, {612, 792}).pages.size() == 1);
 }
+
+TEST_CASE("alignment: right edge, justified body and natural final line") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{200, 400}, 40, 1, 12});
+    sheet.css = "p { text-align: justify; } h1 {text-align:right;}";
+    auto doc = decode(encode(compile("@article\n# Test\n0000 0000 0000 0000 0000", "", sheet)));
+    CHECK(doc.blocks.front().appearance.alignment == 3);
+    CHECK(doc.blocks.back().appearance.alignment == 4);
+    auto page = layout(doc, {200, 400}).pages.front();
+    CHECK(page.front().x > 100);
+    CHECK(page.at(1).spacing == 5);
+    CHECK(page.at(2).spacing == 0);
+    CHECK(page.at(2).text == "0000");
+    doc.blocks.back().appearance.alignment = 3;
+    auto right = layout(doc, {200, 400}).pages.front();
+    CHECK(right.at(1).spacing == 0);
+    CHECK(right.at(2).x == 136);
+}
