@@ -20,7 +20,12 @@ typiset.package('algorithms', {algorithm:{
           continue;
         }
         depth=d;
-        out.push(n.step(++step+'.  '+code,d+1));
+        // Anchors label executable steps, never input fields or comments.
+        const tag=/^#([\w:.-]{1,96}) +(\S.*)$/.exec(code);
+        if(code.startsWith('#')&&(!tag||tag[2].startsWith('//')))
+          throw Error('Expected #id followed by a step at body line '+(i+1));
+        const row=n.step(++step+'.  '+(tag?tag[2]:code),d+1);
+        out.push(tag?{...row,id:tag[1],reference:reference+', line '+step}:row);
       }
       if(!step)throw Error('Expected at least one step');
       return out;
