@@ -9,6 +9,7 @@ void prepare_article(Document &doc) {
   if (blocks.empty() || blocks.front().level != 1)
     throw std::runtime_error("expected # title after @article");
   std::map<std::string, std::string> refs;
+  std::map<std::string, Appearance> appearances;
   std::map<std::string, int> ids;
   std::vector<std::string> order;
   std::array<int, 7> counter{};
@@ -21,7 +22,8 @@ void prepare_article(Document &doc) {
   for (auto &b : blocks) {
     if (b.level == 1 && !result.empty())
       throw std::runtime_error("multiple article titles");
-    if (b.level == 0 && b.text.starts_with('@')) {
+    if (b.component.command.empty() && b.level == 0 &&
+        b.text.starts_with('@')) {
       auto sep = b.text.find(' ');
       if (sep == std::string::npos)
         throw std::runtime_error("missing article field");
@@ -32,6 +34,7 @@ void prepare_article(Document &doc) {
         if (pos == 0 || pos == std::string::npos || pos + 1 >= b.text.size() ||
             !refs.emplace(b.text.substr(0, pos), b.text.substr(pos + 1)).second)
           throw std::runtime_error("invalid or duplicate reference");
+        appearances[b.text.substr(0, pos)] = b.appearance;
         continue;
       }
       if (body || !tags.contains(tag) || b.text.empty())
@@ -84,6 +87,7 @@ void prepare_article(Document &doc) {
     result.push_back({0,
                       "[" + std::to_string(ids.at(key)) + "] " + refs.at(key),
                       Role::reference});
+    result.back().appearance = appearances.at(key);
   }
   blocks = std::move(result);
 }

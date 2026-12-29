@@ -42,12 +42,31 @@ struct Raster {
   int width = 0, height = 0;
   std::string rgb;
 };
+enum class NodeStyle { text, heading, emphasis, step, equation };
+struct Component {
+  std::string command, anchor;
+  NodeStyle style = NodeStyle::text;
+  int indent = 0;
+};
+struct PackageSource {
+  std::string name, code;
+};
+struct Span {
+  int start, end, face;
+};
+struct Appearance {
+  int size = 0, face = 0, inset = 0;
+  std::vector<Span> spans;
+  bool active() const { return size || face || inset || !spans.empty(); }
+};
 struct Block {
   int level;
   std::string text;
   Role role = Role::normal;
   std::vector<Formula> formulas;
   Raster image;
+  Component component;
+  Appearance appearance;
 };
 struct Document {
   std::vector<Profile> profiles;
@@ -57,7 +76,8 @@ struct Document {
 enum class Face { mono, roman, bold, italic };
 struct Run {
   double offset, scale;
-  std::string content; // scale == 0 denotes text, otherwise a vector outline
+  std::string content;
+  int face = 0; // scale == 0 denotes text, otherwise a vector outline
 };
 struct Line {
   int x, y, size;
@@ -72,10 +92,17 @@ struct Layout {
   Target target;
   std::vector<std::vector<Line>> pages;
 };
-std::vector<Profile> compile_styles(const std::filesystem::path &path);
+struct Stylesheet {
+  std::vector<Profile> pages;
+  std::string css;
+  Stylesheet(std::vector<Profile> p = {}) : pages(p) {}
+  Stylesheet(std::initializer_list<Profile> p) : pages(p) {}
+};
+Stylesheet compile_styles(const std::filesystem::path &path);
 Document compile(std::string markdown, const std::string &script = {},
-                 const std::vector<Profile> &styles = {},
-                 const std::filesystem::path &root = {});
+                 const Stylesheet &styles = {},
+                 const std::filesystem::path &root = {},
+                 const std::vector<PackageSource> &packages = {});
 void validate(const Document &);
 std::string encode(const Document &);
 Document decode(const std::string &);

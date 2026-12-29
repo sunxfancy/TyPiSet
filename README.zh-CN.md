@@ -62,9 +62,49 @@ $unit: 2pt
 
 [缩进式 Sass](examples/paper.sass) 和 [SCSS](examples/paper.scss) 通过 `@use` 引入[共享模块](examples/_layout.scss)，生成完全相同的二进制文件。基准单位为 2 磅时，窄屏版页边距为 18 磅、正文为 14 磅。将单位改成 3 磅并重新编译，两者就变为 27 磅和 21 磅。
 
-LibSass 负责变量、运算、函数和混入。适配器只接受包含上述四项属性的完整 `@page` 规则。长度用整数磅，栏数用整数。名称是可选标签，实际按宽高选择配置。样式表会整体覆盖 Markdown 中尺寸相同的配置。同一来源重复定义尺寸或使用不支持的属性都会导致编译失败。当前未支持元素选择器、层叠和媒体查询。
+LibSass 负责变量、运算、函数和混入。页面规则需要包含上述四项属性的完整 `@page` 规则。长度用整数磅，栏数用整数。名称是可选标签，实际按宽高选择配置。样式表会整体覆盖 Markdown 中尺寸相同的配置。同一来源重复定义尺寸或使用不支持的属性都会导致编译失败。暂不支持媒体查询。
 
 只有计算后的数值会写入现有的 TYPS 配置表。阅读和导出不依赖 Node.js 或源样式表。
+
+## 文档元素与学术扩展包
+
+Markdown、内嵌 XML 元素和包输出在编译期共用一棵以 `document` 为根的元素树。公式内使用 TeX 数学语法，正文使用原生命令。[论文示例](examples/domains.md) · [样式表](examples/domains.scss) · [解析器与样式回调](examples/stats.js)
+
+```md
+## Method {#method}
+See [#bound].
+
+@theorem #bound Mean bound
+  The mean is at most $M$.
+
+Second paragraph.
+
+<note class="practical" ref="units">
+Use milliseconds.
+</note>
+```
+
+```scss
+section:nth-of-type(1) > p:nth-of-type(2) { font-style: italic; }
+#method > h2 { font-size: 16pt; }
+theorem[ref="bound"] > heading { font-size: 14pt; }
+ref[target="bound"] { font-weight: bold; }
+note.practical { typiset-js: callout; }
+```
+
+```sh
+typiset build examples/domains.md domains.typs --package examples/stats.js --style examples/domains.scss
+typiset export domains.typs domains.pdf --target 595x842 --format pdf
+```
+
+单个井号生成 h1，两个井号开启包含 h2 的 section，更深标题生成嵌套 subsection。空行分段。示例只计第一节直属的 p，跳过标题与定理。nth-child 则计算所有同级元素。两者均支持正整数、odd 与 even。可用标签、类、ID、属性存在或相等、子代、后代与逗号列表。按选择器优先级及源码顺序应用规则，字形、字号和左缩进传给后代。
+
+- 用 `#bound` 或 `theorem[ref="bound"]` 定位目标，用 `ref[target="bound"]` 选中 `[#bound]` 或 `<ref target="bound"/>` 生成的引用文字。对于 `[@paper]`，正文引用用 `ref[target="paper"]`，文末条目用 `reference[ref="paper"]`。
+- 目前实现 XML 子集。容器的起止标签各占一行，属性值加引号。独占一行的成对标签视为块，句内支持一层成对标签。块文本支持整数磅的 font-size（6–72pt）和 margin-left（0–256pt，最多栏宽三分之一）。行内和块文本均支持 font-weight（normal 或 bold）与 font-style（normal 或 italic），同一处只用一种字形。表格和图片保留专用布局。暂不支持完整 XML、浏览器 CSS 或通用 LaTeX 导入。
+- 用 `typiset.style('callout', fn)` 注册同步回调，接收 tag、attrs、index、ordinal 和 text，返回属性对象。样式只指定回调名。仅加载可信包和样式表。
+- 内置 theorem、lemma、proposition、corollary、definition、example、assumption、proof、remark 和 algorithm。前四种默认按节共享编号。命令前可写 `@set theorem label=Result scope=document`，另可设置 counter（名称或 false）、style（text 或 emphasis）。正文缩进两空格。算法使用 `in:`、`out:` 和 `- `，每级增加两空格。
+- 可重复使用 `--package` 加载解析器。用 `typiset.package('stats', {sample: {parse(input, node) { return [node.text(input.body)] }}})` 注册。输入包含 title、body、line、config、number、reference 和 anchor。同步返回由 text、heading、emphasis、step 或 equation 节点组成的非空数组。可用 `@stats.sample` 或无歧义的简称。`--script` 可调用 `typiset.configure`，最终须返回 Markdown 字符串。
+- TYPS v5 在 v4 块文本后增加命令、锚点、节点类型、缩进、字号、字形、左边距和行内字形区间。未使用组件及元素样式的文档沿用旧格式。阅读器无需执行 JS 或匹配选择器。
 
 ## 期刊论文
 
@@ -166,6 +206,6 @@ v1、v2、v3 分别支持基础文本、论文语义和公式轮廓。存在公�
 
 ## 能力范围
 
-- **已实现**　单文件 Markdown 子集（井号标题与段落）、可打印 ASCII、Courier 字体、1 至 4 栏、宽高各 120 至 20,000 磅。过长单词按字符切分，其余行内 Markdown 标记按原文显示。
-- **下一阶段**　多文件工程、XML 元数据、元素级样式、资源压缩、Unicode 文字塑形及中日韩文字断行。
+- **已实现**　单文件 Markdown 子集（井号标题与段落）、可打印 ASCII、Courier 和 Times 字体、1 至 4 栏、宽高各 120 至 20,000 磅。过长单词按字符切分，其余行内 Markdown 标记按原文显示。
+- **下一阶段**　多文件工程、资源压缩、Unicode 文字塑形及中日韩文字断行。
 - **论文出版**　浮动插图、跨页表格、交叉引用、可配置分页约束、交互式阅读器以及 HTML 和 EPUB 输出。

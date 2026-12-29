@@ -34,8 +34,9 @@ static JSValue js_render(JSContext *ctx, JSValueConst, int argc,
     return JS_ThrowInternalError(ctx, "%s", e.what());
   }
 }
-static std::string transform(const std::string &input,
-                             const std::string &script) {
+static std::string transform(const std::string &input, const std::string &css,
+                             const std::string &script,
+                             const std::vector<PackageSource> &packages) {
   std::unique_ptr<JSRuntime, decltype(&JS_FreeRuntime)> rt(JS_NewRuntime(),
                                                            JS_FreeRuntime);
   if (!rt)
@@ -62,17 +63,38 @@ static std::string transform(const std::string &input,
   if (JS_IsException(api))
     throw std::runtime_error("cannot initialize math API");
   JS_FreeValue(c, api);
-  auto result = JS_Eval(c, script.c_str(), script.size(), "build.js",
-                        JS_EVAL_TYPE_GLOBAL);
-  if (JS_IsException(result)) {
+  auto fail = [&](const std::string &origin) {
     auto error = JS_GetException(c);
     auto msg = JS_ToCString(c, error);
     std::string reason = msg ? msg : "script error";
     if (msg)
       JS_FreeCString(c, msg);
     JS_FreeValue(c, error);
-    throw std::runtime_error(reason);
+    throw std::runtime_error(origin + ": " + reason);
+  };
+  for (auto &package : packages) {
+    auto src = "(()=>{\n" + package.code + "\n})();";
+    auto value = JS_Eval(c, src.c_str(), src.size(), package.name.c_str(),
+                         JS_EVAL_TYPE_GLOBAL);
+    if (JS_IsException(value))
+      fail(package.name);
+    JS_FreeValue(c, value);
   }
+  auto raw = script.empty() ? JS_NewStringLen(c, input.data(), input.size())
+                            : JS_Eval(c, script.c_str(), script.size(),
+                                      "build.js", JS_EVAL_TYPE_GLOBAL);
+  if (JS_IsException(raw))
+    fail("build.js");
+  auto globals = JS_GetGlobalObject(c);
+  auto expand = JS_GetPropertyStr(c, globals, "__expandDocument");
+  JSValue args[] = {raw, JS_NewStringLen(c, css.data(), css.size())};
+  auto result = JS_Call(c, expand, JS_UNDEFINED, 2, args);
+  JS_FreeValue(c, args[1]);
+  JS_FreeValue(c, expand);
+  JS_FreeValue(c, globals);
+  JS_FreeValue(c, raw);
+  if (JS_IsException(result))
+    fail("document");
   if (!JS_IsString(result)) {
     JS_FreeValue(c, result);
     throw std::runtime_error("script must yield Markdown string");
@@ -93,10 +115,16 @@ Raster read_figure(const std::filesystem::path &, const std::string &,
 void prepare_math(Document &);
 void prepare_article(Document &);
 Document compile(std::string markdown, const std::string &script,
-                 const std::vector<Profile> &styles,
-                 const std::filesystem::path &root) {
-  if (!script.empty())
-    markdown = transform(markdown, script);
+                 const Stylesheet &sheet, const std::filesystem::path &root,
+                 const std::vector<PackageSource> &packages) {
+  const auto &styles = sheet.pages;
+  if (markdown.find_first_of("\x1d\x1e\x02\x03") != std::string::npos)
+    throw std::runtime_error("reserved input character");
+  if (!sheet.css.empty() || markdown.find('<') != markdown.npos ||
+      !script.empty() || !packages.empty() ||
+      markdown.find('@') != markdown.npos ||
+      markdown.find("[#") != markdown.npos)
+    markdown = transform(markdown, sheet.css, script, packages);
   std::istringstream lines(markdown);
   std::string line;
   Document doc;
@@ -107,6 +135,14 @@ Document compile(std::string markdown, const std::string &script,
   while (std::getline(lines, line)) {
     if (line.ends_with('\r'))
       line.pop_back();
+    Appearance look;
+    if (line.starts_with('\x1d')) {
+      auto end = line.find('\t');
+      std::istringstream fields(line.substr(1, end - 1));
+      if (end == line.npos || !(fields >> look.size >> look.face >> look.inset))
+        throw std::runtime_error("invalid style");
+      line.erase(0, end + 1);
+    }
     if (line.size() < 2 || line.front() != '|' || line.back() != '|')
       table = false;
     if (line.find_first_not_of(" \t") == std::string::npos) {
@@ -119,6 +155,34 @@ Document compile(std::string markdown, const std::string &script,
       continue;
     }
     first = false;
+    // Only the trusted QuickJS adapter can emit a component record.
+    if (line.starts_with('\x1e')) {
+      std::istringstream record(line.substr(1));
+      std::string type, indent;
+      Block b{};
+      b.appearance = look;
+      auto &meta = b.component;
+      if (!std::getline(record, type, '\t') ||
+          !std::getline(record, meta.command, '\t') ||
+          !std::getline(record, meta.anchor, '\t') ||
+          !std::getline(record, indent, '\t') ||
+          !std::getline(record, b.text) || indent.size() != 1)
+        throw std::runtime_error("invalid component record");
+      meta.indent = indent.front() - '0';
+      if (type == "heading")
+        meta.style = NodeStyle::heading;
+      else if (type == "emphasis")
+        meta.style = NodeStyle::emphasis;
+      else if (type == "step")
+        meta.style = NodeStyle::step;
+      else if (type == "equation")
+        meta.style = NodeStyle::equation;
+      else if (type != "text")
+        throw std::runtime_error("unsupported component node");
+      doc.blocks.push_back(std::move(b));
+      paragraph = false;
+      continue;
+    }
     if (line.starts_with("![") && line.ends_with(')') &&
         line.find("](") != line.npos) {
       auto at = line.find("](");
@@ -168,11 +232,13 @@ Document compile(std::string markdown, const std::string &script,
         math += " " + line.substr(0, line.find_last_not_of(" \t") + 1);
       }
       doc.blocks.push_back({0, math});
+      doc.blocks.back().appearance = look;
       paragraph = false;
       continue;
     }
     if (doc.article && line.starts_with("@") && !line.starts_with("@page ")) {
       doc.blocks.push_back({0, line});
+      doc.blocks.back().appearance = look;
       paragraph = false;
       continue;
     }
@@ -192,19 +258,49 @@ Document compile(std::string markdown, const std::string &script,
     auto n = line.find_first_not_of('#');
     if (n >= 1 && n <= 6 && n < line.size() && line[n] == ' ') {
       doc.blocks.push_back({static_cast<int>(n), line.substr(n + 1)});
+      doc.blocks.back().appearance = look;
       paragraph = false;
     } else {
       if (paragraph)
         doc.blocks.back().text += " " + line;
-      else
+      else {
         doc.blocks.push_back({0, line});
+        doc.blocks.back().appearance = look;
+      }
       paragraph = true;
     }
   }
   if (doc.article)
     prepare_article(doc);
-  validate(doc);
+  // Bound source data before asking the math renderer to allocate paths.
+  size_t textBytes = 0;
+  for (const auto &block : doc.blocks) {
+    textBytes += block.text.size();
+    if (textBytes > 8 * 1024 * 1024 || doc.blocks.size() > 100000 ||
+        block.text.find('\x01') != std::string::npos)
+      throw std::runtime_error("invalid source block or document too large");
+  }
   prepare_math(doc);
+  for (auto &b : doc.blocks) {
+    if (b.text.find_first_of("\x02\x03") == b.text.npos)
+      continue;
+    std::string clean;
+    int face = 0, begin = 0;
+    for (size_t i = 0; i < b.text.size(); ++i) {
+      char c = b.text[i];
+      if (c == 2 && !face && i + 1 < b.text.size()) {
+        face = b.text[++i] - '0';
+        begin = int(clean.size());
+      } else if (c == 3 && face) {
+        b.appearance.spans.push_back({begin, int(clean.size()), face});
+        face = 0;
+      } else
+        clean += c;
+    }
+    if (face)
+      throw std::runtime_error("unclosed inline style");
+    b.text = std::move(clean);
+  }
   validate(doc);
   if (!styles.empty()) {
     // A stylesheet replaces a complete matching Markdown profile.

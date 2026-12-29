@@ -38,10 +38,14 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
   const bool centered =
       b.level == 1 || b.role == Role::author || b.role == Role::affiliation;
   const bool ref = b.role == Role::reference;
-  const auto face = (bold || b.level) ? Face::bold
-                    : (b.role == Role::affiliation || b.role == Role::keywords)
-                        ? Face::italic
-                        : Face::roman;
+  const auto face =
+      b.appearance.face ? Face(b.appearance.face)
+      : (bold || b.level || b.component.style == NodeStyle::heading)
+          ? Face::bold
+      : (b.component.style == NodeStyle::emphasis ||
+         b.role == Role::affiliation || b.role == Role::keywords)
+          ? Face::italic
+          : Face::roman;
   int size = base;
   if (b.level == 1)
     size = 2 * base;
@@ -51,6 +55,8 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
     size += base / 6;
   else if (ref || b.role == Role::affiliation)
     size = std::max(6, base - 1);
+  if (b.appearance.size)
+    size = b.appearance.size;
   const int height = size + (size + 3) / 4;
   std::vector<Box> rows;
   auto &text = b.text;
@@ -86,6 +92,14 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
     }
     return rows;
   }
+  std::vector<Face> faces;
+  if (!b.appearance.spans.empty()) {
+    faces.assign(text.size(), face);
+    for (auto span : b.appearance.spans)
+      std::fill(faces.begin() + span.start, faces.begin() + span.end,
+                Face(span.face));
+  }
+  auto at = [&](size_t pos) { return faces.empty() ? face : faces[pos]; };
   size_t formulaIndex = 0;
   for (size_t start = 0; start < text.size();) {
     int inset = ref && start ? base : 0;
@@ -98,7 +112,7 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
       const auto c = text[end];
       Atom atom{c == 1 ? std::min(limit, size * b.formulas.at(probe++).width)
                 : c == ' ' ? glue.natural
-                           : size * advance(face, c),
+                           : size * advance(at(end), c),
                 c == ' '};
       if (!h.append(atom))
         break;
@@ -110,6 +124,7 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
       throw std::runtime_error("article column too narrow");
     if (end < text.size() && text[end] != ' ' && space > start)
       end = space;
+    size_t offset = start;
     auto s = text.substr(start, end - start);
     while (!s.empty() && s.back() == ' ')
       s.pop_back();
@@ -120,9 +135,12 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
       continue;
     int used = 0;
     probe = formulaIndex;
-    for (char c : s)
+    size_t cursor = offset;
+    for (char c : s) {
       used += c == 1 ? std::min(limit, size * b.formulas.at(probe++).width)
-                     : size * advance(face, c);
+                     : size * advance(at(cursor), c);
+      ++cursor;
+    }
     auto spaces = std::count(s.begin(), s.end(), ' ');
     double extra = 0;
     if (!centered && !b.level && !ref && start < text.size() && spaces) {
@@ -131,7 +149,7 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
     if (centered)
       inset = (limit - used) / 2000;
     int gap = rows.empty() ? (b.level ? base : base / 2) : 0;
-    if (probe != formulaIndex) {
+    if (!faces.empty() || probe != formulaIndex) {
       Line line{inset, 0, size, "", face, extra};
       double x = 0;
       int up = size, down = height - size;
@@ -148,11 +166,14 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
         } else {
           auto first = i;
           auto origin = x;
-          while (i < s.size() && s[i] != 1) {
-            x += advance(face, s[i]) * size / 1000. + (s[i] == ' ' ? extra : 0);
+          auto current = at(offset + i);
+          while (i < s.size() && s[i] != 1 && at(offset + i) == current) {
+            x += advance(current, s[i]) * size / 1000. +
+                 (s[i] == ' ' ? extra : 0);
             ++i;
           }
-          line.runs.push_back({origin, 0, s.substr(first, i - first)});
+          line.runs.push_back(
+              {origin, 0, s.substr(first, i - first), int(current)});
         }
       }
       rows.push_back(
@@ -220,8 +241,19 @@ std::vector<Box> block_boxes(const Block &b, int width, int base,
                              int capacity) {
   if (b.role == Role::tableRow || b.role == Role::tableHead)
     return {grid_row(b, width, base)};
-  if (b.role != Role::figure)
-    return wrap(b, width, base);
+  if (b.role != Role::figure) {
+    int dx =
+        std::min(width / 3, b.component.indent * base + b.appearance.inset);
+    auto rows = wrap(b, width - dx, base);
+    for (auto &row : rows) {
+      row.line.x += dx;
+      if (b.component.style == NodeStyle::heading)
+        row.avoidAfter = true;
+    }
+    if (!rows.empty() && b.component.style == NodeStyle::heading)
+      rows.front().gap = base;
+    return rows;
+  }
   Box box{{}, 0, base / 2, false};
   auto caption = wrap(b, width, std::max(6, base - 1));
   int reserved = base / 2;

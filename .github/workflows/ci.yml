@@ -22,3 +22,5 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then exe=build-reader/Release/typiset.exe; fi
           "$exe" export build/flow.typs reader.pdf --target 280x540 --format pdf
           cmake -E compare_files reader.pdf build/flow-280x540.pdf
+          "$exe" export build/domains.typs domains.pdf --target 280x540 --format pdf
+          cmake -E compare_files domains.pdf build/domains-280x540.pdf

@@ -1,0 +1,16 @@
+$unit: 6pt;
+@page paper {
+  size: 595pt 842pt;
+  margin: 8 * $unit;
+  column-count: 1;
+  font-size: 12pt;
+}
+section:nth-of-type(1) {
+  > p:nth-of-type(2) { font-style: italic; }
+}
+#bound > heading { font-size: 14pt; }
+ref[target="bound"], term { font-weight: bold; }
+ref[target="knuth"] { font-style: italic; }
+note.practical { typiset-js: callout; }
+#evaluation > h2 { font-size: 16pt; }
+sample > heading { font-weight: bold; }

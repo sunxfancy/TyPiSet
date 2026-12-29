@@ -209,3 +209,107 @@ TEST_CASE("tables and captioned images stay self-contained") {
   CHECK(rejects([] { compile("| A | B |\n|---|---|\n|1|2|3|"); }));
   CHECK(rejects([] { compile("![image](missing.png)"); }));
 }
+
+TEST_CASE("section indices, XML, reference targets and styled inline runs") {
+  Stylesheet st;
+  st.css = R"(section:nth-of-type(1) > p:nth-of-type(2) { font-size: 16pt; }
+ #key > heading {font-size: 18pt;}
+ ref[target="key"] { font-weight: bold; }
+ term {font-style:italic;}
+ note[ref="unit"] > p {typiset-js: gap;}
+ reference[ref="paper"] {font-size:9pt;}
+ ref[target="paper"] {font-style:italic;}
+ section:nth-of-type(2) > p:nth-child(2){font-size:13pt;})";
+  auto bytes = encode(compile(
+      R"(@article
+# Title
+## One {#first}
+See [#key] and <term>here</term>.
+@lemma #key Bound
+  Text.
+Second paragraph.
+<note ref="unit">
+Units.
+</note>
+## Two
+See [@paper].
+@ref paper A book.)",
+      R"(typiset.style('gap', n=>({'margin-left':n.tag==='p'?'12pt':'0pt'}));markdown)",
+      st));
+  auto doc = decode(bytes);
+  auto &b = doc.blocks;
+  CHECK(bytes[4] == 5);
+  CHECK(encode(doc) == bytes);
+  CHECK(b.at(2).text == "See Lemma 1.1 and here.");
+  CHECK(b.at(2).appearance.spans.at(0).face == 2);
+  CHECK(b.at(2).appearance.spans.at(1).face == 3);
+  CHECK(b.at(3).component.anchor == "key");
+  CHECK(b.at(3).appearance.size == 18);
+  CHECK(b.at(5).appearance.size == 16);
+  CHECK(b.at(6).appearance.inset == 12);
+  CHECK(b.at(8).appearance.size == 13);
+  CHECK(b.at(8).appearance.spans.at(0).face == 3);
+  CHECK(b.back().appearance.size == 9);
+  CHECK(bytes.find("typiset.style") == std::string::npos);
+  auto pages = layout(doc, {180, 540});
+  std::string bold;
+  for (auto &page : pages.pages)
+    for (auto &line : page)
+      for (auto &run : line.runs)
+        if (run.face == 2)
+          bold += run.content;
+  CHECK(bold.find("Lemma") != std::string::npos);
+  CHECK(rejects([&] { decode(bytes.substr(0, bytes.size() - 2)); }));
+  b[2].appearance.spans.front().end = 999;
+  CHECK(rejects([&] { encode(doc); }));
+}
+TEST_CASE("inline styling survives narrow line breaks and native Sass") {
+  const std::filesystem::path path = "indexed.sass";
+  std::ofstream(path)
+      << "section:nth-of-type(1)\n  > p:nth-of-type(1)\n    font-size: "
+         "16pt\nref[target=long]\n  font-weight: bold\n";
+  auto sheet = compile_styles(path);
+  std::filesystem::remove(path);
+  auto doc = decode(
+      encode(compile("## One\nSee <ref target=\"long\"/>.\n<note ref=\"long\" "
+                     "label=\"ABCDEFGHIJKLMNOPQRSTUVWXYZ\">End</note>",
+                     "", sheet)));
+  CHECK(doc.blocks.size() == 3);
+  CHECK(doc.blocks.at(1).appearance.size == 16);
+  auto pages = layout(doc, {150, 540});
+  std::string found;
+  int fragments = 0;
+  for (auto &page : pages.pages)
+    for (auto &line : page)
+      for (auto &run : line.runs)
+        if (run.face == 2) {
+          ++fragments;
+          found += run.content;
+        }
+  CHECK(fragments > 1);
+  CHECK(found == "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+}
+
+TEST_CASE("package scoping, numbering, errors") {
+  auto d = compile("@set theorem label=Result\n## One\n@theorem #a\n  "
+                   "A\n@lemma\n  B\n## Two\n@lemma\n  C\n@proof\n  D");
+  CHECK(d.blocks.at(1).text == "Result 1.1.");
+  CHECK(d.blocks.at(3).text == "Lemma 1.2.");
+  CHECK(d.blocks.at(6).text == "Lemma 2.1.");
+  CHECK(d.blocks.at(8).text == "Proof.");
+  std::vector<PackageSource> pkg = {
+      {"test.js",
+       R"(typiset.package('other',{lemma:{parse:({body},n)=>[n.text(body)]}}))"}};
+  CHECK(compile("@other.lemma\n  Yes", "", {}, {}, pkg).blocks.at(0).text ==
+        "Yes");
+  CHECK(rejects([&] { compile("@lemma\n  No", "", {}, {}, pkg); }));
+  CHECK(rejects([] { compile("@lemma #x\n  A\n@proof #x\n  B"); }));
+  CHECK(rejects([] { compile("See [#missing]"); }));
+  CHECK(rejects([] { compile("<note>\nA\n</other>"); }));
+  CHECK(rejects([] { compile("@algorithm\n  bad"); }));
+  CHECK(rejects([] { compile("@set theorem unknown=x\nText"); }));
+  CHECK(rejects([] {
+    compile("@bad",
+            R"(typiset.package('x',{bad:{parse:()=>['text']}});markdown)");
+  }));
+}

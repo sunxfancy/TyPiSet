@@ -62,9 +62,49 @@ $unit: 2pt
 
 [Indented Sass](examples/paper.sass) and [SCSS](examples/paper.scss) share a [module](examples/_layout.scss) via `@use`. Both produce the same binary. With a 2 pt unit the pocket profile has an 18 pt margin and 14 pt body. Change the unit to 3 pt to get 27 pt and 21 pt respectively. Recompile to apply changes.
 
-LibSass evaluates variables, calculations, functions and mixins. The adapter accepts only complete `@page` blocks with the four fields above. Use whole points and an integer column count. Names are optional labels. Width and height select a profile. Stylesheet rules replace matching Markdown profiles in full. Duplicate dimensions within one source or unsupported declarations fail the build. Element selectors, cascading and media queries are outside this version.
+LibSass evaluates variables, calculations, functions and mixins. Page rules require complete `@page` blocks with the four fields above. Use whole points and an integer column count. Names are optional labels. Width and height select a profile. Stylesheet rules replace matching Markdown profiles in full. Duplicate dimensions within one source or unsupported declarations fail the build. Media queries are unsupported.
 
 Only resolved numbers enter the existing TYPS profile table. Reading and exporting need neither Node.js nor source styles.
+
+## Document elements and academic packages
+
+Markdown, embedded XML elements and package output share a build-time element tree rooted at `document`. Use TeX syntax inside math. Use native commands elsewhere. [Manuscript](examples/domains.md) · [SCSS](examples/domains.scss) · [Parser and style callback](examples/stats.js)
+
+```md
+## Method {#method}
+See [#bound].
+
+@theorem #bound Mean bound
+  The mean is at most $M$.
+
+Second paragraph.
+
+<note class="practical" ref="units">
+Use milliseconds.
+</note>
+```
+
+```scss
+section:nth-of-type(1) > p:nth-of-type(2) { font-style: italic; }
+#method > h2 { font-size: 16pt; }
+theorem[ref="bound"] > heading { font-size: 14pt; }
+ref[target="bound"] { font-weight: bold; }
+note.practical { typiset-js: callout; }
+```
+
+```sh
+typiset build examples/domains.md domains.typs --package examples/stats.js --style examples/domains.scss
+typiset export domains.typs domains.pdf --target 595x842 --format pdf
+```
+
+A single # creates h1. Two hashes start a section containing h2. Deeper headings start nested subsection elements. Blank lines separate paragraphs. The selector above counts direct paragraphs only, skipping headings and environments. Use nth-child to count all element siblings. Both accept positive integers, odd and even. Select by tag, class, ID, attribute presence or equality, child or descendant, with comma lists. Rules apply by specificity then source order. Face, size and left inset propagate to descendants.
+
+- Select a target with `#bound` or `theorem[ref="bound"]`. Select mentions with `ref[target="bound"]` for `[#bound]` and `<ref target="bound"/>`. For `[@paper]`, use `ref[target="paper"]` for the citation and `reference[ref="paper"]` for its bibliography entry.
+- XML subset only. Place container tags on separate lines with quoted attributes. A single-line element occupying a whole line is a block. Simple paired tags inside prose support one inline level. Block text accepts integer font-size (6–72pt) and margin-left (0–256pt, capped at one third of the column). Inline and block text support font-weight (normal/bold) and font-style (normal/italic), one face at a time. Tables and images retain dedicated layout. No full XML parser, browser CSS or general LaTeX import.
+- `typiset.style('callout', fn)` registers a synchronous callback receiving tag, attrs, index, ordinal and text. Return a property object. Only load trusted packages and styles. A style names a callback and cannot inject JS source.
+- Built-ins include theorem, lemma, proposition, corollary, definition, example, assumption, proof, remark and algorithm. The first four share a section counter. Put `@set theorem label=Result scope=document` before commands. Other options include counter (name or false) and style (text or emphasis). Indent the body by two spaces. Algorithm lines use `in:`, `out:` or `- ` with two more spaces per nesting level.
+- Repeat `--package` to load parser files. Register `typiset.package('stats', {sample: {parse(input, node) { return [node.text(input.body)] }}})`. Input contains title, body, line, config, number, reference and anchor. Return a nonempty array of text, heading, emphasis, step or equation nodes synchronously. Use `@stats.sample` or the unambiguous short name. `--script` may call `typiset.configure` and must yield Markdown.
+- TYPS v5 extends v4 after each block text with command, anchor, node kind, indent, size, face, inset and inline face ranges. Documents without components or element styles retain earlier formats. No JS or selector matching runs in the reader.
 
 ## Journal articles
 
@@ -166,6 +206,6 @@ The current implementation performs a full layout per call. Real-time resizing i
 
 ## Scope
 
-- **Today** — Single-file Markdown subset (ATX headings and paragraphs), printable ASCII, Courier, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Other inline Markdown is literal text.
-- **Next** — Multi-file projects, XML metadata and element-level styles, compressed resources, Unicode shaping and CJK line breaking.
+- **Today** — Single-file Markdown subset (ATX headings and paragraphs), printable ASCII, Courier and Times, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Other inline Markdown is literal text.
+- **Next** — Multi-file projects, compressed resources, Unicode shaping and CJK line breaking.
 - **Publication workflow** — Floating figures, multi-page tables, cross-references and configurable pagination, an interactive reader and HTML/EPUB backends.

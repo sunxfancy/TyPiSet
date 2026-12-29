@@ -56,7 +56,8 @@ static void validate_formula(const Formula &f) {
 }
 bool extended(const Document &d) {
   for (auto &b : d.blocks) {
-    if (b.role >= Role::tableHead)
+    if (!b.component.command.empty() || b.appearance.active() ||
+        b.role >= Role::tableHead)
       return true;
     for (auto &f : b.formulas)
       if (!f.breaks.empty())
@@ -79,8 +80,34 @@ void validate(const Document &d) {
   }
   if (d.article && d.blocks.front().level != 1)
     throw std::runtime_error("article requires a title");
+  std::set<std::string> anchors;
   size_t total = 0, columns = 0, pixels = 0;
   for (auto &b : d.blocks) {
+    const auto &c = b.component;
+    const auto &a = b.appearance;
+    if ((a.size && (a.size < 6 || a.size > 72)) || a.face < 0 || a.face > 3 ||
+        a.inset < 0 || a.inset > 256 || a.spans.size() > 65536)
+      throw std::runtime_error("invalid block style");
+    int prev = 0;
+    for (auto span : a.spans) {
+      if (span.start < prev || span.end <= span.start ||
+          span.end > int(b.text.size()) || span.face < 1 || span.face > 3)
+        throw std::runtime_error("invalid inline style");
+      prev = span.end;
+    }
+    if (c.command.size() > 97 ||
+        c.command.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") !=
+            c.command.npos ||
+        c.anchor.size() > 96 ||
+        c.anchor.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
+                                   "RSTUVWXYZ0123456789_.:-") !=
+            c.anchor.npos ||
+        (!c.anchor.empty() && !anchors.insert(c.anchor).second) ||
+        c.indent < 0 || c.indent > 8 || unsigned(c.style) > 4 ||
+        (c.command.empty()
+             ? (!c.anchor.empty() || c.indent || c.style != NodeStyle::text)
+             : (b.level || b.role != Role::normal)))
+      throw std::runtime_error("invalid component");
     if (static_cast<unsigned>(b.role) > static_cast<unsigned>(Role::figure) ||
         (b.role != Role::normal &&
          ((!d.article && b.role < Role::tableHead) || b.level)))
@@ -129,7 +156,10 @@ std::string encode(const Document &d) {
   };
   bool math = has_math(d);
   bool v4 = extended(d);
-  put(v4 ? 4 : math ? 3 : d.article ? 2 : 1);
+  bool v5 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
+    return !b.component.command.empty() || b.appearance.active();
+  });
+  put(v5 ? 5 : v4 ? 4 : math ? 3 : d.article ? 2 : 1);
   if (math || v4)
     put(d.article);
   put(static_cast<unsigned>(d.profiles.size()));
@@ -147,6 +177,25 @@ std::string encode(const Document &d) {
       put(static_cast<unsigned>(b.role));
     put(static_cast<unsigned>(b.text.size()));
     out += b.text;
+    if (v5) {
+      auto &c = b.component;
+      auto &a = b.appearance;
+      put(unsigned(c.command.size()));
+      out += c.command;
+      put(unsigned(c.anchor.size()));
+      out += c.anchor;
+      put(unsigned(c.style));
+      put(c.indent);
+      put(a.size);
+      put(a.face);
+      put(a.inset);
+      put(unsigned(a.spans.size()));
+      for (auto span : a.spans) {
+        put(span.start);
+        put(span.end);
+        put(span.face);
+      }
+    }
     if (b.role == Role::figure) {
       put(b.image.width);
       put(b.image.height);
@@ -190,7 +239,7 @@ Document decode(const std::string &s) {
     return static_cast<int>(v);
   };
   int version = s.starts_with("TYPS") ? get() : 0;
-  if (version < 1 || version > 4)
+  if (version < 1 || version > 5)
     throw std::runtime_error("unsupported TYPS file");
   Document d;
   d.article = version == 2;
@@ -211,13 +260,34 @@ Document decode(const std::string &s) {
   while (n--) {
     int level = get();
     auto role =
-        (d.article || version == 4) ? static_cast<Role>(get()) : Role::normal;
+        (d.article || version >= 4) ? static_cast<Role>(get()) : Role::normal;
     size_t len = get();
     if (len > s.size() - pos)
       throw std::runtime_error("truncated block");
     d.blocks.push_back({level, s.substr(pos, len), role});
     pos += len;
-    if (role >= Role::tableHead && version != 4)
+    if (version >= 5) {
+      auto field = [&]() {
+        size_t n = get();
+        if (n > 97 || n > s.size() - pos)
+          throw std::runtime_error("bad component string");
+        auto str = s.substr(pos, n);
+        pos += n;
+        return str;
+      };
+      auto &b = d.blocks.back();
+      auto &a = b.appearance;
+      b.component = {field(), field(), static_cast<NodeStyle>(get()), get()};
+      a.size = get();
+      a.face = get();
+      a.inset = get();
+      int n = get();
+      if (n > 65536)
+        throw std::runtime_error("too many inline styles");
+      while (n-- > 0)
+        a.spans.push_back({get(), get(), get()});
+    }
+    if (role >= Role::tableHead && version < 4)
       throw std::runtime_error("unsupported role");
     if (role == Role::figure) {
       int w = get(), h = get();
@@ -238,7 +308,7 @@ Document decode(const std::string &s) {
             *field = s.substr(pos, count);
             pos += count;
           }
-          if (version == 4) {
+          if (version >= 4) {
             int cuts = get();
             if (cuts > 8192)
               throw std::runtime_error("excessive break count");

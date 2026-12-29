@@ -51,9 +51,10 @@ std::string pdf(const Layout &doc) {
         continue;
       }
       static constexpr const char *names[] = {"F", "R", "B", "I"};
-      auto text = [&](double offset, const std::string &fragment) {
+      auto text = [&](double offset, const std::string &fragment,
+                      int face = 0) {
         stream += "BT /";
-        stream += names[static_cast<int>(line.face)];
+        stream += names[face ? face : static_cast<int>(line.face)];
         stream += " " + to_string(line.size) + " Tf ";
         if (line.face != Face::mono) {
           std::ostringstream tw;
@@ -75,7 +76,7 @@ std::string pdf(const Layout &doc) {
         text(0, line.text);
       for (auto &run : line.runs) {
         if (run.scale == 0) {
-          text(run.offset, run.content);
+          text(run.offset, run.content, run.face);
           continue;
         }
         std::ostringstream cm;

@@ -53,12 +53,32 @@ std::string expand(const fs::path &file) {
                             "@include ");
   return settings + load(partial) + "\n" + body;
 }
-std::vector<Profile> parse(std::string css) {
-  std::vector<Profile> profiles;
+Stylesheet parse(std::string css) {
+  Stylesheet sheet;
+  auto &profiles = sheet.pages;
+  const std::regex element(R"(^\s*([^@{}]+)\{([^{}]*)\})");
   const std::regex rule(R"(^\s*@page(?:\s+[\w-]+)?\s*\{([^{}]*)\})");
   const std::regex decl(R"(^\s*([\w-]+)\s*:\s*([^;]+?)\s*;\s*)");
   std::smatch m;
-  while (std::regex_search(css, m, rule)) {
+  while (!css.empty()) {
+    if (std::regex_search(css, m, element)) {
+      std::string fields = m[2], ruleText = m[0];
+      css = m.suffix();
+      while (std::regex_search(fields, m, decl)) {
+        std::string name = m[1];
+        if (name != "font-size" && name != "font-style" &&
+            name != "font-weight" && name != "margin-left" &&
+            name != "typiset-js")
+          throw std::runtime_error("unsupported property " + name);
+        fields = m.suffix();
+      }
+      if (!fields.empty())
+        throw std::runtime_error("bad style declaration");
+      sheet.css += ruleText;
+      continue;
+    }
+    if (!std::regex_search(css, m, rule))
+      break;
     std::string fields = m[1];
     css = m.suffix();
     std::map<std::string, std::string> values;
@@ -82,13 +102,13 @@ std::vector<Profile> parse(std::string css) {
                         read("column-count", R"((\d+))"),
                         read("font-size", R"((\d+)pt)")});
   }
-  if (profiles.empty() || profiles.size() > 256 ||
+  if ((profiles.empty() && sheet.css.empty()) || profiles.size() > 256 ||
       css.find_first_not_of(" \t\r\n") != std::string::npos)
     throw std::runtime_error("expected @page profiles");
-  return profiles;
+  return sheet;
 }
 } // namespace
-std::vector<Profile> compile_styles(const fs::path &file) {
+Stylesheet compile_styles(const fs::path &file) {
   auto src = expand(file);
   std::unique_ptr<Sass_Data_Context, decltype(&sass_delete_data_context)> data(
       sass_make_data_context(sass_copy_c_string(src.c_str())),
