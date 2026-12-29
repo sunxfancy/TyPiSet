@@ -653,3 +653,64 @@ TEST_CASE("explicit page breaks override environment keeps and long proofs still
     CHECK(count == 80);
     CHECK(proof.pages.size() < 12);
 }
+
+TEST_CASE("environment boundaries apply once, respect child page breaks and ignore a final break") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(theorem {break-before:column;break-after:avoid;}
+                  proof {break-after:page;}
+                  @media (max-width: 300pt) {theorem {break-before:auto;} proof {break-after:auto;}})";
+    const std::string md =
+        "@article\n@page 612 792 45 2 10\n@page 280 540 20 1 11\n# Title\nIntro\n\n"
+        "@theorem #one Bound\n  Claim.\n\n  Detail.\n\n@proof\n  Justification.\n\nAfter";
+    auto doc = decode(encode(compile(md, "", sheet)));
+    CHECK(doc.blocks.at(2).appearance.resolved({612, 792}).groupBefore == 1);
+    CHECK(doc.blocks.at(3).appearance.groupBefore == 0);
+    CHECK(doc.blocks.at(3).appearance.groupAfter == 0);
+    CHECK(doc.blocks.at(4).appearance.groupAfter == 1);
+    CHECK(doc.blocks.at(5).appearance.groupAfter == 0);
+    CHECK(doc.blocks.at(6).appearance.resolved({612, 792}).groupAfter == 3);
+    auto paper = layout(doc, {612, 792});
+    CHECK(paper.pages.size() == 2);
+    CHECK(paper.pages.front().at(2).x > 306);
+    CHECK(paper.pages.back().front().text == "After");
+    CHECK(layout(doc, {280, 540}).pages.size() == 1);
+    auto last = compile(md.substr(0, md.find("\n\nAfter")), "", sheet);
+    CHECK(layout(last, {612, 792}).pages.size() == 1);
+    sheet.css += "theorem > heading {break-before:page;}";
+    auto forced = layout(compile(md, "", sheet), {612, 792});
+    CHECK(forced.pages.size() == 3);
+    CHECK(forced.pages.at(1).front().x < 306);
+}
+
+TEST_CASE("theorem end can stay with the opening of the next proof") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "theorem{break-after:avoid;}";
+    std::string md = "@article\n# Title\nIntro\n\nMore text.\n\n@theorem #one Bound\n  "
+                     "Claim.\n\n@proof\n  Reason.\n\nEnd.";
+    auto doc = decode(encode(compile(md, "", sheet)));
+    auto plain = compile(md);
+    auto positions = [](const Layout& layout) {
+        std::vector<size_t> pages;
+        for (size_t i = 0; i < layout.pages.size(); ++i) {
+            for (const auto& line : layout.pages[i]) {
+                if (line.text == "Claim." || line.text.starts_with("Proof")) {
+                    pages.push_back(i);
+                }
+            }
+        }
+        return pages;
+    };
+    bool joined = false;
+    for (int h = 180; h <= 360; h += 4) {
+        auto before = positions(layout(plain, {320, h}));
+        auto after = positions(layout(doc, {320, h}));
+        if (before.size() == 2 && after.size() == 2 && before[0] != before[1] &&
+            after[0] == after[1]) {
+            joined = true;
+            break;
+        }
+    }
+    CHECK(joined);
+}

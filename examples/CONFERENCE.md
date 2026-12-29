@@ -261,3 +261,7 @@ After running the full CTest suite and building the reader, run `python tests/pa
 ### Keeping short proofs together
 
 Use `proof, theorem { break-inside: avoid; }` to keep a heading, its paragraphs and display equations together. The conference templates request this for proofs, theorems, lemmas, corollaries, propositions and definitions at widths of 540pt and above. Each environment ends independently. Explicit breaks still take priority, and an oversized proof can continue in a new column. Try `typiset build proofs.md proofs.typs --style ieee.scss`.
+
+### Breaks around a proof
+
+Build `proofs.md` with `--style proof-breaks.scss`. At 612×792 the product lemma starts in the right column and the next section begins on page two. At 280×540 the forced breaks are inactive. `theorem { break-after: avoid; }` keeps the final line with the next block when possible. Apply it selectively when that block is a proof. An environment's `break-before` applies only to its first block and `break-after` only to its last. Explicit page breaks outrank column breaks, which outrank avoidance.

@@ -127,6 +127,8 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::bibStyle, &Appearance::bibStyle, 0, 2, 0},
     {CssDeclaration::bibOrder, &Appearance::bibOrder, 0, 2, 0},
     {CssDeclaration::groupKeep, &Appearance::groupKeep, 0, 2, 0},
+    {CssDeclaration::groupBefore, &Appearance::groupBefore, 0, 2, 0},
+    {CssDeclaration::groupAfter, &Appearance::groupAfter, 0, 3, 0},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {

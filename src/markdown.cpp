@@ -278,7 +278,7 @@ Profile parse_page(std::string_view line) {
 
 // Environments have no row of their own. Preserve the parent's conditional
 // keep separately so a child's own break policy can still apply when it ends.
-void apply_environment_keep(Block& block, const DocumentIR& ir, NodeId id) {
+void apply_environment_breaks(Block& block, const DocumentIR& ir, NodeId id) {
     const auto& node = ir.nodes.at(id);
     if (!node.parent) {
         return;
@@ -287,13 +287,21 @@ void apply_environment_keep(Block& block, const DocumentIR& ir, NodeId id) {
     if (parent.children.empty()) {
         return;
     }
-    const int keep = parent.children.back() == id ? 1 : 2;
+    const bool first = parent.children.front() == id;
+    const bool last = parent.children.back() == id;
+    const int keep = last ? 1 : 2;
     auto& style = block.appearance;
     style.groupKeep = parent.css.breakInside ? keep : 0;
+    style.groupBefore = first ? parent.css.breakBefore : 0;
+    style.groupAfter = last ? parent.css.breakAfter : 0;
     for (const auto& rule : parent.css.rules) {
-        if (rule.declaration.property == CssDeclaration::breakInside) {
-            style.rules.push_back(
-                {rule.condition, {CssDeclaration::groupKeep, rule.declaration.value ? keep : 0}});
+        const auto [property, value] = rule.declaration;
+        if (property == CssDeclaration::breakInside) {
+            style.rules.push_back({rule.condition, {CssDeclaration::groupKeep, value ? keep : 0}});
+        } else if (first && property == CssDeclaration::breakBefore) {
+            style.rules.push_back({rule.condition, {CssDeclaration::groupBefore, value}});
+        } else if (last && property == CssDeclaration::breakAfter) {
+            style.rules.push_back({rule.condition, {CssDeclaration::groupAfter, value}});
         }
     }
 }
@@ -350,7 +358,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 break;
             case Kind::component:
                 doc.blocks.push_back(parse_component(line, look, root, remaining, figure));
-                apply_environment_keep(doc.blocks.back(), ir, ir.flow[lines.number - 1].node);
+                apply_environment_breaks(doc.blocks.back(), ir, ir.flow[lines.number - 1].node);
                 break;
             case Kind::image: {
                 const auto split = token.offset;

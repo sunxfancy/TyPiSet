@@ -1263,8 +1263,11 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         }
         // Carry forced breaks to the next visible block. A trailing request
         // creates no page, and a page request subsumes a column request.
-        const int boundary = std::max(previousBreak, block.appearance.breakBefore);
-        previousBreak = std::max(0, block.appearance.breakAfter - 1);
+        // At a shared boundary, page outranks column, then avoid and auto.
+        const auto& style = block.appearance;
+        const int boundary = std::max({previousBreak, style.breakBefore, style.groupBefore});
+        const int afterPolicy = std::max(style.breakAfter, style.groupAfter);
+        previousBreak = std::max(0, afterPolicy - 1);
         if (block.role == Role::author && !body.size() && profile.columns > 1 && !boundary &&
             !previousBreak) {
             const auto end = author_row(doc, index, page, result, top, after);
@@ -1411,7 +1414,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                         rows[r - 1].avoidAfter = true;
                     }
                 }
-                if (block.appearance.breakAfter == 1 || block.appearance.groupKeep == 2) {
+                if (afterPolicy == 1 || block.appearance.groupKeep == 2) {
                     rows.back().avoidAfter = true;
                 }
             }

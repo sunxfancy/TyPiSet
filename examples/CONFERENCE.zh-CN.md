@@ -261,3 +261,7 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 ### 让短证明保持在同一栏
 
 使用 `proof, theorem { break-inside: avoid; }` 可让环境标题、各段文字和独立公式尽量保持在一起。两套会议模板在宽度达到 540pt 时为证明、定理、引理、推论、命题和定义启用这项规则。各个环境独立处理，显式换栏或换页优先，超长证明仍可跨栏。可运行 `typiset build proofs.md proofs.typs --style ieee.scss`。
+
+### 证明前后的换栏与换页
+
+使用 `--style proof-breaks.scss` 编译 `proofs.md`。在 612×792 页面中，乘积引理从右栏开始，下一节从第二页开始。280×540 的手机页面不启用这些强制断点。设置 `theorem { break-after: avoid; }` 可让定理末行尽量与下一块保持在一起，适合紧接证明的定理。环境上的 `break-before` 仅作用于首块，`break-after` 仅作用于末块。显式换页优先于换栏，两者均优先于避免断开。
