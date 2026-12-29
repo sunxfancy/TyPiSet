@@ -133,7 +133,7 @@ void prepare_article(Document& doc, bool chinese) {
     std::vector<std::string> order;
     // For author order the compiler emits reference rows in sorted order.
     // Reserve numbers only for cited keys, before resolving forward links.
-    if (blocks.front().appearance.bibOrder == 1) {
+    if (blocks.front().appearance.bibOrder != 0) {
         std::set<std::string> cited;
         std::vector<std::string> keys;
         for (const auto& block : blocks) {

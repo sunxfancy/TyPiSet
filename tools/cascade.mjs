@@ -266,7 +266,7 @@ function declaration(k,v) {
     if (value >= 0) return {key:'citationRanges',value};
   }
   if (k === 'typiset-bib-order') {
-    const value = ['citation', 'author'].indexOf(v);
+    const value = ['citation', 'author', 'pinyin'].indexOf(v);
     if (value >= 0) return {key:'bibOrder',value};
   }
   if (k === 'typiset-bib-style') {

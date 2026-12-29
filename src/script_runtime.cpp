@@ -12,6 +12,13 @@
 #include <string_view>
 #include <typiset/typiset.hpp>
 
+#if defined(TYPISET_WINDOWS_ICU)
+#include <icu.h>
+#elif defined(TYPISET_ICU)
+#include <unicode/ustring.h>
+#include <unicode/utrans.h>
+#endif
+
 namespace typiset {
 struct ModuleHost {
     const std::vector<PackageSource>* packages;
@@ -115,7 +122,69 @@ static JSValue js_load_package(JSContext* ctx, JSValueConst, int argc, JSValueCo
 
 int grammar_exports(JSContext*, JSModuleDef*, bool);
 
+static JSValue js_pinyin_key(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+    if (argc != 1 || !JS_IsString(argv[0])) {
+        return JS_ThrowTypeError(ctx, "expected a sort key");
+    }
+#if defined(TYPISET_WINDOWS_ICU) || defined(TYPISET_ICU)
+    size_t length = 0;
+    const char* bytes = JS_ToCStringLen(ctx, &length, argv[0]);
+    if (!bytes) {
+        return JS_EXCEPTION;
+    }
+    auto release = [ctx](const char* p) {
+        JS_FreeCString(ctx, p);
+    };
+    std::unique_ptr<const char, decltype(release)> owner(bytes, release);
+    if (length > 4096) {
+        return JS_ThrowRangeError(ctx, "pinyin sort key exceeds 4096 UTF-8 bytes");
+    }
+    try {
+        // ICU transliterators are mutable. Never share one across threads.
+        thread_local std::unique_ptr<UTransliterator, decltype(&utrans_close)> converter(
+            nullptr, utrans_close);
+        UErrorCode status = U_ZERO_ERROR;
+        if (!converter) {
+            constexpr UChar name[] = u"Han-Latin; Latin-ASCII";
+            converter.reset(utrans_openU(name, -1, UTRANS_FORWARD, nullptr, 0, nullptr, &status));
+            if (U_FAILURE(status) || !converter) {
+                return JS_ThrowInternalError(ctx, "ICU Han-Latin data unavailable");
+            }
+        }
+        const int32_t capacity = static_cast<int32_t>(length) * 8 + 32;
+        std::vector<UChar> buffer(capacity);
+        int32_t size = 0;
+        u_strFromUTF8(buffer.data(), capacity, &size, bytes, static_cast<int32_t>(length), &status);
+        int32_t end = size;
+        utrans_transUChars(converter.get(), buffer.data(), &size, capacity, 0, &end, &status);
+        if (U_FAILURE(status)) {
+            return JS_ThrowRangeError(ctx, "cannot transliterate bibliography name");
+        }
+        std::string output(size * 3 + 1, '\0');
+        int32_t written = 0;
+        u_strToUTF8(output.data(),
+                    static_cast<int32_t>(output.size()),
+                    &written,
+                    buffer.data(),
+                    size,
+                    &status);
+        if (U_FAILURE(status)) {
+            return JS_ThrowInternalError(ctx, "invalid transliteration");
+        }
+        return JS_NewStringLen(ctx, output.data(), written);
+    } catch (...) {
+        return JS_ThrowOutOfMemory(ctx);
+    }
+#else
+    return JS_ThrowInternalError(ctx, "pinyin ordering requires ICU support in the compiler");
+#endif
+}
+
 static int native_init(JSContext* ctx, JSModuleDef* module) {
+    if (JS_SetModuleExport(
+            ctx, module, "pinyinKey", JS_NewCFunction(ctx, js_pinyin_key, "pinyinKey", 1)) < 0) {
+        return -1;
+    }
     if (grammar_exports(ctx, module, false) < 0) {
         return -1;
     }
@@ -367,6 +436,7 @@ DocumentIR transform(const std::string& input,
     if (grammar_exports(c, native, true) < 0) {
         throw std::bad_alloc();
     }
+    JS_AddModuleExport(c, native, "pinyinKey");
     JS_AddModuleExport(c, native, "renderMath");
     JS_AddModuleExport(c, native, "loadPackage");
     auto fail = [&](const std::string& origin) {

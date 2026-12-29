@@ -244,3 +244,12 @@ Use `reference { typiset-bib-style: ieee; typiset-bib-names: initials; }` or `re
 ### Ordering references
 
 Add `h1 { typiset-bib-order: author; }` to the manuscript stylesheet. The default `citation` orders works by first use. With `author`, BibTeX entries sort by family names in author order, then year, author text, title and key. Manual entries use their literal text. Comparison uses lowercase Unicode strings without language-specific collation. Numbers reflect bibliography positions. Citation groups retain input order and year suffixes still follow first use. Set this before pagination, outside media rules. Try `typiset build citations.md sorted.typs --style author-order.scss --bib references.bib`.
+
+### Pinyin order
+
+Use `h1 { typiset-bib-order: pinyin; }` to transliterate names with ICU, ignoring spaces, case and tone marks. Check polyphonic surnames. Set `sortname={Shan Ning}` for 单宁 to override the reading. Both author and pinyin modes accept `sortname`, `sortyear` and `sorttitle` without printing those fields. For reproducible ordering across ICU versions use explicit Latin sort names with `author`. The compiler detects ICU uc and i18n or the MSVC Windows SDK ICU library. With `-DTYPISET_PINYIN=OFF` or no ICU, pinyin sorting reports an error. Reading compiled pages needs no transliteration.
+
+```sh
+typiset build pinyin.md pinyin.typs --bib pinyin.bib --style pinyin.scss --font NotoSerifSC.ttf
+typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
+```

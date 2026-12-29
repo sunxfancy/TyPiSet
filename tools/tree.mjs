@@ -1,6 +1,6 @@
 import {formatBib} from '../packages/bibliography.mjs';
 import {cite as citationLabel} from '../packages/citations.mjs';
-import {readTag, scanInline} from 'typiset:native';
+import {readTag, scanInline, pinyinKey} from 'typiset:native';
 // Build-time element tree. Text and executable callbacks never share a parser.
 import {cite} from '../packages/citations.mjs';
 import {smartRefs} from '../packages/refs.mjs';
@@ -301,15 +301,18 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   }
   apply(root);
   const lines=emit.map(line=>line());
-  if(rows.some(({n})=>n?.tag==='h1' && n.style.bibOrder===1)) {
+  const order=rows.find(({n})=>n?.tag==='h1')?.n.style.bibOrder;
+  if(order) {
     // Sort only reference slots. The XML retains source order and each
     // emitted row keeps its original node ID and computed declarations.
     const slots=[], entries=[];
     rows.forEach(({n},i)=>{
       if(n?.tag!=='reference')return;
       const id=n.attrs.ref, record=bibliography.get(id);
-      const fields=record ? [record.familyNames.join('\x01'),record.year,
-        record.author,record.title] : [n.text];
+      const normalize=value=>order===2 ? pinyinKey(value).replace(/\s+/g,'') : value;
+      const names=record?.sortname || record?.familyNames.join('\x01') || n.text;
+      const fields=record ? [normalize(names),record.sortyear || record.year,
+        record.author,record.sorttitle || record.title] : [normalize(names)];
       slots.push(i);
       entries.push({key:fields.join('\x00').toLowerCase(),id,line:lines[i]});
     });

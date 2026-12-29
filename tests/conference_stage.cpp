@@ -539,3 +539,43 @@ TEST_CASE("author ordering assigns dense numeric references independently of sou
         CHECK(b.at(5).component.anchor == "bib:z");
     }
 }
+
+TEST_CASE("bibliography sort keys preserve the original names and citation years") {
+    using namespace typiset;
+    PackageSource bib{"names.bib",
+                      R"(@book{zhang,author={张明},title={甲},year=2021}
+        @book{shan,author={单宁},sortname={Shan Ning},title={乙},year=2022}
+        @book{chen,author={陈雨},title={丙},year=2023}
+        @book{li,author={李华},title={丁},year=2024})",
+                      true};
+    Stylesheet sheet;
+    sheet.css = "h1 {typiset-bib-order:pinyin;}";
+    const std::string md = "@article zh-CN\n# Test\nSee [@zhang; @shan; @chen; @li].";
+#ifdef TYPISET_TEST_PINYIN
+    auto ir = compile_ir(md, "", sheet, {bib});
+    std::vector<std::string> refs;
+    for (const auto& row : ir.flow) {
+        if (!row.prefix.starts_with("@ref ")) {
+            continue;
+        }
+        refs.push_back(row.prefix);
+        CHECK(row.content(ir.nodes).find("Shan Ning") == std::string::npos);
+        if (row.prefix == "@ref shan ") {
+            CHECK(row.content(ir.nodes).starts_with("单宁 (2022)"));
+        }
+    }
+    CHECK(refs.size() == 4);
+    CHECK(refs.at(0) == "@ref chen ");
+    CHECK(refs.at(1) == "@ref li ");
+    CHECK(refs.at(2) == "@ref shan ");
+    CHECK(refs.at(3) == "@ref zhang ");
+#else
+    bool rejected = false;
+    try {
+        compile_ir(md, "", sheet, {bib});
+    } catch (const std::exception& e) {
+        rejected = std::string(e.what()).find("ICU") != std::string::npos;
+    }
+    CHECK(rejected);
+#endif
+}

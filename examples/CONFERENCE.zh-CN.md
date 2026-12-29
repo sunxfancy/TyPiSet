@@ -244,3 +244,12 @@ IEEE 样例使用 `reference { typiset-bib-names: initials; }`，ACM 使用 `ful
 ### 文献排序
 
 在论文样式表中加入 `h1 { typiset-bib-order: author; }`。默认值 `citation` 按首次引用排序。使用 `author` 时，依次比较各作者姓氏、年份、作者原文、标题和文献键。手写条目按原文排序。比较使用转为小写后的 Unicode 字符串，不按拼音或特定语言的字典规则排序。文献编号对应文末位置，正文引用组保留输入顺序，年份后缀仍按首次引用分配。此属性在分页前生效，请放在媒体规则之外。可运行 `typiset build citations.md sorted.typs --style author-order.scss --bib references.bib`。
+
+### 拼音排序
+
+使用 `h1 { typiset-bib-order: pinyin; }` 通过 ICU 转写姓名，忽略空白、大小写和声调。请核对多音姓氏，例如为单宁填写 `sortname={Shan Ning}`。作者排序和拼音排序均支持 `sortname`、`sortyear` 和 `sorttitle`，这些字段不会印到纸面上。若需跨 ICU 版本保持一致，可在 `author` 模式下明确填写拉丁字母排序名。编译器自动检测 ICU 的 uc 和 i18n 库，或 MSVC 的 Windows SDK ICU 库。指定 `-DTYPISET_PINYIN=OFF` 或未检测到 ICU 时，选择拼音排序会报错。读取编译后的页面无需转写。
+
+```sh
+typiset build pinyin.md pinyin.typs --bib pinyin.bib --style pinyin.scss --font NotoSerifSC.ttf
+typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
+```
