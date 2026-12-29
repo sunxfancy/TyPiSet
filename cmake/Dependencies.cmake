@@ -11,11 +11,11 @@ else()
   set(HB_BUILD_SUBSET OFF CACHE BOOL "" FORCE)
 endif()
 FetchContent_MakeAvailable(harfbuzz)
-# The core amalgamation already contains these translation units. MSVC
+# The core amalgamation already contains these translation units. A linker
 # extracts both copies when the static subset archive is searched first.
-if(MSVC AND NOT BUILD_SHARED_LIBS AND NOT TYPISET_READER_ONLY)
+if(NOT BUILD_SHARED_LIBS AND NOT TYPISET_READER_ONLY)
   get_target_property(hb_subset_src harfbuzz-subset SOURCES)
-  list(FILTER hb_subset_src EXCLUDE REGEX "(hb-number|hb-ot-cff[12]-table)[.]cc$")
+  list(FILTER hb_subset_src EXCLUDE REGEX "(hb-static|hb-number|hb-ot-cff[12]-table)[.]cc$")
   set_property(TARGET harfbuzz-subset PROPERTY SOURCES "${hb_subset_src}")
 endif()
 
@@ -36,6 +36,11 @@ FetchContent_Declare(quickjs EXCLUDE_FROM_ALL
   URL https://codeload.github.com/quickjs-ng/quickjs/zip/6a9fe9af5ca0bf7c49ae697edef44864272317d1
   URL_HASH SHA256=bae12d2c4daae37afeb7eab563b9cfaa8bfc4b6cda70a1cf2d494116f634814d)
 FetchContent_MakeAvailable(quickjs)
+# Recent glibc headers preserve const on strrchr even in GNU C11 with
+# _GNU_SOURCE. The pinned QuickJS keeps a read-only result in a char*.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+  target_compile_options(qjs PRIVATE -Wno-error=discarded-qualifiers)
+endif()
 
 FetchContent_Declare(stb SOURCE_SUBDIR no-subproject
   URL https://codeload.github.com/nothings/stb/zip/21866938dc8288aec83f31bb02e655a0d3847cd7
