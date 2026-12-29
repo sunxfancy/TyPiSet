@@ -376,3 +376,5 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 用 `@import listings` 导入代码包。以 `:::code #mean [lines=2-6 start=100] Incremental average` 开头，以 `:::` 结束。两个选项均可省略。`lines` 选择单行或包含两端的行区间，从 1 开始计数，包含空行。`start` 指定**输入第一行**的显示行号。这个例子仅发布第 101 至 105 行。
 
 用 `[#mean]` 引用代码清单，用 `[#mean:103]` 引用行号，用 `[更新步骤](#mean:103)` 自定义链接文字。行锚点 `ID:行号` 需保持唯一，总长不超过 96 个字符。自动折行只显示一次行号。参见[在线均值示例](listing-lines.md)。
+
+在方括号内加上 `highlight=103` 或 `highlight=102-103,105` 即可突出指定的**显示行号**。区间不能重叠，也不能超出摘录范围。两套会议模板默认将这些行显示为蓝色。用 `code.highlight { color: #773311; }` 可同时改变原行和续行的颜色。

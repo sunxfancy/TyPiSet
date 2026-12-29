@@ -13,6 +13,7 @@ $indent: 10pt !default;
 }
 
 @mixin paper {
+  code.highlight { color: #174b88; }
   @page letter { @include page(8.5in, 11in, $inset, 2, $body); }
   @page a4 { @include page(210mm, 297mm, 42pt, 2, $body); }
   @page pocket { @include page(280pt, 540pt, 18pt, 1, 11pt); }

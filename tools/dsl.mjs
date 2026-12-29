@@ -313,7 +313,7 @@ export function expandDocument(markdown,css) {
           fields.push(item.path,[item.width,item.top?1:0,p?p.index+1:0,p?p.count:0,...(item.crop||[0,0,0,0])].join(' '));
         }
         check(parts.length<200000,'too many expanded lines');
-        parts.push({at,text,sub:item.panel?.id||item.id,group:input,tag:cmd.id.split('.')[1],kind:item.type,prefix:[...fields,''].join('\t')});
+        parts.push({at,text,sub:item.panel?.id||item.id,group:input,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
       }
     }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
   }

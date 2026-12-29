@@ -7,7 +7,7 @@
 
 The update in [#mean:103] uses the previous mean and one new observation. The [return statement](#mean:104) passes the estimate to the caller.
 
-:::code #mean [lines=2-6 start=100] Incremental average
+:::code #mean [lines=2-6 start=100 highlight=103] Incremental average
 #include <cstddef>
 double update(double mean, double sample, int count) {
     // count includes the new observation.

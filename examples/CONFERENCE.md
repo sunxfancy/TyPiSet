@@ -376,3 +376,5 @@ Both templates also use `li:nth-last-of-type(2) { break-after: avoid; }` to keep
 Import `@import listings` and open a fenced listing with `:::code #mean [lines=2-6 start=100] Incremental average`. Close it with `:::`. Both options are optional. `lines` selects one source line or an inclusive range, counting from one including blank lines. `start` sets the displayed number of the first **input** line. This excerpt shows 101 through 105. Only the selected lines are published.
 
 Use `[#mean]` for the listing, `[#mean:103]` for the numbered line or `[the update](#mean:103)` for custom text. Keep `ID:number` available for line anchors within the 96-character ID limit. Wrapped fragments share a single number. See [running mean](listing-lines.md).
+
+Add `highlight=103` or `highlight=102-103,105` inside the brackets to emphasize **displayed** line numbers. Ranges must be disjoint and lie within the excerpt. Both conference styles color these lines blue. Override `code.highlight { color: #773311; }` to change the color, including wrapped fragments.

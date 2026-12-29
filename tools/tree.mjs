@@ -62,7 +62,9 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         env.packageGroup=true;
       }
       if(part.sub)destinations.add(part.sub);
-      const n=add(env,part.kind==='text'||part.kind==='emphasis'?'p':part.kind,part.sub?{id:part.sub,ref:part.sub}:{},text);
+      const attrs=part.sub?{id:part.sub,ref:part.sub}:{};
+      if(part.highlight)attrs.class='highlight';
+      const n=add(env,part.kind==='text'||part.kind==='emphasis'?'p':part.kind,attrs,text);
       rows.push({n,prefix:part.prefix,at,packageNode:true});continue;
     }
     if(!text.startsWith('|'))table=false;

@@ -430,10 +430,31 @@ markdown;
                 with export(target, "listing-page.pdf", "--page", str(i + 1)) as one:
                     assert page.get_pixmap().digest == one[0].get_pixmap().digest
     for option in ("lines=0", "lines=4-2", "lines=2-7", "start=0", "start=3-4",
+                   "highlight=0", "highlight=4", "highlight=1,2-3,3", "highlight=3-1",
+                   "highlight=1 highlight=2", "highlight=1,", "lines=2-3 highlight=1",
                    "lines=2 lines=3", "lines=1-3", "lines=2-6 start=1010"):
         if option in ("lines=1-3", "lines=2-6 start=1010"):
-            invalid = listing.replace("lines=2-6 start=100", option)
+            invalid = listing.replace("lines=2-6 start=100 highlight=103", option)
         else:
             invalid = f"@import listings\n:::code [{option}] Test\none\ntwo\nthree\n:::"
         source.write_text(invalid, encoding="utf8")
         assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
+
+    # Select displayed numbers, including a long line split over multiple fragments.
+    listing = listing.replace("highlight=103", "highlight=105,102-103").replace(
+        "@page 280 540", "@page 180 540")
+    source.write_text(listing, encoding="utf8")
+    style = root / "highlight.scss"
+    style.write_text("code.highlight { color: #174b88; }", encoding="utf8")
+    subprocess.run([cli, "build", source, book, "--style", style], check=True)
+    with export("180x540", "highlight.pdf") as doc:
+        colored = []
+        for i, page in enumerate(doc):
+            with export("180x540", "highlight-page.pdf", "--page", str(i + 1)) as one:
+                assert page.get_pixmap().digest == one[0].get_pixmap().digest
+            colored.extend(span["text"] for block in page.get_text("dict")["blocks"]
+                           for line in block["lines"] for span in line["spans"]
+                           if span["color"] == 0x174B88)
+        assert len(colored) > 3
+        assert "".join("".join(colored).split()) == (
+            "102//countincludesthenewobservation.103mean+=(sample-mean)/count;105}"), colored
