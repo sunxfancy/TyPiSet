@@ -42,7 +42,7 @@ struct Raster {
   int width = 0, height = 0;
   std::string rgb;
 };
-enum class NodeStyle { text, heading, emphasis, step, equation };
+enum class NodeStyle { text, heading, emphasis, step, equation, drawing };
 struct Component {
   std::string command, anchor;
   NodeStyle style = NodeStyle::text;

@@ -178,7 +178,11 @@ Document compile(std::string markdown, const std::string &script,
         meta.style = NodeStyle::step;
       else if (type == "equation")
         meta.style = NodeStyle::equation;
-      else if (type != "text")
+      else if (type == "drawing")
+        meta.style = NodeStyle::drawing;
+      else if (type == "thead" || type == "tr") {
+        b.role = type == "thead" ? Role::tableHead : Role::tableRow;
+      } else if (type != "text")
         throw std::runtime_error("unsupported component node");
       doc.blocks.push_back(std::move(b));
       paragraph = false;

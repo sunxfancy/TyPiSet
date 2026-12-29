@@ -1,0 +1,6 @@
+$caption: 13pt;
+algorithm, table, bars, line, flow {
+  > heading { font-size: $caption; }
+}
+table > thead { font-size: 11pt; }
+ref[target="runs"] { font-style: italic; }

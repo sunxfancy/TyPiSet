@@ -66,6 +66,51 @@ LibSass evaluates variables, calculations, functions and mixins. Page rules requ
 
 Only resolved numbers enter the existing TYPS profile table. Reading and exporting need neither Node.js nor source styles.
 
+## Algorithms, tables, charts and flowcharts
+
+```md
+@import algorithms
+@import tables
+@import charts
+@import flow
+
+@algorithm #best Select
+  in: runs
+  for run in runs
+    if run.time <= 15
+      keep(run)
+
+@table #runs Results
+  Batch | Time (ms) | Items/s
+  8     | 5         | 1600
+  16    | 8         | 2000
+  32    | 12        | 2667
+
+@bars Throughput
+  from #runs: Batch -> Items/s
+
+@line Latency
+  from #runs: Batch -> Time (ms)
+
+@flow Screening
+  Measure -> In budget?
+  In budget? -> Yes: Keep -> Done
+  In budget? -> No: Skip -> Done
+```
+
+```sh
+typiset build examples/methods.md methods.typs --style examples/methods.scss
+typiset export methods.typs methods.pdf --target 595x842 --format pdf
+```
+
+[Methods paper](examples/methods.md) · [Stylesheet](examples/methods.scss)
+
+- **algorithms** is enabled by default. Indent two spaces per level, up to eight levels. Input and output fields are optional. Lines beginning with // become unnumbered comments. Older bullet syntax remains valid. Pseudocode is typeset without execution.
+- **tables** reads a header and rows separated by pipes, tabs or simple commas without CSV quoting. Use 2–16 equal-width columns. Text after the first column is right aligned for simple cells. Rows stay together across page breaks. Headers do not repeat. Inline math is supported. Thead and body selectors are `table > thead` and `table > tr` (font size).
+- **charts** takes one series of category/value pairs, one per line such as `Small: 12`, or two named columns from a preceding table in the same document. Column names must match exactly. Categories are equally spaced in source order. Use up to 12 points, at least two for lines. Signed values are allowed. Axes include zero. Bars and lines share a counter.
+- **flow** reads directed paths. Identical names merge. A trailing question mark makes a decision diamond. Write a branch label before a colon after the arrow. Supports acyclic graphs up to 10 levels, 4 nodes per level and 48 edges. Edges must connect adjacent levels. Keep labels short. Dense graphs may have crossings.
+- **Reader** uses TYPS v6 for package tables and drawings, keeping older files readable. A drawing is one unbreakable box. Charts and diagrams contain vector paths and selectable text. Too-long labels can fail on narrow targets. Custom parsers can return `node.row(cells, header)` and `node.drawing(width, height, primitives)`. See [charts.js](packages/charts.js) and [flow.js](packages/flow.js) for drawing examples.
+
 ## Importing domain languages
 
 [Lab report](examples/lab.md) · [Styles](examples/lab.scss) · [Whole-file example](examples/series.md)
@@ -162,7 +207,7 @@ A single # creates h1. Two hashes start a section containing h2. Deeper headings
 - Select a target with `#bound` or `theorem[ref="bound"]`. Select mentions with `ref[target="bound"]` for `[#bound]` and `<ref target="bound"/>`. For `[@paper]`, use `ref[target="paper"]` for the citation and `reference[ref="paper"]` for its bibliography entry.
 - XML subset only. Place container tags on separate lines with quoted attributes. A single-line element occupying a whole line is a block. Simple paired tags inside prose support one inline level. Block text accepts integer font-size (6–72pt) and margin-left (0–256pt, capped at one third of the column). Inline and block text support font-weight (normal/bold) and font-style (normal/italic), one face at a time. Tables and images retain dedicated layout. No full XML parser, browser CSS or general LaTeX import.
 - `typiset.style('callout', fn)` registers a synchronous callback receiving tag, attrs, index, ordinal and text. Return a property object. Only load trusted packages and styles. A style names a callback and cannot inject JS source.
-- Built-ins include theorem, lemma, proposition, corollary, definition, example, assumption, proof, remark and algorithm. The first four share a section counter. Put `@set theorem label=Result scope=document` before commands. Other options include counter (name or false) and style (text or emphasis). Indent the body by two spaces. Algorithm lines use `in:`, `out:` or `- ` with two more spaces per nesting level.
+- Built-ins include theorem, lemma, proposition, corollary, definition, example, assumption, proof, remark and algorithm. The first four share a section counter. Put `@set theorem label=Result scope=document` before commands. Other options include counter (name or false) and style (text or emphasis). Indent the body by two spaces. Algorithm lines accept in/out fields and indented pseudocode.
 - Repeat `--package` to load parser files. Register `typiset.package('stats', {sample: {parse(input, node) { return [node.text(input.body)] }}})`. Input contains title, body, line, config, number, reference and anchor. Return a nonempty array of text, heading, emphasis, step or equation nodes synchronously. Use `@stats.sample` or the unambiguous short name. `--script` may call `typiset.configure` and must yield Markdown.
 - TYPS v5 extends v4 after each block text with command, anchor, node kind, indent, size, face, inset and inline face ranges. Documents without components or element styles retain earlier formats. No JS or selector matching runs in the reader.
 

@@ -1,3 +1,4 @@
+#include "drawing.hpp"
 #include <algorithm>
 #include <charconv>
 #include <set>
@@ -103,11 +104,18 @@ void validate(const Document &d) {
                                    "RSTUVWXYZ0123456789_.:-") !=
             c.anchor.npos ||
         (!c.anchor.empty() && !anchors.insert(c.anchor).second) ||
-        c.indent < 0 || c.indent > 8 || unsigned(c.style) > 4 ||
+        c.indent < 0 || c.indent > 8 || unsigned(c.style) > 5 ||
         (c.command.empty()
              ? (!c.anchor.empty() || c.indent || c.style != NodeStyle::text)
-             : (b.level || b.role != Role::normal)))
+             : (b.level ||
+                (b.role != Role::normal && b.role != Role::tableHead &&
+                 b.role != Role::tableRow))))
       throw std::runtime_error("invalid component");
+    if (c.style == NodeStyle::drawing) {
+      if (b.role != Role::normal || !b.formulas.empty() || !a.spans.empty())
+        throw std::runtime_error("invalid drawing data");
+      (void)Drawing(b.text);
+    }
     if (static_cast<unsigned>(b.role) > static_cast<unsigned>(Role::figure) ||
         (b.role != Role::normal &&
          ((!d.article && b.role < Role::tableHead) || b.level)))
@@ -159,7 +167,11 @@ std::string encode(const Document &d) {
   bool v5 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
     return !b.component.command.empty() || b.appearance.active();
   });
-  put(v5 ? 5 : v4 ? 4 : math ? 3 : d.article ? 2 : 1);
+  bool v6 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
+    return b.component.style == NodeStyle::drawing ||
+           (!b.component.command.empty() && b.role != Role::normal);
+  });
+  put(v6 ? 6 : v5 ? 5 : v4 ? 4 : math ? 3 : d.article ? 2 : 1);
   if (math || v4)
     put(d.article);
   put(static_cast<unsigned>(d.profiles.size()));
@@ -239,7 +251,7 @@ Document decode(const std::string &s) {
     return static_cast<int>(v);
   };
   int version = s.starts_with("TYPS") ? get() : 0;
-  if (version < 1 || version > 5)
+  if (version < 1 || version > 6)
     throw std::runtime_error("unsupported TYPS file");
   Document d;
   d.article = version == 2;
@@ -278,6 +290,10 @@ Document decode(const std::string &s) {
       auto &b = d.blocks.back();
       auto &a = b.appearance;
       b.component = {field(), field(), static_cast<NodeStyle>(get()), get()};
+      if (version < 6 &&
+          (b.component.style == NodeStyle::drawing ||
+           (!b.component.command.empty() && role != Role::normal)))
+        throw std::runtime_error("unsupported v5 component");
       a.size = get();
       a.face = get();
       a.inset = get();

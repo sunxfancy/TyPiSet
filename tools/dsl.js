@@ -11,6 +11,17 @@
     emphasis: (text,indent) => node('emphasis',text,indent),
     heading: text => node('heading',text),
     step: (text,indent=1) => node('step',text,indent),
+    row(cells,header=false) {
+      check(Array.isArray(cells)&&cells.length>=2&&cells.length<=16&&
+        cells.every(c=>typeof c==='string'&&!c.includes('|')),'Invalid cells');
+      return node(header?'thead':'tr','|'+cells.join('|')+'|');
+    },
+    drawing(width,height,items) {
+      check(Array.isArray(items)&&items.every(op=>Array.isArray(op)&&
+        op.every(v=>Number.isInteger(v)||typeof v==='string'&&!/[|$\x00-\x1f]|\[@/.test(v))),
+        'Invalid drawing argument');
+      return node('drawing',[width+' '+height,...items.map(op=>op.join(' '))].join('|'));
+    },
     equation: tex => node('equation',tex),
   });
   function options(spec) {
@@ -23,13 +34,21 @@
     }
     return spec;
   }
-  const modules = new Map(), imported = new Set();
+  const modules = new Map(), imported = new Set(), defaults = new Map();
   function define(name, factory) {
     check(namePattern.test(name) && typeof factory==='function' && !modules.has(name)
       && !packages.has(name),'Invalid or duplicate module '+name);
     modules.set(name,factory);
   }
   function load(name, alias) {
+    if(defaults.has(name)){
+      check(!imported.has(name),'Duplicate import '+name);
+      if(alias){
+        check(!modules.has(alias),'Namespace already used: '+alias);
+        register(alias,defaults.get(name),false);
+      }
+      imported.add(name);return;
+    }
     check(modules.has(name),'Unknown module '+name);
     check(!imported.has(name),'Duplicate import '+name);
     const ns=alias||name;
@@ -66,7 +85,11 @@
     check(!/[\x02\x03\x1d\x1e]/.test(markdown),'Reserved input character');
     const lines=markdown.split(/\r?\n/), parts=[], labels=new Map(), counts=new Map();
     let section=0, started=false, display='';
-    const settings = new Set();
+    const settings = new Set(), tables = new Map();
+    function readTable(id) {
+      check(tables.has(id),'Expected a preceding table #'+id);
+      return tables.get(id);
+    }
     let first=0;
     while(first<lines.length){
       const line=lines[first];
@@ -151,11 +174,16 @@
         }
         const reference=[config.label,number].filter(Boolean).join(' ')||title;
         if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
-        const input={form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
+        const input={readTable,form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
         const nodes=cmd.parse(Object.freeze(input),emit);
         check(Array.isArray(nodes)&&nodes.length>0,'Parser must return a non-empty node array');
+        if(anchor&&nodes.some(item=>item?.type==='thead')){
+          const rows=nodes.filter(item=>['thead','tr'].includes(item?.type))
+            .map(item=>Object.freeze(item.text.slice(1,-1).split('|').map(v=>v.trim())));
+          tables.set(anchor,Object.freeze(rows));
+        }
         for(const [index,item] of nodes.entries()){
-          check(item && plain(item.text) && Object.hasOwn(emit,item.type) &&
+          check(item && plain(item.text) && ['heading','text','emphasis','step','equation','drawing','thead','tr'].includes(item.type) &&
             Number.isInteger(item.indent) && item.indent>=0 && item.indent<=8,'Invalid node '+index);
           const text=item.type==='equation'?'$$'+item.text+'$$':item.text;
           parts.push({at,text,group:input,tag:cmd.id.split('.')[1],kind:item.type,prefix:['\x1e'+item.type,cmd.id,index?'':anchor,item.indent,''].join('\t')});
@@ -166,7 +194,7 @@
   }
   globalThis.typiset=Object.freeze({...typiset,module:define,package:(name,defs)=>{
     check(!modules.has(name),'Module already registered: '+name);
-    register(name,defs);
+    register(name,defs);defaults.set(name,defs);
   },configure});
   globalThis.__expandDocument=expand;
 })();

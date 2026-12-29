@@ -306,7 +306,9 @@ TEST_CASE("package scoping, numbering, errors") {
   CHECK(rejects([] { compile("@lemma #x\n  A\n@proof #x\n  B"); }));
   CHECK(rejects([] { compile("See [#missing]"); }));
   CHECK(rejects([] { compile("<note>\nA\n</other>"); }));
-  CHECK(rejects([] { compile("@algorithm\n  bad"); }));
+  CHECK(rejects([] { compile("@algorithm\n  in: samples"); }));
+  CHECK(encode(compile("@algorithm\n  return x")) ==
+        encode(compile("@algorithm\n  - return x")));
   CHECK(rejects([] { compile("@set theorem unknown=x\nText"); }));
   CHECK(rejects([] {
     compile("@bad",
@@ -361,4 +363,48 @@ TEST_CASE("chemistry and unit DSLs validate and typeset") {
   CHECK(rejects([] { compile("@import units\n@convert 1 m -> s"); }));
   CHECK(rejects([] { compile("@import units\n@convert 2 bad -> m"); }));
   CHECK(rejects([] { compile("@import units\n@convert 1 m//s -> m/s"); }));
+}
+
+TEST_CASE("tables feed vector charts and survive portable decoding") {
+  auto doc =
+      compile("@import tables\n@import charts as plot\n@table #t Values\n  "
+              "Size\tScore\n  A\t-2\n  B\t6\n@plot.bars Data\n  from #t: Size "
+              "-> Score\n@plot.line Trend\n  A: -2\n  B: 6\nSee [#t].");
+  auto bytes = encode(doc);
+  CHECK(bytes[4] == 6);
+  auto d = decode(bytes);
+  CHECK(encode(d) == bytes);
+  CHECK(d.blocks.at(1).role == Role::tableHead);
+  CHECK(d.blocks.at(3).role == Role::tableRow);
+  CHECK(d.blocks.at(5).component.style == NodeStyle::drawing);
+  CHECK(d.blocks.at(5).text.find("fill ") != std::string::npos);
+  CHECK(d.blocks.at(6).text == "Chart 2. Trend");
+  CHECK(d.blocks.at(8).text == "See Table 1.");
+  auto rendered = pdf(layout(d, {280, 540}));
+  CHECK(rendered.find("(-2)") != std::string::npos);
+  CHECK(rendered.find(" re f") != std::string::npos);
+  CHECK(rendered.find("/Subtype /Image") == std::string::npos);
+  bytes[4] = 5;
+  CHECK(rejects([&] { decode(bytes); }));
+  d.blocks.at(5).text = "10 10|bad 1 2 3 4";
+  CHECK(rejects([&] { encode(d); }));
+  CHECK(rejects([] { compile("@import tables\n@table\n  x,y\n  1,2,3"); }));
+  CHECK(rejects(
+      [] { compile("@import charts\n@bars\n  from #unknown: x -> y"); }));
+  CHECK(rejects([] { compile("@import charts\n@bars\n  x: NaN"); }));
+  CHECK(rejects([] { compile("@import charts\n@line\n  x: 1"); }));
+}
+TEST_CASE("algorithm indentation and branching flow") {
+  auto doc = compile("@import algorithms\n@import flow\n@algorithm Pick\n  in: "
+                     "x\n  if x\n    // valid\n    return x\n@flow Route\n  A "
+                     "-> B?\n  B? -> Yes: C -> End\n  B? -> No: D -> End");
+  CHECK(doc.blocks.at(3).component.style == NodeStyle::emphasis);
+  CHECK(doc.blocks.at(4).text == "2.  return x");
+  CHECK(doc.blocks.at(4).component.indent == 2);
+  CHECK(doc.blocks.back().text.find("diamond ") != std::string::npos);
+  CHECK(pdf(layout(decode(encode(doc)), {280, 540})).find("(Yes)") !=
+        std::string::npos);
+  CHECK(rejects([] { compile("@algorithm\n  a\n      b"); }));
+  CHECK(rejects([] { compile("@import flow\n@flow\n  A -> B -> A"); }));
+  CHECK(rejects([] { compile("@import flow\n@flow\n  A -> "); }));
 }

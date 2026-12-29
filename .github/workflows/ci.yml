@@ -24,3 +24,5 @@ jobs:
           cmake -E compare_files reader.pdf build/flow-280x540.pdf
           "$exe" export build/domains.typs domains.pdf --target 280x540 --format pdf
           cmake -E compare_files domains.pdf build/domains-280x540.pdf
+          "$exe" export build/methods.typs methods.pdf --target 280x540 --format pdf
+          cmake -E compare_files methods.pdf build/methods-280x540.pdf

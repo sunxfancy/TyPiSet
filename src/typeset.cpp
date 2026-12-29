@@ -1,4 +1,5 @@
 #include "boxes.hpp"
+#include "drawing.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -195,7 +196,7 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
 
 // Cells use the same paragraph and inline-math layout as the body.
 // The grid row stays together at a column boundary.
-Box grid_row(const Block &b, int width, int base) {
+Box grid_row(const Block &b, int width, int base, bool last) {
   const bool header = b.role == Role::tableHead;
   int n = static_cast<int>(std::count(b.text.begin(), b.text.end(), '|')) - 1;
   int pitch = width / n;
@@ -218,7 +219,14 @@ Box grid_row(const Block &b, int width, int base) {
         cell.formulas.push_back(b.formulas.at(formula++));
     int y = padding;
     for (auto &line : wrap(cell, pitch - padding * 2, size, header)) {
-      line.place(row.children, padding + pitch * col, y);
+      int shift = 0;
+      if (!b.component.command.empty() && col > 0 && line.line.runs.empty()) {
+        int measure = 0;
+        for (char c : line.line.text)
+          measure += advance(line.line.face, c) * size;
+        shift = std::max(0, pitch - 2 * padding - (measure + 999) / 1000);
+      }
+      line.place(row.children, padding + pitch * col + shift, y);
       y += line.height;
     }
     row.height = std::max(row.height, y + padding);
@@ -233,14 +241,63 @@ Box grid_row(const Block &b, int width, int base) {
   };
   if (header)
     rule(1);
-  rule(row.height);
+  if (header || last || b.component.command.empty())
+    rule(row.height);
   return row;
 }
 
-std::vector<Box> block_boxes(const Block &b, int width, int base,
-                             int capacity) {
+Box drawing_box(const Block &b, int width, int base, int capacity) {
+  Drawing drawing(b.text);
+  double scale = std::min(
+      {double(width) / drawing.width,
+       double(std::max(1, capacity - base * 3)) / drawing.height, 1.3});
+  int left = (width - int(drawing.width * scale)) / 2;
+  Box result{{}, int(std::ceil(scale * drawing.height)), base / 2, false};
+  std::ostringstream path;
+  path.imbue(std::locale::classic());
+  for (auto &[op, x, y, u, v, label] : drawing.items) {
+    if (op == "text") {
+      int units = 0;
+      for (char ch : label)
+        units += advance(Face::roman, ch);
+      int size = std::min(b.appearance.size ? b.appearance.size : base,
+                          int(std::round(13 * scale)));
+      size = std::min(size, int(u * scale * 1000 / std::max(1, units)));
+      if (size < 5)
+        throw std::runtime_error("drawing label too long for target: " + label);
+      int dx = int(x * scale - units * size / 2000.);
+      result.children.push_back(
+          {left + dx, int(y * scale) + size / 3, size, label, Face::roman});
+      continue;
+    }
+    path << (op == "grid" ? "0.82 G 0.6 w " : "0.09 0.24 0.36 RG 1.45 w ");
+    if (op == "fill" || op == "box")
+      path << (op == "fill" ? "0.07 0.42 0.53 rg " : "0.93 0.97 0.98 rg ") << x
+           << " " << -v << " " << u - x << " " << v - y << " re "
+           << (op == "fill" ? "f " : "B ");
+    else if (op == "diamond") {
+      int mx = (x + u) / 2, my = -(y + v) / 2;
+      path << "1 0.94 0.78 rg " << x << " " << my << " m " << mx << " " << -y
+           << " l " << u << " " << my << " l " << mx << " " << -v << " l h B ";
+    } else {
+      path << x << " " << -y << " m " << u << " " << -v << " l S ";
+      if (op == "arrow")
+        path << "0.09 0.24 0.36 rg " << u << " " << -v << " m " << u - 4 << " "
+             << 6 - v << " l " << u + 4 << " " << 6 - v << " l h f ";
+    }
+  }
+  Line layer{left, 0, base, "", Face::roman};
+  layer.runs.push_back({0, scale, path.str()});
+  result.children.insert(result.children.begin(), std::move(layer));
+  return result;
+}
+std::vector<Box> block_boxes(const Block &b, int width, int base, int capacity,
+                             bool last) {
+  if (b.component.style == NodeStyle::drawing)
+    return {drawing_box(b, width, base, capacity)};
   if (b.role == Role::tableRow || b.role == Role::tableHead)
-    return {grid_row(b, width, base)};
+    return {grid_row(b, width, b.appearance.size ? b.appearance.size + 1 : base,
+                     last)};
   if (b.role != Role::figure) {
     int dx =
         std::min(width / 3, b.component.indent * base + b.appearance.inset);
@@ -291,10 +348,13 @@ Layout typeset(const Document &doc, Profile p) {
   Layout result{p.target, {{}}};
   int top = m;
   flow::VBox body;
-  for (auto &b : doc.blocks) {
+  for (size_t index = 0; index < doc.blocks.size(); ++index) {
+    auto &b = doc.blocks[index];
     bool front =
         b.level == 1 || (b.role > Role::normal && b.role < Role::reference);
-    auto rows = block_boxes(b, front ? full : width, base, bottom - m);
+    auto rows = block_boxes(b, front ? full : width, base, bottom - m,
+                            index + 1 == doc.blocks.size() ||
+                                doc.blocks[index + 1].role != Role::tableRow);
     if (!front) {
       for (auto &row : rows)
         body.append(std::move(row));

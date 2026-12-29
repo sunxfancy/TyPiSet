@@ -66,6 +66,51 @@ LibSass 负责变量、运算、函数和混入。页面规则需要包含上述
 
 只有计算后的数值会写入现有的 TYPS 配置表。阅读和导出不依赖 Node.js 或源样式表。
 
+## 算法、表格、统计图和流程图
+
+```md
+@import algorithms
+@import tables
+@import charts
+@import flow
+
+@algorithm #best Select
+  in: runs
+  for run in runs
+    if run.time <= 15
+      keep(run)
+
+@table #runs Results
+  Batch | Time (ms) | Items/s
+  8     | 5         | 1600
+  16    | 8         | 2000
+  32    | 12        | 2667
+
+@bars Throughput
+  from #runs: Batch -> Items/s
+
+@line Latency
+  from #runs: Batch -> Time (ms)
+
+@flow Screening
+  Measure -> In budget?
+  In budget? -> Yes: Keep -> Done
+  In budget? -> No: Skip -> Done
+```
+
+```sh
+typiset build examples/methods.md methods.typs --style examples/methods.scss
+typiset export methods.typs methods.pdf --target 595x842 --format pdf
+```
+
+[论文示例](examples/methods.md) · [样式表](examples/methods.scss)
+
+- **algorithms** 默认启用。每级缩进两空格，最多八级。输入输出可省略。以 // 开头的行作为不编号的注释。旧式短横线写法仍然可用。伪代码只排版，不执行。
+- **tables** 首行为表头，支持竖线、制表符或简单逗号分隔，不解析带引号的 CSV。支持 2 至 16 个等宽列。首列之后的简单文本单元格右对齐。可跨页，单行不拆分，表头暂不重复。支持行内公式。用 `table > thead` 和 `table > tr` 设置表头和正文的字号。
+- **charts** 单系列分类图支持每行一个 `Small: 12`，也可直接读取同一文档前面表格的两列，列名须精确匹配。按输入顺序等距排列，最多 12 个点，折线至少两个点。支持负数和包含零的自动刻度。柱状图和折线图共享编号。
+- **flow** 用箭头描述路径，同名节点自动合并，问号结尾生成判断菱形。箭头后用冒号分隔分支名与节点。支持最多 10 层、每层 4 个节点、48 条边的有向无环图。连线需连接相邻层。建议使用短标签，密集图可能出现交叉。
+- **阅读器** 使用 TYPS v6 保存包生成的表格和绘图，仍可读取旧文件。每张图整体分页，包含矢量图形和可选中文字。标签过长时可能无法适应窄页。自定义解析器可返回 `node.row(cells, header)` 和 `node.drawing(width, height, primitives)`，参见 [charts.js](packages/charts.js) 与 [flow.js](packages/flow.js)。
+
 ## 导入领域语言
 
 [实验报告](examples/lab.md) · [样式](examples/lab.scss) · [整份文件示例](examples/series.md)
@@ -162,7 +207,7 @@ typiset export domains.typs domains.pdf --target 595x842 --format pdf
 - 用 `#bound` 或 `theorem[ref="bound"]` 定位目标，用 `ref[target="bound"]` 选中 `[#bound]` 或 `<ref target="bound"/>` 生成的引用文字。对于 `[@paper]`，正文引用用 `ref[target="paper"]`，文末条目用 `reference[ref="paper"]`。
 - 目前实现 XML 子集。容器的起止标签各占一行，属性值加引号。独占一行的成对标签视为块，句内支持一层成对标签。块文本支持整数磅的 font-size（6–72pt）和 margin-left（0–256pt，最多栏宽三分之一）。行内和块文本均支持 font-weight（normal 或 bold）与 font-style（normal 或 italic），同一处只用一种字形。表格和图片保留专用布局。暂不支持完整 XML、浏览器 CSS 或通用 LaTeX 导入。
 - 用 `typiset.style('callout', fn)` 注册同步回调，接收 tag、attrs、index、ordinal 和 text，返回属性对象。样式只指定回调名。仅加载可信包和样式表。
-- 内置 theorem、lemma、proposition、corollary、definition、example、assumption、proof、remark 和 algorithm。前四种默认按节共享编号。命令前可写 `@set theorem label=Result scope=document`，另可设置 counter（名称或 false）、style（text 或 emphasis）。正文缩进两空格。算法使用 `in:`、`out:` 和 `- `，每级增加两空格。
+- 内置 theorem、lemma、proposition、corollary、definition、example、assumption、proof、remark 和 algorithm。前四种默认按节共享编号。命令前可写 `@set theorem label=Result scope=document`，另可设置 counter（名称或 false）、style（text 或 emphasis）。正文缩进两空格。算法使用可选的输入输出字段和缩进伪代码。
 - 可重复使用 `--package` 加载解析器。用 `typiset.package('stats', {sample: {parse(input, node) { return [node.text(input.body)] }}})` 注册。输入包含 title、body、line、config、number、reference 和 anchor。同步返回由 text、heading、emphasis、step 或 equation 节点组成的非空数组。可用 `@stats.sample` 或无歧义的简称。`--script` 可调用 `typiset.configure`，最终须返回 Markdown 字符串。
 - TYPS v5 在 v4 块文本后增加命令、锚点、节点类型、缩进、字号、字形、左边距和行内字形区间。未使用组件及元素样式的文档沿用旧格式。阅读器无需执行 JS 或匹配选择器。
 
