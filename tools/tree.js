@@ -213,7 +213,7 @@
         const shown=value&&f&&f!==face?'\x02'+f+value+'\x03':value;
         return key&&destinations.has(key)?'\x04'+key+'\x05'+shown+'\x06':shown;
       }
-      const text=['code','drawing','equation','reference','thead','tr'].includes(n.tag)?n.text:n.text.replace(
+      const text=['aligned','code','drawing','equation','reference','thead','tr'].includes(n.tag)?n.text:n.text.replace(
         /\$[^$]*\$|\\\(.*?\\\)|\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]|\[(#|\+?@)([\w:.-]+)\]|<ref\s+target=["']([\w:.-]+)["']\s*\/>|<([a-zA-Z_][\w:-]*)([^<>]*)>([^<>]*)<\/\4>/g,
         (all,sigil,id,target,tag,args,value)=>{
           if(!id&&!target&&!tag){

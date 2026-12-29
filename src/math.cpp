@@ -34,6 +34,17 @@ void prepare_math(Document &doc) {
       b.formulas.back().number = number;
     };
     auto &s = b.text;
+    if (b.component.style == NodeStyle::aligned) {
+      auto first = s.find('\t'), second = s.find('\t', first + 1);
+      if (first == s.npos || second == s.npos || second <= first + 1 ||
+          second + 1 >= s.size())
+        throw std::runtime_error("invalid aligned equation");
+      int number = std::stoi(s.substr(0, first));
+      append(s.substr(first + 1, second - first - 1), true);
+      append(s.substr(second + 1), true, number);
+      s = "\x01\x01";
+      continue;
+    }
     if (s.starts_with("$$") || s.starts_with("\\[")) {
       if (s.size() < 5)
         throw std::runtime_error("empty display");

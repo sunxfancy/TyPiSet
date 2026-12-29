@@ -199,6 +199,8 @@ Document compile(std::string markdown, const std::string &script,
         meta.style = NodeStyle::step;
       else if (type == "equation")
         meta.style = NodeStyle::equation;
+      else if (type == "aligned")
+        meta.style = NodeStyle::aligned;
       else if (type == "code")
         meta.style = NodeStyle::code;
       else if (type == "drawing")

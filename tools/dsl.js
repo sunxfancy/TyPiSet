@@ -26,6 +26,9 @@
       ({...node('image',text),path,width,crop,top}),
     panel:(path,text,options)=>({...node('image',text),path,width:options.width??100,crop:options.crop,top:options.top,panel:options}),
     code: text => node('code',text),
+    aligned:(left,right,{id,number,reference})=>({
+      ...node('aligned',right),left,number,id,reference
+    }),
     equation: tex => node('equation',tex),
   });
   function options(spec) {
@@ -209,11 +212,23 @@
           }
           tables.set(anchor,Object.freeze(rows));
         }
+        let firstAligned=true;
         for(const [index,item] of nodes.entries()){
-          check(item && plain(item.text) && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image'].includes(item.type) &&
+          check(item && plain(item.text) && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image','aligned'].includes(item.type) &&
             Number.isInteger(item.indent) && item.indent>=0 && item.indent<=8,'Invalid node '+index);
           const text=item.type==='equation'?'$$'+item.text+'$$':item.text;
           const fields=['\x1e'+item.type,cmd.id,index?'':anchor,item.indent];
+          if(item.id){
+            check(/^[\w:.-]{1,96}$/.test(item.id)&&!labels.has(item.id)&&plain(item.reference),'Invalid or duplicate anchor '+item.id);
+            labels.set(item.id,item.reference);
+            fields[2]=item.id;
+          }
+          if(item.type==='aligned'){
+            check(plain(item.left)&&Number.isInteger(item.number)&&item.number>0&&item.number<=100000,'Invalid equation');
+            fields[3]=firstAligned?1:0;
+            firstAligned=false;
+            fields.push(item.number,item.left);
+          }
           if(item.type==='thead'||item.type==='tr'){
             check(/^(?:rule|[0-9,*]*)$/.test(item.grid||''),'Invalid grid');
             fields.push(item.grid||'');
@@ -228,7 +243,7 @@
             }
             fields.push(item.path,[item.width,item.top?1:0,p?p.index+1:0,p?p.count:0,...(item.crop||[0,0,0,0])].join(' '));
           }
-          parts.push({at,text,sub:item.panel?.id,group:input,tag:cmd.id.split('.')[1],kind:item.type,prefix:[...fields,''].join('\t')});
+          parts.push({at,text,sub:item.panel?.id||item.id,group:input,tag:cmd.id.split('.')[1],kind:item.type,prefix:[...fields,''].join('\t')});
         }
       }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
     }

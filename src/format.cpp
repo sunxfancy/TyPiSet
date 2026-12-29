@@ -146,13 +146,19 @@ void validate(const Document &d) {
                                    "RSTUVWXYZ0123456789_.:-") !=
             c.anchor.npos ||
         (!c.anchor.empty() && !anchors.insert(c.anchor).second) ||
-        c.indent < 0 || c.indent > 8 || unsigned(c.style) > 6 ||
+        c.indent < 0 || c.indent > 8 || unsigned(c.style) > 7 ||
         (c.command.empty()
              ? (c.indent || c.style != NodeStyle::text)
              : (b.level ||
                 (b.role != Role::normal && b.role != Role::tableHead &&
                  b.role != Role::tableRow && b.role != Role::figure))))
       throw std::runtime_error("invalid component");
+    if (c.style == NodeStyle::aligned &&
+        (b.text != "\x01\x01" || b.formulas.size() != 2 ||
+         !b.formulas[0].display || !b.formulas[1].display ||
+         b.formulas[0].number || !b.formulas[1].number || c.indent > 1 ||
+         !a.spans.empty()))
+      throw std::runtime_error("invalid aligned equation");
     if (c.style == NodeStyle::code &&
         (b.role != Role::normal || !a.spans.empty() || !b.formulas.empty()))
       throw std::runtime_error("invalid code block");
@@ -188,8 +194,8 @@ void validate(const Document &d) {
         b.formulas.size())
       throw std::runtime_error("missing formula");
     for (auto &f : b.formulas) {
-      if (f.display &&
-          (b.text.size() != 1 || b.level || b.role != Role::normal))
+      if (f.display && ((b.text.size() != 1 && c.style != NodeStyle::aligned) ||
+                        b.level || b.role != Role::normal))
         throw std::runtime_error("misplaced display");
       validate_formula(f);
     }
@@ -216,12 +222,16 @@ std::string encode(const Document &d) {
   };
   bool math = has_math(d);
   bool v4 = extended(d);
-  bool v9 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
-    return !b.component.grid.empty() ||
-           (b.role == Role::tableRow && !b.component.command.empty() &&
-            b.text.find("|^|") != b.text.npos) ||
-           (b.role == Role::figure && !b.component.command.empty());
+  bool v10 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
+    return b.component.style == NodeStyle::aligned;
   });
+  bool v9 =
+      v10 || std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
+        return !b.component.grid.empty() ||
+               (b.role == Role::tableRow && !b.component.command.empty() &&
+                b.text.find("|^|") != b.text.npos) ||
+               (b.role == Role::figure && !b.component.command.empty());
+      });
   bool v8 = v9 || std::any_of(d.blocks.begin(), d.blocks.end(), needs_links);
   bool v5 = v8 || std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
               return !b.component.command.empty() || b.appearance.active();
@@ -233,7 +243,8 @@ std::string encode(const Document &d) {
   bool v7 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
     return b.component.style == NodeStyle::code;
   });
-  put(v9          ? 9
+  put(v10         ? 10
+      : v9        ? 9
       : v8        ? 8
       : v7        ? 7
       : v6        ? 6
@@ -339,7 +350,7 @@ Document decode(const std::string &s) {
     return static_cast<int>(v);
   };
   int version = s.starts_with("TYPS") ? get() : 0;
-  if (version < 1 || version > 9)
+  if (version < 1 || version > 10)
     throw std::runtime_error("unsupported TYPS file");
   Document d;
   d.article = version == 2;
@@ -378,6 +389,8 @@ Document decode(const std::string &s) {
       auto &b = d.blocks.back();
       auto &a = b.appearance;
       b.component = {field(), field(), static_cast<NodeStyle>(get()), get()};
+      if (version < 10 && b.component.style == NodeStyle::aligned)
+        throw std::runtime_error("unsupported aligned equation");
       if (version < 8 && needs_links(b))
         throw std::runtime_error("unsupported anchor");
       if (version < 7 && b.component.style == NodeStyle::code)

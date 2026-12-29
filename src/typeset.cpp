@@ -393,6 +393,65 @@ std::vector<Box> block_boxes(const Block &b, int width, int base, int capacity,
   return out;
 }
 
+// Align every relation on the same axis, reserving a right-hand number lane.
+// Split only the right side and attach the number to its last fragment.
+void aligned_boxes(flow::VBox &body, const std::vector<Block> &blocks,
+                   size_t begin, size_t end, int width, int base) {
+  int size =
+      blocks[begin].appearance.size ? blocks[begin].appearance.size : base;
+  int lhs = 0, rhs = 0, labels = 0;
+  for (auto i = begin; i < end; ++i) {
+    const auto &f = blocks[i].formulas;
+    lhs = std::max(lhs, f[0].width);
+    rhs = std::max(rhs, f[1].width);
+    labels = std::max(labels, int(std::to_string(f[1].number).size()));
+  }
+  const int labelWidth = (size * (labels * 500 + 666) + 999) / 1000;
+  const int room = width - labelWidth - size;
+  if (room < 2 * size)
+    throw std::runtime_error("equation column too narrow");
+  const double gap = size * .32;
+  const double leftScale = std::min(size / 1000., room * .43 / lhs);
+  const double leftWidth = lhs * leftScale;
+  const int margin =
+      std::max(0, int((room - leftWidth - gap - rhs * size / 1000.) / 2));
+  const double axis = margin + leftWidth + gap;
+  const int available = int(room - axis);
+  for (auto i = begin; i < end; ++i) {
+    const auto &block = blocks[i];
+    const auto &a = block.formulas[0];
+    const auto &b = block.formulas[1];
+    auto cuts = flow::split(b, available, size);
+    for (size_t j = 1; j < cuts.size(); ++j) {
+      auto prev = cuts[j - 1], next = cuts[j];
+      const double scale =
+          std::min(size / 1000., double(available) / (next.x - prev.x));
+      Line line{0, 0, size, "", Face::roman};
+      double up = std::max(double(size), scale * b.ascent),
+             down = std::max(size * .25, scale * b.descent);
+      if (j == 1) {
+        line.anchor = block.component.anchor;
+        line.runs.push_back(
+            {axis - gap - leftScale * a.width, leftScale, a.paths});
+        up = std::max(up, leftScale * a.ascent);
+        down = std::max(down, leftScale * a.descent);
+      }
+      line.runs.push_back(
+          {axis - prev.x * scale, scale,
+           b.paths.substr(prev.offset, next.offset - prev.offset)});
+      const bool last = j + 1 == cuts.size();
+      if (last) {
+        auto num = std::to_string(b.number);
+        double w = size * (num.size() * .5 + .666);
+        line.runs.push_back({width - w, 0, "(" + num + ")"});
+      }
+      int rise = int(std::ceil(up)) + size / 4;
+      body.append({std::move(line), rise + int(std::ceil(down)) + size / 4,
+                   j == 1 ? size / 3 : 0, !last, rise - size});
+    }
+  }
+}
+
 // One row of panels is indivisible. At smaller widths reflow into more rows.
 std::vector<Box> panel_rows(const Document &doc, size_t start, int width,
                             int base, int capacity) {
@@ -435,6 +494,16 @@ Layout typeset(const Document &doc, Profile p) {
     auto &b = doc.blocks[index];
     bool front =
         b.level == 1 || (b.role > Role::normal && b.role < Role::reference);
+    if (b.component.style == NodeStyle::aligned) {
+      auto end = index + 1;
+      while (end < doc.blocks.size() &&
+             doc.blocks[end].component.style == NodeStyle::aligned &&
+             !doc.blocks[end].component.indent)
+        ++end;
+      aligned_boxes(body, doc.blocks, index, end, width, base);
+      index = end - 1;
+      continue;
+    }
     if (b.role == Role::tableHead && !b.component.command.empty()) {
       size_t end = index + 1;
       while (end < doc.blocks.size() &&
