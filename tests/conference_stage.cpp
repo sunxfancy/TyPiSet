@@ -825,3 +825,37 @@ TEST_CASE("conference: mixed nested lists resume counters and resolve target mar
         CHECK(rejected);
     }
 }
+
+TEST_CASE("conference: step references follow insertion, nested counters and PDF destinations") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "li#measure {margin-left:19pt;}";
+    for (bool insert : {false, true}) {
+        std::string source = "@article\n# Test\nRepeat [#measure] after [#prepare].\n\n";
+        if (insert) {
+            source += "1. Inspect\n";
+        }
+        source += "1. Prepare {#prepare}\n   3) Measure {#measure}\n1. Report {#report}\n\nSee "
+                  "[#prepare, #report].";
+        const auto doc = decode(encode(compile(source, "", sheet)));
+        const auto& intro = doc.blocks.at(1);
+        CHECK(intro.text ==
+              (insert ? "Repeat Step 2.3 after Step 2." : "Repeat Step 1.3 after Step 1."));
+        REQUIRE(intro.links.size() == 2);
+        CHECK(intro.links.front().target == "measure");
+        const auto& item = doc.blocks.at(insert ? 4 : 3);
+        CHECK(item.component.anchor == "measure");
+        CHECK(item.text == "3) Measure");
+        CHECK(item.appearance.inset == 19);
+        CHECK(doc.blocks.back().text == (insert ? "See Steps 2 and 3." : "See Steps 1 and 2."));
+        const auto out = layout(doc, {420, 600});
+        bool found = false;
+        for (const auto& line : out.pages.front()) {
+            found |= line.anchor == "measure" && line.text == "3) Measure";
+        }
+        CHECK(found);
+        CHECK(pdf(out).find("/Dest ") != std::string::npos);
+    }
+    const auto zh = compile("@article zh-CN\n# Test\n4. Setup {#setup}\n\nSee [#setup].");
+    CHECK(zh.blocks.back().text == "See \xe6\xad\xa5\xe9\xaa\xa4 4.");
+}

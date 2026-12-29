@@ -284,3 +284,5 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 - Report accuracy.
 - Include confidence intervals.
 ~~~
+
+参见 `protocol.md`。在有序条目首行末尾加 `{#measure}`，即可在正文任意位置用 `[#measure]` 引用。连续的有序层级组成**步骤 2.2** 这样的编号，遇到无序父级后重新计算路径。可用 `li#measure` 单独设定样式，用 `[#prepare, #report]` 同时引用多个步骤。

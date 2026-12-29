@@ -106,11 +106,17 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         level={container,delimiter,indent,next:Number(number||0)};
         lists.push(level);
       }
-      const marker=number?String(level.next++)+delimiter:'-';
-      para=add(level.container,'li',{},marker+' '+body);
+      const ordinal=number?String(level.next++):'';
+      const marker=number?ordinal+delimiter:'-';
+      const attrs={};
+      const value=number?body.replace(/\s+\{#([\w:.-]+)\}\s*$/,(_,id)=>{attrs.id=id;return '';}):body;
+      // Only contiguous ordered ancestors contribute to a step's path.
+      level.path=number && lists.at(-2)?.path ? lists.at(-2).path+'.'+ordinal : ordinal;
+      if(attrs.id)identify(attrs,(chinese?'\u6b65\u9aa4 ':'Step ')+level.path);
+      para=add(level.container,'li',attrs,marker+' '+value);
       para.listDepth=lists.length-1;
       level.last=para;
-      para.target=destination(parent);
+      para.target=destination(para)||destination(parent);
       rows.push({raw:''},{n:para,at});
       continue;
     }
