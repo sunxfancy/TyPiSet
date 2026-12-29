@@ -299,7 +299,8 @@ export function expandDocument(markdown,css) {
           fields.push(item.number,item.left);
         }
         if(item.type==='thead'||item.type==='tr'){
-          check(/^(?:rule|[0-9,*]*)$/.test(item.grid||''),'Invalid grid');
+          check(!item.grid || item.grid==='rule' ||
+            item.grid.split(',').every(track=>/^(?:auto|\*|[1-9]\d{0,3}\*?)$/.test(track)),'Invalid grid');
           fields.push(item.grid||'');
         }
         if(item.type==='image'){

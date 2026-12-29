@@ -10,10 +10,10 @@ export default {
         lines.shift();
         if (widths.join(',').length > 97) throw Error('Column specification exceeds 97 characters');
         for (const width of widths) {
-          if (width === '*') continue;
+          if (width === '*' || width === 'auto') continue;
           const match = /^[1-9]\d{0,3}\*?$/.exec(width);
           if (!match)
-            throw Error('Invalid width "' + width + '". Expected 80, * or 2*');
+            throw Error('Invalid width "' + width + '". Expected 80, auto, * or 2*');
         }
       }
       const sep = ['\t', '|', ','].find(s => lines[0]?.includes(s));

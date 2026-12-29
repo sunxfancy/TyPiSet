@@ -230,6 +230,30 @@ void Appearance::validate_style() const {
     }
 }
 
+static bool valid_tracks(std::string_view spec) {
+    while (!spec.empty()) {
+        const auto end = spec.find(',');
+        auto token = spec.substr(0, end);
+        if (token.empty()) {
+            return false;
+        }
+        if (token != "auto" && token != "*") {
+            if (token.ends_with('*')) {
+                token.remove_suffix(1);
+            }
+            if (token.empty() || token.size() > 4 || token.front() == '0' ||
+                token.find_first_not_of("0123456789") != token.npos) {
+                return false;
+            }
+        }
+        if (end == spec.npos) {
+            return true;
+        }
+        spec.remove_prefix(end + 1);
+    }
+    return false;
+}
+
 void validate(const Document& d) {
     if (d.blocks.empty() || d.blocks.size() > 100000 || d.profiles.size() > 256) {
         throw std::runtime_error("invalid block or profile count");
@@ -352,12 +376,12 @@ void validate(const Document& d) {
              (b.role != Role::figure || c.command.empty())) ||
             c.grid.size() > 97 ||
             (!c.grid.empty() &&
-             (c.command.empty() ? (!pipeTable || c.grid.size() > 16 ||
-                                   c.grid.find_first_not_of("dlcr") != c.grid.npos ||
-                                   pipe_count(b.text) != c.grid.size() + 1)
-                                : !(b.role == Role::tableHead
-                                        ? c.grid.find_first_not_of("0123456789*,") == c.grid.npos
-                                        : b.role == Role::tableRow && c.grid == "rule")))) {
+             (c.command.empty()
+                  ? (!pipeTable || c.grid.size() > 16 ||
+                     c.grid.find_first_not_of("dlcr") != c.grid.npos ||
+                     pipe_count(b.text) != c.grid.size() + 1)
+                  : !(b.role == Role::tableHead ? valid_tracks(c.grid)
+                                                : b.role == Role::tableRow && c.grid == "rule")))) {
             throw std::runtime_error("invalid layout constraints");
         }
         if (c.panelCount || pending) {

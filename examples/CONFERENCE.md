@@ -396,3 +396,7 @@ For a local variant, start a sibling SCSS file with `@use "ieee";` or `@use "acm
 Use `panels { panel-columns: 2; panel-align: caption; }` to compare images with different aspect ratios. `panel-columns` accepts `auto` (the default width-based grid) or 1–4 columns, capped by the panel count. An explicit number overrides automatic reflow. Use a media rule for narrow pages. `panel-align` positions whole panels within each row using `top` (default), `center`, `bottom` or `caption`. The last option aligns the first caption lines and falls back to top alignment if the row would exceed the available column height. The first panel supplies the group settings. Apply both properties to `panels`. Use an updated reader for files with these declarations.
 
 Build [three windows](panel-grid.md) with [IEEE](ieee-panels.scss) or [ACM](acm-panels.scss) to compare a three-column spread and a single-column pocket view.
+
+### Content-aware table widths
+
+In `@table`, write `widths: 6*,auto,auto` to give the first column six shares and the two reading columns one share each. Unlike `*`, `auto` reserves room for the longest printable ASCII word in a heading or cell and the combined widths on both sides of a decimal point for simple numeric columns. When space is scarce, flexible columns give up extra space proportionally above their two-em minimum. Fixed point widths stay fixed. Formulas and complex scripts still use the cell wrapping engine and are not included in the word estimate. Use an updated reader for `auto` tracks. See [calibration readings](auto-columns.md).

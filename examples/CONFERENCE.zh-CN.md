@@ -396,3 +396,7 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 可用 `panels { panel-columns: 2; panel-align: caption; }` 对比宽高比不同的图片。`panel-columns` 默认按宽度自动排列（`auto`），也可指定 1 至 4 列，最多不超过子图数。指定列数后请用媒体规则处理窄屏。`panel-align` 控制同一行内各子图整体的垂直位置，可取 `top`（默认）、`center`、`bottom` 或 `caption`。最后一种对齐图注首行，若对齐后行高超过可用栏高，则回退到顶部对齐。整组使用首张子图取得的布局设置，建议将两个属性写在 `panels` 上。含新声明的存档需要新版阅读器。
 
 用 [IEEE](ieee-panels.scss) 或 [ACM](acm-panels.scss) 样式编译[三个观察窗口](panel-grid.md)，比较纸张通栏三列与窄屏单列效果。
+
+### 按内容分配表格列宽
+
+在 `@table` 中写 `widths: 6*,auto,auto`，第一列占六份权重，两个读数列各占一份。`auto` 会为表头和单元格中最长的可打印 ASCII 单词预留空间，简单数值列还会分别测量小数点两侧的最大宽度。空间不足时，弹性列按比例回收超出两倍字号下限的预留宽度，固定列宽不变。公式和复杂文字由单元格换行引擎处理，不参与单词宽度估算。使用 `auto` 需要新版阅读器。参见[校准读数](auto-columns.md)。

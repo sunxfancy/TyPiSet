@@ -29,94 +29,25 @@ void rule(Box& box, int left, int right, int y, bool heavy) {
     box.children.push_back(std::move(line));
 }
 
-std::vector<int> boundaries(const Block& header, int width, int minimum) {
-    int cols = int(std::count(header.text.begin(), header.text.end(), '|')) - 1;
-    if (cols < 2 || cols > 16) {
-        throw std::runtime_error("invalid table column count");
-    }
-    // Positive lengths are fixed in points. Negative lengths encode weights.
-    std::vector<int> sizes(cols, -1);
-    int fixed = 0;
-    int weights = 0;
-    const auto& spec = header.component.grid;
-    size_t begin = 0;
-    for (int i = 0; i < cols; ++i) {
-        if (!spec.empty()) {
-            auto end = spec.find(',', begin);
-            if ((end == spec.npos) != (i == cols - 1)) {
-                throw std::runtime_error("table width count mismatch");
-            }
-            auto token = spec.substr(begin, end - begin);
-            bool flex = token.ends_with('*');
-            if (flex) {
-                token.pop_back();
-            }
-            if (flex && token.empty()) {
-                token = "1";
-            }
-            if (token.empty() || token.size() > 4 ||
-                token.find_first_not_of("0123456789") != token.npos) {
-                throw std::runtime_error("expected 1..9999 pt or a column weight");
-            }
-            int n = std::stoi(token);
-            if (!n) {
-                throw std::runtime_error("zero table column width");
-            }
-            sizes[i] = flex ? -n : n;
-            if (end != spec.npos) {
-                begin = end + 1;
-            }
-        }
-        if (sizes[i] < 0) {
-            weights -= sizes[i];
-        } else {
-            fixed += sizes[i];
-        }
-    }
-    if (fixed > width) {
-        throw std::runtime_error("fixed columns exceed target width");
-    }
-    // Freeze undersized flexible tracks, then redistribute the remainder.
-    // This preserves exact fixed tracks and existing weights whenever feasible.
-    for (int pass = 0; pass < cols && weights; ++pass) {
-        bool changed = false;
-        for (int& track : sizes) {
-            if (track >= 0 || 1LL * (width - fixed) * -track >= 1LL * minimum * weights) {
-                continue;
-            }
-            weights += track;
-            track = minimum;
-            fixed += minimum;
-            if (fixed > width) {
-                throw std::runtime_error("table column too narrow for target");
-            }
-            changed = true;
-        }
-        if (!changed) {
-            break;
-        }
-    }
-    // Round cumulative shares to avoid leaking points across many columns.
-    std::vector<int> edges{0};
-    int absolute = 0;
-    long long share = 0;
-    for (int size : sizes) {
-        if (size > 0) {
-            absolute += size;
-        } else {
-            share -= size;
-        }
-        int variable = weights ? int((width - fixed) * share / weights) : 0;
-        edges.push_back(absolute + variable);
-    }
-    return edges;
-}
-
 // Measure both sides of the decimal before any rows are paginated. Skip
 // mixed columns and keep the original alignment if the combined width would
 // wrap. Integer cells use an implicit decimal at their right edge.
-struct Decimal {
-    int before = 0, after = 0;
+struct ColumnMetrics {
+    int before = 0, after = 0, word = 0;
+
+    void observe_words(std::string_view value, Face face, int size, int pad) {
+        long long run = 0;
+        for (unsigned char ch : value) {
+            if (ch < 33 || ch > 126) {
+                run = 0;
+                continue;
+            }
+            run += advance(face, static_cast<char>(ch)) * size;
+            word =
+                std::max(word, 2 * pad + static_cast<int>(std::min(20000LL, (run + 999) / 1000)));
+        }
+    }
+
     bool eligible = true, dotted = false;
 
     void observe(const std::string& s, int size, int pad) {
@@ -149,10 +80,11 @@ struct Decimal {
     }
 };
 
-std::vector<Decimal>
-decimals(const std::vector<Block>& blocks, size_t first, size_t end, size_t cols, int base) {
-    std::vector<Decimal> info(cols);
-    for (size_t i = first + 1; i < end; ++i) {
+std::vector<ColumnMetrics>
+column_metrics(const std::vector<Block>& blocks, size_t first, size_t end, size_t cols, int base) {
+    std::vector<ColumnMetrics> info(cols);
+    const bool automatic = blocks[first].component.grid.find("auto") != std::string::npos;
+    for (size_t i = automatic ? first : first + 1; i < end; ++i) {
         const auto& b = blocks[i];
         int size = b.appearance.size ? b.appearance.size : std::max(6, base - 1);
         size_t start = 1;
@@ -163,7 +95,11 @@ decimals(const std::vector<Block>& blocks, size_t first, size_t end, size_t cols
             }
             auto value = b.text.substr(start, stop - start);
             auto lo = value.find_first_not_of(' ');
-            if (lo != value.npos) {
+            if (automatic) {
+                column.observe_words(
+                    value, i == first ? Face::bold : Face::roman, size, std::max(2, size / 3));
+            }
+            if (i != first && lo != value.npos) {
                 column.observe(value.substr(lo, value.find_last_not_of(' ') - lo + 1),
                                size,
                                std::max(2, size / 3));
@@ -174,10 +110,117 @@ decimals(const std::vector<Block>& blocks, size_t first, size_t end, size_t cols
     return info;
 }
 
+std::vector<int>
+boundaries(const Block& header, int width, int minimum, const std::vector<ColumnMetrics>& metrics) {
+    const int cols = static_cast<int>(metrics.size());
+    // Positive lengths are fixed in points. Negative lengths encode weights.
+    std::vector<int> sizes(cols, -1);
+    std::vector<int> floors(cols, minimum);
+    int fixed = 0;
+    int weights = 0;
+    const auto& spec = header.component.grid;
+    size_t begin = 0;
+    for (int i = 0; i < cols; ++i) {
+        if (!spec.empty()) {
+            auto end = spec.find(',', begin);
+            if ((end == spec.npos) != (i == cols - 1)) {
+                throw std::runtime_error("table width count mismatch");
+            }
+            auto token = spec.substr(begin, end - begin);
+            if (token == "auto") {
+                const auto& m = metrics[i];
+                floors[i] = std::max(minimum, m.word);
+                if (m.eligible) {
+                    floors[i] = std::max(floors[i], m.before + m.after);
+                }
+                token = "*";
+            }
+            bool flex = token.ends_with('*');
+            if (flex) {
+                token.pop_back();
+            }
+            if (flex && token.empty()) {
+                token = "1";
+            }
+            if (token.empty() || token.size() > 4 ||
+                token.find_first_not_of("0123456789") != token.npos) {
+                throw std::runtime_error("expected 1..9999 pt or a column weight");
+            }
+            int n = std::stoi(token);
+            if (!n) {
+                throw std::runtime_error("zero table column width");
+            }
+            sizes[i] = flex ? -n : n;
+            if (end != spec.npos) {
+                begin = end + 1;
+            }
+        }
+        if (sizes[i] < 0) {
+            weights -= sizes[i];
+        } else {
+            fixed += sizes[i];
+        }
+    }
+    if (fixed > width) {
+        throw std::runtime_error("fixed columns exceed target width");
+    }
+    // Shrink only the extra content allowance when the full minima do not fit.
+    int extra = 0, free = width - fixed;
+    for (int i = 0; i < cols; ++i) {
+        if (sizes[i] < 0) {
+            free -= minimum;
+            extra += floors[i] - minimum;
+        }
+    }
+    if (free < 0) {
+        throw std::runtime_error("table column too narrow for target");
+    }
+    if (extra > free) {
+        for (auto& floor : floors) {
+            floor = minimum + int(1LL * (floor - minimum) * free / extra);
+        }
+    }
+    // Freeze undersized flexible tracks, then redistribute the remainder.
+    // This preserves exact fixed tracks and existing weights whenever feasible.
+    for (int pass = 0; pass < cols && weights; ++pass) {
+        bool changed = false;
+        for (int i = 0; i < cols; ++i) {
+            auto& track = sizes[i];
+            if (track >= 0 || 1LL * (width - fixed) * -track >= 1LL * floors[i] * weights) {
+                continue;
+            }
+            weights += track;
+            track = floors[i];
+            fixed += track;
+            if (fixed > width) {
+                throw std::runtime_error("table column too narrow for target");
+            }
+            changed = true;
+        }
+        if (!changed) {
+            break;
+        }
+    }
+    // Round cumulative shares to avoid leaking points across many columns.
+    std::vector<int> edges{0};
+    int absolute = 0;
+    long long share = 0;
+    for (int size : sizes) {
+        if (size > 0) {
+            absolute += size;
+        } else {
+            share -= size;
+        }
+        int variable = weights ? int((width - fixed) * share / weights) : 0;
+        edges.push_back(absolute + variable);
+    }
+    return edges;
+}
+
 Row measure(const Block& b,
             const std::vector<int>& edges,
             int base,
-            const std::vector<Decimal>& numbers,
+            const std::vector<ColumnMetrics>& numbers,
             const Fonts& fonts) {
     const bool header = b.role == Role::tableHead;
     const int size = b.appearance.size ? b.appearance.size : std::max(6, base - 1);
@@ -347,9 +390,13 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
         const int size = blocks[i].appearance.size;
         minimum = std::max(minimum, 2 * (size ? size : std::max(6, base - 1)));
     }
-    auto edges = grid::boundaries(blocks[first], width, minimum);
+    const auto cols = std::count(blocks[first].text.begin(), blocks[first].text.end(), '|') - 1;
+    if (cols < 2 || cols > 16) {
+        throw std::runtime_error("invalid table column count");
+    }
+    auto numbers = grid::column_metrics(blocks, first, end, cols, base);
+    auto edges = grid::boundaries(blocks[first], width, minimum, numbers);
     std::vector<Box> result;
-    auto numbers = grid::decimals(blocks, first, end, edges.size() - 1, base);
     std::vector<grid::Row> rows;
     int min_height = 0;
     for (size_t i = first; i < end; ++i) {

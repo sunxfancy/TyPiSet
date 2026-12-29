@@ -609,3 +609,32 @@ markdown;
         style.write_text("panels {" + field + ";}", encoding="utf8")
         assert subprocess.run([cli, "build", grid, book, "--style", style],
                               capture_output=True).returncode != 0
+
+    auto_table = mixed.with_name("auto-columns.md")
+    for venue in ("ieee", "acm"):
+        subprocess.run([cli, "build", auto_table, book, "--style", mixed.with_name(venue+".scss")],
+                       check=True)
+        for target in ("612x792", "280x540"):
+            with export(target, "auto.pdf") as doc:
+                assert len(doc) == 1
+                page = doc[0]
+                words = page.get_text("words")
+                starts = [w[0] for w in words if w[4] == "Trial"]
+                assert starts and sum(w[4] == "Measurement" for w in words) == len(starts)
+                for cell in ("123456.7", "1.234567", "123.45", "0.0025", "0.015"):
+                    assert sum(w[4] == cell for w in words) == 1, (venue, target, cell)
+                dots = []
+                for block in page.get_text("rawdict")["blocks"]:
+                    for line in block["lines"]:
+                        for span in line["spans"]:
+                            chars = span["chars"]
+                            if "".join(c["c"] for c in chars).strip().split(" ")[0] in ("123456.7", "1.234567", "123.45"):
+                                x = next(c["origin"][0] for c in chars if c["c"] == ".")
+                                dots.append(x - max(start for start in starts if start < x))
+                assert len(dots) == 3 and max(dots) - min(dots) < 1, dots
+                with export(target, "auto-page.pdf", "--page", "1") as one:
+                    assert page.get_pixmap().digest == one[0].get_pixmap().digest
+    for spec in ("auto*,*,*", "auto,auto", "auto,,*", "Auto,1*,*"):
+        source.write_text(auto_table.read_text(encoding="utf8").replace("6*,auto,auto", spec),
+                          encoding="utf8")
+        assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
