@@ -24,7 +24,7 @@
     },
     image:(path,text,{width=100,crop=null,top=false}={})=>
       ({...node('image',text),path,width,crop,top}),
-    panel:(path,text,options)=>({...node('image',text),path,width:100,panel:options}),
+    panel:(path,text,options)=>({...node('image',text),path,width:options.width??100,crop:options.crop,top:options.top,panel:options}),
     code: text => node('code',text),
     equation: tex => node('equation',tex),
   });

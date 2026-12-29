@@ -15,8 +15,8 @@ The center crop in [#peak] shows where the polynomial closely follows the exact 
 
 ## Across the interval
 
-Both panels in [#profiles] use the same plot. Follow the blue curve in [#exact] and the orange curve in [#model]. They separate near the endpoints.
+Compare the left half in [#left] with the right half in [#right]. Both panels in [#profiles] come from the same source image.
 
-@panels #profiles Two readings of the full profile
-  profile.png | #exact Exact curve in blue
-  profile.png | #model Polynomial in orange
+@panels #profiles Two halves of the Gaussian profile
+  profile.png | #left Rising edge | crop=0,0,420,248
+  profile.png | #right Falling edge | crop=420,0,420,248
