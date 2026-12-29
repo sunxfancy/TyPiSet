@@ -165,7 +165,7 @@ with tempfile.TemporaryDirectory() as temp:
 | Topic | Source |
 | --- | ---: |
 | A\\|B | [@knuth1984, p. 97] |
-| Compared | [@hopper1952; @knuth1984] |
+| Compared | [@hopper1952; @knuth1984] [code](https://github.com/elite-lang/Lex) |
 
 @table #methods Reading list
   Topic | Source
@@ -182,6 +182,9 @@ Repeat [@knuth1984].
             assert ("[1, p. 97]" if style == "numeric" else "Knuth, 1984, p. 97") in text, text
             assert ("[2], [1]" if style == "numeric" else "Hopper, 1952; Knuth, 1984") in text, text
             assert ("Sorting [3]" if style == "numeric" else "Sorting (Knuth, 1997)") in text, text
+            repo, = [l for l in page.get_links() if l.get("uri") == "https://github.com/elite-lang/Lex"]
+            label, = page.search_for("code")
+            assert repo["from"].contains((label.tl + label.br) / 2)
             calls = [l for l in page.get_links() if l["kind"] == fitz.LINK_GOTO
                      and l["from"].y0 < page.search_for("References")[0].y0]
             assert len(calls) == 5, calls

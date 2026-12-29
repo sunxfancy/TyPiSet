@@ -362,14 +362,13 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       }
       return out+groupedProse(source.slice(from));
     }
-    const rawText=['aligned','code','drawing','equation','reference','thead','tr'].includes(n.tag);
-    // A package has already parsed its body. Do not treat its text as XML input.
-    // A row remains a single flow record. Resolve citations before the
-    // native parser splits cells so document order and year suffixes agree.
-    const row=rowText??(['thead','tr'].includes(n.tag)?n.text:undefined);
-    const text=row!==undefined ? (!/\[\+?@/.test(row) ? row :
-      scanInline(row,at,false).map(p=>p.math?p.text:groupedProse(p.text)).join('')) :
-      rawText ? n.text : packageNode ? scanInline(n.text,at,false).map(p=>p.math?p.text:linkedProse(p.text)).join('') :
+    const rawText=['aligned','code','drawing','equation','reference'].includes(n.tag);
+    // Keep row boundaries and math intact. Package and table content may
+    // contain references and links, but is not a second XML document.
+    const content=rowText??n.text;
+    const plainRow=(rowText!==undefined||n.tag==='thead'||n.tag==='tr')&&!content.includes('[');
+    const text=rawText||plainRow ? content : (packageNode||rowText!==undefined) ?
+      scanInline(content,at,false).map(p=>p.math?p.text:linkedProse(p.text)).join('') :
       scanInline(n.text,at,true).map(part => {
         if(part.math)return part.text;
         if(part.reference)return reference(part.text);

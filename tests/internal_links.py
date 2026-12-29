@@ -216,3 +216,42 @@ $$m=1\label{mass}$$
             link, = page.get_links()
             assert link["page"] == 0
             assert any(link["from"].contains((r.tl + r.br) / 2) for r in page.search_for("(1)"))
+
+    # Inline links in both table syntaxes work independently of citations.
+    source.write_text(r"""@import tables
+@article
+@page 280 540 18 1 10
+# Study
+
+## Design {#plan}
+
+| Repository | Section |
+| --- | ---: |
+| A\|B [source](https://github.com/elite-lang/Lex) | [§results] |
+| [method](#plan) | [findings](#results) |
+
+@table #summary Index
+  Code | Section
+  [scanner](https://github.com/elite-lang/LR_Scanner) | [discussion](#results)
+
+## Results {#results}
+
+See [#summary].
+""", encoding="utf8")
+    style.write_text("section#results > h2 {break-before:page;}", encoding="utf8")
+    subprocess.run([cli, "build", source, book, "--style", style], check=True)
+    with export("280x540", "resources.pdf") as full:
+        page = full[0]
+        links = page.get_links()
+        assert len(links) == 6, links
+        for text, target in (("source", "https://github.com/elite-lang/Lex"),
+                             ("scanner", "https://github.com/elite-lang/LR_Scanner"),
+                             ("method", 0), ("findings", 1), ("discussion", 1)):
+            rect, = page.search_for(text)
+            hit, = [l for l in links if l["from"].contains((rect.tl + rect.br) / 2)]
+            assert hit.get("uri", hit.get("page")) == target, hit
+        assert len([l for l in links if l.get("page") == 1]) == 3
+        assert full[1].get_links()[0]["page"] == 0
+        with export("280x540", "resources-first.pdf", "--page", "1") as one:
+            assert len(one[0].get_links()) == 3
+            assert one[0].get_pixmap().digest == page.get_pixmap().digest
