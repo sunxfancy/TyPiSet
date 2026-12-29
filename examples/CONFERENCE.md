@@ -100,7 +100,7 @@ section > p { line-height: 12pt; margin-bottom: 2pt; }
 - Both paper templates use `text-wrap: pretty` on body paragraphs. With equal line counts it prefers smaller word spacing and avoids a single short word on the last line when possible. Use `auto` for streaming line breaks. This option does not automatically hyphenate words.
 - `text-wrap: balance` minimizes line count then balances Latin lines. Complex scripts and paragraphs over budget retain normal wrapping. `text-align` accepts auto, left, center, right or justify. Print paragraphs use justify to distribute free width across available spaces or CJK gaps, leaving the last line natural. At 360 pt or narrower the templates use auto to limit excessive spacing.
 - Set `column-gap` in `@page` for each paper size (0–72 pt, default 16 pt). IEEE uses 18 pt. This is the space between columns. The `gutter` reserves binding space. An explicit `column-gap` on `h1` overrides the page default after media matching. The title also controls `typiset-folio: auto | none`. Give abstract and keywords `column-span: none` to enter body columns. Keep full-width fields first. In two-column papers, use `panels > heading, panels > image { column-span: all; }` for a wide comparison or target `table > heading, table > thead` for tables. Columns balance on either side of the object. Spans stay in source order without floating.
-- Static `typiset-numbering` accepts decimal, upper-roman or upper-alpha. Roman sections also style the bibliography heading. Full PDF exports include hierarchical bookmarks. Individual page exports omit them. Short reference identifiers such as `DOI 10.1093/comjnl/27.2.97` link to doi.org.
+- Static `typiset-numbering` accepts decimal, upper-roman or upper-alpha. Full PDF exports include hierarchical bookmarks. Individual page exports omit them. Short reference identifiers such as `DOI 10.1093/comjnl/27.2.97` link to doi.org.
 - Body paragraphs and headings accept `break-before: column | page | auto`. Set `break-after: column` or `break-after: page` to move the next block. A page request wins over a simultaneous column request. A final request creates no empty page. Use `break-after: avoid` to keep headings with following text and `break-inside: avoid` for short paragraphs. Content taller than one column can still split.
 
 ## Embedded font check
@@ -219,6 +219,8 @@ The adjacent sibling selector `section > h2 + p` matches a paragraph immediately
 Use `reference { text-indent: 16pt hanging; }` to leave the first line flush and indent every continuation by 16 points. The pocket template uses 20 points. A regular `text-indent: 8pt` indents only the first line. Use `text-indent: 0` to align all lines. Both forms inherit, accept lengths up to 100 points and work in target conditions. On very narrow columns the layout reserves at least two font sizes of available width where possible.
 
 The IEEE and ACM templates set `reference { break-inside: avoid; }` to keep each short entry in one column or on one pocket page. An entry taller than the available column can continue in the next column or page. Use `reference { break-inside: auto; }` after importing the template to allow ordinary line breaks across columns.
+
+The generated bibliography heading matches `h2.bibliography` independently of chapter styles. Use `h2.bibliography { break-before: page; }` to start the references on a fresh page. A heading appears only when at least one work is cited.
 
 ### Software and data links
 

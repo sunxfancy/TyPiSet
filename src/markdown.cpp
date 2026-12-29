@@ -414,7 +414,17 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                                  error.what());
     }
     if (doc.article) {
-        prepare_article(doc, chinese);
+        Appearance heading;
+        for (const auto id : ir.nodes.front().children) {
+            const auto& node = ir.nodes.at(id);
+            if (node.tag == "h2" && node.attributes.size() == 1 &&
+                node.attributes.front().first == "class" &&
+                node.attributes.front().second == "bibliography") {
+                heading = node.css;
+                break;
+            }
+        }
+        prepare_article(doc, chinese, heading);
     }
     return doc;
 }

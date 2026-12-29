@@ -21,6 +21,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     return n;
   }
   const root=add(null,'document');
+  let bibliographyTitle;
   let table=false;let parent=root, para=null, group, env, display='';
   const stack=[], lists=[], destinations=new Set();
   const article=chinese||parts.find(p=>p.text.trim())?.text==='@article';
@@ -73,6 +74,11 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     const bib=/^@ref (\S+) (.+)$/.exec(text);
     if(bib){
+      if(article&&!bibliographyTitle){
+        // This node owns styles only. Citation resolution decides whether
+        // the heading and its entries belong in the final reading order.
+        bibliographyTitle=add(root,'h2',{class:'bibliography'},chinese?'\u53c2\u8003\u6587\u732e':'References');
+      }
       if(article&&/^[\w:.-]{1,92}$/.test(bib[1]))destinations.add('bib:'+bib[1]);
       const n=add(root,'reference',{ref:bib[1],id:bib[1]},bib[2]);
       rows.push({n,at,prefix:'@ref '+bib[1]+' '});para=null;continue;

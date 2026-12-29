@@ -117,7 +117,7 @@ class SectionNumbers {
 };
 } // namespace
 
-void prepare_article(Document& doc, bool chinese) {
+void prepare_article(Document& doc, bool chinese, const Appearance& bibliography_heading) {
     auto& blocks = doc.blocks;
     bool author_year = !blocks.empty() && blocks.front().text == "@cite-style author-year" &&
                        blocks.front().level == 0;
@@ -161,8 +161,7 @@ void prepare_article(Document& doc, bool chinese) {
         }
     }
     SectionNumbers sections;
-    Appearance bibliography_heading;
-    bool roman_headings = false;
+    const bool roman_headings = bibliography_heading.sectionLabel == 1;
     bool body = false;
     std::vector<Block> result;
     const std::map<std::string, Role> tags = {{"@author", Role::author},
@@ -202,11 +201,6 @@ void prepare_article(Document& doc, bool chinese) {
         } else if (b.level != 1) {
             body = true;
             if (b.level >= 2) {
-                if (b.level == 2 && !roman_headings && b.appearance.sectionLabel == 1) {
-                    roman_headings = true;
-                    bibliography_heading = b.appearance;
-                    bibliography_heading.spans.clear();
-                }
                 const auto label = sections.next(b.level, b.appearance.sectionLabel, chinese);
                 if (!label.empty()) {
                     b.text = label + "   " + b.text;
@@ -285,7 +279,7 @@ void prepare_article(Document& doc, bool chinese) {
     }
     if (!order.empty()) {
         result.push_back({2, chinese ? "参考文献" : roman_headings ? "REFERENCES" : "References"});
-        result.back().appearance = std::move(bibliography_heading);
+        result.back().appearance = bibliography_heading;
     }
     for (auto& key : order) {
         if (!refs.contains(key)) {

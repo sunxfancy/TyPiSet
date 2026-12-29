@@ -15,6 +15,6 @@ void embed_fonts(Document& doc,
                  const FontPaths& italic_fonts,
                  const FontPaths& bold_italic_fonts);
 void prepare_math(Document&);
-void prepare_article(Document&, bool chinese);
+void prepare_article(Document&, bool chinese, const Appearance& bibliography_heading);
 Raster read_figure(const std::filesystem::path&, const std::string&, size_t&);
 } // namespace typiset

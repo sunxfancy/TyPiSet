@@ -909,3 +909,24 @@ TEST_CASE("conference: a parent list item stays with its first child at column b
     }
     CHECK(moved);
 }
+
+TEST_CASE("conference: bibliography heading has independent CSS even without sections") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(h2 {typiset-numbering:upper-roman; font-size:10pt;}
+        section#intro > h2 {break-before:page; font-size:18pt;}
+        h2.bibliography {margin-top:5pt;}
+        @media (max-width:300pt){h2.bibliography {font-size:12pt;}})";
+    for (const auto& section : {"", "## Intro {#intro}\n"}) {
+        auto source = std::string("@article\n# Paper\n") + section + "See [@a].\n@ref a Example.";
+        auto doc = decode(encode(compile(source, "", sheet)));
+        const auto& title = doc.blocks.at(doc.blocks.size() - 2);
+        CHECK(title.text == "REFERENCES");
+        CHECK(title.appearance.size == 10);
+        CHECK(title.appearance.marginTop == 5);
+        CHECK(title.appearance.breakBefore == 0);
+        CHECK(title.appearance.resolved({280, 540}).size == 12);
+    }
+    auto unused = compile("@article\n# Paper\nText.\n@ref a Unused.", "", sheet);
+    CHECK(unused.blocks.back().text == "Text.");
+}
