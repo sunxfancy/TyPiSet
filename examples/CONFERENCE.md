@@ -404,3 +404,7 @@ In `@table`, write `widths: 6*,auto,auto` to give the first column six shares an
 ### Scientific readings
 
 In `@table`, keep a reading in one cell, for example `-12.30(4)e-3`. The optional sign, trailing zeros, parenthesized uncertainty and exponent remain literal. Simple numbers and scientific readings in the same column align on the mantissa decimal point when space permits. For `7e-5` the alignment point is just before `e`. Use `auto` to reserve space for both sides. Put units in the header. A nonnumeric entry disables decimal alignment for that column. See [instrument readings](scientific-values.md).
+
+### Mean and uncertainty
+
+For a column of paired readings, type `12.3 ± 0.04` or `12.3 +/- 0.04`. Use `--font` with a font containing ± for the Unicode form. Both forms preserve the input spelling. Each side accepts a decimal or scientific number. The error must be unsigned. With enough space, the column aligns on the separator. Keep ordinary numbers and paired readings in separate columns for alignment. See [runtime measurements](mean-error.md).

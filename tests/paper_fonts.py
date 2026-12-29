@@ -161,3 +161,35 @@ with tempfile.TemporaryDirectory() as tmp:
                         expected = doc[0].get_pixmap().digest
                     else:
                         assert doc[0].get_pixmap().digest == expected
+
+
+# The uncertainty marker, rather than the right edge, is the alignment axis.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    manuscript = (examples / "mean-error.md").read_text(encoding="utf8")
+    source = root / "readings.md"
+    book, pdf = root / "readings.typs", root / "readings.pdf"
+    for marker, options in (("±", ["--font", fonts / "NotoSerif.ttf"]), ("+/-", [])):
+        source.write_text(manuscript.replace("±", marker), encoding="utf8")
+        for name in ("ieee", "acm"):
+            subprocess.run([cli, "build", source, book, "--style", examples / (name + ".scss"),
+                            *options], check=True)
+            for target in ("612x792", "280x540"):
+                for args in ([], ["--page", "1"]):
+                    subprocess.run([cli, "export", book, pdf, "--target", target,
+                                    "--format", "pdf", *args], check=True)
+                    with fitz.open(pdf) as doc:
+                        words = doc[0].get_text("words")
+                        starts = [w[0] for w in words if w[4] == "Serial"]
+                        assert starts
+                        axes = sorted(w[0] - max(x for x in starts if x < w[0])
+                                      for w in words if w[4] == marker)
+                        assert len(axes) == 6, (target, name, words)
+                        assert axes[2]-axes[0] < 1 and axes[5]-axes[3] < 1, axes
+                        assert axes[3]-axes[2] > 20
+                        assert all(any(w[4] == value for w in words)
+                                   for value in ("0.012", "142.8", "1.0", "7.035"))
+                        if not args:
+                            expected = doc[0].get_pixmap().digest
+                        else:
+                            assert doc[0].get_pixmap().digest == expected

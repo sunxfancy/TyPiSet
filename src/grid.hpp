@@ -71,6 +71,64 @@ size_t decimal_position(std::string_view text) {
     return pos == text.size() ? pivot : text.npos;
 }
 
+// A column of explicit errors aligns on the separator. Measure Unicode
+// values using the same shaped advances as wrap(), including adjacent spaces.
+struct Reading {
+    size_t pivot = std::string_view::npos;
+    int left = 0, right = 0;
+    bool uncertainty = false;
+};
+
+Reading reading(std::string_view text, int size, const Fonts& fonts) {
+    if (text.empty() || text.size() > 128) {
+        return {};
+    }
+    constexpr std::string_view pm = "\xc2\xb1";
+    auto split = text.find(pm);
+    const bool shaped = split != text.npos;
+    if (!shaped) {
+        split = text.find("+/-");
+    }
+    Reading result;
+    if (split == text.npos) {
+        result.pivot = decimal_position(text);
+        if (result.pivot == text.npos) {
+            return {};
+        }
+    } else {
+        auto value = text.substr(0, split);
+        auto error = text.substr(split + (shaped ? pm.size() : 3));
+        while (value.ends_with(' ')) {
+            value.remove_suffix(1);
+        }
+        while (error.starts_with(' ')) {
+            error.remove_prefix(1);
+        }
+        if (error.starts_with('-') || error.starts_with('+') || text.find('(') != text.npos ||
+            decimal_position(value) == text.npos || decimal_position(error) == text.npos) {
+            return {};
+        }
+        result.uncertainty = true;
+        result.pivot = split;
+    }
+    if (shaped) {
+        if (fonts.empty()) {
+            return {};
+        }
+        Block cell{};
+        cell.text = text;
+        bool rtl = false;
+        for (const auto& unit : cjk::shape(cell, Face::roman, fonts, rtl)) {
+            (unit.byte < result.pivot ? result.left : result.right) += unit.advance * size;
+        }
+    } else {
+        for (size_t i = 0; i < text.size(); ++i) {
+            (i < result.pivot ? result.left : result.right) += advance(Face::roman, text[i]) * size;
+        }
+    }
+    return result;
+}
+
 // Measure both sides of the decimal before any rows are paginated. Skip
 // mixed columns and keep the original alignment if the combined width would
 // wrap. Integer cells use an implicit decimal at their right edge.
@@ -131,28 +189,21 @@ struct ColumnMetrics {
         }
     }
 
-    bool eligible = true, hasSuffix = false;
+    bool eligible = true, hasSuffix = false, uncertainty = false;
 
-    void observe(const std::string& s, int size, int pad) {
+    void observe(std::string_view s, int size, int pad, const Fonts& fonts) {
         if (!eligible || s.empty() || s == "^") {
             return;
         }
-        if (s.size() > 128) {
+        const auto number = reading(s, size, fonts);
+        if (number.pivot == s.npos || (before && uncertainty != number.uncertainty)) {
             eligible = false;
             return;
         }
-        const auto pivot = decimal_position(s);
-        if (pivot == s.npos) {
-            eligible = false;
-            return;
-        }
-        hasSuffix |= pivot < s.size();
-        int lhs = 0, rhs = 0;
-        for (size_t i = 0; i < s.size(); ++i) {
-            (i < pivot ? lhs : rhs) += advance(Face::roman, s[i]) * size;
-        }
-        before = std::max(before, pad + (lhs + 999) / 1000);
-        after = std::max(after, pad + (rhs + 999) / 1000);
+        uncertainty = number.uncertainty;
+        hasSuffix |= number.pivot < s.size();
+        before = std::max(before, pad + (number.left + 999) / 1000);
+        after = std::max(after, pad + (number.right + 999) / 1000);
     }
 };
 
@@ -201,7 +252,8 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
             if (i != first && lo != value.npos) {
                 column.observe(value.substr(lo, value.find_last_not_of(' ') - lo + 1),
                                size,
-                               std::max(2, size / 3));
+                               std::max(2, size / 3),
+                               fonts);
             }
             start = stop + 1;
         }
@@ -368,12 +420,8 @@ Row measure(const Block& b,
             auto& num = numbers[col];
             if (!header && num.eligible && num.hasSuffix && num.before + num.after <= pitch &&
                 cell.lines.size() == 1) {
-                int left = 0;
-                const std::string_view text = line.line.text;
-                for (char c : text.substr(0, decimal_position(text))) {
-                    left += advance(Face::roman, c) * size;
-                }
-                shift = pitch - pad - num.after - (left + 500) / 1000;
+                const auto number = reading(content.text, size, fonts);
+                shift = pitch - pad - num.after - (number.left + 500) / 1000;
             } else if (col > 0 && line.line.runs.empty()) {
                 int measure = 0;
                 for (char c : line.line.text) {
