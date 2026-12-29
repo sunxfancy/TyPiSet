@@ -514,3 +514,15 @@ TEST_CASE("forward and backward links include styled spans and bibliography "
   auto bytes = pdf(layout(d, {200, 250}));
   CHECK(bytes.find("/Link") != std::string::npos);
 }
+
+TEST_CASE("grouped references retain visible link endpoints") {
+  auto d = compile("## Test\nSee [#c, #b, #a, #d, #b].\n@theorem #a\n  "
+                   "A\n@theorem #b\n  B\n@theorem #c\n  C\n@lemma #d\n  D");
+  auto &b = d.blocks.at(1);
+  CHECK(b.text == "See Theorems 1.1-1.3 and Lemma 1.4.");
+  CHECK(b.links.size() == 3);
+  CHECK(b.links.at(0).target == "a");
+  CHECK(b.links.at(1).target == "c");
+  CHECK(b.links.at(2).target == "d");
+  CHECK(rejects([] { compile("[#a, #b]\n@lemma #a\n  Text"); }));
+}

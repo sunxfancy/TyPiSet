@@ -213,9 +213,13 @@
         return key&&destinations.has(key)?'\x04'+key+'\x05'+shown+'\x06':shown;
       }
       const text=['code','drawing','equation','reference','thead','tr'].includes(n.tag)?n.text:n.text.replace(
-        /\$[^$]*\$|\\\(.*?\\\)|\[([#@])([\w:.-]+)\]|<ref\s+target=["']([\w:.-]+)["']\s*\/>|<([a-zA-Z_][\w:-]*)([^<>]*)>([^<>]*)<\/\4>/g,
+        /\$[^$]*\$|\\\(.*?\\\)|\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]|\[([#@])([\w:.-]+)\]|<ref\s+target=["']([\w:.-]+)["']\s*\/>|<([a-zA-Z_][\w:-]*)([^<>]*)>([^<>]*)<\/\4>/g,
         (all,sigil,id,target,tag,args,value)=>{
-          if(!id&&!target&&!tag)return all;
+          if(!id&&!target&&!tag){
+            if(!all.startsWith('[#'))return all;
+            try{return __smartRefs(all,labels,render);}
+            catch(error){throw Error('line '+at+': '+error.message);}
+          }
           if(id||target){
             id=id||target;
             if(sigil==='@'){tag='ref';value=all;}
