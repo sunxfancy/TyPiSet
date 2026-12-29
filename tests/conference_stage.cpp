@@ -1019,3 +1019,49 @@ TEST_CASE("conference: grouped section links preserve order, labels and individu
     }
     CHECK(pdf(layout(doc, {280, 540})).find("/Dest ") != std::string::npos);
 }
+
+TEST_CASE("conference: Markdown links retain labels, style and validated destinations") {
+    using namespace typiset;
+    Stylesheet style;
+    style.css = "a[href^='https://github.com/']{font-weight:bold;}";
+    auto url = "https://github.com/elite-lang/Lex/tree/" + std::string(110, 'a');
+    auto source =
+        "@article\n# Links\nRead [the full source of the lexical analyzer and its examples](" +
+        url + ") and [paper](https://doi.org/10.1234/test(1)). See [@a].\n@ref a Example.";
+    const auto doc = decode(encode(compile(source, "", style)));
+    const auto& block = doc.blocks.at(1);
+    REQUIRE(block.links.size() == 3);
+    CHECK(block.links[0].target == url);
+    CHECK(block.links[1].target == "https://doi.org/10.1234/test(1)");
+    CHECK(block.links[2].target == "bib:a");
+    CHECK(block.appearance.spans.size() == 1);
+    CHECK(block.text ==
+          "Read the full source of the lexical analyzer and its examples and paper. See [1].");
+    const auto out = layout(doc, {180, 420});
+    int fragments = 0;
+    for (const auto& page : out.pages) {
+        for (const auto& line : page) {
+            for (const auto& area : line.links) {
+                fragments += area.target == url;
+            }
+        }
+    }
+    CHECK(fragments >= 2);
+    CHECK(pdf(out).find("/S /URI") != std::string::npos);
+    auto xml = compile(R"(<a href="https://github.com/elite-lang/Lex">Lexer</a>)", "", style);
+    REQUIRE(xml.blocks.front().links.size() == 1);
+    CHECK(xml.blocks.front().links.front().target == "https://github.com/elite-lang/Lex");
+    CHECK(xml.blocks.front().text == "Lexer");
+    CHECK(xml.blocks.front().appearance.spans.size() == 1);
+    for (auto bad : {"https://github.com.evil.test/a",
+                     "https://github.com/a/../b",
+                     "https://github.com/a?bad"}) {
+        bool rejected = false;
+        try {
+            (void)compile(std::string("See [item](") + bad + ").");
+        } catch (const std::exception&) {
+            rejected = true;
+        }
+        CHECK(rejected);
+    }
+}

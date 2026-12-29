@@ -181,10 +181,15 @@ void lower_inline_markers(Block& b) {
         } else if (c == 4 || c == 7) {
             // Target/key markers are independent of inline face changes.
             const auto end = b.text.find(char(c + 1), i + 1);
-            if (end == b.text.npos || end <= i + 1 || end - i - 1 > 96) {
+            if (end == b.text.npos || end <= i + 1 || end - i - 1 > max_reference_url_bytes) {
                 throw std::runtime_error("invalid reference target");
             }
             auto id = b.text.substr(i + 1, end - i - 1);
+            if (id.size() > 96 || id.starts_with("https://")) {
+                if (c != 4 || !reference_url(id)) {
+                    throw std::runtime_error("invalid reference target");
+                }
+            }
             if (c == 7) {
                 if (!b.component.anchor.empty()) {
                     throw std::runtime_error("multiple block anchors");

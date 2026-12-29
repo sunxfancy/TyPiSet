@@ -38,9 +38,12 @@ with tempfile.TemporaryDirectory() as temp:
     repo = "https://github.com/example/research-project/tree/main/reproduction"
     data = "https://zenodo.org/records/123456"
     labels = {"https://doi.org/" + doi: doi, repo: repo, data: data}
+    target = "https://doi.org/10.1234/study(2026)/" + "a" * 120
+    label = "source code and detailed measurement instructions for reproducing the experiment"
+    labels[target] = label
     source = root / "article.md"
     source.write_text("@article\n@page 300 160 18 2 10\n@page 180 180 18 1 12\n"
-                      "# Paper\nSee [@a].\n@ref a Article. DOI " + doi + "; Code " + repo + ", Data (" + data + ").", encoding="utf8")
+                      f"# Paper\nRead [{label}]({target}) before running. See [@a].\n@ref a Article. DOI " + doi + "; Code " + repo + ", Data (" + data + ").", encoding="utf8")
     book = root / "article.typs"
     subprocess.run([cli, "build", source, book], check=True)
     for size in ("180x180", "300x160"):
@@ -59,4 +62,6 @@ with tempfile.TemporaryDirectory() as temp:
                 pieces.extend(links)
             assert len(pieces) >= 3
             for uri, label in labels.items():
-                assert "".join(t for u, t, _ in pieces if u == uri) == label, pieces
+                actual = "".join(t for u, t, _ in pieces if u == uri)
+                assert actual.replace(" ", "") == label.replace(" ", ""), pieces
+            assert sum(u == target for u, _, _ in pieces) >= 2

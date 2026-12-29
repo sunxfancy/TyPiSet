@@ -135,7 +135,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
             'line '+at+': mismatched XML close '+element.name);
       parent=stack.pop().parent;para=null;rows.push({raw:''});continue;
     }
-    if(element && element.name!=='ref'){
+    if(element && element.name!=='ref' && !(element.name==='a'&&Object.hasOwn(element.attributes,'href'))){
       const {name:tag,attributes:a,single,end}=element;
       const tail=text.slice(end).trimEnd();
       const last=tail.indexOf('</'+tag);
@@ -313,14 +313,45 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       }
       return out+prose(source.slice(cursor));
     }
+    function linkedProse(source){
+      if(!source.includes('](https://'))return groupedProse(source);
+      // Scan only plain runs. Bound the target scan and retain balanced
+      // parentheses in DOI suffixes. Native lowering validates the URL.
+      let from=0, out='', open=-1;
+      for(let i=0;i<source.length;++i){
+        if(source[i]==='['){open=i;continue;}
+        if(source[i]!==']'||open<0)continue;
+        const start=open;
+        open=-1;
+        if(!source.startsWith('](https://',i)||source[start-1]==='!')continue;
+        const label=source.slice(start+1,i);
+        check(label.trim()&&!/^[#@]/.test(label),'line '+at+': invalid link label');
+        let end=i+2, depth=1;
+        for(;end<source.length&&end-i<=514;++end){
+          if(source[end]==='(')++depth;
+          if(source[end]===')'&&!--depth)break;
+        }
+        check(!depth,'line '+at+': unclosed or oversized link');
+        const href=source.slice(i+2,end);
+        out+=groupedProse(source.slice(from,start))+render('',label,'a',{href},href);
+        i=end;
+        from=i+1;
+      }
+      return out+groupedProse(source.slice(from));
+    }
     const rawText=['aligned','code','drawing','equation','reference','thead','tr'].includes(n.tag);
     // A package has already parsed its body. Do not treat its text as XML input.
-    const text=rawText ? n.text : packageNode ? scanInline(n.text,at,false).map(p=>p.math?p.text:groupedProse(p.text)).join('') :
+    const text=rawText ? n.text : packageNode ? scanInline(n.text,at,false).map(p=>p.math?p.text:linkedProse(p.text)).join('') :
       scanInline(n.text,at,true).map(part => {
         if(part.math)return part.text;
         if(part.reference)return reference(part.text);
+        if(part.tag==='a'&&Object.hasOwn(part.attrs,'href')){
+          const href=part.attrs.href;
+          check(href.startsWith('https://')&&part.text.trim(),'line '+at+': invalid external link');
+          return render('',part.text,'a',part.attrs,href);
+        }
         if(part.tag)return render('',part.text,part.tag,part.attrs);
-        return groupedProse(part.text);
+        return linkedProse(part.text);
       }).join('');
     return ()=>{
       const content=(n.tag==='reference'?n.text:text).replace(/\x0b(\d+)\x0c/g,(_,index)=>{
@@ -329,7 +360,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         const f=child.style.face;
         const explicit=n.pending.some(r=>r.key==='face') && !child.pending.some(r=>r.key==='face');
         const shown=value&&f&&(f!==n.style.face||explicit)?'\x02'+f+value+'\x03':value;
-        return key&&destinations.has(key)?'\x04'+key+'\x05'+shown+'\x06':shown;
+        return key&&(child.tag==='a'||destinations.has(key))?'\x04'+key+'\x05'+shown+'\x06':shown;
       });
       return [n.nodeId,prefix+(n.target||''),content];
     };

@@ -226,6 +226,8 @@ The generated bibliography heading matches `h2.bibliography` independently of ch
 
 Build `software-references.md` with either conference stylesheet. Separate links in an `@ref` entry with whitespace. Each DOI or supported HTTPS address gets its own PDF link, even across columns. Write `DOI 10.1093/comjnl/27.2.97`, `doi:10.1093/comjnl/27.2.97` or the full doi.org HTTPS URL. The compiler also recognizes GitHub and GitLab paths, Zenodo `/records/` and arXiv `/abs/` and `/pdf/`. Use plain ASCII paths with letters, digits, slashes, periods, hyphens, underscores or tildes. Other hosts, queries, fragments and addresses longer than 512 bytes stay plain text. This does not check whether a resource exists.
 
+In prose, write `[lexer](https://github.com/elite-lang/Lex)` or `<a href="https://github.com/elite-lang/Lex">lexer</a>`. Both produce an inline `a` element. Style its label with `a { font-weight: bold; }`. Use a plain text label and a supported HTTPS address. Explicit HTTPS links to unsupported targets fail compilation. Each wrapped line links to the same address.
+
 ### BibTeX artifacts
 
 Build the fictional multilingual sample with a font covering all names and titles.

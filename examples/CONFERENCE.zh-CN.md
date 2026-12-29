@@ -226,6 +226,8 @@ IEEE 和 ACM 模板使用 `reference { break-inside: avoid; }`，尽量让每条
 
 使用任一会议样式表编译 `software-references.md`。在同一条 `@ref` 中用空白分隔多个链接。每个 DOI 或支持的 HTTPS 地址都能独立点击，跨栏时仍然有效。可写 `DOI 10.1093/comjnl/27.2.97`、`doi:10.1093/comjnl/27.2.97` 或完整的 doi.org HTTPS 地址。还支持 GitHub、GitLab、Zenodo 的 `/records/` 以及 arXiv 的 `/abs/` 和 `/pdf/`。路径可使用 ASCII 字母、数字、斜杠、点、连字符、下划线和波浪号。其他域名、带查询参数或片段的地址及超过 512 字节的地址保留为纯文本。编译器不会联网检查资源是否存在。
 
+正文可写 `[词法分析器](https://github.com/elite-lang/Lex)` 或 `<a href="https://github.com/elite-lang/Lex">词法分析器</a>`。两种写法都生成行内 `a` 元素，可用 `a { font-weight: bold; }` 设置文字样式。链接文字使用纯文本，目标使用支持的 HTTPS 地址。显式指定不支持的 HTTPS 地址会导致编译失败。换行后每一行都链接到同一个地址。
+
 ### BibTeX 软件和数据
 
 下面的多语言样例使用虚构记录。请选择覆盖作者名和标题的字体。

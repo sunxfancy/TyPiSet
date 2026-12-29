@@ -4,7 +4,7 @@
 
 ## What to record
 
-A reproducible parser experiment needs both the tokenization rules and the grammar. Record the lexer and parser generator separately in the artifact inventory [@tools]. Include the exact revision of each tool when reporting a run.
+A reproducible parser experiment needs both the [tokenization rules](https://github.com/elite-lang/Lex) and the [grammar](https://github.com/elite-lang/LR_Scanner). Record the lexer and parser generator separately in the artifact inventory [@tools]. Include the exact revision of each tool when reporting a run.
 
 ## Reproduction notes
 
