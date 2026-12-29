@@ -258,6 +258,43 @@ void validate(const Document &d) {
       if (!anchors.contains(link.target))
         throw std::runtime_error("missing link target: " + link.target);
 }
+// Choose the oldest wire format that can represent every feature.
+// The decoder reads cumulative fields using the same version thresholds.
+static int required_version(const Document& doc) {
+  std::set<unsigned> regular;
+  int version = doc.article ? 2 : 1;
+  for (const auto& font : doc.fonts) {
+    if (font.style) {
+      version = 12;
+      continue;
+    }
+    for (const auto& glyph : font.glyphs) {
+      if (!regular.insert(glyph.codepoint).second) return 13;
+    }
+  }
+  if (!doc.fonts.empty()) return std::max(version, 11);
+  if (std::ranges::any_of(doc.profiles, [](const auto& profile) {return profile.gutter != 0;}))
+    return 11;
+  for (const auto& block : doc.blocks) {
+    const auto& component = block.component;
+    if (block.appearance.firstIndent || block.appearance.color != -1) return 11;
+    if (component.style == NodeStyle::aligned) version = std::max(version, 10);
+    else if (!component.grid.empty() ||
+        (!component.command.empty() && (block.role == Role::figure ||
+        (block.role == Role::tableRow && block.text.find("|^|") != block.text.npos))))
+      version = std::max(version, 9);
+    else if (needs_links(block)) version = std::max(version,8);
+    else if (component.style == NodeStyle::code) version = std::max(version,7);
+    else if (component.style == NodeStyle::drawing ||
+             (!component.command.empty() && block.role != Role::normal))
+      version = std::max(version,6);
+    else if (!component.command.empty() || block.appearance.active())
+      version = std::max(version,5);
+  }
+  if (version >= 5) return version;
+  if (extended(doc)) return 4;
+  return has_math(doc) ? 3 : version;
+}
 std::string encode(const Document &d) {
   validate(d);
   std::string out = "TYPS";
@@ -267,63 +304,14 @@ std::string encode(const Document &d) {
       v >>= 8;
     }
   };
-  bool math = has_math(d);
-  bool v4 = extended(d);
-  std::set<unsigned> seenRegular;
-  bool v13 = false;
-  for (const auto &f : d.fonts)
-    if (!f.style)
-      for (auto g : f.glyphs)
-        if (!seenRegular.insert(g.codepoint).second)
-          v13 = true;
-  bool v12 = v13 || std::any_of(d.fonts.begin(), d.fonts.end(),
-                                [](auto &f) { return f.style != 0; });
-  bool v11 = !d.fonts.empty() ||
-             std::any_of(d.profiles.begin(), d.profiles.end(),
-                         [](auto &p) { return p.gutter != 0; }) ||
-             std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
-               return b.appearance.firstIndent || b.appearance.color != -1;
-             });
-  bool v10 = v11 || std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
-               return b.component.style == NodeStyle::aligned;
-             });
-  bool v9 =
-      v10 || std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
-        return !b.component.grid.empty() ||
-               (b.role == Role::tableRow && !b.component.command.empty() &&
-                b.text.find("|^|") != b.text.npos) ||
-               (b.role == Role::figure && !b.component.command.empty());
-      });
-  bool v8 = v9 || std::any_of(d.blocks.begin(), d.blocks.end(), needs_links);
-  bool v5 = v8 || std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
-              return !b.component.command.empty() || b.appearance.active();
-            });
-  bool v6 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
-    return b.component.style == NodeStyle::drawing ||
-           (!b.component.command.empty() && b.role != Role::normal);
-  });
-  bool v7 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
-    return b.component.style == NodeStyle::code;
-  });
-  put(v13         ? 13
-      : v12       ? 12
-      : v11       ? 11
-      : v10       ? 10
-      : v9        ? 9
-      : v8        ? 8
-      : v7        ? 7
-      : v6        ? 6
-      : v5        ? 5
-      : v4        ? 4
-      : math      ? 3
-      : d.article ? 2
-                  : 1);
-  if (math || v4)
+  const int version = required_version(d);
+  put(version);
+  if (version >= 3)
     put(d.article);
-  if (v11) {
+  if (version >= 11) {
     put(unsigned(d.fonts.size()));
     for (auto &f : d.fonts) {
-      if (v12)
+      if (version >= 12)
         put(f.style);
       put(unsigned(f.name.size()));
       out += f.name;
@@ -344,17 +332,17 @@ std::string encode(const Document &d) {
     put(p.margin);
     put(p.columns);
     put(p.size);
-    if (v11)
+    if (version >= 11)
       put(p.gutter);
   }
   put(static_cast<unsigned>(d.blocks.size()));
   for (auto &b : d.blocks) {
     put(b.level);
-    if (d.article || v4)
+    if (d.article || version >= 4)
       put(static_cast<unsigned>(b.role));
     put(static_cast<unsigned>(b.text.size()));
     out += b.text;
-    if (v5) {
+    if (version >= 5) {
       auto &c = b.component;
       auto &a = b.appearance;
       put(unsigned(c.command.size()));
@@ -373,7 +361,7 @@ std::string encode(const Document &d) {
         put(span.face);
       }
     }
-    if (v8) {
+    if (version >= 8) {
       put(unsigned(b.links.size()));
       for (const auto &link : b.links) {
         put(link.start);
@@ -382,7 +370,7 @@ std::string encode(const Document &d) {
         out += link.target;
       }
     }
-    if (v9) {
+    if (version >= 9) {
       auto &c = b.component;
       put(unsigned(c.grid.size()));
       out += c.grid;
@@ -390,7 +378,7 @@ std::string encode(const Document &d) {
       put(c.captionTop);
       put(c.panelIndex);
       put(c.panelCount);
-      if (v11) {
+      if (version >= 11) {
         int rgba = b.appearance.color + 1;
         put(rgba >> 16);
         put(rgba & 65535);
@@ -412,7 +400,7 @@ std::string encode(const Document &d) {
         put(static_cast<unsigned>(s->size()));
         out += *s;
       }
-      if (v4) {
+      if (version >= 4) {
         put(static_cast<unsigned>(f.breaks.size()));
         for (auto cut : f.breaks) {
           put(cut.x);
@@ -426,9 +414,12 @@ std::string encode(const Document &d) {
   }
   return out;
 }
-Document decode(const std::string &s) {
+namespace {
+class DocumentReader {
+  const std::string& s;
   size_t pos = 4;
-  auto get = [&]() {
+
+  int get() {
     if (s.size() - pos < 4)
       throw std::runtime_error("truncated TYPS");
     unsigned v = 0;
@@ -438,36 +429,29 @@ Document decode(const std::string &s) {
     if (v > 8388608)
       throw std::runtime_error("oversized field");
     return static_cast<int>(v);
-  };
-  int version = s.starts_with("TYPS") ? get() : 0;
-  if (version < 1 || version > 13)
-    throw std::runtime_error("unsupported TYPS file");
-  Document d;
-  d.article = version == 2;
-  if (version >= 3) {
-    int flag = get();
-    if (flag > 1)
-      throw std::runtime_error("invalid article flag");
-    d.article = flag != 0;
+
   }
-  if (version >= 11) {
+  std::string read_bytes(size_t length,const char* error) {
+    if(length>s.size()-pos) throw std::runtime_error(error);
+    auto value=s.substr(pos,length);
+    pos+=length;
+    return value;
+  }
+  std::string field(size_t limit=97,const char* error="bad component string") {
+    const size_t length=get();
+    if(length>limit) throw std::runtime_error(error);
+    return read_bytes(length,error);
+  }
+  void read_fonts(Document& d,int version) {
     int fonts = get();
     if (fonts > 16)
       throw std::runtime_error("too many fonts");
-    auto stringField = [&](size_t limit) {
-      size_t n = get();
-      if (n > limit || n > s.size() - pos)
-        throw std::runtime_error("invalid font extent");
-      auto str = s.substr(pos, n);
-      pos += n;
-      return str;
-    };
     while (fonts--) {
       FontResource f;
       if (version >= 12)
         f.style = get();
-      f.name = stringField(128);
-      f.data = stringField(8388608);
+      f.name = field(128,"invalid font extent");
+      f.data = field(8388608,"invalid font extent");
       int count = get();
       if (count > 65534)
         throw std::runtime_error("too many glyphs");
@@ -476,34 +460,7 @@ Document decode(const std::string &s) {
       d.fonts.push_back(std::move(f));
     }
   }
-  int n = get();
-  if (n > 256)
-    throw std::runtime_error("too many profiles");
-  while (n--)
-    d.profiles.push_back(
-        {{get(), get()}, get(), get(), get(), version >= 11 ? get() : 0});
-  n = get();
-  if (n > 100000)
-    throw std::runtime_error("too many blocks");
-  while (n--) {
-    int level = get();
-    auto role =
-        (d.article || version >= 4) ? static_cast<Role>(get()) : Role::normal;
-    size_t len = get();
-    if (len > s.size() - pos)
-      throw std::runtime_error("truncated block");
-    d.blocks.push_back({level, s.substr(pos, len), role});
-    pos += len;
-    if (version >= 5) {
-      auto field = [&]() {
-        size_t n = get();
-        if (n > 97 || n > s.size() - pos)
-          throw std::runtime_error("bad component string");
-        auto str = s.substr(pos, n);
-        pos += n;
-        return str;
-      };
-      auto &b = d.blocks.back();
+  void read_component(Block& b,int version) {
       auto &a = b.appearance;
       b.component = {field(), field(), static_cast<NodeStyle>(get()), get()};
       if (version < 10 && b.component.style == NodeStyle::aligned)
@@ -514,7 +471,7 @@ Document decode(const std::string &s) {
         throw std::runtime_error("unsupported code node");
       if (version < 6 &&
           (b.component.style == NodeStyle::drawing ||
-           (!b.component.command.empty() && role != Role::normal)))
+           (!b.component.command.empty() && b.role != Role::normal)))
         throw std::runtime_error("unsupported v5 component");
       a.size = get();
       a.face = get();
@@ -545,29 +502,13 @@ Document decode(const std::string &s) {
           a.color = hi * 65536 + lo - 1;
           a.firstIndent = get();
         }
-      } else if (role == Role::figure && !b.component.command.empty())
+      } else if (b.role == Role::figure && !b.component.command.empty())
         throw std::runtime_error("unsupported figure component");
-    }
-    if (role >= Role::tableHead && version < 4)
-      throw std::runtime_error("unsupported role");
-    if (role == Role::figure) {
-      int w = get(), h = get();
-      auto count = 3ULL * w * h;
-      if (count > 8388608 || count > s.size() - pos)
-        throw std::runtime_error("truncated raster");
-      d.blocks.back().image = {w, h, s.substr(pos, count)};
-      pos += count;
-    }
-    if (version >= 3) {
-      for (char c : d.blocks.back().text)
-        if (c == 1) {
+  }
+  Formula read_formula(int version) {
           Formula f{get(), get(), get(), get(), get()};
           for (auto field : {&f.tex, &f.paths}) {
-            size_t count = get();
-            if (count > s.size() - pos)
-              throw std::runtime_error("truncated formula");
-            *field = s.substr(pos, count);
-            pos += count;
+            *field = read_bytes(get(), "truncated formula");
           }
           if (version >= 4) {
             int cuts = get();
@@ -576,13 +517,60 @@ Document decode(const std::string &s) {
             while (cuts--)
               f.breaks.push_back({get(), get(), get()});
           }
-          d.blocks.back().formulas.push_back(std::move(f));
-        }
+    return f;
+  }
+public:
+  explicit DocumentReader(const std::string& bytes):s(bytes){}
+  Document read() {
+  int version = s.starts_with("TYPS") ? get() : 0;
+  if (version < 1 || version > 13)
+    throw std::runtime_error("unsupported TYPS file");
+  Document d;
+  d.article = version == 2;
+  if (version >= 3) {
+    int flag = get();
+    if (flag > 1)
+      throw std::runtime_error("invalid article flag");
+    d.article = flag != 0;
+  }
+  if(version>=11) read_fonts(d,version);
+  int n = get();
+  if (n > 256)
+    throw std::runtime_error("too many profiles");
+  while (n--)
+    d.profiles.push_back(
+        {{get(), get()}, get(), get(), get(), version >= 11 ? get() : 0});
+  n = get();
+  if (n > 100000)
+    throw std::runtime_error("too many blocks");
+  while (n--) {
+    int level = get();
+    auto role =
+        (d.article || version >= 4) ? static_cast<Role>(get()) : Role::normal;
+    d.blocks.push_back({level,read_bytes(get(),"truncated block"),role});
+    auto& block=d.blocks.back();
+    if (version >= 5) read_component(block,version);
+    if (role >= Role::tableHead && version < 4)
+      throw std::runtime_error("unsupported role");
+    if (role == Role::figure) {
+      int w = get(), h = get();
+      auto count = 3ULL * w * h;
+      if (count > 8388608) throw std::runtime_error("truncated raster");
+      block.image = {w,h,read_bytes(count,"truncated raster")};
+    }
+    if (version >= 3) {
+      for (char c : block.text)
+        if (c == 1) block.formulas.push_back(read_formula(version));
     }
   }
   if (pos != s.size())
     throw std::runtime_error("trailing data");
   validate(d);
   return d;
+}
+};
+} // namespace
+Document decode(const std::string& bytes) {
+  return DocumentReader(bytes).read();
 }
 } // namespace typiset
