@@ -71,6 +71,7 @@ target_link_libraries(typiset_compiler
 )
 if(MSVC)
   target_compile_options(typiset_compiler PRIVATE /utf-8)
+  target_compile_options(typiset PRIVATE /utf-8)
 endif()
 target_link_libraries(typiset PRIVATE typiset_compiler)
 

@@ -82,6 +82,10 @@ The result assumes an instantaneous drain. A receiver with a bounded transfer ra
 
 The slot schedule determines a reproducible queue limit for this model. The bound in [#capacity] provides a direct test for a proposed memory allocation. A deployment must budget separately for metadata, alignment and synchronization.
 
+## ACKNOWLEDGMENTS {#acknowledgments}
+
+We thank the Example University radio lab for reviewing the trace under project DemoGrant42.
+
 [^clock]: The timestamps use a single device clock. No synchronization between radios is assumed.
 
 @ref calculus J.-Y. Le Boudec and P. Thiran, Network Calculus: A Theory of Deterministic Queuing Systems for the Internet. Berlin, Germany: Springer, 2001.

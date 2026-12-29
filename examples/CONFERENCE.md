@@ -207,3 +207,7 @@ typiset export review.typs review.pdf --target 612x792 --format pdf
 ```
 
 Use `page` to restart at 1 on each page. Omit the script for a signed draft. In SCSS, use `h1 { typiset-line-numbers: page; }` or select `continuous` or `none` (default). The CLI adds a final h1 rule. Numbers follow body paragraphs in reading order after pagination, excluding headings, display equations, tables, captions and notes. Allow 4 pt plus 4 pt per digit in the left margin and, for two columns, in the right margin too. More than two columns are unsupported. Check acknowledgments, links and body text manually for identifying details before anonymous review.
+
+### Blinding acknowledgments
+
+Write the level-two heading at the start of a line as `## Acknowledgments {#acknowledgments}`. The review script replaces the heading and its contents, including subsections, with a neutral heading and notice. The anchor still works. The next level-two heading resumes normal output. Global `@ref` and footnote definitions are kept so earlier citations continue to resolve. Review those separately. A heading without this ID stays visible. This script cannot guarantee anonymity.

@@ -2,11 +2,39 @@
 // Review preview only. This does not securely anonymize a submission. Check
 // acknowledgments, citations, links, images, metadata and supplements yourself.
 (function review(source) {
-  // Consume only the template preamble and front matter. Leave the entire
-  // body (including code examples with literal @author lines) untouched.
+  // Only explicit section IDs opt in. Literal headings inside DSL fences
+  // and display math are data, not boundaries. Keep global definitions.
+  function reviewBody(body) {
+    const rows = /([^\r\n]*)(\r\n|\n|\r|$)/y;
+    let closing = '', hidden = false;
+    while (rows.lastIndex < body.length) {
+      const [raw, content, ending] = rows.exec(body);
+      const text = content.trimEnd();
+      if (closing) {
+        if (closing.endsWith(':::') ? text === closing : text.endsWith(closing)) closing = '';
+      } else if (/^\s*:::\s*\w/.test(text)) {
+        closing = text.slice(0, text.indexOf(':::') + 3);
+      } else if (text.startsWith('$$') || text.startsWith('\\[')) {
+        const end = text.startsWith('$$') ? '$$' : '\\]';
+        if (!text.slice(2).endsWith(end)) closing = end;
+      } else if (/^##[ \t]+/.test(text)) {
+        hidden = /[ \t]+\{#acknowledgments\}$/.test(text);
+        if (hidden) {
+          output.push((chinese ? '## 致谢' : '## Acknowledgments') + ' {#acknowledgments}' + ending,
+                      (chinese ? '匿名评审期间暂不公开。' : 'Withheld for anonymous review.') + ending);
+          continue;
+        }
+      } else if (hidden && /^(?:@ref[ \t]|\[\^[^\]]+\]:)/.test(text)) {
+        output.push(raw);
+        continue;
+      }
+      output.push(hidden ? ending : raw);
+    }
+    if (closing) throw Error('Review preview found an unclosed body block');
+  }
   const line = /([^\r\n]*)(\r\n|\n|\r|$)/y;
   const output = [];
-  let article = false, title = false, anonymous = false;
+  let chinese = false, article = false, title = false, anonymous = false;
   while (line.lastIndex < source.length) {
     const start = line.lastIndex;
     const [raw, content, ending] = line.exec(source);
@@ -22,6 +50,7 @@
       }
       if (!article && /^@article(?:[ \t]+zh-CN)?$/.test(field)) {
         article = true;
+        chinese = field.endsWith('zh-CN');
       } else if (article && /^#[ \t]/.test(field)) {
         title = true;
       } else if (!article || !/^@(cite-style|page|set)[ \t]/.test(field)) {
@@ -42,7 +71,7 @@
                /^<concepts>.*<\/concepts>$/.test(field)) {
       output.push(raw);
     } else {
-      output.push(source.slice(start));
+      reviewBody(source.slice(start));
       break;
     }
   }

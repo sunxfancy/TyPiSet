@@ -35,6 +35,9 @@ with fitz.open(path) as doc:
     assert "Abstract" in text and "references" in text.lower(), text[-500:]
     assert "I. INTRODUCTION" in text if ieee else "CCS Concepts" in text
     if ieee:
+        assert ("DemoGrant42" in text) == (not review)
+        assert ("Withheld for anonymous review." in text) == review
+        assert "DemoGrant42" not in xml
         cited = next(p for p in doc if p.search_for("At a shared"))
         note = cited.search_for("The timestamps")[0]
         marker = cited.search_for("write.[1]")[0]
