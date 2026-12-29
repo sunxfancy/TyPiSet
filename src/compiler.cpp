@@ -51,7 +51,8 @@ static std::string transform(const std::string &input,
   JS_FreeValue(c, result);
   return out;
 }
-Document compile(std::string markdown, const std::string &script) {
+Document compile(std::string markdown, const std::string &script,
+                 const std::vector<Profile> &styles) {
   if (!script.empty())
     markdown = transform(markdown, script);
   std::istringstream lines(markdown);
@@ -91,6 +92,17 @@ Document compile(std::string markdown, const std::string &script) {
     }
   }
   validate(doc);
+  if (!styles.empty()) {
+    // A stylesheet replaces a complete matching Markdown profile.
+    std::erase_if(doc.profiles, [&](const Profile &original) {
+      for (auto &p : styles)
+        if (original.target == p.target)
+          return true;
+      return false;
+    });
+    doc.profiles.insert(doc.profiles.end(), styles.begin(), styles.end());
+    validate(doc);
+  }
   return doc;
 }
 } // namespace typiset

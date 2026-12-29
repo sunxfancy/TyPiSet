@@ -1,0 +1,8 @@
+$unit: 2pt !default;
+
+@mixin page($width, $height, $inset, $columns, $body) {
+  size: $width $height;
+  margin: $inset * $unit;
+  column-count: $columns;
+  font-size: $body * $unit;
+}

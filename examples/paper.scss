@@ -1,0 +1,9 @@
+@use "layout" with ($unit: 2pt);
+
+@page journal {
+  @include layout.page(595pt, 842pt, 21, 2, 5);
+}
+
+@page pocket {
+  @include layout.page(320pt, 600pt, 9, 1, 7);
+}

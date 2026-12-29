@@ -35,6 +35,38 @@ typiset export paper.typs mobile.pdf --target 320x600 --format pdf
 
 宽高必须同时匹配。若作者没有另行指定，595 × 841 会使用默认规则。默认页边距取 36 磅、页宽的 1/12、页高的 1/12 三者中的最小值，向下取整。同一尺寸重复定义会报错。页面尺寸与输出格式独立选择，首个输出后端是 PDF。
 
+## 用 Sass 编写参数化样式表
+
+安装 Node.js 20.19 或更高版本，在仓库根目录运行以下命令。在 CMake 配置前执行 npm 安装即可启用样式集成测试。命令行程序通过构建时记录的源码路径查找 [Sass 适配器](tools/style.mjs)，编译带样式的文档时需保留源码目录。
+
+```sh
+npm ci --ignore-scripts
+typiset build examples/paper.md styled.typs --style examples/paper.sass --script examples/build.js
+typiset export styled.typs pocket.pdf --target 320x600 --format pdf
+```
+
+```sass
+$unit: 2pt
+
+@mixin profile($width, $height, $inset, $columns, $body)
+  size: $width $height
+  margin: $inset * $unit
+  column-count: $columns
+  font-size: $body * $unit
+
+@page journal
+  @include profile(595pt, 842pt, 21, 2, 5)
+
+@page pocket
+  @include profile(320pt, 600pt, 9, 1, 7)
+```
+
+[缩进式 Sass](examples/paper.sass) 和 [SCSS](examples/paper.scss) 通过 `@use` 引入[共享模块](examples/_layout.scss)，生成完全相同的二进制文件。基准单位为 2 磅时，窄屏版页边距为 18 磅、正文为 14 磅。将单位改成 3 磅并重新编译，两者就变为 27 磅和 21 磅。
+
+Dart Sass 负责变量、运算、函数和混入。适配器只接受包含上述四项属性的完整 `@page` 规则。长度用整数磅，栏数用整数。名称是可选标签，实际按宽高选择配置。样式表会整体覆盖 Markdown 中尺寸相同的配置。同一来源重复定义尺寸或使用不支持的属性都会导致编译失败。当前未支持元素选择器、层叠和媒体查询。
+
+只有计算后的数值会写入现有的 TYPS 配置表。阅读和导出不依赖 Node.js 或源样式表。
+
 ## 架构
 
 ### 1. 解析与编译 · `typiset_compiler`
@@ -65,5 +97,5 @@ auto render(const std::string& bytes, typiset::Target target) {
 ## 能力范围
 
 - **已实现**　单文件 Markdown 子集（井号标题与段落）、可打印 ASCII、Courier 字体、1 至 4 栏、宽高各 120 至 20,000 磅。过长单词按字符切分，行内 Markdown 标记按原文显示。
-- **下一阶段**　多文件工程、XML 元数据、将 SCSS 编译成声明式约束、资源压缩、Unicode 文字塑形及中日韩文字断行。
+- **下一阶段**　多文件工程、XML 元数据、元素级样式、资源压缩、Unicode 文字塑形及中日韩文字断行。
 - **论文出版**　公式、插图、表格、交叉引用、分页约束、交互式阅读器以及 HTML 和 EPUB 输出。

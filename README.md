@@ -35,6 +35,38 @@ The [sample paper](examples/paper.md) starts with `@page 595 842 42 2 10`. The f
 
 Both dimensions must match. A 595 × 841 target uses the fallback unless it has its own profile. Fallback margins are the smallest of 36 pt, width/12 and height/12, rounded down. Duplicate profiles are errors. The output format is independent of page dimensions. PDF is the first backend.
 
+## Parametric styles with Sass
+
+Install Node.js 20.19+ and run the following from the source root. Run npm before CMake configuration to include the style integration test. The CLI uses the build-time source path to locate [the Sass adapter](tools/style.mjs). Keep the checkout available when building styled documents.
+
+```sh
+npm ci --ignore-scripts
+typiset build examples/paper.md styled.typs --style examples/paper.sass --script examples/build.js
+typiset export styled.typs pocket.pdf --target 320x600 --format pdf
+```
+
+```sass
+$unit: 2pt
+
+@mixin profile($width, $height, $inset, $columns, $body)
+  size: $width $height
+  margin: $inset * $unit
+  column-count: $columns
+  font-size: $body * $unit
+
+@page journal
+  @include profile(595pt, 842pt, 21, 2, 5)
+
+@page pocket
+  @include profile(320pt, 600pt, 9, 1, 7)
+```
+
+[Indented Sass](examples/paper.sass) and [SCSS](examples/paper.scss) share a [module](examples/_layout.scss) via `@use`. Both produce the same binary. With a 2 pt unit the pocket profile has an 18 pt margin and 14 pt body. Change the unit to 3 pt to get 27 pt and 21 pt respectively. Recompile to apply changes.
+
+Dart Sass evaluates variables, calculations, functions and mixins. The adapter accepts only complete `@page` blocks with the four fields above. Use whole points and an integer column count. Names are optional labels. Width and height select a profile. Stylesheet rules replace matching Markdown profiles in full. Duplicate dimensions within one source or unsupported declarations fail the build. Element selectors, cascading and media queries are outside this version.
+
+Only resolved numbers enter the existing TYPS profile table. Reading and exporting need neither Node.js nor source styles.
+
 ## Architecture
 
 ### 1. Parse and compile · `typiset_compiler`
@@ -65,5 +97,5 @@ The current implementation performs a full layout per call. Real-time resizing i
 ## Scope
 
 - **Today** — Single-file Markdown subset (ATX headings and paragraphs), printable ASCII, Courier, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Inline Markdown is literal text.
-- **Next** — Multi-file projects, XML metadata and SCSS lowered to declarative constraints, compressed resources, Unicode shaping and CJK line breaking.
+- **Next** — Multi-file projects, XML metadata and element-level styles, compressed resources, Unicode shaping and CJK line breaking.
 - **Publication workflow** — Equations, figures, tables, references, pagination constraints, an interactive reader and HTML/EPUB backends.

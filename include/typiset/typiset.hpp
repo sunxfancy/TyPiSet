@@ -1,4 +1,5 @@
 #pragma once
+#include <filesystem>
 #include <string>
 #include <vector>
 namespace typiset {
@@ -26,7 +27,9 @@ struct Layout {
   Target target;
   std::vector<std::vector<Line>> pages;
 };
-Document compile(std::string markdown, const std::string &script = {});
+std::vector<Profile> compile_styles(const std::filesystem::path &path);
+Document compile(std::string markdown, const std::string &script = {},
+                 const std::vector<Profile> &styles = {});
 void validate(const Document &);
 std::string encode(const Document &);
 Document decode(const std::string &);

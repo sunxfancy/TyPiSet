@@ -26,9 +26,25 @@ int number(std::string_view s) {
 int main(int argc, char **argv) try {
   using namespace typiset;
   std::string data;
-  if ((argc == 4 || argc == 6) && std::string_view(argv[1]) == "build" &&
-      (argc == 4 || std::string_view(argv[4]) == "--script")) {
-    data = encode(compile(read(argv[2]), argc == 6 ? read(argv[5]) : ""));
+  if (argc >= 4 && std::string_view(argv[1]) == "build") {
+    const char *script = nullptr, *style = nullptr;
+    for (int i = 4; i < argc; i += 2) {
+      std::string_view flag = argv[i];
+      if (i + 1 == argc)
+        throw std::runtime_error("missing option value");
+      if (flag == "--style" && !style)
+        style = argv[i + 1];
+      else if (flag == "--script" && !script)
+        script = argv[i + 1];
+      else
+        throw std::runtime_error("unknown or repeated build flag: " +
+                                 std::string(flag));
+      if (fs::exists(argv[3]) && fs::equivalent(argv[i + 1], argv[3]))
+        throw std::runtime_error("refusing to overwrite build input");
+    }
+    data =
+        encode(compile(read(argv[2]), script ? read(script) : "",
+                       style ? compile_styles(style) : std::vector<Profile>{}));
   } else if (argc == 8 && std::string_view(argv[1]) == "export" &&
              std::string_view(argv[4]) == "--target" &&
              std::string_view(argv[6]) == "--format" &&
@@ -41,12 +57,12 @@ int main(int argc, char **argv) try {
                       {number(dims.substr(0, x)), number(dims.substr(x + 1))}));
   } else {
     std::cerr
-        << "typiset build INPUT.md OUTPUT.typs [--script build.js]\ntypiset "
+        << "typiset build INPUT.md OUTPUT.typs [--script build.js] [--style "
+           "FILE.scss|FILE.sass]\ntypiset "
            "export INPUT.typs OUTPUT.pdf --target WIDTHxHEIGHT --format pdf\n";
     return 2;
   }
-  if (fs::exists(argv[3]) && (fs::equivalent(argv[2], argv[3]) ||
-                              (argc == 6 && fs::equivalent(argv[5], argv[3]))))
+  if (fs::exists(argv[3]) && fs::equivalent(argv[2], argv[3]))
     throw std::runtime_error("refusing to overwrite input");
   std::ofstream out(argv[3], std::ios::binary);
   out.exceptions(std::ios::failbit | std::ios::badbit);
