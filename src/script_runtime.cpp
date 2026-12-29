@@ -195,10 +195,143 @@ static JSValue js_load_package(JSContext* ctx, JSValueConst, int argc, JSValueCo
     return eval_module(ctx, specifier.c_str(), source, length);
 }
 
-std::string transform(const std::string& input,
-                      const std::string& css,
-                      const std::string& script,
-                      const std::vector<PackageSource>& packages) {
+namespace {
+// Own each temporary property until the native copy has succeeded. No JS values
+// survive the build context, including on a malformed package result.
+class Field {
+    JSContext* ctx;
+    JSValue value;
+
+  public:
+    Field(JSContext* context, JSValue owned) : ctx(context), value(owned) {}
+
+    Field(const Field&) = delete;
+    Field& operator=(const Field&) = delete;
+
+    ~Field() {
+        JS_FreeValue(ctx, value);
+    }
+
+    Field operator[](unsigned i) const {
+        return Field(ctx, JS_GetPropertyUint32(ctx, value, i));
+    }
+
+    int integer() const {
+        int32_t v = 0;
+        double raw = 0;
+        if (!JS_IsNumber(value) || JS_ToInt32(ctx, &v, value) < 0 ||
+            JS_ToFloat64(ctx, &raw, value) < 0 || raw != v) {
+            throw std::runtime_error("invalid IR integer");
+        }
+        return v;
+    }
+
+    unsigned count(unsigned limit) const {
+        if (!JS_IsArray(value)) {
+            throw std::runtime_error("expected IR array");
+        }
+        int n = Field(ctx, JS_GetPropertyStr(ctx, value, "length")).integer();
+        if (n < 0 || static_cast<unsigned>(n) > limit) {
+            throw std::runtime_error("invalid IR array length");
+        }
+        return static_cast<unsigned>(n);
+    }
+
+    std::string text(size_t& remaining) const {
+        if (!JS_IsString(value)) {
+            throw std::runtime_error("expected IR string");
+        }
+        size_t len = 0;
+        const char* data = JS_ToCStringLen(ctx, &len, value);
+        if (!data) {
+            throw std::bad_alloc();
+        }
+        auto release = [this](const char* p) {
+            JS_FreeCString(ctx, p);
+        };
+        std::unique_ptr<const char, decltype(release)> owner(data, release);
+        if (len > remaining) {
+            throw std::runtime_error("expanded document exceeds IR budget");
+        }
+        remaining -= len;
+        return std::string(data, len);
+    }
+};
+
+Appearance read_style(const Field& fields, unsigned& budget) {
+    const unsigned count = fields.count(5 + 6 * 256);
+    if (count < 5 || (count - 5) % 6 || (count - 5) / 6 > budget) {
+        throw std::runtime_error("invalid IR style");
+    }
+    budget -= (count - 5) / 6;
+    Appearance css;
+    css.size = fields[0].integer();
+    css.face = fields[1].integer();
+    css.inset = fields[2].integer();
+    css.color = fields[3].integer();
+    css.firstIndent = fields[4].integer();
+    for (unsigned i = 5; i < count; i += 6) {
+        css.rules.push_back({{fields[i].integer(),
+                              fields[i + 1].integer(),
+                              fields[i + 2].integer(),
+                              fields[i + 3].integer()},
+                             {fields[i + 4].integer(), fields[i + 5].integer()}});
+    }
+    return css;
+}
+
+DocumentIR read_ir(const Field& result) {
+    DocumentIR ir;
+    size_t remaining = 32 * 1024 * 1024;
+    unsigned budget = 262144;
+    auto nodes = result[0];
+    const unsigned count = nodes.count(200000);
+    ir.nodes.reserve(count);
+    for (unsigned i = 0; i < count; ++i) {
+        auto fields = nodes[i];
+        auto& node = ir.nodes.emplace_back();
+        node.parent = static_cast<NodeId>(fields[0].integer());
+        if (i) {
+            if (node.parent >= i) {
+                throw std::runtime_error("invalid IR parent");
+            }
+            ir.nodes[node.parent].children.push_back(i);
+        }
+        node.tag = fields[1].text(remaining);
+        node.text = fields[2].text(remaining);
+        node.inline_element = fields[3].integer() != 0;
+        auto attrs = fields[4];
+        const unsigned n = attrs.count(2048);
+        if (n % 2) {
+            throw std::runtime_error("invalid IR attribute");
+        }
+        for (unsigned j = 0; j < n; j += 2) {
+            node.attributes.emplace_back(attrs[j].text(remaining), attrs[j + 1].text(remaining));
+        }
+        node.css = read_style(fields[5], budget);
+    }
+    auto flow = result[1];
+    const unsigned lines = flow.count(200000);
+    remaining = 16 * 1024 * 1024;
+    ir.flow.reserve(lines);
+    for (unsigned i = 0; i < lines; ++i) {
+        auto row = flow[i];
+        auto& line = ir.flow.emplace_back();
+        line.node = static_cast<NodeId>(row[0].integer());
+        line.prefix = row[1].text(remaining);
+        auto content = row[2].text(remaining);
+        if (!line.node || ir.nodes.at(line.node).text != content) {
+            line.payload = std::move(content);
+        }
+    }
+    return ir;
+}
+} // namespace
+
+DocumentIR transform(const std::string& input,
+                     const std::string& css,
+                     const std::string& script,
+                     const std::vector<PackageSource>& packages) {
     std::unique_ptr<JSRuntime, decltype(&JS_FreeRuntime)> rt(JS_NewRuntime(), JS_FreeRuntime);
     if (!rt) {
         throw std::bad_alloc();
@@ -295,24 +428,6 @@ std::string transform(const std::string& input,
     if (JS_IsException(result)) {
         fail("document");
     }
-    if (!JS_IsString(result)) {
-        JS_FreeValue(c, result);
-        throw std::runtime_error("script must yield Markdown string");
-    }
-    size_t len = 0;
-    auto str = JS_ToCStringLen(c, &len, result);
-    if (!str) {
-        JS_FreeValue(c, result);
-        throw std::bad_alloc();
-    }
-    if (len > 16 * 1024 * 1024) {
-        JS_FreeCString(c, str);
-        JS_FreeValue(c, result);
-        throw std::runtime_error("expanded document exceeds 16 MiB");
-    }
-    std::string out(str, len);
-    JS_FreeCString(c, str);
-    JS_FreeValue(c, result);
-    return out;
+    return read_ir(Field(c, result));
 }
 } // namespace typiset

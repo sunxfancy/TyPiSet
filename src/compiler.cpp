@@ -6,6 +6,43 @@
 
 namespace typiset {
 namespace {
+void validate_tree(const DocumentIR& ir) {
+    if (ir.nodes.empty() || ir.nodes.size() > 200000 || ir.nodes[0].tag != "document" ||
+        ir.nodes[0].parent || ir.flow.size() > 200000) {
+        throw std::runtime_error("invalid IR root or count");
+    }
+    std::vector<bool> seen(ir.nodes.size());
+    seen[0] = true;
+    size_t count = 0;
+    for (size_t i = 0; i < ir.nodes.size(); ++i) {
+        const auto& node = ir.nodes[i];
+        count += node.css.rules.size();
+        if (!seen[i] || node.tag.empty() || node.css.rules.size() > 256 || count > 262144) {
+            throw std::runtime_error("invalid IR node or rule count");
+        }
+        node.css.validate_style();
+        for (auto child : node.children) {
+            if (child <= i || child >= seen.size() || seen[child] || ir.nodes[child].parent != i) {
+                throw std::runtime_error("invalid IR child");
+            }
+            seen[child] = true;
+        }
+    }
+    size_t remaining = 16 * 1024 * 1024;
+    for (const auto& line : ir.flow) {
+        if (line.node >= ir.nodes.size() || ir.nodes[line.node].inline_element) {
+            throw std::runtime_error("invalid IR flow node");
+        }
+        for (const auto* part : {&line.prefix, &line.content(ir.nodes)}) {
+            if (part->size() > remaining || part->find_first_of("\r\n") != part->npos ||
+                part->find('\0') != part->npos) {
+                throw std::runtime_error("invalid IR flow content");
+            }
+            remaining -= part->size();
+        }
+    }
+}
+
 void validate_source(const Document& doc) {
     // Bound source data before asking the math renderer to allocate paths.
     size_t text_bytes = 0;
@@ -83,7 +120,17 @@ Document compile(std::string markdown,
                  const FontPaths& fonts,
                  const FontPaths& bold_fonts,
                  const FontPaths& italic_fonts) {
-    const auto& styles = sheet.pages;
+    return lower_ir(compile_ir(std::move(markdown), script, sheet, packages),
+                    root,
+                    fonts,
+                    bold_fonts,
+                    italic_fonts);
+}
+
+DocumentIR compile_ir(std::string markdown,
+                      const std::string& script,
+                      const Stylesheet& sheet,
+                      const std::vector<PackageSource>& packages) {
     if (markdown.starts_with("\xef\xbb\xbf")) {
         markdown.erase(0, 3);
     }
@@ -114,12 +161,20 @@ Document compile(std::string markdown,
         markdown[written++] = c;
     }
     markdown.resize(written);
-    if (non_ascii(markdown) || !sheet.css.empty() || markdown.find('<') != markdown.npos ||
-        !script.empty() || !packages.empty() || markdown.find('@') != markdown.npos ||
-        markdown.find(":::") != markdown.npos || markdown.find("[#") != markdown.npos) {
-        markdown = transform(markdown, sheet.css, script, packages);
-    }
-    auto doc = parse_markdown(markdown, root);
+    auto ir = transform(markdown, sheet.css, script, packages);
+    ir.profiles = sheet.pages;
+    validate_tree(ir);
+    return ir;
+}
+
+Document lower_ir(const DocumentIR& ir,
+                  const std::filesystem::path& root,
+                  const FontPaths& fonts,
+                  const FontPaths& bold_fonts,
+                  const FontPaths& italic_fonts) {
+    const auto& styles = ir.profiles;
+    validate_tree(ir);
+    auto doc = parse_markdown(ir, root);
     validate_source(doc);
     prepare_math(doc);
     for (auto& block : doc.blocks) {

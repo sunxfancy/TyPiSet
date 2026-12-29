@@ -1,5 +1,6 @@
 #pragma once
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -71,18 +72,25 @@ struct Span {
     int start, end, face;
 };
 
-// One matched declaration, in cascade order. Bounds are inclusive page points.
-struct StyleRule {
-    int min_width, max_width, min_height, max_height;
-
-    enum Property { size = 1, face, inset, color, first_indent };
-
-    int property, value;
+// Bounds are inclusive page points, independent of margins and columns.
+struct Condition {
+    int min_width = 0, max_width = 20000, min_height = 0, max_height = 20000;
 
     bool matches(Target t) const {
         return min_width <= t.width && t.width <= max_width && min_height <= t.height &&
                t.height <= max_height;
     }
+};
+
+struct CssDeclaration {
+    enum Property { size = 1, face, inset, color, first_indent };
+
+    int property, value;
+};
+
+struct StyleRule {
+    Condition condition;
+    CssDeclaration declaration;
 };
 
 struct Appearance {
@@ -91,6 +99,9 @@ struct Appearance {
     int color = -1, firstIndent = 0;
 
     std::vector<StyleRule> rules;
+
+    void validate_style() const;
+    Appearance resolved(Target target) const;
 
     bool active() const {
         return !rules.empty() || color != -1 || firstIndent || size || face || inset ||
@@ -179,6 +190,47 @@ struct Stylesheet {
 
     Stylesheet(std::initializer_list<Profile> p) : pages(p) {}
 };
+
+// Arena indices are local to one compilation. Node zero is the document root.
+using NodeId = unsigned;
+
+struct XmlNode {
+    NodeId parent = 0;
+    std::vector<NodeId> children;
+    std::string tag, text;
+    std::vector<std::pair<std::string, std::string>> attributes;
+    bool inline_element = false;
+    Appearance css;
+};
+
+// Reading order can differ from arena order, e.g. inline descendants.
+// Ordinary lines read their text from the node. Raw syntax and expanded
+// inline spans carry a separate payload. Prefixes encode block metadata.
+struct FlowLine {
+    NodeId node = 0;
+    std::string prefix;
+    std::optional<std::string> payload;
+
+    const std::string& content(const std::vector<XmlNode>& nodes) const {
+        return payload ? *payload : nodes.at(node).text;
+    }
+};
+
+struct DocumentIR {
+    std::vector<XmlNode> nodes;
+    std::vector<FlowLine> flow;
+    std::vector<Profile> profiles;
+};
+
+DocumentIR compile_ir(std::string markdown,
+                      const std::string& script = {},
+                      const Stylesheet& styles = {},
+                      const std::vector<PackageSource>& packages = {});
+Document lower_ir(const DocumentIR& ir,
+                  const std::filesystem::path& root = {},
+                  const std::vector<std::filesystem::path>& fonts = {},
+                  const std::vector<std::filesystem::path>& bold_fonts = {},
+                  const std::vector<std::filesystem::path>& italic_fonts = {});
 
 Stylesheet compile_styles(const std::filesystem::path& path);
 Document compile(std::string markdown,

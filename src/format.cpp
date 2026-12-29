@@ -85,6 +85,29 @@ bool extended(const Document& d) {
     return false;
 }
 
+void Appearance::validate_style() const {
+    const auto& a = *this;
+    for (const auto& r : a.rules) {
+        const int v = r.declaration.value;
+        const bool valid =
+            (r.declaration.property == CssDeclaration::size && v >= 6 && v <= 72) ||
+            (r.declaration.property == CssDeclaration::face && v >= 1 && v <= 3) ||
+            (r.declaration.property == CssDeclaration::inset && v >= 0 && v <= 256) ||
+            (r.declaration.property == CssDeclaration::color && v >= 0 && v <= 0xffffff) ||
+            (r.declaration.property == CssDeclaration::first_indent && v >= 0 && v <= 100);
+        if (!valid || r.condition.min_width < 0 || r.condition.min_width > r.condition.max_width ||
+            r.condition.max_width > 20000 || r.condition.min_height < 0 ||
+            r.condition.min_height > r.condition.max_height || r.condition.max_height > 20000) {
+            throw std::runtime_error("invalid conditional style");
+        }
+    }
+    if (a.firstIndent < 0 || a.firstIndent > 100 || a.color < -1 || a.color > 0xffffff ||
+        (a.size && (a.size < 6 || a.size > 72)) || a.face < 0 || a.face > 3 || a.inset < 0 ||
+        a.inset > 256 || a.spans.size() > 65536) {
+        throw std::runtime_error("invalid block style");
+    }
+}
+
 void validate(const Document& d) {
     if (d.blocks.empty() || d.blocks.size() > 100000 || d.profiles.size() > 256) {
         throw std::runtime_error("invalid block or profile count");
@@ -150,23 +173,7 @@ void validate(const Document& d) {
              b.role == Role::tableRow || b.role == Role::figure || c.style == NodeStyle::drawing)) {
             throw std::runtime_error("conditional styles require a text block");
         }
-        for (const auto& r : a.rules) {
-            const int v = r.value;
-            const bool valid = (r.property == StyleRule::size && v >= 6 && v <= 72) ||
-                               (r.property == StyleRule::face && v >= 1 && v <= 3) ||
-                               (r.property == StyleRule::inset && v >= 0 && v <= 256) ||
-                               (r.property == StyleRule::color && v >= 0 && v <= 0xffffff) ||
-                               (r.property == StyleRule::first_indent && v >= 0 && v <= 100);
-            if (!valid || r.min_width < 0 || r.min_width > r.max_width || r.max_width > 20000 ||
-                r.min_height < 0 || r.min_height > r.max_height || r.max_height > 20000) {
-                throw std::runtime_error("invalid conditional style");
-            }
-        }
-        if (a.firstIndent < 0 || a.firstIndent > 100 || a.color < -1 || a.color > 0xffffff ||
-            (a.size && (a.size < 6 || a.size > 72)) || a.face < 0 || a.face > 3 || a.inset < 0 ||
-            a.inset > 256 || a.spans.size() > 65536) {
-            throw std::runtime_error("invalid block style");
-        }
+        a.validate_style();
         int prev = 0;
         for (auto span : a.spans) {
             if (span.start < prev || span.end <= span.start || span.end > int(b.text.size()) ||
@@ -476,13 +483,13 @@ std::string encode(const Document& d) {
         if (version >= 14) {
             put(static_cast<unsigned>(b.appearance.rules.size()));
             for (const auto& r : b.appearance.rules) {
-                put(r.min_width);
-                put(r.max_width);
-                put(r.min_height);
-                put(r.max_height);
-                put(r.property);
-                put(r.value >> 16);
-                put(r.value & 65535);
+                put(r.condition.min_width);
+                put(r.condition.max_width);
+                put(r.condition.min_height);
+                put(r.condition.max_height);
+                put(r.declaration.property);
+                put(r.declaration.value >> 16);
+                put(r.declaration.value & 65535);
             }
         }
         if (b.role == Role::figure) {
@@ -695,13 +702,13 @@ class DocumentReader {
                     throw std::runtime_error("too many style rules");
                 }
                 while (count-- > 0) {
-                    StyleRule r{get(), get(), get(), get(), get(), 0};
+                    StyleRule r{{get(), get(), get(), get()}, {get(), 0}};
                     const int hi = get();
                     const int lo = get();
                     if (hi > 255 || lo > 65535) {
                         throw std::runtime_error("invalid style value");
                     }
-                    r.value = hi * 65536 + lo;
+                    r.declaration.value = hi * 65536 + lo;
                     block.appearance.rules.push_back(r);
                 }
             }

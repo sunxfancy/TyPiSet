@@ -135,7 +135,7 @@ TEST_CASE("cascade: a serialized document reflows at inclusive media boundaries"
     CHECK(layout(doc, {361, 600}).pages.at(0).at(2).size == 12);
     CHECK(encode(doc) == bytes);
     auto bad = doc;
-    bad.blocks.at(1).appearance.rules.at(0).min_width = 20001;
+    bad.blocks.at(1).appearance.rules.at(0).condition.min_width = 20001;
     bool failed = false;
     try {
         encode(bad);
@@ -216,4 +216,71 @@ TEST_CASE("cascade: XML validation precedes style hooks and malformed records fa
         }
         CHECK(rejected);
     }
+}
+
+TEST_CASE("IR: ordered XML nodes, typed CSS and reusable compilation") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(section {color:navy;}
+        #intro > note > p {font-size:14pt;}
+        @media (max-width:360pt){note p {color:red;}}
+        term {font-style:italic;})";
+    const std::string input =
+        "## Intro {#intro}\n<note class='box'>\nFirst.\n\nA <term>word</term>.\n</note>";
+    auto ir = compile_ir(input, "", sheet);
+    const auto section = ir.nodes.at(0).children.at(0);
+    CHECK(ir.nodes.at(section).tag == "section");
+    const auto note = ir.nodes.at(section).children.at(1);
+    CHECK(ir.nodes.at(note).attributes.at(0).first == "class");
+    CHECK(ir.nodes.at(note).attributes.at(0).second == "box");
+    const auto first = ir.nodes.at(note).children.at(0);
+    const auto second = ir.nodes.at(note).children.at(1);
+    const auto term = ir.nodes.at(second).children.at(0);
+    CHECK(ir.nodes.at(term).inline_element);
+    CHECK(ir.nodes.at(term).text == "word");
+    CHECK(ir.nodes.at(term).css.face == 3);
+    auto& p = ir.nodes.at(first);
+    CHECK(p.parent == note);
+    CHECK(p.css.size == 14);
+    CHECK(p.css.resolved({360, 600}).color == 0xff0000);
+    CHECK(p.css.resolved({361, 600}).color == 128);
+    CHECK(encode(lower_ir(ir)) == encode(compile(input, "", sheet)));
+    p.text = "Revised.";
+    p.css.rules.at(0).condition.max_width = 320;
+    auto doc = decode(encode(lower_ir(ir)));
+    CHECK(doc.blocks.at(1).text == "Revised.");
+    CHECK(doc.blocks.at(1).appearance.resolved({360, 600}).color == 128);
+    CHECK(doc.blocks.at(1).appearance.resolved({320, 600}).color == 0xff0000);
+    CHECK(doc.blocks.at(2).appearance.spans.at(0).face == 3);
+}
+
+TEST_CASE("IR: invalid ownership, tree edges and style data are rejected") {
+    using namespace typiset;
+    const auto ir = compile_ir("Plain text.");
+    CHECK(ir.nodes.at(1).tag == "p");
+    CHECK(ir.flow.at(0).node == 1);
+    CHECK(!ir.flow.at(0).payload.has_value());
+    auto rejected = [](const DocumentIR& candidate) {
+        try {
+            lower_ir(candidate);
+        } catch (const std::runtime_error&) {
+            return true;
+        }
+        return false;
+    };
+    auto bad = ir;
+    bad.nodes.at(0).children.push_back(1);
+    CHECK(rejected(bad));
+    bad = ir;
+    bad.nodes.at(1).parent = 1;
+    CHECK(rejected(bad));
+    bad = ir;
+    bad.flow.at(0).node = 999;
+    CHECK(rejected(bad));
+    bad = ir;
+    bad.nodes.at(0).css.rules.push_back({{400, 300, 0, 20000}, {CssDeclaration::size, 8}});
+    CHECK(rejected(bad));
+    bad = ir;
+    bad.nodes.at(1).text = "extra\nline";
+    CHECK(rejected(bad));
 }

@@ -3,7 +3,7 @@ import {readTag, inlineTags} from './grammar.mjs';
 import {cite} from '../packages/citations.mjs';
 import {smartRefs} from '../packages/refs.mjs';
 
-import {compute, rules, marker} from './cascade.mjs';
+import {compute, rules, styleFields} from './cascade.mjs';
 export {style} from './cascade.mjs';
 
 function check(ok,msg){if(!ok)throw Error(msg);}
@@ -57,17 +57,24 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     if(!text.startsWith('|'))table=false;
     if(text.startsWith('|')&&text.endsWith('|')){
-      if(!table)add(parent,'table').rawBlock=true;
-      table=true;rows.push({raw:text});para=null;continue;
+      if(!table) {
+        table=add(parent,'table');
+        table.rawBlock=true;
+      }
+      rows.push({raw:text,owner:table});para=null;continue;
     }
-    if(text.startsWith('!['))add(parent,'figure').rawBlock=true;
+    if(text.startsWith('![')){
+      const owner=add(parent,'figure',{},text);
+      owner.rawBlock=true;
+      rows.push({raw:text,owner});para=null;continue;
+    }
     const bib=/^@ref (\S+) (.+)$/.exec(text);
     if(bib){
       if(article&&/^[\w:.-]{1,92}$/.test(bib[1]))destinations.add('bib:'+bib[1]);
       const n=add(root,'reference',{ref:bib[1],id:bib[1]},bib[2]);
       rows.push({n,at,prefix:'@ref '+bib[1]+' '});para=null;continue;
     }
-    if(!text.trim()||/^@(article|page|ref|cite-style)\b/.test(text)||/^!\[/.test(text)){
+    if(!text.trim()||/^@(article|page|ref|cite-style)\b/.test(text)){
       rows.push({raw:text});para=null;continue;
     }
     const start=text.search(/\S/);
@@ -127,8 +134,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   }
   check(!stack.length,'line '+stack.at(-1)?.line+': unclosed XML element '+stack.at(-1)?.tag);
   // Construct and validate inline children before any style hook can run.
-  const emit = rows.map(({raw,n,prefix='',at,packageNode})=>{
-    if(raw!==undefined)return ()=>raw;
+  const emit = rows.map(({raw,n,owner,prefix='',at,packageNode})=>{
+    if(raw!==undefined)return ()=>[owner?.nodeId??0,'',raw];
     const spans=[];
     function render(id,value,tag='ref',args='',key=id) {
       if(!id && args && Object.hasOwn(args,'id')) {
@@ -179,16 +186,20 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         const shown=value&&f&&(f!==n.style.face||explicit)?'\x02'+f+value+'\x03':value;
         return key&&destinations.has(key)?'\x04'+key+'\x05'+shown+'\x06':shown;
       });
-      return marker(n)+prefix+(n.target||'')+content;
+      return [n.nodeId,prefix+(n.target||''),content];
     };
   });
   const list=rules(css);
+  const nodes=[];
   function apply(n) {
     compute(n,list);
+    n.nodeId=nodes.length;
+    nodes.push([n.parent?.nodeId ?? 0,n.tag,n.text,+n.inline,
+                Object.entries(n.attrs).flat(),styleFields(n)]);
     if(n.rawBlock && n.pending.length)
       throw Error('Conditional styles unsupported on raw '+n.tag);
     for(const child of n.children)apply(child);
   }
   apply(root);
-  return emit.map(line=>line()).join('\n');
+  return [nodes,emit.map(line=>line())];
 }

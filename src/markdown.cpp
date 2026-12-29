@@ -47,60 +47,19 @@ std::string_view trim(std::string_view text) {
 }
 
 struct SourceLines {
-    std::string_view rest;
+    const DocumentIR& ir;
     size_t number = 0;
 
     bool next(std::string& line) {
-        if (rest.empty()) {
+        if (number == ir.flow.size()) {
             return false;
         }
-        if (++number > 200000) {
-            throw std::runtime_error("too many expanded lines");
-        }
-        const auto end = rest.find('\n');
-        line.assign(rest.substr(0, end));
-        rest.remove_prefix(end == rest.npos ? rest.size() : end + 1);
+        const auto& entry = ir.flow[number++];
+        line = entry.prefix;
+        line += entry.content(ir.nodes);
         return true;
     }
 };
-
-Appearance take_appearance(std::string& line) {
-    Appearance look;
-    if (line.starts_with('\x1d')) {
-        auto end = line.find('\t');
-        if (end == line.npos) {
-            throw std::runtime_error("missing style terminator");
-        }
-        auto record = std::string_view(line).substr(1, end - 1);
-        auto split = record.find(';');
-        integers(record.substr(0, split),
-                 "invalid style",
-                 look.size,
-                 look.face,
-                 look.inset,
-                 look.color,
-                 look.firstIndent);
-        while (split != record.npos) {
-            if (look.rules.size() >= 256) {
-                throw std::runtime_error("too many style rules");
-            }
-            record.remove_prefix(split + 1);
-            split = record.find(';');
-            StyleRule r{};
-            integers(record.substr(0, split),
-                     "invalid style rule",
-                     r.min_width,
-                     r.max_width,
-                     r.min_height,
-                     r.max_height,
-                     r.property,
-                     r.value);
-            look.rules.push_back(r);
-        }
-        line.erase(0, end + 1);
-    }
-    return look;
-}
 
 void read_separator(SourceLines& lines, size_t columns) {
     std::string raw;
@@ -318,8 +277,8 @@ Profile parse_page(std::string_view line) {
 }
 } // namespace
 
-Document parse_markdown(const std::string& markdown, const std::filesystem::path& root) {
-    SourceLines lines{markdown};
+Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root) {
+    SourceLines lines{ir};
     std::string line;
     Document doc;
     bool paragraph = false;
@@ -330,7 +289,7 @@ Document parse_markdown(const std::string& markdown, const std::filesystem::path
     size_t remaining = 8 * 1024 * 1024;
     try {
         while (lines.next(line)) {
-            const auto look = take_appearance(line);
+            const auto& look = ir.nodes.at(ir.flow[lines.number - 1].node).css;
             if (!line.starts_with('\x1e')) {
                 std::ranges::replace(line, '\t', ' ');
                 const auto structural = trim(line);

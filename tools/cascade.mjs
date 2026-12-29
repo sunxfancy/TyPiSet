@@ -209,11 +209,10 @@ export function compute(n,list) {
   n.pending = pending;
 }
 
-export function marker(n) {
+export function styleFields(n) {
   const {face=0,size=0,inset=0,color=-1,firstIndent=0} = n.style;
-  if (!(size || face || inset || color !== -1 || firstIndent || n.pending.length)) return '';
-  const fields = [[size,face,inset,color,firstIndent].join(' ')];
+  const fields = [size,face,inset,color,firstIndent];
   for (const {bounds,key,value} of n.pending)
-    fields.push([...bounds,properties.indexOf(key),value].join(' '));
-  return '\x1d' + fields.join(';') + '\t';
+    fields.push(...bounds,properties.indexOf(key),value);
+  return fields;
 }
