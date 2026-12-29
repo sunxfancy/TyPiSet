@@ -17,6 +17,7 @@ add_executable(typiset_tests
   tests/conference_stage.cpp
   tests/grid_stage.cpp
   tests/cache_stage.cpp
+  tests/session_stage.cpp
   tests/native_syntax.cpp
 )
 target_link_libraries(typiset_tests PRIVATE typiset_compiler zeroerr harfbuzz)

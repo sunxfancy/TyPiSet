@@ -1,3 +1,5 @@
+#include <typiset/article_session.hpp>
+#include <map>
 #include "boxes.hpp"
 #include "line_break.hpp"
 #include "shaping.hpp"
@@ -801,7 +803,58 @@ static size_t author_row(const Document& doc,
     return end;
 }
 
-Layout typeset(const Document& doc, Profile profile) {
+namespace {
+bool is_paragraph(const Block& block) {
+    return block.level == 0 && block.role == Role::normal && block.component.command.empty() &&
+           block.component.style == NodeStyle::text && block.image.rgb.empty() &&
+           !block.component.panelCount;
+}
+
+struct MeasuredParagraph {
+    std::vector<flow::Box> lines;
+    size_t bytes;
+};
+
+struct Measurements {
+    size_t budget, retained = 0, reused = 0;
+    std::optional<Target> target;
+    std::map<size_t, MeasuredParagraph> entries;
+
+    void erase(size_t index) {
+        if (auto it = entries.find(index); it != entries.end()) {
+            retained -= it->second.bytes;
+            entries.erase(it);
+        }
+    }
+
+    void remember(size_t index, const std::vector<flow::Box>& rows) {
+        // Count logical payload including shaped runs, outlines and links.
+        size_t bytes = sizeof(MeasuredParagraph) + sizeof(flow::Box) * rows.size();
+        for (const auto& row : rows) {
+            if (!row.children.empty()) {
+                return;
+            }
+            const auto& l = row.line;
+            bytes += l.text.size() + l.anchor.size() + l.headingText.size() + l.image.rgb.size();
+            for (const auto& run : l.runs) {
+                bytes += sizeof(Run) + run.content.size();
+            }
+            for (const auto& link : l.links) {
+                bytes += sizeof(LinkArea) + link.target.size();
+            }
+            if (bytes > budget - retained) {
+                return;
+            }
+        }
+        if (bytes <= budget - retained &&
+            entries.emplace(index, MeasuredParagraph{rows, bytes}).second) {
+            retained += bytes;
+        }
+    }
+};
+} // namespace
+
+static Layout compose_article(const Document& doc, Profile profile, Measurements* cache) {
     // A paper has one title. Its resolved settings govern the entire page sequence.
     const auto title = doc.article && !doc.blocks.empty()
                            ? doc.blocks.front().appearance.resolved(profile.target)
@@ -874,13 +927,27 @@ Layout typeset(const Document& doc, Profile profile) {
             index += block.component.panelCount - 1;
             continue;
         }
-        auto rows = block_boxes(block,
-                                front ? page.content_width : page.column_width,
-                                page.profile.size,
-                                page.available_height,
-                                index + 1 == doc.blocks.size() ||
-                                    doc.blocks[index + 1].role != Role::tableRow,
-                                doc.fonts);
+        auto measure = [&] {
+            const bool memoize = cache && cache->budget && is_paragraph(block);
+            if (memoize) {
+                if (auto hit = cache->entries.find(index); hit != cache->entries.end()) {
+                    ++cache->reused;
+                    return hit->second.lines;
+                }
+            }
+            auto rows = block_boxes(block,
+                                    front ? page.content_width : page.column_width,
+                                    page.profile.size,
+                                    page.available_height,
+                                    index + 1 == doc.blocks.size() ||
+                                        doc.blocks[index + 1].role != Role::tableRow,
+                                    doc.fonts);
+            if (memoize) {
+                cache->remember(index, rows);
+            }
+            return rows;
+        };
+        auto rows = measure();
         if (doc.article && block.level >= 2 && !rows.empty()) {
             auto& first = rows.front();
             auto& line = first.children.empty() ? first.line : first.children.front();
@@ -934,5 +1001,63 @@ Layout typeset(const Document& doc, Profile profile) {
         add_page_numbers(result, profile);
     }
     return result;
+}
+
+Layout typeset(const Document& doc, Profile profile) {
+    return compose_article(doc, profile, nullptr);
+}
+
+struct ArticleSession::Impl {
+    Document article;
+    Measurements cache;
+};
+
+ArticleSession::ArticleSession(Document article, size_t budget) : impl(std::make_unique<Impl>()) {
+    validate(article);
+    if (!article.article) {
+        throw std::invalid_argument("expected compiled article");
+    }
+    impl->article = std::move(article);
+    impl->cache.budget = budget;
+}
+
+ArticleSession::~ArticleSession() = default;
+ArticleSession::ArticleSession(ArticleSession&&) noexcept = default;
+ArticleSession& ArticleSession::operator=(ArticleSession&&) noexcept = default;
+
+const Document& ArticleSession::document() const {
+    return impl->article;
+}
+
+void ArticleSession::replace_paragraph(size_t index, Block paragraph) {
+    auto& block = impl->article.blocks.at(index);
+    if (!is_paragraph(block) || !is_paragraph(paragraph) ||
+        block.component.anchor != paragraph.component.anchor) {
+        throw std::invalid_argument("expected a paragraph with unchanged anchor");
+    }
+    std::swap(block, paragraph);
+    try {
+        validate(impl->article);
+    } catch (...) {
+        std::swap(block, paragraph);
+        throw;
+    }
+    impl->cache.erase(index);
+}
+
+Layout ArticleSession::reflow(Target target) {
+    auto& cache = impl->cache;
+    const auto profile = resolve(impl->article, target);
+    if (cache.target != target) {
+        cache.entries.clear();
+        cache.retained = 0;
+        cache.target = target;
+    }
+    cache.reused = 0;
+    return compose_article(impl->article, profile, &cache);
+}
+
+size_t ArticleSession::reused_paragraphs() const {
+    return impl->cache.reused;
 }
 } // namespace typiset
