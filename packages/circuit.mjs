@@ -6,11 +6,14 @@ export default {
       const rows=body.trim().split(/\n+/).map(s=>s.split('--').map(x=>x.trim()));
       const main=rows.shift(), nets=new Map(), parts=new Set(), d=[];
       function component(s){
-        const m=/^([RCL]\d*)\s+(.+)$/.exec(s);
-        if(!m)throw Error('Expected R1 10k, C1 100nF or L1 1mH');
+        const reverse=/^reverse\s+/.test(s);
+        const label=s.replace(/^reverse\s+/,'');
+        const m=/^([RCLVD]\d*)\s+(.+)$/.exec(label);
+        if(!m)throw Error('Expected R1 10k, C1 100nF, L1 1mH, V1 5V or D1 Si');
+        if(reverse && !/^[VD]/.test(m[1]))throw Error('Only V and D support reverse');
         if(m[1].length>1&&parts.has(m[1]))throw Error('Duplicate component '+m[1]);
         parts.add(m[1]);
-        return {type:m[1][0],label:s};
+        return {type:m[1][0],label,reverse};
       }
       if(main.length<3||main.length%2!==1)throw Error('Expected IN -- R1 10k -- OUT');
       if(main.at(-1)==='GND'){
@@ -38,10 +41,26 @@ export default {
         const vertical=a===c, mid=Math.round(vertical?(b+e)/2:(a+c)/2);
         const point=(p,q)=>vertical?[a+q,mid+p]:[mid+p,b+q];
         const stroke=(p,q,r,s)=>line(...point(p,q),...point(r,s));
-        const half=part.type==='C'?3:18;
+        const half={C:3,R:18,L:18,D:9,V:14}[part.type];
+        const dir=part.reverse?-1:1;
         line(a,b,...point(-half,0));line(...point(half,0),c,e);
         if(part.type==='C'){
           for(const p of [-3,3])stroke(p,-10,p,10);
+        }else if(part.type==='D'){
+          const cathode=dir*half;
+          stroke(-cathode,-10,-cathode,10);
+          for(const q of [-10,10])stroke(-cathode,q,cathode,0);
+          stroke(cathode,-10,cathode,10);
+        }else if(part.type==='V'){
+          const ring=[[14,0],[13,5],[10,10],[5,13],[0,14],[-5,13],[-10,10],[-13,5],
+                      [-14,0],[-13,-5],[-10,-10],[-5,-13],[0,-14],[5,-13],[10,-10],[13,-5]];
+          ring.forEach((p,i)=>stroke(...p,...ring[(i+1)%ring.length]));
+          // Keep the minus horizontal even when the source is on a shunt.
+          for(const sign of [1,-1]){
+            const [u,v]=point(-6*sign*dir,0);
+            line(u-4,v,u+4,v);
+            if(sign===1)line(u,v-4,u,v+4);
+          }
         }else if(part.type==='R'){
           for(const q of [-5,5])stroke(-18,q,18,q);
           for(const p of [-18,18])stroke(p,-5,p,5);
@@ -50,8 +69,8 @@ export default {
             stroke(i,0,i+2,-6);stroke(i+2,-6,i+7,-6);stroke(i+7,-6,i+9,0);
           }
         }
-        d.push(vertical?['text',a-33,mid,46,part.label]:
-                        ['text',mid,b-15,c-a-4,part.label]);
+        d.push(vertical?['text',a-37,mid,38,part.label]:
+                        ['text',mid,b-(part.type==='V'?20:17),c-a-4,part.label]);
       }
       rail.forEach((net,i)=>{
         const start=x(net.slot), end=x(net.slot+Math.max(0,net.branches.length-1));
@@ -64,7 +83,7 @@ export default {
           for(let k=0;k<3;k++)line(u-11+k*4,130+k*4,u+11-k*4,130+k*4);
           d.push(['fill',u-2,y-2,u+2,y+2]);
         });
-        d.push(['fill',start-2,y-2,start+2,y+2]);
+        if(!net.branches.length)d.push(['fill',start-2,y-2,start+2,y+2]);
       });
       return [n.heading(reference+(title?'. '+title:'')),n.drawing(400,rows.length?148:64,d)];
     }

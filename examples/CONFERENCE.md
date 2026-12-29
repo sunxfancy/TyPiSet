@@ -448,3 +448,7 @@ Import `sequence` and use `@sequence`. Write `Client => Server: fetch` to open a
 ### Gantt milestones
 
 Import `gantt` and write one row per task under `@gantt`. Optionally start with `start 2025-12-30`. Use `Analysis: 2d`, `Audit: 1d at 2025-12-30` and `Freeze: milestone after Analysis, Audit`. A diamond consumes no time. Explicit `after` dependencies draw arrows and start the successor when the last prerequisite finishes. An unscheduled row follows the previous row without an arrow. Dates use calendar days. Cross-year plots show years above dates. Use up to 14 rows over 3660 days. See [a revision schedule](release-plan.md).
+
+### Voltage sources and diodes
+
+Import `circuit` and write `IN -- D1 Si -- OUT` under `@circuit`. A diode's cathode bar faces the second node. For `IN -- V1 5V -- GND` the positive terminal faces the first node. Prefix either component with `reverse` to swap its terminals on the rail or a grounded branch. Use distinct numbered identifiers across the diagram. These symbols describe connectivity and orientation only. See [circuit polarity](polarity.md).

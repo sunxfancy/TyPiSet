@@ -450,6 +450,29 @@ TEST_CASE("algorithm indentation and branching flow") {
     CHECK(rejects([] { compile("@import flow\n@flow\n  A -> "); }));
 }
 
+TEST_CASE("directed circuit components use node order and unique junction marks") {
+    auto circuit = [](const std::string& rows) {
+        return compile("@import circuit\n@circuit\n  " + rows);
+    };
+    auto d = circuit("A -- D1 Si -- B\n  A -- V1 5V -- GND\n  B -- reverse D2 Si -- GND");
+    const auto& ops = d.blocks.at(1).text;
+    CHECK(ops.find("line 220 36 220 56") != std::string::npos);
+    CHECK(ops.find("line 58 78 58 86") != std::string::npos);
+    CHECK(ops.find("line 354 79 374 79") != std::string::npos);
+    CHECK(ops.find("fill 56 44 60 48") == ops.rfind("fill 56 44 60 48"));
+    CHECK(ops.find("fill 56 44 60 48") != std::string::npos);
+    auto bytes = encode(d);
+    CHECK(encode(decode(bytes)) == bytes);
+    auto rev = circuit("A -- reverse V1 5V -- B\n  A -- D1 Si -- GND");
+    CHECK(rev.blocks.at(1).text.find("line 217 42 217 50") != std::string::npos);
+    CHECK(rev.blocks.at(1).text.find("line 48 97 68 97") != std::string::npos);
+    CHECK(circuit("A -- reverse D1 Si -- B").blocks.at(1).text.find("line 202 36 202 56") !=
+          std::string::npos);
+    CHECK(rejects([&] { circuit("A -- reverse R1 10 -- B"); }));
+    CHECK(rejects([&] { circuit("A -- D1 Si -- B\n  B -- reverse D1 Ge -- GND"); }));
+    CHECK(rejects([&] { circuit("A -- V1 -- GND"); }));
+}
+
 TEST_CASE("circuit rail, shunts and component diagnostics") {
     auto d = compile("@import circuit\n@circuit #filter Low pass\n  A -- L1 1mH "
                      "-- B -- R1 1k -- C\n  C -- C1 1nF -- GND");
