@@ -1,3 +1,4 @@
+#include <fstream>
 #include <typiset/typiset.hpp>
 #include <zeroerr/assert.h>
 #include <zeroerr/unittest.h>
@@ -99,4 +100,120 @@ TEST_CASE("grammar: malformed nested structures fail before layout") {
         tags += "<note>\n";
     }
     CHECK(fails(tags, "XML nesting too deep"));
+}
+
+TEST_CASE("cascade: a serialized document reflows at inclusive media boundaries") {
+    using namespace typiset;
+    const auto file = std::filesystem::path("test-cascade.scss");
+    std::ofstream(file) << R"(
+        $limit: 360pt;
+        section { color: navy; }
+        p { font-size: 12pt; }
+        @media (max-width: $limit) {
+          #intro > p:nth-of-type(2) { font-size: 10pt; color: red; }
+          p { font-size: 11pt; }
+        }
+        @media (min-height: 600pt) and (max-width: 360pt) {
+          p { text-indent: 8pt; }
+        }
+    )";
+    auto sheet = compile_styles(file);
+    std::filesystem::remove(file);
+    auto bytes = encode(compile("## Introduction {#intro}\nFirst.\n\nSecond.", "", sheet));
+    CHECK(bytes[4] == 14);
+    const auto doc = decode(bytes);
+    const auto wide = layout(doc, {361, 600});
+    const auto exact = layout(doc, {360, 600});
+    const auto small = layout(doc, {320, 599});
+    CHECK(wide.pages.at(0).at(2).size == 12);
+    CHECK(wide.pages.at(0).at(2).color == 128);
+    CHECK(exact.pages.at(0).at(1).size == 11);
+    CHECK(exact.pages.at(0).at(2).size == 10);
+    CHECK(exact.pages.at(0).at(2).color == 0xff0000);
+    CHECK(exact.pages.at(0).at(2).x == resolve(doc, {360, 600}).margin + 8);
+    CHECK(small.pages.at(0).at(2).x == resolve(doc, {320, 599}).margin);
+    CHECK(layout(doc, {361, 600}).pages.at(0).at(2).size == 12);
+    CHECK(encode(doc) == bytes);
+    auto bad = doc;
+    bad.blocks.at(1).appearance.rules.at(0).min_width = 20001;
+    bool failed = false;
+    try {
+        encode(bad);
+    } catch (const std::runtime_error&) {
+        failed = true;
+    }
+    CHECK(failed);
+}
+
+TEST_CASE("cascade: inheritance, quoted attributes, importance and source order") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(
+        [label="A, B > C"] { color: blue; }
+        @media (max-width: 360pt) { #outer {color:red !important;} }
+        p {font-size:11pt; font-size:14pt;}
+        p:nth-of-type(2) { color:green; }
+        @media (width: 360pt) {p {font-size:16pt !important;} }
+        #outer > p {font-size:13pt;}
+    )";
+    const auto doc =
+        decode(encode(compile("<note id='outer' label='A, B > C'>\nA\n\nB\n</note>", "", sheet)));
+    auto a = layout(doc, {360, 600});
+    CHECK(a.pages.at(0).at(0).color == 0xff0000);
+    CHECK(a.pages.at(0).at(1).color == 0x008000);
+    CHECK(a.pages.at(0).at(0).size == 16);
+    auto b = layout(doc, {361, 600});
+    CHECK(b.pages.at(0).at(0).color == 255);
+    CHECK(b.pages.at(0).at(0).size == 13);
+    for (const auto& invalid : {"@media (width: 42px) {p {color:red;}}",
+                                "@media (max-width:200pt) and (min-width:300pt){p{color:red;}}",
+                                "@media (height:500pt){p{typiset-js:paint;}}",
+                                "p, {color:red;}"}) {
+        sheet.css = invalid;
+        bool failed = false;
+        try {
+            compile("Hello", "", sheet);
+        } catch (const std::runtime_error&) {
+            failed = true;
+        }
+        CHECK(failed);
+    }
+}
+
+TEST_CASE("cascade: XML validation precedes style hooks and malformed records fail closed") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "document {typiset-js: missing;}";
+    for (const auto& bad :
+         {"Text <term>x</bad>", "<box>\nText\n</wrong>", "A <x id='n'>x</x> <x id='n'>y</x>"}) {
+        bool structural = false;
+        try {
+            compile(bad, "", sheet);
+        } catch (const std::runtime_error& e) {
+            structural =
+                std::string_view(e.what()).find("Missing style hook") == std::string_view::npos;
+        }
+        CHECK(structural);
+    }
+    sheet.css =
+        "p { font-size:10pt; font-size:12pt; } @media (max-width: 300pt){p{font-size:24pt;}}";
+    auto bytes = encode(compile("One two three four five six seven eight nine ten.", "", sheet));
+    const auto original = decode(bytes);
+    CHECK(original.blocks.at(0).appearance.size == 12);
+    const auto enlarged = layout(original, {300, 600});
+    auto plain = original;
+    plain.blocks.at(0).appearance.rules.clear();
+    CHECK(enlarged.pages.at(0).size() > layout(plain, {300, 600}).pages.at(0).size());
+    // One final rule without a raster or formula payload.
+    for (const size_t offset : {1, 12, 27, 31}) {
+        auto damaged = bytes;
+        damaged.at(bytes.size() - offset) = static_cast<char>(255);
+        bool rejected = false;
+        try {
+            decode(damaged);
+        } catch (const std::runtime_error&) {
+            rejected = true;
+        }
+        CHECK(rejected);
+    }
 }
