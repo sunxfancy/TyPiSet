@@ -1,6 +1,6 @@
 # Tyπ · TyPiSet
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [Package roadmap](ROADMAP.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [Package roadmap](ROADMAP.md) · [27 examples](examples/README.md)
 
 **Compile a paper once. Keep its print layout and reflow it for smaller screens.**
 

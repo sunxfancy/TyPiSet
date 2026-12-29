@@ -1,6 +1,6 @@
 # Tyπ · TyPiSet
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [逐包移植路线图](ROADMAP.zh-CN.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [逐包移植路线图](ROADMAP.zh-CN.md) · [27 篇示例](examples/README.zh-CN.md)
 
 **论文只编译一次。打印时沿用作者指定的版式，在小屏幕上按可用宽度重新排版。**
 
