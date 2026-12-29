@@ -66,6 +66,37 @@ LibSass evaluates variables, calculations, functions and mixins. Page rules requ
 
 Only resolved numbers enter the existing TYPS profile table. Reading and exporting need neither Node.js nor source styles.
 
+## Linked references and bibliography
+
+```sh
+typiset build examples/linked.md linked.typs --bib examples/references.bib --style examples/linked.scss
+typiset export linked.typs linked.pdf --target 595x842 --format pdf
+```
+
+```md
+@article
+@cite-style author-year
+# Notes
+## Introduction {#intro}
+[+@knuth1984] discusses literate programming. See [#a, #b, #c].
+
+@theorem #a
+  First claim.
+@theorem #b
+  Second claim.
+@theorem #c
+  Third claim.
+
+Return to [#intro] or consult [@knuth1984].
+```
+
+[Combined example](examples/linked.md) · [Grouped references](examples/refs.md) · [BibTeX data](examples/references.bib)
+
+- Section IDs and package anchors produce internal PDF destinations. TYPS v8 preserves link ranges and targets. Each visual line of a wrapped reference gets its own link rectangle after reflow. Older TYPS files remain readable. Use the matching reader for v8.
+- Grouped references deduplicate keys and sort numbers within each type. Three or more consecutive numbers under one prefix form a range. Both displayed endpoints are linked. Labels and joining words use English conventions.
+- In article mode repeat `--bib` for additional files. Import supports plain-text article, book and inproceedings entries with author, title and four-digit year. Only cited entries appear, in order of first use. Use unique ASCII keys of 1–92 letters, digits or characters from _ . : - . Reserve the bib: prefix for generated links. No TeX macro expansion or automatic author-year suffixes.
+- Numeric citations are the default. For author-year prose, place `@cite-style author-year` immediately after `@article`. Use `[@key]` for (Knuth, 1984) and `[+@key]` for Knuth (1984). The author-year style requires structured bibliography records. Inline styles such as `ref[target="knuth1984"]` remain available.
+
 ## Engineering diagrams and code
 
 ```md

@@ -4,7 +4,7 @@
 
 The reference links lead to CTAN. The order reflects reuse in papers and implementation dependencies, not a download ranking. Preserve TeX math syntax within the supported subset. Other features use TyPiSet DSLs and Sass. Names in planned rows are proposals.
 
-**Next milestone** · A link from a wrapped reference to a later figure must reach the same target after reflow. Preserve destination IDs and reference ranges through TYPS and resolve page coordinates in the reader. Reuse this for grouped references and citations.
+**Next milestone** · Figure sizing, captions and responsive panels. See the [linked paper](examples/linked.md) for the first navigation and citation release.
 
 Each row is one work item. Ship a minimal manuscript, negative parser cases, round-trip tests, both paper and narrow PDFs, reader equality and synchronized documentation. Verify Windows, macOS and Linux separately before marking portability complete. Keep old TYPS inputs readable. JS only runs at build time.
 
@@ -23,10 +23,10 @@ Each row is one work item. Ship a minimal manuscript, negative parser cases, rou
 
 | # | CTAN | TyPiSet | Today | Next acceptance test |
 |---|---|---|---|---|
-| 7 | [hyperref](https://ctan.org/pkg/hyperref) | links | Reference text only | Follow cross-page PDF links on both targets |
-| 8 | [cleveref](https://ctan.org/pkg/cleveref) | refs | Single named references | Group by type and compress consecutive numbers |
-| 9 | [biblatex](https://ctan.org/pkg/biblatex) | bibliography | Manual entries only | Read article, book and proceedings entries and flag duplicate keys |
-| 10 | [natbib](https://ctan.org/pkg/natbib) | citations | Numeric citations | Switch numeric and author-year styles, including textual citations |
+| 7 | [hyperref](https://ctan.org/pkg/hyperref) | links | Internal PDF jumps after reflow | Bookmarks and external links |
+| 8 | [cleveref](https://ctan.org/pkg/cleveref) | refs | Grouped and compressed ranges | Localized labels and conjunctions |
+| 9 | [biblatex](https://ctan.org/pkg/biblatex) | bibliography | Three BibTeX entry types | More entry types and sorting |
+| 10 | [natbib](https://ctan.org/pkg/natbib) | citations | Numeric, author-year and narrative citations | Disambiguate same author and year |
 
 ## 3 · Figures and tables
 

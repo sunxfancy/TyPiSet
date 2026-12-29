@@ -4,7 +4,7 @@
 
 包名链接指向 CTAN。优先级按论文写作中的复用价值和实现依赖安排，不代表下载量排名。数学公式延续已支持的 TeX 语法，其余能力采用 TyPiSet 的 DSL 和 Sass。规划中的模块名可调整。
 
-**下一个里程碑**　从跨行引用点击跳转到后文插图。编译时保留目标 ID 和引用区间，阅读器重排后再解析页面坐标。用同一套定位逻辑支撑组合引用和文献跳转。
+**下一个里程碑**　图像尺寸、题注与自适应子图。导航和文献管理首版见[综合示例](examples/linked.md)。
 
 每行作为一个独立工作项。交付时提供最小文稿、错误输入、序列化往返测试、宽窄两版 PDF、独立阅读器一致性验证和中英文文档。旧版 TYPS 应保持可读，JS 只在编译期运行。跨平台完成状态按 Windows、macOS 和 Linux 实测分别记录。
 
@@ -23,10 +23,10 @@
 
 | 序号 | CTAN | TyPiSet | 当前能力 | 下一步验收 |
 |---|---|---|---|---|
-| 7 | [hyperref](https://ctan.org/pkg/hyperref) | links | 已有引用文字 | 在两种页面尺寸点击跨页引用，跳到正确目标 |
-| 8 | [cleveref](https://ctan.org/pkg/cleveref) | refs | 单个具名引用 | 按目标类型合并并压缩连续编号 |
-| 9 | [biblatex](https://ctan.org/pkg/biblatex) | bibliography | 手工文献条目 | 导入 .bib 文章、图书和会议记录，诊断重复键 |
-| 10 | [natbib](https://ctan.org/pkg/natbib) | citations | 数字引用 | 同一数据切换作者年份与数字，支持叙述式引用 |
+| 7 | [hyperref](https://ctan.org/pkg/hyperref) | links | 重排后 PDF 内部跳转 | 书签和外部链接 |
+| 8 | [cleveref](https://ctan.org/pkg/cleveref) | refs | 组合引用与编号压缩 | 本地化标签和连接词 |
+| 9 | [biblatex](https://ctan.org/pkg/biblatex) | bibliography | 三类 BibTeX 条目 | 扩展条目与排序 |
+| 10 | [natbib](https://ctan.org/pkg/natbib) | citations | 数字、作者年份与叙述式引用 | 区分同作者同年份文献 |
 
 ## 3 · 插图与表格
 

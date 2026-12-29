@@ -66,6 +66,37 @@ LibSass 负责变量、运算、函数和混入。页面规则需要包含上述
 
 只有计算后的数值会写入现有的 TYPS 配置表。阅读和导出不依赖 Node.js 或源样式表。
 
+## 可跳转的引用与文献管理
+
+```sh
+typiset build examples/linked.md linked.typs --bib examples/references.bib --style examples/linked.scss
+typiset export linked.typs linked.pdf --target 595x842 --format pdf
+```
+
+```md
+@article
+@cite-style author-year
+# Notes
+## Introduction {#intro}
+[+@knuth1984] discusses literate programming. See [#a, #b, #c].
+
+@theorem #a
+  First claim.
+@theorem #b
+  Second claim.
+@theorem #c
+  Third claim.
+
+Return to [#intro] or consult [@knuth1984].
+```
+
+[综合案例](examples/linked.md) · [分组引用](examples/refs.md) · [BibTeX 数据](examples/references.bib)
+
+- 章节 ID 和包锚点可作为 PDF 内部跳转目标。TYPS v8 保存引用区间和目标，重排后为跨行引用逐行生成链接区域。可继续读取旧版文件，v8 需要新版阅读器。
+- 组合引用按类型分组、去重并按编号排序。同一前缀下连续三项以上合并成范围，两端分别可点击。复数和连接词采用英文规则。
+- 论文模式可重复使用 `--bib` 导入多份文件。支持纯文本 article、book、inproceedings，要求 author、title 和四位 year。仅列出实际引用的条目，按首次引用排序。文献键为 1 至 92 个 ASCII 字母、数字或下划线、点、冒号、短横线。请为自动生成的链接保留 bib: 前缀。暂不展开 TeX 宏，也不自动区分同作者同年份的 a、b 后缀。
+- 默认采用数字引用。正文使用作者年份制时，在 `@article` 紧接的下一行写 `@cite-style author-year`。用 `[@key]` 得到 (Knuth, 1984)，用 `[+@key]` 得到 Knuth (1984)。作者年份制需要结构化文献记录。可用 `ref[target="knuth1984"]` 等选择器调整样式。
+
 ## 工程图与代码清单
 
 ```md
