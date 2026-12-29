@@ -336,10 +336,10 @@ function declaration(k,v) {
 export function compute(n,list) {
   const style = {};
   // A DSL environment has no physical box of its own. Its immediate rows
-  // share the span unless a row explicitly opts out. Do not propagate to
+  // share span and float settings unless a row explicitly opts out. Do not propagate to
   // inline runs, document sections or unrelated following paragraphs.
   const inherits = key => byKey.get(key).inherit ||
-    (key==='columnSpan' && n.parent.packageGroup && !n.inline);
+    ((key==='columnSpan' || key==='floating') && n.parent.packageGroup && !n.inline);
   if (n.parent) {
     for (const [key,value] of Object.entries(n.parent.style))
       if (inherits(key)) style[key] = value;

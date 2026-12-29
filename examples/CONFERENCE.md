@@ -113,12 +113,12 @@ Use `Timing starts at the first sample.[^clock]` in a body paragraph. After a bl
 
 ## Floating figures and tables
 
-Set `float` on the image, drawing, first panel or table header. Values `top` and `bottom` place the object at the respective column edge with space reserved for footnotes. Use `auto` for source order with deferral when the object does not fit. The default `none` keeps source order. Adjacent package captions move with the object. Oversized tables retain row breaks and repeated headers. Deferral fills space with following prose only up to a legal break and never passes forced breaks, another float or a section heading.
+Set `float` on a DSL environment such as `figure`, `panels` or `table`. A declaration on the image, drawing, first panel or table header takes precedence, including `float: none`. Values `top` and `bottom` place the object at the respective column edge with space reserved for footnotes. Use `auto` for source order with deferral when the object does not fit. The default `none` keeps source order. Adjacent package captions move with the object. Oversized tables retain row breaks and repeated headers. Deferral fills space with following prose only up to a legal break and never passes forced breaks, another float or a section heading.
 
 ~~~scss
 @media (min-width: 595pt) {
-  figure > image { float: top; }
-  table > thead { float: bottom; }
+  figure { float: top; }
+  table { float: bottom; }
 }
 ~~~
 

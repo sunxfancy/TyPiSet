@@ -6,14 +6,15 @@
 TEST_CASE("floats: a short table and caption remain above the footnote and keep their anchor") {
     using namespace typiset;
     Stylesheet styles;
-    styles.css = R"(table > thead { float:bottom; }
-        @media (max-width:300pt) {table > thead {float:top;}})";
+    styles.css = R"(table#t { float:bottom; }
+        @media (max-width:300pt) {table#t {float:top;}}
+        @media (max-width:260pt) {table > thead {float:none;}})";
     auto doc =
         decode(encode(compile("@import tables\n@article\n# Test\nBefore[^n].\n\n@table #t Counts\n "
                               " Name|Rank\n  A|1\n\nAfter [#t].\n\n[^n]: Shared note.",
                               "",
                               styles)));
-    for (Target t : {Target{280, 540}, Target{420, 600}}) {
+    for (Target t : {Target{250, 540}, Target{280, 540}, Target{420, 600}}) {
         auto out = layout(doc, t);
         CHECK(out.pages.size() == 1);
         int before = 0, after = 0, caption = 0, header = 0, cell = 0, note = 0;
@@ -45,8 +46,11 @@ TEST_CASE("floats: a short table and caption remain above the footnote and keep 
         CHECK(after > before);
         if (t.width > 300) {
             CHECK(caption > after);
-        } else {
+        } else if (t.width > 260) {
             CHECK(cell < before);
+        } else {
+            CHECK(before < caption);
+            CHECK(cell < after);
         }
         CHECK(pdf(out).find("/Dest ") != std::string::npos);
     }
