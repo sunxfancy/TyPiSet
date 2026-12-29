@@ -222,6 +222,8 @@ std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
   return rows;
 }
 
+#include "grid.hpp"
+
 // Cells use the same paragraph and inline-math layout as the body.
 // The grid row stays together at a column boundary.
 Box grid_row(const Block &b, int width, int base, bool last) {
@@ -433,6 +435,21 @@ Layout typeset(const Document &doc, Profile p) {
     auto &b = doc.blocks[index];
     bool front =
         b.level == 1 || (b.role > Role::normal && b.role < Role::reference);
+    if (b.role == Role::tableHead && !b.component.command.empty()) {
+      size_t end = index + 1;
+      while (end < doc.blocks.size() &&
+             doc.blocks[end].role == Role::tableRow &&
+             doc.blocks[end].component.command == b.component.command)
+        ++end;
+      auto table =
+          advanced_grid(doc.blocks, index, end, width, base, bottom - m);
+      if (!b.component.anchor.empty())
+        table.front().children.front().anchor = b.component.anchor;
+      for (auto &group : table)
+        body.append(std::move(group));
+      index = end - 1;
+      continue;
+    }
     if (b.component.panelCount) {
       auto rows = panel_rows(doc, index, width, base, bottom - m);
       for (auto &row : rows)

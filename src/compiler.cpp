@@ -204,6 +204,11 @@ Document compile(std::string markdown, const std::string &script,
       else if (type == "drawing")
         meta.style = NodeStyle::drawing;
       else if (type == "thead" || type == "tr") {
+        const auto sep = b.text.find('\t');
+        if (sep == b.text.npos)
+          throw std::runtime_error("missing table metadata");
+        meta.grid = b.text.substr(0, sep);
+        b.text.erase(0, sep + 1);
         b.role = type == "thead" ? Role::tableHead : Role::tableRow;
       } else if (type == "image") {
         std::istringstream fields(b.text);

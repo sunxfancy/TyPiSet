@@ -11,10 +11,10 @@
     emphasis: (text,indent) => node('emphasis',text,indent),
     heading: text => node('heading',text),
     step: (text,indent=1) => node('step',text,indent),
-    row(cells,header=false) {
+    row(cells,header=false,grid='') {
       check(Array.isArray(cells)&&cells.length>=2&&cells.length<=16&&
         cells.every(c=>typeof c==='string'&&!c.includes('|')),'Invalid cells');
-      return node(header?'thead':'tr','|'+cells.join('|')+'|');
+      return {...node(header?'thead':'tr','|'+cells.join('|')+'|'),grid};
     },
     drawing(width,height,items) {
       check(Array.isArray(items)&&items.every(op=>Array.isArray(op)&&
@@ -203,6 +203,10 @@
         if(anchor&&nodes.some(item=>item?.type==='thead')){
           const rows=nodes.filter(item=>['thead','tr'].includes(item?.type))
             .map(item=>Object.freeze(item.text.slice(1,-1).split('|').map(v=>v.trim())));
+          for(let r=1;r<rows.length;r++){
+            const prev=rows[r-1];
+            rows[r]=Object.freeze(rows[r].map((value,c)=>value==='^'?prev[c]:value));
+          }
           tables.set(anchor,Object.freeze(rows));
         }
         for(const [index,item] of nodes.entries()){
@@ -210,6 +214,10 @@
             Number.isInteger(item.indent) && item.indent>=0 && item.indent<=8,'Invalid node '+index);
           const text=item.type==='equation'?'$$'+item.text+'$$':item.text;
           const fields=['\x1e'+item.type,cmd.id,index?'':anchor,item.indent];
+          if(item.type==='thead'||item.type==='tr'){
+            check(/^(?:rule|[0-9,*]*)$/.test(item.grid||''),'Invalid grid');
+            fields.push(item.grid||'');
+          }
           if(item.type==='image'){
             check(plain(item.path),'Expected image path');
             const p=item.panel;
