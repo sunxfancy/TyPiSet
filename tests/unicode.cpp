@@ -1,3 +1,4 @@
+#include "../src/grapheme.hpp"
 #include <typiset/typiset.hpp>
 #include <zeroerr/assert.h>
 #include <zeroerr/unittest.h>
@@ -97,3 +98,27 @@ TEST_CASE("CFF and complete grapheme fallback survive portable serialization") {
   CHECK(bold.pages.at(0).at(0).runs.at(0).font == 1);
 }
 #endif
+
+#ifdef TYPISET_CFF_FONTS
+TEST_CASE("CFF2 variable weights produce distinct static subsets") {
+  auto path = std::filesystem::path(TYPISET_CFF_FONTS) /
+              "SourceSerif4Variable-Roman.otf";
+  auto doc = compile("# Book\n\nBook", {}, {}, {}, {}, {path}, {path});
+  CHECK(doc.fonts.size() == 2);
+  CHECK(doc.fonts.at(0).data != doc.fonts.at(1).data);
+  auto result = layout(decode(encode(doc)), {320, 480});
+  CHECK(result.pages.at(0).at(0).runs.front().font == 1);
+  CHECK(result.pages.at(0).at(1).runs.front().font == 0);
+  CHECK(pdf(result).find("/FontFile2") != std::string::npos);
+}
+#endif
+
+TEST_CASE("fallback ranges preserve multi-codepoint graphemes and byte offsets") {
+  for(std::string group:{"e\u0323\u0301","क्\u200dष","각","👩🏽‍💻","🇨🇳","☀️","葛\U000E0100"}) {
+    auto ranges=grapheme_ranges("A"+group+"B");
+    CHECK(ranges.size()==3);
+    CHECK(ranges.at(1).first==1);
+    CHECK(ranges.at(1).second==1+group.size());
+  }
+  CHECK(grapheme_ranges("🇨🇳🇯🇵").size()==2);
+}
