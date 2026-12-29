@@ -378,3 +378,5 @@ Import `@import listings` and open a fenced listing with `:::code #mean [lines=2
 Use `[#mean]` for the listing, `[#mean:103]` for the numbered line or `[the update](#mean:103)` for custom text. Keep `ID:number` available for line anchors within the 96-character ID limit. Wrapped fragments share a single number. See [running mean](listing-lines.md).
 
 Add `highlight=103` or `highlight=102-103,105` inside the brackets to emphasize **displayed** line numbers. Ranges must be disjoint and lie within the excerpt. Both conference styles color these lines blue. Override `code.highlight { color: #773311; }` to change the color, including wrapped fragments.
+
+Use a `wide-` ID such as `:::code #wide-merge Merge two summaries` to span both columns on paper. Normal columns resume after the listing. Both templates try to keep each wrapped source line intact, the heading with the first two lines and the last two lines together. Groups taller than a column may split. See [merging summaries](wide-listing.md).

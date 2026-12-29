@@ -458,3 +458,35 @@ markdown;
         assert len(colored) > 3
         assert "".join("".join(colored).split()) == (
             "102//countincludesthenewobservation.103mean+=(sample-mean)/count;105}"), colored
+
+    # Exercise both column and page boundaries, including balanced last columns.
+    rows = "".join(f"    begin{i:03d} = process(sample, count, average, start, finish, end{i:03d});\n"
+                   for i in range(1, 81))
+    for venue in ("ieee", "acm"):
+        for wide in (False, True):
+            key = "wide-trace" if wide else "trace"
+            source.write_text(f"@import listings\n@article\n# Study\n\n:::code #{key} Test\n"
+                              + rows + ":::\n\nAfter.\n", encoding="utf8")
+            subprocess.run([cli, "build", source, book, "--style", mixed.with_name(venue + ".scss")],
+                           check=True)
+            for target in ("280x540", "612x792"):
+                with export(target, "long-listing.pdf") as doc:
+                    assert len(doc) > 1
+                    spanning = wide and target == "612x792"
+                    positions = {}
+                    for i, page in enumerate(doc):
+                        with export(target, "fragment.pdf", "--page", str(i + 1)) as one:
+                            assert page.get_pixmap().digest == one[0].get_pixmap().digest
+                        for x, y, _, _, word, *_ in page.get_text("words"):
+                            if word.startswith(("begin", "end", "Listing", "After.")):
+                                name = word.rstrip(");")
+                                assert name not in positions
+                                positions[name] = (i, x >= 306 and not spanning, y)
+                    for i in range(1, 81):
+                        first = positions[f"begin{i:03d}"]
+                        last = positions[f"end{i:03d}"]
+                        assert first[:2] == last[:2], (venue, target, i)
+                        assert (first[2] == last[2]) == spanning
+                    assert positions["Listing"][:2] == positions["begin001"][:2] == positions["begin002"][:2]
+                    assert positions["begin079"][:2] == positions["begin080"][:2]
+                    assert positions["After."] > positions["end080"]
