@@ -1,5 +1,7 @@
 """Inspect complete conference exports, including build-time review variants."""
 import sys
+import subprocess
+import tempfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -80,3 +82,22 @@ with fitz.open(path) as doc:
         assert abs(captions[0].y0-captions[1].y0) < 1
     if width == 612:
         assert any(w[0] >= 312 and w[1] > 180 for w in doc[0].get_text("words"))
+
+    # The direct reader must produce the same visible page, including floats and
+    # column notes. Out-of-page jumps and whole-document metadata are omitted.
+    cli, book = sys.argv[3:5]
+    with tempfile.TemporaryDirectory() as tmp:
+        extract = Path(tmp) / "page.pdf"
+        for i, expected in enumerate(doc):
+            subprocess.run([cli, "export", book, extract, "--target", sys.argv[2],
+                            "--format", "pdf", "--page", str(i+1)], check=True)
+            with fitz.open(extract) as single:
+                assert len(single) == 1
+                assert not single.metadata["author"] and not single.get_xml_metadata()
+                actual = single[0]
+                assert actual.get_text() == expected.get_text(), (book, i)
+                assert actual.get_pixmap().digest == expected.get_pixmap().digest, (book, i)
+                if ieee and actual.search_for("The timestamps"):
+                    ref = actual.search_for("write.[1]")[0]
+                    assert any(link["from"].intersects(ref) and link.get("page") == 0
+                               for link in actual.get_links())

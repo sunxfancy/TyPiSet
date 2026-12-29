@@ -144,7 +144,8 @@ foreach(paper IN ITEMS ieee acm)
       set_tests_properties(render_${file} PROPERTIES FIXTURES_REQUIRED ${stem} FIXTURES_SETUP ${file})
       if(Python3_Interpreter_FOUND)
         add_test(NAME check_${file} COMMAND "${Python3_EXECUTABLE}"
-          "${PROJECT_SOURCE_DIR}/tests/conference_pdf.py" "${file}.pdf" ${size})
+          "${PROJECT_SOURCE_DIR}/tests/conference_pdf.py" "${file}.pdf" ${size}
+          "$<TARGET_FILE:typiset>" "${stem}.typs")
         set_tests_properties(check_${file} PROPERTIES FIXTURES_REQUIRED ${file} SKIP_RETURN_CODE 77)
       endif()
     endforeach()
