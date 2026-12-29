@@ -250,6 +250,49 @@ TEST_CASE("Markdown column markers align values and reject malformed separators"
     }
 }
 
+TEST_CASE("aligned continuations share the axis and stay with the leading row") {
+    using namespace typiset;
+    auto doc = decode(encode(compile(R"(@import align
+@article
+# Study
+
+See \eqref{end}.
+
+@align
+  x &= a + b \notag
+  &= c \notag
+  #end &\leq d
+)")));
+    CHECK(doc.blocks.back().formulas.size() == 1);
+    CHECK(doc.blocks.back().formulas.front().number == 1);
+    for (int width : {200, 420}) {
+        auto result = layout(doc, {width, 360});
+        double axis = -1;
+        int rows = 0;
+        for (const auto& page : result.pages) {
+            for (const auto& line : page) {
+                if (line.runs.empty() || !line.runs.front().scale) {
+                    continue;
+                }
+                if (!rows) {
+                    axis = line.runs.at(1).offset;
+                } else {
+                    CHECK(line.runs.at(0).offset == axis);
+                }
+                ++rows;
+            }
+        }
+        CHECK(rows == 3);
+    }
+    bool rejected = false;
+    try {
+        compile("@import align\n@align\n  &= x");
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    CHECK(rejected);
+}
+
 TEST_CASE("Markdown figures: forward references share numbering with the figures package") {
     using namespace typiset;
     Stylesheet sheet;

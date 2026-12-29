@@ -276,7 +276,7 @@ export function expandDocument(markdown,css) {
           fields[2]=item.id;
         }
         if(item.type==='aligned'){
-          check(plain(item.left)&&Number.isInteger(item.number)&&item.number>=0&&(!item.id||item.number>0)&&item.number<=100000,'Invalid equation');
+          check((plain(item.left)||(!firstAligned&&item.left===''))&&Number.isInteger(item.number)&&item.number>=0&&(!item.id||item.number>0)&&item.number<=100000,'Invalid equation');
           fields[3]=firstAligned?1:0;
           firstAligned=false;
           equationNumber=Math.max(equationNumber,item.number);

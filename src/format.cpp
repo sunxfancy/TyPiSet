@@ -283,6 +283,7 @@ void validate(const Document& d) {
     size_t total = 0;
     size_t columns = 0;
     size_t pixels = 0;
+    bool inAlignment = false;
     size_t rule_count = 0;
     for (auto& b : d.blocks) {
         const auto& c = b.component;
@@ -380,12 +381,18 @@ void validate(const Document& d) {
                                 b.role != Role::tableRow && b.role != Role::figure)))) {
             throw std::runtime_error("invalid component");
         }
-        if (c.style == NodeStyle::aligned &&
-            (b.text != "\x01\x01" || b.formulas.size() != 2 || !b.formulas[0].display ||
-             !b.formulas[1].display || b.formulas[0].number ||
-             (!b.formulas[1].number && !c.anchor.empty()) || c.indent > 1 || !a.spans.empty())) {
-            throw std::runtime_error("invalid aligned equation");
+        if (c.style == NodeStyle::aligned) {
+            const bool continuation =
+                b.text == "\x01" && b.formulas.size() == 1 && inAlignment && !c.indent;
+            const bool pair = b.text == "\x01\x01" && b.formulas.size() == 2 &&
+                              b.formulas.front().display && !b.formulas.front().number;
+            if ((!continuation && !pair) || !b.formulas.back().display ||
+                (!b.formulas.back().number && !c.anchor.empty()) || c.indent > 1 ||
+                !a.spans.empty()) {
+                throw std::runtime_error("invalid aligned equation");
+            }
         }
+        inAlignment = c.style == NodeStyle::aligned;
         if (c.style == NodeStyle::code &&
             (b.role != Role::normal || !a.spans.empty() || !b.formulas.empty())) {
             throw std::runtime_error("invalid code block");

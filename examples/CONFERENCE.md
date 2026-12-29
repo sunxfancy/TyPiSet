@@ -94,6 +94,8 @@ In `@align`, the first top-level relation (such as `=`, `<`, `\leq` or `\approx`
 
 Append `\notag` or `\nonumber` to an intermediate row to omit its number without advancing the counter. An unnumbered row cannot carry a `#id`. If all rows are unnumbered, the full width is available for math. See [selective numbering](selected-equations.md).
 
+After a complete row, begin a continuation with `&=` or `&\leq` to reuse the alignment axis without printing the left side again. Put `\notag` on intermediate rows and a leading `#id` on the final step. See [continued derivation](continuation.md).
+
 Use a unique label inside a display equation. References in prose link to the equation, including forward references. Markdown tables and `@table` also link equation numbers in cells and repeated headers. A single-page export keeps jumps within that page.
 
 ~~~md

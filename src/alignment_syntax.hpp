@@ -110,8 +110,8 @@ inline Alignment split_aligned(View tex) {
     };
     Alignment result{
         trimmed(tex.substr(0, split)), trimmed(tex.substr(split + (axis != tex.npos))), numbered};
-    if (result.left.empty() || result.right.empty() || result.right == "=" || result.right == "<" ||
-        result.right == ">" ||
+    if ((result.left.empty() && axis == tex.npos) || result.right.empty() || result.right == "=" ||
+        result.right == "<" || result.right == ">" ||
         (result.right.starts_with('\\') &&
          std::ranges::find(relations, result.right.substr(1)) != std::end(relations))) {
         throw std::invalid_argument("Expected both sides of the equation");

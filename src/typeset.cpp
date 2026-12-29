@@ -641,10 +641,12 @@ void aligned_boxes(flow::VBox& body,
     int labels = 0;
     for (auto i = begin; i < end; ++i) {
         const auto& f = blocks[i].formulas;
-        lhs = std::max(lhs, f[0].width);
-        rhs = std::max(rhs, f[1].width);
-        if (f[1].number) {
-            labels = std::max(labels, int(std::to_string(f[1].number).size()));
+        if (f.size() == 2) {
+            lhs = std::max(lhs, f.front().width);
+        }
+        rhs = std::max(rhs, f.back().width);
+        if (f.back().number) {
+            labels = std::max(labels, int(std::to_string(f.back().number).size()));
         }
     }
     const int label_width = (size * (labels * 500 + 666) + 999) / 1000;
@@ -660,8 +662,8 @@ void aligned_boxes(flow::VBox& body,
     const int available = int(room - axis);
     for (auto i = begin; i < end; ++i) {
         const auto& block = blocks[i];
-        const auto& a = block.formulas[0];
-        const auto& b = block.formulas[1];
+        const auto& b = block.formulas.back();
+        const bool continues = i + 1 < end && blocks[i + 1].formulas.size() == 1;
         auto cuts = flow::split(b, available, size);
         for (size_t j = 1; j < cuts.size(); ++j) {
             auto prev = cuts[j - 1];
@@ -673,6 +675,9 @@ void aligned_boxes(flow::VBox& body,
             double down = std::max(size * .25, scale * b.descent);
             if (j == 1) {
                 line.anchor = block.component.anchor;
+            }
+            if (j == 1 && block.formulas.size() == 2) {
+                const auto& a = block.formulas.front();
                 line.runs.push_back({axis - gap - left_scale * a.width, left_scale, a.paths});
                 up = std::max(up, left_scale * a.ascent);
                 down = std::max(down, left_scale * a.descent);
@@ -690,7 +695,7 @@ void aligned_boxes(flow::VBox& body,
             body.append({std::move(line),
                          rise + int(std::ceil(down)) + size / 4,
                          j == 1 ? size / 3 : 0,
-                         !last,
+                         !last || continues,
                          rise - size});
         }
     }
