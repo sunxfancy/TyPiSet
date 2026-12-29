@@ -154,15 +154,36 @@ std::string pdf(const Layout &doc) {
       };
       if (line.runs.empty())
         text(0, line.text);
-      if (line.bidi) {
-        stream += "/Span << /ActualText <FEFF";
-        for (size_t pos = 0; pos < line.text.size();) {
-          unsigned cp = next_utf8(line.text, pos);
-          pdf_fonts::utf16(stream, cp == 1 ? 0xfffc : cp);
-        }
-        stream += "> >> BDC\n";
+      // MuPDF reconciles ActualText with the first text object it sees.
+      // A visual RTL line often starts with the logical suffix (e.g. "!").
+      // Put the replacement on one cluster that does not match that suffix,
+      // preserving paint order and the original ToUnicode fallback.
+      auto anchor = line.runs.begin();
+      if (line.bidi && !line.runs.empty()) {
+        auto candidate =
+            std::find_if(anchor, line.runs.end(), [&](const Run &r) {
+              return r.scale == 0 && !r.content.empty() &&
+                     !line.text.ends_with(r.content);
+            });
+        if (candidate != line.runs.end())
+          anchor = candidate;
+        if (anchor != line.runs.begin())
+          stream += "/Span << /ActualText <FEFF> >> BDC\n";
       }
-      for (auto &run : line.runs) {
+      for (auto it = line.runs.begin(); it != line.runs.end(); ++it) {
+        const auto &run = *it;
+        if (line.bidi && it == anchor) {
+          if (it != line.runs.begin())
+            stream += "EMC\n";
+          stream += "/Span << /ActualText <FEFF";
+          for (size_t pos = 0; pos < line.text.size();) {
+            unsigned cp = next_utf8(line.text, pos);
+            pdf_fonts::utf16(stream, cp == 1 ? 0xfffc : cp);
+          }
+          stream += "> >> BDC\n";
+        } else if (line.bidi && it == anchor + 1) {
+          stream += "EMC\n/Span << /ActualText <FEFF> >> BDC\n";
+        }
         if (run.font >= 0) {
           stream +=
               pdf_fonts::show(doc.fonts[run.font], line, run,
@@ -180,7 +201,8 @@ std::string pdf(const Layout &doc) {
            << doc.target.height - line.y << " cm\n";
         stream += cm.str() + run.content + "\nQ\n";
       }
-      if (line.bidi) stream += "EMC\n";
+      if (line.bidi && !line.runs.empty())
+        stream += "EMC\n";
       if (line.color != -1)
         stream += "Q\n";
     }
