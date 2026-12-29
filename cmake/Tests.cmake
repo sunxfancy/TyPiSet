@@ -140,6 +140,8 @@ foreach(paper IN ITEMS ieee acm)
     set_tests_properties(compile_${stem} PROPERTIES FIXTURES_SETUP ${stem})
     foreach(size IN LISTS sizes)
       set(file "${stem}-${size}")
+      list(APPEND paper_fixtures "${file}")
+      list(APPEND paper_proofs "${file}.pdf")
       add_test(NAME render_${file} COMMAND typiset export "${stem}.typs"
         "${file}.pdf" --target ${size} --format pdf)
       set_tests_properties(render_${file} PROPERTIES FIXTURES_REQUIRED ${stem} FIXTURES_SETUP ${file})
@@ -154,6 +156,10 @@ foreach(paper IN ITEMS ieee acm)
 endforeach()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME paper_pdf_compat COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/pdf_compat.py" ${paper_proofs})
+  set_tests_properties(paper_pdf_compat PROPERTIES
+    FIXTURES_REQUIRED "${paper_fixtures}" SKIP_RETURN_CODE 77)
   add_test(NAME paper_init COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/paper_init.py" "$<TARGET_FILE:typiset>")
 endif()

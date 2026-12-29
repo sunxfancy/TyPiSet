@@ -170,3 +170,7 @@ Page lengths accept `pt`, `pc`, `mm`, `cm`, `in` and `px` (96 per inch). Paper d
 ### Line spacing
 
 Use `line-height: 1.2` to inherit a factor, `line-height: 14pt` for fixed leading, or `line-height: normal` to reset it. Unitless factors from 0.001 to 8 are stored to three decimal places and applied after the target font size is known. Footnotes apply the factor to their smaller type. Fixed body leading does not carry over into footnotes. The engine rounds cumulative distances within a paragraph, so five 1.2 intervals at 9 pt span 54 pt. The minimum step is the font size plus one point. Tall formulas can add clearance.
+
+### PDF compatibility checks
+
+With Python packages `pikepdf` and `pypdfium2` installed, run `ctest -R paper_pdf_compat -C Release --output-on-failure` from the build directory. CTest generates both paper families and their review variants. The test checks PDF syntax with recovery disabled, then renders every page and reads the text through PDFium. Without these optional packages the check is skipped. For recipients who lack compatible local fonts, build with `--font NotoSerif.ttf --font-italic NotoSerifItalic.ttf` to embed subsets. Changing the font may change line breaks.

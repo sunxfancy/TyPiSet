@@ -170,3 +170,7 @@ ACM 阅读版采用 `margin: 48pt 54pt 60pt`。等边距配置沿用原有编码
 ### 行距
 
 用 `line-height: 1.2` 继承倍数，`line-height: 14pt` 指定固定行距，`line-height: normal` 恢复自然行距。无单位倍数支持 0.001 至 8，保留三位小数，在目标字号确定后计算。脚注按较小的脚注字号应用倍数，不沿用正文固定行距。引擎在段内按累计距离取整，9 pt 字号的 1.2 倍行距跨五个间隔恰好为 54 pt。最小行距为字号加 1 pt，高公式可额外撑开行距。
+
+### PDF 兼容性检查
+
+安装 Python 包 `pikepdf` 和 `pypdfium2` 后，在构建目录运行 `ctest -R paper_pdf_compat -C Release --output-on-failure`。CTest 会生成两套论文及其匿名评审版本，关闭自动修复检查 PDF 结构，再用 PDFium 逐页渲染并提取正文。缺少这些可选包时将跳过该检查。若接收方缺少兼容字体，可在构建时添加 `--font NotoSerif.ttf --font-italic NotoSerifItalic.ttf` 嵌入字体子集。更换字体可能改变断行。
