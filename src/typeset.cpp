@@ -700,33 +700,6 @@ void add_page_numbers(Layout& result, const Profile& profile) {
 }
 } // namespace
 
-Appearance Appearance::resolved(Target target) const {
-    Appearance style{size, face, inset, spans, color, firstIndent, {}};
-    for (const auto& r : rules) {
-        if (!r.condition.matches(target)) {
-            continue;
-        }
-        switch (r.declaration.property) {
-        case CssDeclaration::size:
-            style.size = r.declaration.value;
-            break;
-        case CssDeclaration::face:
-            style.face = r.declaration.value;
-            break;
-        case CssDeclaration::inset:
-            style.inset = r.declaration.value;
-            break;
-        case CssDeclaration::color:
-            style.color = r.declaration.value;
-            break;
-        case CssDeclaration::first_indent:
-            style.firstIndent = r.declaration.value;
-            break;
-        }
-    }
-    return style;
-}
-
 static const Block& resolve_style(const Block& source, Target target, Block& scratch) {
     if (source.appearance.rules.empty()) {
         return source;

@@ -158,28 +158,53 @@ function textColor(value){
   if(rgb&&rgb.slice(1).every(c=>+c<256))return rgb.slice(1).reduce((n,c)=>256*n+(+c),0);
   throw Error('Unsupported text color '+value);
 }
-const properties = ['','size','face','inset','color','firstIndent'];
+// The rule ID is part of TYPS. Static properties 1–5 have legacy slots.
+// Later properties share the same records as conditional declarations.
+const properties = [
+  null,
+  {key:'size', name:'font-size', min:6, max:72, inherit:true},
+  {key:'face', inherit:true},
+  {key:'inset', name:'margin-left', min:0, max:256},
+  {key:'color', inherit:true},
+  {key:'firstIndent', name:'text-indent', min:0, max:100, inherit:true},
+  {key:'lineHeight', name:'line-height', min:1, max:256, inherit:true},
+  {key:'marginTop', name:'margin-top', min:0, max:256},
+  {key:'marginBottom', name:'margin-bottom', min:0, max:256}
+];
+const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
+const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
+const units = {pt:1, pc:12, px:72/96, in:72, mm:72/25.4, cm:72/2.54};
+function lengthInPoints(value) {
+  const m = /^(\d+(?:\.\d+)?|\.\d+)(pt|pc|px|in|mm|cm)?$/i.exec(value);
+  if (!m) return NaN;
+  const n = Number(m[1]);
+  if (!m[2]) return n === 0 ? 0 : NaN;
+  return Math.round(n * units[m[2].toLowerCase()]);
+}
 
 function declaration(k,v) {
-  const num = parseInt(v,10);
   if (k === 'font-weight' && ['normal','bold'].includes(v))
     return {key:'face',value:v === 'bold' ? 2 : 1};
   if (k === 'font-style' && ['italic','normal'].includes(v))
     return {key:'face',value:v === 'italic' ? 3 : 1};
   if (k === 'color') return {key:'color',value:textColor(v)};
-  if (k === 'text-indent' && /^(?:0|\d{1,3}pt)$/.test(v) && num <= 100)
-    return {key:'firstIndent',value:num};
-  if (/^\d{1,3}pt$/.test(v)) {
-    if (k === 'font-size' && num >= 6 && num <= 72) return {key:'size',value:num};
-    if (k === 'margin-left' && num <= 256) return {key:'inset',value:num};
+  const p = lengths.get(k);
+  if (p) {
+    const value = lengthInPoints(v);
+    if (value >= p.min && value <= p.max) return {key:p.key,value};
   }
   throw Error('Unsupported style ' + k + '=' + v);
 }
 
 export function compute(n,list) {
-  const style = {...n.parent?.style};
-  // Preserve the enclosing block offset when flattening structural nodes.
-  let pending = [...(n.parent?.pending || [])];
+  const style = {};
+  if (n.parent) {
+    for (const [key,value] of Object.entries(n.parent.style))
+      if (byKey.get(key).inherit) style[key] = value;
+  }
+  // Inherited candidates precede every matching child declaration, even
+  // when the parent's selector had higher specificity.
+  let pending = n.parent ? n.parent.pending.filter(r=>byKey.get(r.key).inherit) : [];
   function apply(rule) {
     const {key,value,bounds} = rule;
     check(!n.inline || (key === 'face' && !bounds), 'Unsupported inline style on ' + n.tag);
@@ -212,7 +237,12 @@ export function compute(n,list) {
 export function styleFields(n) {
   const {face=0,size=0,inset=0,color=-1,firstIndent=0} = n.style;
   const fields = [size,face,inset,color,firstIndent];
+  for (let id = 6; id < properties.length; ++id) {
+    const key = properties[id].key;
+    if (Object.hasOwn(n.style,key))
+      fields.push(0,20000,0,20000,id,n.style[key]);
+  }
   for (const {bounds,key,value} of n.pending)
-    fields.push(...bounds,properties.indexOf(key),value);
+    fields.push(...bounds,byKey.get(key).id,value);
   return fields;
 }

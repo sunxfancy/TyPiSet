@@ -113,14 +113,21 @@ class Record {
         auto& s = n.css;
         (*this)(s.size, s.face, s.inset, s.color, s.firstIndent);
         list(s.spans, 65536, [&](Span& v) { (*this)(v.start, v.end, v.face); });
-        list(s.rules, 256, [&](StyleRule& r) {
+        s.validate_style();
+        auto encoded = s.wire_rules();
+        list(encoded, 256, [&](StyleRule& r) {
+            int property = r.declaration.property;
             auto& c = r.condition;
             (*this)(c.min_width,
                     c.max_width,
                     c.min_height,
                     c.max_height,
-                    r.declaration.property,
+                    property,
                     r.declaration.value);
+            if (reading) {
+                r.declaration.property = static_cast<CssDeclaration::Property>(property);
+                s.append_rule(r);
+            }
         });
         s.validate_style();
     }

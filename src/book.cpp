@@ -197,8 +197,8 @@ void validate_ir(const DocumentIR& ir) {
     size_t count = 0;
     for (size_t i = 0; i < ir.nodes.size(); ++i) {
         const auto& node = ir.nodes[i];
-        count += node.css.rules.size();
-        if (!seen[i] || node.tag.empty() || node.css.rules.size() > 256 || count > 262144) {
+        count += node.css.wire_rule_count();
+        if (!seen[i] || node.tag.empty() || node.css.wire_rule_count() > 256 || count > 262144) {
             throw std::runtime_error("invalid IR node or rule count");
         }
         node.css.validate_style();

@@ -85,26 +85,92 @@ bool extended(const Document& d) {
     return false;
 }
 
-void Appearance::validate_style() const {
-    const auto& a = *this;
-    for (const auto& r : a.rules) {
-        const int v = r.declaration.value;
-        const bool valid =
-            (r.declaration.property == CssDeclaration::size && v >= 6 && v <= 72) ||
-            (r.declaration.property == CssDeclaration::face && v >= 1 && v <= 3) ||
-            (r.declaration.property == CssDeclaration::inset && v >= 0 && v <= 256) ||
-            (r.declaration.property == CssDeclaration::color && v >= 0 && v <= 0xffffff) ||
-            (r.declaration.property == CssDeclaration::first_indent && v >= 0 && v <= 100);
-        if (!valid || r.condition.min_width < 0 || r.condition.min_width > r.condition.max_width ||
-            r.condition.max_width > 20000 || r.condition.min_height < 0 ||
-            r.condition.min_height > r.condition.max_height || r.condition.max_height > 20000) {
-            throw std::runtime_error("invalid conditional style");
+namespace {
+struct PropertySpec {
+    CssDeclaration::Property property;
+    int Appearance::* slot;
+    int minimum, maximum, initial;
+};
+
+constexpr PropertySpec property_specs[] = {
+    {CssDeclaration::size, &Appearance::size, 6, 72, 0},
+    {CssDeclaration::face, &Appearance::face, 1, 3, 0},
+    {CssDeclaration::inset, &Appearance::inset, 0, 256, 0},
+    {CssDeclaration::color, &Appearance::color, 0, 0xffffff, -1},
+    {CssDeclaration::first_indent, &Appearance::firstIndent, 0, 100, 0},
+    {CssDeclaration::line_height, &Appearance::lineHeight, 1, 256, -1},
+    {CssDeclaration::margin_top, &Appearance::marginTop, 0, 256, -1},
+    {CssDeclaration::margin_bottom, &Appearance::marginBottom, 0, 256, -1},
+};
+
+const PropertySpec& checked_property(CssDeclaration d) {
+    const auto id = static_cast<unsigned>(d.property);
+    if (id == 0 || id > std::size(property_specs)) {
+        throw std::runtime_error("invalid conditional style");
+    }
+    const auto& spec = property_specs[id - 1];
+    if (spec.property != d.property || d.value < spec.minimum || d.value > spec.maximum) {
+        throw std::runtime_error("invalid conditional style");
+    }
+    return spec;
+}
+} // namespace
+
+// v14 blocks and v15 XML records have five fixed fields. Store new defaults as
+// leading, unrestricted declarations, preserving the order of media overrides.
+std::vector<StyleRule> Appearance::wire_rules() const {
+    std::vector<StyleRule> encoded;
+    encoded.reserve(wire_rule_count());
+    for (const auto& spec : property_specs) {
+        const int v = this->*spec.slot;
+        if (spec.property > CssDeclaration::first_indent && v != spec.initial) {
+            encoded.push_back({{}, {spec.property, v}});
         }
     }
-    if (a.firstIndent < 0 || a.firstIndent > 100 || a.color < -1 || a.color > 0xffffff ||
-        (a.size && (a.size < 6 || a.size > 72)) || a.face < 0 || a.face > 3 || a.inset < 0 ||
-        a.inset > 256 || a.spans.size() > 65536) {
+    encoded.insert(encoded.end(), rules.begin(), rules.end());
+    return encoded;
+}
+
+void Appearance::append_rule(StyleRule r) {
+    const auto& spec = checked_property(r.declaration);
+    const auto& c = r.condition;
+    if (rules.empty() && spec.property > CssDeclaration::first_indent && c.min_width == 0 &&
+        c.max_width == 20000 && c.min_height == 0 && c.max_height == 20000 &&
+        this->*spec.slot == spec.initial) {
+        this->*spec.slot = r.declaration.value;
+    } else {
+        rules.push_back(r);
+    }
+}
+
+Appearance Appearance::resolved(Target target) const {
+    Appearance style{
+        size, face, inset, spans, color, firstIndent, {}, lineHeight, marginTop, marginBottom};
+    for (const auto& r : rules) {
+        if (r.condition.matches(target)) {
+            style.*checked_property(r.declaration).slot = r.declaration.value;
+        }
+    }
+    return style;
+}
+
+void Appearance::validate_style() const {
+    for (const auto& spec : property_specs) {
+        const int v = this->*spec.slot;
+        if (v != spec.initial && (v < spec.minimum || v > spec.maximum)) {
+            throw std::runtime_error("invalid block style");
+        }
+    }
+    if (spans.size() > 65536 || wire_rule_count() > 256) {
         throw std::runtime_error("invalid block style");
+    }
+    for (const auto& r : rules) {
+        checked_property(r.declaration);
+        const auto& c = r.condition;
+        if (c.min_width < 0 || c.min_width > c.max_width || c.max_width > 20000 ||
+            c.min_height < 0 || c.min_height > c.max_height || c.max_height > 20000) {
+            throw std::runtime_error("invalid conditional style");
+        }
     }
 }
 
@@ -164,8 +230,8 @@ void validate(const Document& d) {
     for (auto& b : d.blocks) {
         const auto& c = b.component;
         const auto& a = b.appearance;
-        rule_count += a.rules.size();
-        if (a.rules.size() > 256 || rule_count > 262144) {
+        rule_count += a.wire_rule_count();
+        if (a.wire_rule_count() > 256 || rule_count > 262144) {
             throw std::runtime_error("too many style rules");
         }
         if (!a.rules.empty() &&
@@ -331,7 +397,7 @@ void validate(const Document& d) {
 // The decoder reads cumulative fields using the same version thresholds.
 static int required_version(const Document& doc) {
     if (std::ranges::any_of(doc.blocks,
-                            [](const Block& b) { return !b.appearance.rules.empty(); })) {
+                            [](const Block& b) { return b.appearance.wire_rule_count() != 0; })) {
         return 14;
     }
     std::set<unsigned> regular;
@@ -481,8 +547,8 @@ std::string encode_reflow(const Document& d, size_t limit) {
             }
         }
         if (version >= 14) {
-            put(static_cast<unsigned>(b.appearance.rules.size()));
-            for (const auto& r : b.appearance.rules) {
+            put(static_cast<unsigned>(b.appearance.wire_rule_count()));
+            for (const auto& r : b.appearance.wire_rules()) {
                 put(r.condition.min_width);
                 put(r.condition.max_width);
                 put(r.condition.min_height);
@@ -702,14 +768,15 @@ class DocumentReader {
                     throw std::runtime_error("too many style rules");
                 }
                 while (count-- > 0) {
-                    StyleRule r{{get(), get(), get(), get()}, {get(), 0}};
+                    StyleRule r{{get(), get(), get(), get()},
+                                {static_cast<CssDeclaration::Property>(get()), 0}};
                     const int hi = get();
                     const int lo = get();
                     if (hi > 255 || lo > 65535) {
                         throw std::runtime_error("invalid style value");
                     }
                     r.declaration.value = hi * 65536 + lo;
-                    block.appearance.rules.push_back(r);
+                    block.appearance.append_rule(r);
                 }
             }
             if (role >= Role::tableHead && version < 4) {

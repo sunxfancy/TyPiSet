@@ -276,11 +276,12 @@ Appearance read_style(const Field& fields, unsigned& budget) {
     css.color = fields[3].integer();
     css.firstIndent = fields[4].integer();
     for (unsigned i = 5; i < count; i += 6) {
-        css.rules.push_back({{fields[i].integer(),
-                              fields[i + 1].integer(),
-                              fields[i + 2].integer(),
-                              fields[i + 3].integer()},
-                             {fields[i + 4].integer(), fields[i + 5].integer()}});
+        css.append_rule({{fields[i].integer(),
+                          fields[i + 1].integer(),
+                          fields[i + 2].integer(),
+                          fields[i + 3].integer()},
+                         {static_cast<CssDeclaration::Property>(fields[i + 4].integer()),
+                          fields[i + 5].integer()}});
     }
     return css;
 }

@@ -83,9 +83,19 @@ struct Condition {
 };
 
 struct CssDeclaration {
-    enum Property { size = 1, face, inset, color, first_indent };
+    enum Property : int {
+        size = 1,
+        face,
+        inset,
+        color,
+        first_indent,
+        line_height,
+        margin_top,
+        margin_bottom
+    };
 
-    int property, value;
+    Property property;
+    int value;
 };
 
 struct StyleRule {
@@ -100,11 +110,20 @@ struct Appearance {
 
     std::vector<StyleRule> rules;
 
+    // Whole points. -1 keeps automatic leading and block spacing.
+    int lineHeight = -1, marginTop = -1, marginBottom = -1;
+
+    std::size_t wire_rule_count() const {
+        return rules.size() + (lineHeight != -1) + (marginTop != -1) + (marginBottom != -1);
+    }
+
+    std::vector<StyleRule> wire_rules() const;
+    void append_rule(StyleRule rule);
     void validate_style() const;
     Appearance resolved(Target target) const;
 
     bool active() const {
-        return !rules.empty() || color != -1 || firstIndent || size || face || inset ||
+        return wire_rule_count() != 0 || color != -1 || firstIndent || size || face || inset ||
                !spans.empty();
     }
 };

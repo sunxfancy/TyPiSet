@@ -1,0 +1,68 @@
+#include <typiset/book.hpp>
+#include <zeroerr/assert.h>
+#include <zeroerr/unittest.h>
+#include <stdexcept>
+
+TEST_CASE("css: physical lengths, inherited leading and non-inherited margins survive TYPS") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(
+        document { line-height: 1pc; margin-left: 1cm; margin-top: 1in; }
+        p { margin-bottom: 12px; font-size: 3.5mm; }
+        @media (max-width: 360pt) {
+            document { line-height: 16pt; margin-left: 8pt; }
+            p { margin-top: .25in; }
+        }
+        p:nth-of-type(2) { line-height: 15pt; margin-bottom: 0; }
+    )";
+    auto ir = compile_ir("First.\n\nSecond.", "", sheet);
+    CHECK(ir.nodes.front().css.inset == 28);
+    CHECK(ir.nodes.front().css.marginTop == 72);
+    const auto doc = lower_ir(ir);
+    auto check_doc = [&](const Document& restored) {
+        const auto& a = restored.blocks.at(0).appearance;
+        CHECK(a.size == 10);
+        CHECK(a.marginTop == -1);
+        CHECK(a.marginBottom == 9);
+        CHECK(a.lineHeight == 12);
+        const auto narrow = a.resolved({360, 500});
+        CHECK(narrow.inset == 0);
+        CHECK(narrow.marginTop == 18);
+        CHECK(narrow.lineHeight == 16);
+        CHECK(a.resolved({361, 500}).lineHeight == 12);
+        const auto b = restored.blocks.at(1).appearance.resolved({360, 500});
+        CHECK(b.lineHeight == 15);
+        CHECK(b.marginBottom == 0);
+    };
+    check_doc(doc);
+    check_doc(decode(encode(doc)));
+    check_doc(decode(encode_book(ir, doc, {{360, 500}})));
+}
+
+TEST_CASE("css: invalid lengths and property identifiers fail closed") {
+    using namespace typiset;
+    for (const auto* field : {"line-height:0",
+                              "line-height:1.2",
+                              "margin-top:-2pt",
+                              "margin-bottom:10in",
+                              "margin-top:3unknown"}) {
+        Stylesheet sheet;
+        sheet.css = std::string("p {") + field + ";}";
+        bool failed = false;
+        try {
+            compile_ir("Text", "", sheet);
+        } catch (const std::runtime_error&) {
+            failed = true;
+        }
+        CHECK(failed);
+    }
+    Appearance style;
+    style.rules.push_back({{}, {static_cast<CssDeclaration::Property>(999), 1}});
+    bool failed = false;
+    try {
+        style.validate_style();
+    } catch (const std::runtime_error&) {
+        failed = true;
+    }
+    CHECK(failed);
+}
