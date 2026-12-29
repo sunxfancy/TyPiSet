@@ -441,6 +441,20 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
     return result;
 }
 
+// Measure numeric return labels with the same shaping as their text.
+// The synthetic destination refers to the first visible callout.
+void add_return_link(Block& block) {
+    if (!block.text.starts_with('[') || block.component.anchor.empty()) {
+        return;
+    }
+    const auto marker = block.text.find_first_not_of("0123456789", 1);
+    if (marker > 1 && marker < 12 && block.text.compare(marker, 2, "] ") == 0 &&
+        (block.links.empty() || block.links.front().start > int(marker))) {
+        block.links.insert(block.links.begin(),
+                           LinkSpan{0, int(marker + 1), "@" + block.component.anchor});
+    }
+}
+
 std::vector<Box>
 make_boxes(const Block& b, int width, int base, int capacity, bool last, const Fonts& fonts) {
     if (b.component.style == NodeStyle::code) {
@@ -475,7 +489,15 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     }
     if (b.role != Role::figure) {
         int dx = std::min(width / 3, b.component.indent * base + b.appearance.inset);
-        auto rows = wrap(b, width - dx, base, fonts);
+        auto rows = [&] {
+            if (b.role == Role::reference && b.component.anchor.starts_with("bib:") &&
+                b.text.starts_with('[')) {
+                Block reference = b;
+                add_return_link(reference);
+                return wrap(reference, width - dx, base, fonts);
+            }
+            return wrap(b, width - dx, base, fonts);
+        }();
         for (auto& row : rows) {
             row.line.x += dx;
             // Draw nesting guides as separate vector fragments. Text keeps its own
@@ -1060,6 +1082,33 @@ static void embed_labels(Layout& layout) {
     }
 }
 
+// A return link must not silently move to a later citation when a page is
+// opened in isolation. Distinguish local (@bib:) from remote (@@bib:)
+// destinations in the page record. Compressed ranges may hide a number
+// entirely, in which case the measured marker stays plain text.
+static void bind_reference_returns(Layout& result) {
+    std::map<std::string, size_t, std::less<>> first;
+    for (size_t page = 0; page < result.pages.size(); ++page) {
+        for (auto& line : result.pages[page]) {
+            for (auto it = line.links.begin(); it != line.links.end();) {
+                if (it->target.starts_with("bib:")) {
+                    first.try_emplace(it->target, page);
+                } else if (it->target.starts_with("@bib:")) {
+                    const auto call = first.find(std::string_view(it->target).substr(1));
+                    if (call == first.end()) {
+                        it = line.links.erase(it);
+                        continue;
+                    }
+                    if (call->second != page) {
+                        it->target.insert(0, 1, '@');
+                    }
+                }
+                ++it;
+            }
+        }
+    }
+}
+
 // Measure only the first use of each note, at its actual column width.
 static void attach_footnotes(std::vector<Box>& rows,
                              std::map<std::string, const Block*>& notes,
@@ -1086,16 +1135,7 @@ static void attach_footnotes(std::vector<Box>& rows,
                 note.appearance.size ? note.appearance.size : std::max(6, page.profile.size - 2);
             note.appearance.size = size;
             note.appearance.balance = 0;
-            // Measure the return link with the same shaping and wrapping as
-            // the note. Its destination is the first callout, not the start
-            // of the paragraph, which can be several columns earlier.
-            const auto marker = note.text.find("] ");
-            if (note.text.starts_with('[') && marker != std::string::npos && marker > 1 &&
-                marker < 12 && note.text.find_first_not_of("0123456789", 1) == marker &&
-                (note.links.empty() || note.links.front().start > int(marker))) {
-                note.links.insert(note.links.begin(),
-                                  LinkSpan{0, int(marker + 1), "@" + area.target});
-            }
+            add_return_link(note);
             auto lines = wrap(note, width, size, doc.fonts);
             if (lines.empty()) {
                 throw std::runtime_error("empty footnote");
@@ -1458,6 +1498,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     if (!title.folio) {
         add_page_numbers(result, profile);
     }
+    bind_reference_returns(result);
     embed_labels(result);
     return result;
 }

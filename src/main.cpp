@@ -119,7 +119,7 @@ static std::string single_page(typiset::Layout page) {
             anchors.insert(line.anchor);
         }
         for (const auto& link : line.links) {
-            if (link.target.starts_with("fn:")) {
+            if (link.target.starts_with("fn:") || link.target.starts_with("bib:")) {
                 anchors.insert("@" + link.target);
             }
         }

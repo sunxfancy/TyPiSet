@@ -91,7 +91,7 @@ std::string pdf(const Layout& doc) {
             };
             // Repeated references share the return address of the first callout.
             for (const auto& area : line.links) {
-                if (area.target.starts_with("fn:")) {
+                if (area.target.starts_with("fn:") || area.target.starts_with("bib:")) {
                     destinations.try_emplace("@" + area.target,
                                              position(line.x + int(std::floor(area.left))));
                 }
@@ -135,7 +135,9 @@ std::string pdf(const Layout& doc) {
         std::string annotations;
         for (const auto& line : page) {
             for (const auto& area : line.links) {
-                const auto dest = destinations.find(area.target);
+                const auto dest = area.target.starts_with("@@bib:")
+                                      ? destinations.find(area.target.substr(1))
+                                      : destinations.find(area.target);
                 std::string action;
                 if (reference_url(area.target)) {
                     static constexpr char hex[] = "0123456789ABCDEF";

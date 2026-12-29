@@ -15,14 +15,32 @@ titles = ["Education", "Literate", "Fundamental"]
 order = [0, 1, 2, 1, 0, 1, 2]
 
 
-def locations(doc):
+def locations(doc, numeric=True):
     result = []
+    first = {}
+    returned = set()
     for page in doc:
         for link in page.get_links():
-            if link["kind"] == fitz.LINK_GOTO:
-                dest = link["page"], round(link["to"].y, 2)
-                if not result or result[-1] != dest:
-                    result.append(dest)
+            if link["kind"] != fitz.LINK_GOTO:
+                continue
+            dest = link["page"], round(link["to"].y, 2)
+            box = link["from"]
+            # A return annotation covers the numeric marker at an already
+            # visited destination, even when it is in the opposite column.
+            origin = next((key for key, (_, _, x) in first.items()
+                           if key[0] == page.number and abs(key[1] - box.y0) < 4
+                           and abs(x - box.x0) < 4), None)
+            if origin is not None:
+                n, call, _ = first[origin]
+                assert dest[0] == n and abs(dest[1] - call.y0) < 4, link
+                assert abs(link["to"].x - call.x0) < 4
+                assert origin not in returned
+                returned.add(origin)
+                continue
+            first.setdefault(dest, (page.number, box, link["to"].x))
+            if not result or result[-1] != dest:
+                result.append(dest)
+    assert returned == (set(first) if numeric else set()), (returned, first)
     return result
 
 
@@ -53,7 +71,7 @@ with tempfile.TemporaryDirectory() as temp:
                 locator_hits = [(page, rect) for page in doc for rect in page.search_for("97-99")]
                 assert len(locator_hits) == 1, locator_hits
                 page, rect = locator_hits[0]
-                targets = locations(doc)
+                targets = locations(doc, style == "numeric")
                 assert any(link["kind"] == fitz.LINK_GOTO and
                            link["from"].contains((rect.tl + rect.br)/2) and
                            (link["page"], round(link["to"].y, 2)) == targets[1]
@@ -83,3 +101,16 @@ with tempfile.TemporaryDirectory() as temp:
             assert targets[1] < targets[2] < targets[0]
             n, y = targets[0]
             assert any(-4 < box.y0-y < 65 for box in doc[n].search_for("Fundamental"))
+
+    # The middle item is never displayed as a citation. Its bibliography
+    # marker must not send the reader to either endpoint of the range.
+    css.write_text("p { typiset-citation-ranges: compact; }", encoding="utf8")
+    md.write_text("@article\n@page 595 842 50 1 10\n# Range\n"
+                  "See [@hopper1952; @knuth1984; @knuth1997].", encoding="utf8")
+    subprocess.run([cli, "build", md, book, "--style", css, "--bib", samples / "references.bib"], check=True)
+    size = "595x842"
+    with export("range.pdf") as doc:
+        assert len(locations(doc)) == 2
+        page = doc[0]
+        middle, = page.search_for("[2]")
+        assert not any(link["from"].intersects(middle) for link in page.get_links())
