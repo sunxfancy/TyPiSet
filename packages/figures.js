@@ -46,5 +46,29 @@ typiset.module('figures', () => {
     }
   };
 
-  return {figure};
+  const panels = {
+    ...numbering,
+    parse({title, body, reference, anchor}, node) {
+      const rows = body.trim().split(/\n+/);
+      const count = rows.length;
+      if (count < 2 || count > 4) throw Error('Expected two to four panels');
+      const ids = new Set([anchor]);
+      const group = caption(reference,title);
+      return rows.map((row,index) => {
+        const [path, info, ...extra] = fields(row);
+        const match = /^#([\w:.-]{1,96})\s+(.+)$/.exec(info || '');
+        if (extra.length || !match)
+          throw Error('Expected path | #id Subcaption in panel ' + (index+1));
+        const [,id,text] = match;
+        if (ids.has(id)) throw Error('Duplicate anchor ' + id);
+        ids.add(id);
+        const suffix = 'abcd'[index];
+        return node.panel(path, '(' + suffix + ') ' + text, {
+          id, reference:reference + suffix, index, count, caption:group
+        });
+      });
+    }
+  };
+
+  return {figure, panels};
 });
