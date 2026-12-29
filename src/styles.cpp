@@ -1,3 +1,5 @@
+#include <array>
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -67,6 +69,59 @@ std::string expand(const fs::path& file) {
     return settings + load(partial) + "\n" + body;
 }
 
+// Expand page margins as declarations arrive, so a later shorthand also
+// resets earlier side overrides. Page profiles store integral points.
+struct PageMargins {
+    std::array<int, 4> edges{-1, -1, -1, -1};
+
+    static int length(const std::string& token) {
+        if (token == "0") {
+            return 0;
+        }
+        static const std::regex points(R"((\d{1,5})pt)");
+        std::smatch match;
+        if (!std::regex_match(token, match, points)) {
+            throw std::runtime_error("invalid page margin");
+        }
+        return std::stoi(match[1]);
+    }
+
+    bool apply(const std::string& key, const std::string& value) {
+        if (key == "margin") {
+            std::istringstream input(value);
+            std::string token;
+            size_t count = 0;
+            while (input >> token) {
+                if (count == 4) {
+                    throw std::runtime_error("too many page margins");
+                }
+                edges[count++] = length(token);
+            }
+            if (!count) {
+                throw std::runtime_error("empty page margin");
+            }
+            if (count == 1) {
+                edges[1] = edges[0];
+            }
+            if (count <= 2) {
+                edges[2] = edges[0];
+            }
+            if (count <= 3) {
+                edges[3] = edges[1];
+            }
+            return true;
+        }
+        constexpr std::array<std::string_view, 4> names = {
+            "margin-top", "margin-right", "margin-bottom", "margin-left"};
+        auto side = std::find(names.begin(), names.end(), key);
+        if (side == names.end()) {
+            return false;
+        }
+        edges[side - names.begin()] = length(value);
+        return true;
+    }
+};
+
 Stylesheet parse(std::string css) {
     Stylesheet sheet;
     auto& profiles = sheet.pages;
@@ -122,14 +177,21 @@ Stylesheet parse(std::string css) {
         std::string fields = m[1];
         css = m.suffix();
         std::map<std::string, std::string> values;
+        PageMargins margins;
+        size_t marginCount = 0;
         while (std::regex_search(fields, m, decl)) {
             if (!values.emplace(m[1].str(), m[2].str()).second) {
                 throw std::runtime_error("duplicate page declaration");
             }
+            if (margins.apply(m[1].str(), m[2].str())) {
+                ++marginCount;
+            }
             fields = m.suffix();
         }
-        if (!fields.empty() || values.size() != 4 + values.count("gutter")) {
-            throw std::runtime_error("expected four page declarations and optional gutter");
+        if (!fields.empty() || values.size() != 3 + marginCount + values.count("gutter") ||
+            std::ranges::find(margins.edges, -1) != margins.edges.end()) {
+            throw std::runtime_error(
+                "expected size, all page margins, column-count, font-size and optional gutter");
         }
         auto read = [&](const std::string& name, const char* pattern) {
             if (!values.contains(name) ||
@@ -141,9 +203,19 @@ Stylesheet parse(std::string css) {
         auto w = read("size", R"((\d+)pt\s+(\d+)pt)");
         auto h = std::stoi(m[2]);
         profiles.push_back({{w, h},
-                            read("margin", R"((\d+)pt)"),
+                            margins.edges[0],
                             read("column-count", R"((\d+))"),
                             read("font-size", R"((\d+)pt)")});
+        auto& profile = profiles.back();
+        if (margins.edges[1] != profile.margin) {
+            profile.right = margins.edges[1];
+        }
+        if (margins.edges[2] != profile.margin) {
+            profile.bottom = margins.edges[2];
+        }
+        if (margins.edges[3] != profile.margin) {
+            profile.left = margins.edges[3];
+        }
         if (values.contains("gutter")) {
             profiles.back().gutter = read("gutter", R"((\d+)pt)");
         }

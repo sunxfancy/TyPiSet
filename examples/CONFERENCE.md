@@ -158,3 +158,9 @@ Set `typiset-running-head` on `h1`. The default is `none`. The ACM example uses 
   h1 { typiset-running-head: section; }
 }
 ```
+
+### Page margins
+
+Inside `@page`, `margin` accepts one to four values in CSS order. Two values set vertical and horizontal margins. Three set top, horizontal and bottom. Four set top, right, bottom and left. A later `margin-left`, `margin-right`, `margin-top` or `margin-bottom` overrides its side. Without a shorthand, supply all four sides. The binding gutter adds to the left on odd pages and the right on even pages. Folios center on the text area.
+
+The ACM reading profile uses `margin: 48pt 54pt 60pt`. Uniform profiles retain the original encoding. Unequal margins require a reader that recognizes the extended profile. In the column field, marker `0x4D47` precedes right, bottom, left and the actual column count. The existing margin field supplies the top edge.

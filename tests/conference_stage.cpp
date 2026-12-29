@@ -131,3 +131,23 @@ TEST_CASE("running heads: first section on page, continuation, and narrow-screen
     CHECK(titled.pages.at(1).front().text == "Paper");
     CHECK(titled.pages.at(1).at(1).y == result.pages.at(1).at(1).y);
 }
+
+TEST_CASE("page margins: content, mirrored binding, running heads and folios follow edges") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{420, 360}, 48, 1, 10, 12, 32, 54, 60});
+    sheet.css = "h1 { typiset-running-head: title; } p:nth-of-type(2) { break-before:page; }";
+    auto doc = decode(encode(compile("@article\n# Paper\nFirst\n\nSecond", "", sheet)));
+    auto p = resolve(doc, {420, 360});
+    CHECK(p.left_margin() == 60);
+    CHECK(p.bottom_margin() == 54);
+    CHECK(p.right_margin() == 32);
+    auto pages = layout(doc, p.target).pages;
+    CHECK(pages.size() == 2);
+    CHECK(pages.at(0).at(1).x == 72);
+    CHECK(pages.at(1).at(1).x == 60);
+    CHECK(pages.at(1).at(1).y == 58);
+    CHECK(pages.at(1).front().y < 48);
+    CHECK(pages.at(1).back().y == 333);
+    CHECK(pages.at(1).back().x == 216);
+}

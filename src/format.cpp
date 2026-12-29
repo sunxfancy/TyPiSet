@@ -68,8 +68,9 @@ static bool needs_links(const Block& b) {
 }
 
 bool extended(const Document& d) {
-    if (!d.fonts.empty() ||
-        std::any_of(d.profiles.begin(), d.profiles.end(), [](auto& p) { return p.gutter != 0; })) {
+    if (!d.fonts.empty() || std::any_of(d.profiles.begin(), d.profiles.end(), [](auto& p) {
+            return p.gutter != 0 || p.separate_edges();
+        })) {
         return true;
     }
     for (auto& b : d.blocks) {
@@ -237,9 +238,11 @@ void validate(const Document& d) {
         auto [w, h] = p.target;
         if (w < 120 || h < 120 || w > 20000 || h > 20000 || p.margin < 0 || p.gutter < 0 ||
             p.gutter > 10000 || p.margin > 10000 || p.size < 6 || p.size > 48 || p.columns < 1 ||
-            p.columns > 4 ||
-            (w - 2 * p.margin - p.gutter - 16 * (p.columns - 1)) / p.columns < 3 * p.size ||
-            h - 2 * p.margin < 3 * p.size || !seen.emplace(w, h).second) {
+            p.columns > 4 || p.right < -1 || p.right > 10000 || p.bottom < -1 || p.bottom > 10000 ||
+            p.left < -1 || p.left > 10000 ||
+            (w - p.left_margin() - p.right_margin() - p.gutter - 16 * (p.columns - 1)) / p.columns <
+                3 * p.size ||
+            h - p.margin - p.bottom_margin() < 3 * p.size || !seen.emplace(w, h).second) {
             throw std::runtime_error("invalid or duplicate page profile");
         }
     }
@@ -438,6 +441,9 @@ void validate(const Document& d) {
 // Choose the oldest wire format that can represent every feature.
 // The decoder reads cumulative fields using the same version thresholds.
 static int required_version(const Document& doc) {
+    if (std::ranges::any_of(doc.profiles, &Profile::separate_edges)) {
+        return 14;
+    }
     if (std::ranges::any_of(doc.blocks,
                             [](const Block& b) { return b.appearance.wire_rule_count() != 0; })) {
         return 14;
@@ -531,6 +537,12 @@ std::string encode_reflow(const Document& d, size_t limit) {
         put(p.target.width);
         put(p.target.height);
         put(p.margin);
+        if (p.separate_edges()) {
+            put(Profile::edge_marker);
+            put(p.right_margin());
+            put(p.bottom_margin());
+            put(p.left_margin());
+        }
         put(p.columns);
         put(p.size);
         if (version >= 11) {
@@ -788,7 +800,18 @@ class DocumentReader {
             throw std::runtime_error("too many profiles");
         }
         while (n--) {
-            d.profiles.push_back({{get(), get()}, get(), get(), get(), version >= 11 ? get() : 0});
+            Profile p{{get(), get()}, get(), get(), 0};
+            if (version >= 14 && p.columns == Profile::edge_marker) {
+                p.right = get();
+                p.bottom = get();
+                p.left = get();
+                p.columns = get();
+            }
+            p.size = get();
+            if (version >= 11) {
+                p.gutter = get();
+            }
+            d.profiles.push_back(p);
         }
         n = get();
         if (n > 100000) {

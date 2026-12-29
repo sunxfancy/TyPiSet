@@ -166,6 +166,9 @@ if(Python3_Interpreter_FOUND AND TYPISET_SCRIPT_FONTS)
 endif()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME page_edges COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/page_edges.py" "$<TARGET_FILE:typiset>")
+  set_tests_properties(page_edges PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME doi_export COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/doi_export.py" "$<TARGET_FILE:typiset>")
   set_tests_properties(doi_export PROPERTIES SKIP_RETURN_CODE 77)

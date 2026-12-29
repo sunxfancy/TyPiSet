@@ -15,6 +15,27 @@ struct Profile {
     Target target;
     int margin, columns, size;
     int gutter = 0;
+    // margin is the top and the fallback for unspecified edges.
+    int right = -1, bottom = -1, left = -1;
+
+    int right_margin() const {
+        return right < 0 ? margin : right;
+    }
+
+    int bottom_margin() const {
+        return bottom < 0 ? margin : bottom;
+    }
+
+    int left_margin() const {
+        return left < 0 ? margin : left;
+    }
+
+    bool separate_edges() const {
+        return right_margin() != margin || bottom_margin() != margin || left_margin() != margin;
+    }
+
+    // Reserved outside the legal column range. Uniform records stay byte-identical.
+    static constexpr int edge_marker = 0x4d47;
 };
 enum class Role {
     normal,

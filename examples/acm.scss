@@ -1,7 +1,7 @@
 @use "conference" with ($body: 9pt, $inset: 54pt, $title: 18pt, $indent: 9pt);
 @include conference.paper;
 
-@page reading { @include conference.page(540pt, 720pt, 54pt, 1, 11pt); }
+@page reading { @include conference.page(540pt, 720pt, 48pt 54pt 60pt, 1, 11pt); }
 
 h1, h2, h3 { font-weight: bold; }
 @media (min-width: 540pt) {

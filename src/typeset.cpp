@@ -659,9 +659,9 @@ struct PageGeometry {
     int available_height;
 
     PageGeometry(Profile p, int gap)
-        : profile(p), content_width(p.target.width - 2 * p.margin - p.gutter), column_gap(gap),
-          column_width((content_width - column_gap * (p.columns - 1)) / p.columns),
-          bottom(p.target.height - std::max(p.margin, p.size * 2)),
+        : profile(p), content_width(p.target.width - p.left_margin() - p.right_margin() - p.gutter),
+          column_gap(gap), column_width((content_width - column_gap * (p.columns - 1)) / p.columns),
+          bottom(p.target.height - std::max(p.bottom_margin(), p.size * 2)),
           available_height(bottom - p.margin) {
         if (column_width < 1) {
             throw std::runtime_error("column gap exceeds page width");
@@ -672,7 +672,7 @@ struct PageGeometry {
     }
 
     int left(size_t page_number) const {
-        return profile.margin + (page_number % 2 ? profile.gutter : 0);
+        return profile.left_margin() + (page_number % 2 ? profile.gutter : 0);
     }
 };
 
@@ -852,12 +852,14 @@ void add_running_heads(Layout& result,
 void add_page_numbers(Layout& result, const Profile& profile) {
     const auto [w, h] = profile.target;
     const int base = profile.size;
-    const int margin = profile.margin;
+    const int margin = profile.bottom_margin();
     int number = 0;
     for (auto& page : result.pages) {
         auto label = std::to_string(++number);
         int size = std::max(6, base - 2);
-        page.push_back({(w - static_cast<int>(label.size()) * size / 2) / 2,
+        const auto offset = profile.left_margin() - profile.right_margin() +
+                            (number % 2 ? profile.gutter : -profile.gutter);
+        page.push_back({(w + offset - static_cast<int>(label.size()) * size / 2) / 2,
                         h - std::max(base / 2, margin / 2),
                         size,
                         label,
