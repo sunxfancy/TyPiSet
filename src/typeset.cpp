@@ -111,6 +111,8 @@ std::vector<Box> wrap(const Block &b, int width, int base, const Fonts &fonts,
   size_t formulaIndex = 0, linkIndex = 0;
   for (size_t start = 0; start < text.size();) {
     int inset = ref && start ? base : 0;
+    if (!start && !centered)
+      inset = std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
     int limit = (width - inset) * 1000;
     HBox h{limit};
     const Glue glue{advance(face, ' ') * size, size * 350, size * 60};
@@ -351,7 +353,7 @@ Box drawing_box(const Block &b, int width, int base, int capacity,
   result.children.insert(result.children.begin(), std::move(layer));
   return result;
 }
-std::vector<Box> block_boxes(const Block &b, int width, int base, int capacity,
+std::vector<Box> make_boxes(const Block &b, int width, int base, int capacity,
                              bool last, const Fonts &fonts) {
   if (b.component.style == NodeStyle::code) {
     if (non_ascii(b.text)) {
@@ -446,6 +448,17 @@ std::vector<Box> block_boxes(const Block &b, int width, int base, int capacity,
   return out;
 }
 
+std::vector<Box> block_boxes(const Block &b, int width, int base, int capacity,
+                             bool last, const Fonts &fonts) {
+  auto rows = make_boxes(b, width, base, capacity, last, fonts);
+  for (auto &row : rows) {
+    row.line.color = b.appearance.color;
+    for (auto &child : row.children)
+      child.color = b.appearance.color;
+  }
+  return rows;
+}
+
 // Align every relation on the same axis, reserving a right-hand number lane.
 // Split only the right side and attach the number to its last fragment.
 void aligned_boxes(flow::VBox &body, const std::vector<Block> &blocks,
@@ -480,6 +493,7 @@ void aligned_boxes(flow::VBox &body, const std::vector<Block> &blocks,
       const double scale =
           std::min(size / 1000., double(available) / (next.x - prev.x));
       Line line{0, 0, size, "", Face::roman};
+      line.color = block.appearance.color;
       double up = std::max(double(size), scale * b.ascent),
              down = std::max(size * .25, scale * b.descent);
       if (j == 1) {

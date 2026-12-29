@@ -138,7 +138,17 @@ TEST_CASE("native stylesheet parameter overrides and validation") {
     make("@page {size: 1px 3px; margin: 2pt; font-size: 10pt; column-count: "
          "1;}");
   }));
-  CHECK(rejects([&] { make("body { color: red; }"); }));
+  CHECK(rejects([&] { make("body { border: none; }"); }));
+  auto ink = make("$ink: #123; document { color: $ink; } "
+                  "p { text-indent: 2 * 9pt; } p:nth-child(2) { color: black; }");
+  auto colored = decode(encode(compile("First.\n\nSecond.", "", ink)));
+  CHECK(colored.blocks.at(0).appearance.color == 0x112233);
+  CHECK(colored.blocks.at(1).appearance.color == 0);
+  CHECK(colored.blocks.at(0).appearance.firstIndent == 18);
+  auto page = layout(colored, {320, 600});
+  CHECK(page.pages.at(0).at(0).color == 0x112233);
+  CHECK(page.pages.at(0).at(0).x == resolve(colored, {320, 600}).margin + 18);
+  CHECK(rejects([&] { compile("Bad", "", make("p { text-indent: 101pt; }")); }));
   CHECK(rejects([&] { make("@page {"); }));
   std::filesystem::remove(file);
 }

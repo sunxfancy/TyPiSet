@@ -61,6 +61,19 @@
     }
     return list.sort((a,b)=>a.score[0]-b.score[0]||a.score[1]-b.score[1]||a.score[2]-b.score[2]);
   }
+  function textColor(value){
+    const v=String(value).toLowerCase();
+    const names={black:0,silver:0xc0c0c0,gray:0x808080,grey:0x808080,white:0xffffff,
+      maroon:0x800000,red:0xff0000,purple:0x800080,fuchsia:0xff00ff,green:0x008000,
+      lime:0x00ff00,olive:0x808000,yellow:0xffff00,navy:0x000080,blue:0x0000ff,
+      teal:0x008080,aqua:0x00ffff,orange:0xffa500,rebeccapurple:0x663399};
+    if(Object.hasOwn(names,v))return names[v];
+    if(/^#[\da-f]{3}$/.test(v))return parseInt(v.slice(1).replace(/./g,'$&$&'),16);
+    if(/^#[\da-f]{6}$/.test(v))return parseInt(v.slice(1),16);
+    const rgb=/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/.exec(v);
+    if(rgb&&rgb.slice(1).every(c=>+c<256))return rgb.slice(1).reduce((n,c)=>256*n+(+c),0);
+    throw Error('Unsupported text color '+value);
+  }
   function compute(n,list){
     const props={};
     for(const rule of list)if(rule.matches(n))Object.assign(props,rule.props);
@@ -77,6 +90,11 @@
     for(const [k,v] of Object.entries(props)){
       if(k==='font-weight'&&['normal','bold'].includes(v))s.face=v==='bold'?2:1;
       else if(k==='font-style'&&['italic','normal'].includes(v))s.face=v==='italic'?3:1;
+      else if(k==='color'&&!n.inline)s.color=textColor(v);
+      else if(k==='text-indent'&&!n.inline&&/^(?:0|\d{1,3}pt)$/.test(v)){
+        check(parseInt(v)<=100,'Invalid text-indent '+v);
+        s.firstIndent=parseInt(v);
+      }
       else if((k==='font-size'||k==='margin-left')&&/^\d{1,3}pt$/.test(v)&&!n.inline){
         const num=parseInt(v);
         check(k==='font-size'?num>=6&&num<=72:num<=256,'Invalid length '+v);
@@ -208,8 +226,8 @@
     apply(root);
     return rows.map(({raw,n,prefix='',at})=>{
       if(raw!==undefined)return raw;
-      const {face=0,size=0,inset=0}=n.style;
-      const mark=size||face||inset?'\x1d'+[size,face,inset].join(' ')+'\t':'';
+      const {face=0,size=0,inset=0,color=-1,firstIndent=0}=n.style;
+      const mark=size||face||inset||color!==-1||firstIndent?'\x1d'+[size,face,inset,color,firstIndent].join(' ')+'\t':'';
       function render(id,value,tag='ref',args='',key=id) {
         const child=add(n,tag,id?{target:id,ref:id}:attrs(args),value,true);
         compute(child,list);

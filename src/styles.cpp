@@ -72,7 +72,7 @@ Stylesheet parse(std::string css) {
         std::string name = m[1];
         if (name != "font-size" && name != "font-style" &&
             name != "font-weight" && name != "margin-left" &&
-            name != "typiset-js")
+            name != "color" && name != "text-indent" && name != "typiset-js")
           throw std::runtime_error("unsupported property " + name);
         fields = m.suffix();
       }

@@ -190,6 +190,7 @@ Row measure(const Block &b, const std::vector<int> &edges, int base,
           measure += advance(line.line.face, c) * size;
         shift = std::max(0, room - (measure + 999) / 1000);
       }
+      line.line.color = b.appearance.color;
       line.line.x += edges[col] + pad + shift;
       cell.height += line.height;
     }

@@ -144,7 +144,7 @@ static void embed_fonts(Document &doc, FontPaths paths) {
   std::set<unsigned> points;
   bool required = !paths.empty();
   for (auto &b : doc.blocks) {
-    required = required || non_ascii(b.text) || b.appearance.firstIndent;
+    required = required || non_ascii(b.text);
     for (size_t pos = 0; pos < b.text.size();) {
       auto cp = next_utf8(b.text, pos);
       if (cp == 0xad)
@@ -218,7 +218,9 @@ Document compile(std::string markdown, const std::string &script,
     if (line.starts_with('\x1d')) {
       auto end = line.find('\t');
       std::istringstream fields(line.substr(1, end - 1));
-      if (end == line.npos || !(fields >> look.size >> look.face >> look.inset))
+      if (end == line.npos ||
+          !(fields >> look.size >> look.face >> look.inset >> look.color >>
+            look.firstIndent))
         throw std::runtime_error("invalid style");
       line.erase(0, end + 1);
     }
