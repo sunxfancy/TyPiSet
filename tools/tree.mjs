@@ -378,7 +378,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         const shown=value&&f&&(f!==n.style.face||explicit)?'\x02'+f+value+'\x03':value;
         return key&&(child.tag==='a'||destinations.has(key))?'\x04'+key+'\x05'+shown+'\x06':shown;
       });
-      return [n.nodeId,prefix+(n.target||''),content];
+      return [n.nodeId,prefix+(n.target||''),n.linkedEntry??content];
     };
   });
   // Resolve collisions before CSS hooks inspect the XML. Reformat entries
@@ -418,10 +418,20 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   const nodes=[];
   function apply(n) {
     compute(n,list);
-    if(n.tag==='reference' && (n.style.bibNames || n.style.bibStyle) && bibliography.has(n.attrs.ref)) {
+    if(n.tag==='reference' && bibliography.has(n.attrs.ref)){
       const record=bibliography.get(n.attrs.ref);
       const year=record.year+(works.get(record.key)?.suffix || '');
-      n.text=formatBib({...record,year},chinese,n.style.bibNames,n.style.bibStyle);
+      const format=value=>formatBib({...record,year:value},chinese,n.style.bibNames,n.style.bibStyle);
+      if(n.style.bibNames||n.style.bibStyle)n.text=format(year);
+      if(citationStyle==='author-year'&&works.has(record.key)&&destinations.has('bib:'+record.key)){
+        // Mark the formatter's first year field, not digits in a title, DOI
+        // or access date. Keep a repeated journal year as ordinary text.
+        const marked=format('\x10');
+        const at=marked.indexOf('\x10');
+        if(at>=0&&marked.replaceAll('\x10',year)===n.text){
+          n.linkedEntry=n.text.slice(0,at)+'\x04bib:'+record.key+'\x05'+year+'\x06'+n.text.slice(at+year.length);
+        }
+      }
     }
     n.nodeId=nodes.length;
     nodes.push([n.parent?.nodeId ?? 0,n.tag,n.text,+n.inline,

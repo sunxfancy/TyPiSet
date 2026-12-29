@@ -294,8 +294,16 @@ Document lower_ir(const DocumentIR& ir,
     lower_footnotes(doc);
     for (auto& block : doc.blocks) {
         lower_inline_markers(block);
-        if (block.role == Role::reference && block.links.empty()) {
+        if (block.role == Role::reference) {
+            const auto existing = block.links.size();
             link_reference(block);
+            if (existing && block.links.size() > existing) {
+                std::inplace_merge(
+                    block.links.begin(),
+                    block.links.begin() + existing,
+                    block.links.end(),
+                    [](const LinkSpan& a, const LinkSpan& b) { return a.start < b.start; });
+            }
         }
     }
     embed_fonts(doc, fonts, bold_fonts, italic_fonts, bold_italic_fonts);

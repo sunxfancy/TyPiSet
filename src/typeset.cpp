@@ -490,10 +490,17 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     if (b.role != Role::figure) {
         int dx = std::min(width / 3, b.component.indent * base + b.appearance.inset);
         auto rows = [&] {
-            if (b.role == Role::reference && b.component.anchor.starts_with("bib:") &&
-                b.text.starts_with('[')) {
+            if (b.role == Role::reference && b.component.anchor.starts_with("bib:")) {
                 Block reference = b;
-                add_return_link(reference);
+                // A self-link marks a structured publication year. Numeric
+                // references instead have a generated bracketed prefix.
+                auto year =
+                    std::ranges::find(reference.links, b.component.anchor, &LinkSpan::target);
+                if (year != reference.links.end()) {
+                    year->target.insert(0, 1, '@');
+                } else {
+                    add_return_link(reference);
+                }
                 return wrap(reference, width - dx, base, fonts);
             }
             return wrap(b, width - dx, base, fonts);

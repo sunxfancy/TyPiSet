@@ -395,13 +395,13 @@ TEST_CASE("BibTeX: software, data and preprints preserve artifact identifiers") 
     const auto& b = doc.blocks;
     CHECK(b.at(1).text == "See (Tools and Data, 2024; Tester, 2023; Chen, 2021).");
     CHECK(b.at(3).text.find("Software, version 2.0") != std::string::npos);
-    CHECK(b.at(3).links.size() == 2);
-    CHECK(b.at(3).links.at(0).target == "https://doi.org/10.1234/a");
-    CHECK(b.at(3).links.at(1).target == "https://github.com/a/b");
-    CHECK(b.at(4).links.size() == 1);
+    CHECK(b.at(3).links.size() == 3);
+    CHECK(b.at(3).links.at(1).target == "https://doi.org/10.1234/a");
+    CHECK(b.at(3).links.at(2).target == "https://github.com/a/b");
+    CHECK(b.at(4).links.size() == 2);
     CHECK(b.at(4).text.find("Data set, Lab") != std::string::npos);
-    CHECK(b.at(5).links.size() == 1);
-    CHECK(b.at(5).links.at(0).target == "https://arxiv.org/abs/2101.12345v2");
+    CHECK(b.at(5).links.size() == 2);
+    CHECK(b.at(5).links.at(1).target == "https://arxiv.org/abs/2101.12345v2");
 }
 
 TEST_CASE("bibliography fields follow manuscript language without rewriting source data") {

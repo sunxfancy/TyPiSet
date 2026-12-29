@@ -30,6 +30,11 @@ def locations(doc, numeric=True):
             origin = next((key for key, (_, _, x) in first.items()
                            if key[0] == page.number and abs(key[1] - box.y0) < 4
                            and abs(x - box.x0) < 4), None)
+            if not numeric:
+                # The publication year can appear on a continuation line.
+                origin = next((key for key, (n, call, _) in first.items()
+                               if n == dest[0] and abs(call.y0 - dest[1]) < 4
+                               and abs(call.x0 - link["to"].x) < 4), None)
             if origin is not None:
                 n, call, _ = first[origin]
                 assert dest[0] == n and abs(dest[1] - call.y0) < 4, link
@@ -40,7 +45,7 @@ def locations(doc, numeric=True):
             first.setdefault(dest, (page.number, box, link["to"].x))
             if not result or result[-1] != dest:
                 result.append(dest)
-    assert returned == (set(first) if numeric else set()), (returned, first)
+    assert returned == set(first), (returned, first)
     return result
 
 
@@ -114,3 +119,32 @@ with tempfile.TemporaryDirectory() as temp:
         page = doc[0]
         middle, = page.search_for("[2]")
         assert not any(link["from"].intersects(middle) for link in page.get_links())
+
+    # The title, locator and DOI deliberately repeat the publication year.
+    # Only the formatter's year field, including its suffix, returns to prose.
+    bib = root / "collision.bib"
+    bib.write_text("""@article{a,author={Lee, Ada},year=2024,title={Trial 2024},
+      journal={Reports},volume=2,doi={10.1234/2024}}
+    @article{b,author={Lee, Ada},year=2024,title={Second 2024},
+      journal={Reports},volume=3}""", encoding="utf8")
+    md.write_text("@article\n@cite-style author-year\n@page 595 842 50 1 10\n"
+                  "# Results\nSee [@a, p. 2024].\n\nCompare [@b].\n\nAgain [@a].",
+                  encoding="utf8")
+    for venue in ("ieee", "acm"):
+        css.write_text("reference {typiset-bib-style:" + venue + ";}", encoding="utf8")
+        subprocess.run([cli, "build", md, book, "--style", css, "--bib", bib], check=True)
+        with export("years.pdf") as doc:
+            page = doc[0]
+            links = page.get_links()
+            assert any(link.get("uri") == "https://doi.org/10.1234/2024" for link in links)
+            boundary = page.search_for("References")[0].y0
+            returns = [link for link in links if link["kind"] == fitz.LINK_GOTO
+                       and link["from"].y0 > boundary]
+            assert len(returns) == 2, returns
+            for year in ("2024a", "2024b"):
+                matches = page.search_for(year)
+                marker = next(r for r in matches if r.y0 > boundary)
+                call = matches[0]
+                hit, = [r for r in returns if r["from"].contains((marker.tl + marker.br) / 2)]
+                assert abs(hit["to"].y - call.y0) < 5
+                assert abs(hit["from"].width - marker.width) < 3
