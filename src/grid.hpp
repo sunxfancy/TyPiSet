@@ -29,7 +29,7 @@ void rule(Box& box, int left, int right, int y, bool heavy) {
     box.children.push_back(std::move(line));
 }
 
-std::vector<int> boundaries(const Block& header, int width) {
+std::vector<int> boundaries(const Block& header, int width, int minimum) {
     int cols = int(std::count(header.text.begin(), header.text.end(), '|')) - 1;
     if (cols < 2 || cols > 16) {
         throw std::runtime_error("invalid table column count");
@@ -75,6 +75,26 @@ std::vector<int> boundaries(const Block& header, int width) {
     }
     if (fixed > width) {
         throw std::runtime_error("fixed columns exceed target width");
+    }
+    // Freeze undersized flexible tracks, then redistribute the remainder.
+    // This preserves exact fixed tracks and existing weights whenever feasible.
+    for (int pass = 0; pass < cols && weights; ++pass) {
+        bool changed = false;
+        for (int& track : sizes) {
+            if (track >= 0 || 1LL * (width - fixed) * -track >= 1LL * minimum * weights) {
+                continue;
+            }
+            weights += track;
+            track = minimum;
+            fixed += minimum;
+            if (fixed > width) {
+                throw std::runtime_error("table column too narrow for target");
+            }
+            changed = true;
+        }
+        if (!changed) {
+            break;
+        }
     }
     // Round cumulative shares to avoid leaking points across many columns.
     std::vector<int> edges{0};
@@ -323,7 +343,12 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
     if (first >= end || end > blocks.size() || blocks[first].role != Role::tableHead) {
         throw std::runtime_error("invalid table bounds");
     }
-    auto edges = grid::boundaries(blocks[first], width);
+    int minimum = 0;
+    for (size_t i = first; i < end; ++i) {
+        const int size = blocks[i].appearance.size;
+        minimum = std::max(minimum, 2 * (size ? size : std::max(6, base - 1)));
+    }
+    auto edges = grid::boundaries(blocks[first], width, minimum);
     std::vector<Box> result;
     auto numbers = grid::decimals(blocks, first, end, edges.size() - 1, base);
     std::vector<grid::Row> rows;
