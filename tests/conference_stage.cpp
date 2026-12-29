@@ -100,3 +100,34 @@ TEST_CASE("metadata: XML escaping, non-ASCII names and inline math placeholders"
     CHECK(bytes.find("Cost ….") != bytes.npos);
     CHECK(bytes.find("几何</rdf:li><rdf:li>算法") != bytes.npos);
 }
+
+TEST_CASE("running heads: first section on page, continuation, and narrow-screen opt-out") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{420, 360}, 36, 1, 10});
+    sheet.pages.push_back({{240, 360}, 24, 1, 10});
+    sheet.css = R"(h1 {typiset-running-head: section; typiset-folio:none;}
+      h2, p:nth-of-type(2) {break-before:page;}
+      @media(max-width:300pt) { h1 {typiset-running-head:none;} })";
+    auto doc = decode(encode(compile(
+        "@article\n# Paper\nIntro\n\n## Methods\nOne\n\nTwo\n\n## Results\nThree", "", sheet)));
+    auto result = layout(doc, {420, 360});
+    CHECK(result.pages.size() == 4);
+    CHECK(result.pages.front().front().y >= 36);
+    for (size_t i = 1; i < result.pages.size(); ++i) {
+        auto& head = result.pages[i].front();
+        CHECK(head.y < 36);
+        CHECK(head.headingLevel == 0);
+        CHECK(head.anchor.empty());
+        CHECK(head.text.find(i == 3 ? "Results" : "Methods") != std::string::npos);
+    }
+    auto phone = layout(doc, {240, 360});
+    CHECK(phone.pages.size() == result.pages.size());
+    for (auto& page : phone.pages) {
+        CHECK(page.front().y >= 24);
+    }
+    doc.blocks.front().appearance.runningHead = 1;
+    auto titled = layout(doc, {420, 360});
+    CHECK(titled.pages.at(1).front().text == "Paper");
+    CHECK(titled.pages.at(1).at(1).y == result.pages.at(1).at(1).y);
+}

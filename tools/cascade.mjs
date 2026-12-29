@@ -135,7 +135,7 @@ export function rules(css) {
     check(open >= 0, 'Missing CSS block');
     const head = css.slice(pos, open).trim();
     pos = open + 1;
-    if (/^@media\s/.test(head)) {
+    if (/^@media[\s(]/.test(head)) {
       check(stack.length < 8, 'Media nesting too deep');
       stack.push(condition(head.slice(6), stack.at(-1)));
       continue;
@@ -198,7 +198,8 @@ const properties = [
   {key:'breakInside', inherit:false},
   {key:'breakAfter', inherit:false},
   {key:'floating', inherit:false},
-  {key:'hyphens', inherit:true}
+  {key:'hyphens', inherit:true},
+  {key:'runningHead', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -239,6 +240,10 @@ function declaration(k,v) {
   if (k === 'typiset-numbering') {
     const value = ['decimal', 'upper-roman', 'upper-alpha'].indexOf(v);
     if (value >= 0) return {key:'sectionLabel',value};
+  }
+  if (k === 'typiset-running-head') {
+    const value = ['none','title','section'].indexOf(v);
+    if (value >= 0) return {key:'runningHead',value};
   }
   if (k === 'typiset-folio') {
     const value = ['auto', 'none'].indexOf(v);

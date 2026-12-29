@@ -148,3 +148,13 @@ Long DOI resolver URLs (up to 512 ASCII bytes including `https://doi.org/`) stay
 Both templates set `hyphens: auto` on body paragraphs. The inherited default is `manual`. Override it for names or passages in other languages. Automatic breaks use the bundled US English patterns on plain ASCII words of 5–64 letters. Acronyms, mixed-case identifiers, linked labels and code blocks are excluded. With `text-wrap: pretty`, the engine keeps a whole-word plan if the extra spacing stays within one natural space per gap. Otherwise it can break words and reserves room for the visible hyphen.
 
 The manuscript keeps the original spelling. The PDF marks automatic hyphens with empty `ActualText`. Extractors that honor it omit these glyphs and retain literal hyphens such as the one in `well-known`. Line breaks may still appear in copied text. Use a reader with this property and the same patterns when reflowing the archive. The pattern source and distribution notice are in `third_party/hyphen/en_us.hpp`.
+
+### Running heads
+
+Set `typiset-running-head` on `h1`. The default is `none`. The ACM example uses `title` at widths of 540 pt and above. Use `section` for the first level-two heading on the page, falling back to the most recent section or the paper title. The first page has no running head. The engine centers a single line in the top margin and reduces its font to 6 pt if needed. It omits a head that still cannot fit. Heads do not change pagination or add outline entries.
+
+```scss
+@media (min-width: 540pt) {
+  h1 { typiset-running-head: section; }
+}
+```

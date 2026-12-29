@@ -787,6 +787,68 @@ int paginate(flow::VBox& body,
     return top;
 }
 
+// Running heads are margin furniture. Derive them after pagination so they
+// cannot change the flow, duplicate a destination or introduce a new outline.
+void add_running_heads(Layout& result,
+                       const Document& doc,
+                       const PageGeometry& geometry,
+                       int mode) {
+    const auto& p = geometry.profile;
+    if (!mode || p.margin < 12 || result.pages.size() < 2) {
+        return;
+    }
+    size_t current = 0;
+    size_t measured = doc.blocks.size();
+    Line head{};
+    bool fits = false;
+    for (size_t n = 0; n < result.pages.size(); ++n) {
+        auto& lines = result.pages[n];
+        auto source = current;
+        bool found = false;
+        if (mode == 2) {
+            for (const auto& line : lines) {
+                if (line.headingLevel != 1) {
+                    continue;
+                }
+                current = line.headingSource;
+                if (!found) {
+                    source = current;
+                }
+                found = true;
+            }
+        }
+        if (!n) {
+            continue;
+        }
+        if (measured != source) {
+            measured = source;
+            fits = false;
+            Block label{};
+            label.text = doc.blocks.at(source).text;
+            label.formulas = doc.blocks[source].formulas;
+            label.appearance.alignment = 2;
+            // Keep the entire title legible. Leave a tight margin empty
+            // instead of overlapping content or cutting a shaping cluster.
+            for (int size = std::clamp(p.size - 2, 6, 10); size >= 6; --size) {
+                label.appearance.size = size;
+                auto rows = wrap(label, geometry.content_width, p.size, doc.fonts);
+                if (rows.size() != 1 || rows.front().height + 2 > p.margin) {
+                    continue;
+                }
+                auto& row = rows.front();
+                head = std::move(row.line);
+                head.y = (p.margin - row.height) / 2 + row.rise + size;
+                fits = true;
+                break;
+            }
+        }
+        if (fits) {
+            lines.insert(lines.begin(), head);
+            lines.front().x += geometry.left(n + 1);
+        }
+    }
+}
+
 void add_page_numbers(Layout& result, const Profile& profile) {
     const auto [w, h] = profile.target;
     const int base = profile.size;
@@ -1264,6 +1326,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             auto& line = first.children.empty() ? first.line : first.children.front();
             line.headingLevel = block.level - 1;
             line.headingText = block.text;
+            line.headingSource = index;
         }
         if (!block.component.anchor.empty()) {
             if (rows.empty()) {
@@ -1302,6 +1365,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     if (!notes.empty()) {
         throw std::runtime_error("unplaced footnote");
     }
+    add_running_heads(result, doc, page, title.runningHead);
     if (!title.folio) {
         add_page_numbers(result, profile);
     }

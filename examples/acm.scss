@@ -4,6 +4,9 @@
 @page reading { @include conference.page(540pt, 720pt, 54pt, 1, 11pt); }
 
 h1, h2, h3 { font-weight: bold; }
+@media (min-width: 540pt) {
+  h1 { typiset-running-head: title; }
+}
 h2 { font-size: 12pt; }
 h3 { font-size: 10pt; }
 affiliation, keywords { font-style: normal; }

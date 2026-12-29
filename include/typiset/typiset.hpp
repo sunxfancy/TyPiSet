@@ -103,7 +103,8 @@ struct CssDeclaration {
         breakInside,
         breakAfter,
         floating,
-        hyphens
+        hyphens,
+        runningHead
     };
 
     Property property;
@@ -137,6 +138,7 @@ struct Appearance {
     int breakAfter = 0;
     int floating = 0;
     int hyphens = 0;
+    int runningHead = 0;
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
     void append_rule(StyleRule rule);
@@ -218,6 +220,7 @@ struct Line {
     // Transient article navigation, omitted from standalone page records.
     unsigned headingLevel = 0;
     std::string headingText;
+    size_t headingSource = 0;
 };
 
 struct PaperMetadata {

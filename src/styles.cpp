@@ -74,7 +74,7 @@ Stylesheet parse(std::string css) {
     const std::regex rule(R"(^\s*@page(?:\s+[\w-]+)?\s*\{([^{}]*)\})");
     const std::regex decl(R"(^\s*([\w-]+)\s*:\s*([^;]+?)\s*;\s*)");
     std::smatch m;
-    const std::regex media(R"(^\s*(@media\s+[^{}]+)\{)");
+    const std::regex media(R"(^\s*(@media(?=\s|\()[^{}]+)\{)");
     const std::regex close(R"(^\s*\})");
     int depth = 0;
     while (!css.empty()) {
@@ -102,10 +102,10 @@ Stylesheet parse(std::string css) {
                     name != "margin-left" && name != "color" && name != "text-indent" &&
                     name != "margin-top" && name != "margin-bottom" && name != "line-height" &&
                     name != "hyphens" && name != "text-wrap" && name != "text-align" &&
-                    name != "column-span" && name != "typiset-folio" &&
-                    name != "typiset-numbering" && name != "column-gap" && name != "break-before" &&
-                    name != "break-inside" && name != "break-after" && name != "float" &&
-                    name != "typiset-js") {
+                    name != "column-span" && name != "typiset-running-head" &&
+                    name != "typiset-folio" && name != "typiset-numbering" &&
+                    name != "column-gap" && name != "break-before" && name != "break-inside" &&
+                    name != "break-after" && name != "float" && name != "typiset-js") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();
