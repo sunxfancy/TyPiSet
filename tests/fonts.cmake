@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.28)
+file(MAKE_DIRECTORY test-fonts)
+function(fetch_noto name family source hash)
+  file(DOWNLOAD "https://raw.githubusercontent.com/google/fonts/main/ofl/${family}/${source}.ttf"
+       "test-fonts/${name}.ttf" EXPECTED_HASH "SHA256=${hash}" TLS_VERIFY ON)
+endfunction()
+fetch_noto(NotoSerif notoserif NotoSerif%5Bwdth,wght%5D 4d8e6761424656867019081a1a01336f3cb086982682698714054fc33f782713)
+fetch_noto(NotoSerifSC notoserifsc NotoSerifSC%5Bwght%5D 050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9)
+fetch_noto(NotoSansArabic notosansarabic NotoSansArabic%5Bwdth,wght%5D 63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e)
+fetch_noto(NotoSansHebrew notosanshebrew NotoSansHebrew%5Bwdth,wght%5D 7ef36a2c3593758cdb622e1bdef4f84523e92fbc3ccc667438dd80ff54c2de88)
+fetch_noto(NotoSansDevanagari notosansdevanagari NotoSansDevanagari%5Bwdth,wght%5D 14ec4af41f27482216d1c2229f417ff9b1425e1babb014e57d1d40d03229853e)
+fetch_noto(NotoSerifItalic notoserif NotoSerif-Italic%5Bwdth,wght%5D e87acbc6c0efd0d9a20d6a8cbbda2b266c14be3a3a6f5af8ec9d7b2460570ad1)
