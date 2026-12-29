@@ -113,12 +113,14 @@ TEST_CASE("CFF2 variable weights produce distinct static subsets") {
 }
 #endif
 
-TEST_CASE("fallback ranges preserve multi-codepoint graphemes and byte offsets") {
-  for(std::string group:{"e\u0323\u0301","क्\u200dष","각","👩🏽‍💻","🇨🇳","☀️","葛\U000E0100"}) {
-    auto ranges=grapheme_ranges("A"+group+"B");
-    CHECK(ranges.size()==3);
-    CHECK(ranges.at(1).first==1);
-    CHECK(ranges.at(1).second==1+group.size());
+TEST_CASE(
+    "fallback ranges preserve multi-codepoint graphemes and byte offsets") {
+  for (std::string group : {"e\u0323\u0301", "क्\u200dष", "각",
+                            "👩🏽‍💻", "🇨🇳", "☀️", "葛\U000E0100"}) {
+    auto ranges = grapheme_ranges("A" + group + "B");
+    CHECK(ranges.size() == 3);
+    CHECK(ranges.at(1).first == 1);
+    CHECK(ranges.at(1).second == 1 + group.size());
   }
-  CHECK(grapheme_ranges("🇨🇳🇯🇵").size()==2);
+  CHECK(grapheme_ranges("🇨🇳🇯🇵").size() == 2);
 }
