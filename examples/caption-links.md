@@ -10,7 +10,7 @@ Let the sampling interval be $h$ and let $i$ count samples from zero. Each plott
 
 $$t_i = ih \label{time}$$
 
-![A narrow peak on the grid in \eqref{time}. See [§samples] for the sampling rule and [@knuth1984] for the approach to explaining an algorithm.](profile.png) {#wide-trace}
+![A narrow peak over $[0,1)$ on the grid in \eqref{time}. See [§samples] for the sampling rule and [@knuth1984] for the approach to explaining an algorithm.](profile.png) {#wide-trace}
 
 ## Interpretation
 

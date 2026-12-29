@@ -1,3 +1,4 @@
+#include "image_syntax.hpp"
 #include "host_grammar.hpp"
 #include <typiset/syntax.hpp>
 #include <quickjs.h>
@@ -142,11 +143,11 @@ JSValue options(JSContext* c, host::Cursor cur) {
     return out.release();
 }
 
-enum Method { Header, Options, Tag, Inline };
+enum Method { Header, Options, Tag, Inline, Image };
 
 JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int method) {
     return protect(c, [&]() -> JSValue {
-        if (argc < (method == Header ? 2 : 3)) {
+        if (argc < ((method == Header || method == Image) ? 2 : 3)) {
             throw std::invalid_argument("Missing host arguments");
         }
         auto input = string_arg(c, argv[0]);
@@ -156,6 +157,17 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
         }
         if (method == Options) {
             return options(c, cur);
+        }
+        if (method == Image) {
+            const View line = input;
+            const auto split = image_separator(line);
+            if (split == line.npos) {
+                cur.fail("expected ![caption](path)");
+            }
+            Value result(c, JS_NewObject(c));
+            result.str("caption", line.substr(2, split - 2));
+            result.str("imagePath", line.substr(split));
+            return result.release();
         }
         if (method == Inline) {
             Value parts(c, JS_NewArray(c));
@@ -281,6 +293,7 @@ struct Entry {
 constexpr Entry methods[] = {{"readHeader", 2, Header},
                              {"readOptions", 3, Options},
                              {"readTag", 3, Tag},
+                             {"readImage", 2, Image},
                              {"scanInline", 3, Inline}};
 } // namespace
 

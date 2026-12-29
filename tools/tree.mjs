@@ -1,6 +1,6 @@
 import {formatBib} from '../packages/bibliography.mjs';
 import {cite as citationLabel} from '../packages/citations.mjs';
-import {readTag, scanInline, pinyinKey} from 'typiset:native';
+import {readImage, readTag, scanInline, pinyinKey} from 'typiset:native';
 // Build-time element tree. Text and executable callbacks never share a parser.
 import {cite} from '../packages/citations.mjs';
 import {smartRefs} from '../packages/refs.mjs';
@@ -73,17 +73,9 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         identify(attrs,(chinese?'\u56fe ':'Figure ')+part.figureNumber);
         destinations.add(part.imageId);
       }
-      // Only the caption is inline prose. Keep the outer image path out of
-      // citation and hyperlink expansion, including paths with brackets.
-      let depth=1, split=-1;
-      for(let i=2;i<text.length;i++){
-        if(text[i]==='[')++depth;
-        if(text[i]===']'&&!--depth){split=i;break;}
-      }
-      check(split>=2&&text.startsWith('](',split)&&text.endsWith(')'),
-            'line '+at+': expected ![caption](path)');
-      const n=add(parent,'figure',attrs,text.slice(2,split));
-      rows.push({n,at,imagePath:text.slice(split)});para=null;continue;
+      const {caption,imagePath}=readImage(text,at);
+      const n=add(parent,'figure',attrs,caption);
+      rows.push({n,at,imagePath});para=null;continue;
     }
     const bib=/^@ref (\S+) (.+)$/.exec(text);
     if(bib){

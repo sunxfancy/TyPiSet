@@ -208,7 +208,7 @@ Repeat [@knuth1984].
 
 $$x=1\label{limit}$$
 
-![Plot of \eqref{limit}. See [source](https://github.com/elite-lang/Lex) and [@knuth1984].](plot[raw](1).png) {#trace}
+![Plot of \eqref{limit}. Use $[0,1)$ or \([a,b)\). See [source](https://github.com/elite-lang/Lex) and [@knuth1984].](plot[raw](1).png) {#trace}
 
 See [#trace].
 """, encoding="utf8")
@@ -228,3 +228,19 @@ See [#trace].
                 if not uri:
                     assert hit["to"].y > mark.y1
             assert sum(l["kind"] == fitz.LINK_GOTO for l in links) >= 4, links
+
+    # A math closing bracket must not terminate the surrounding caption.
+    md.write_text(r"""@article
+@page 280 540 18 1 10
+# Intervals
+
+![Use $(0,1]$ and $\sqrt[3]{x}$ here.](plot[raw](1).png)
+""", encoding="utf8")
+    subprocess.run([cli, "build", md, book], check=True)
+    with export("interval.pdf") as doc:
+        page = doc[0]
+        assert len(page.get_image_info()) == 1
+        assert page.search_for("here.") and page.get_drawings()
+    md.write_text(r"![Use $(0,1]$ (plot[raw](1).png)", encoding="utf8")
+    bad = subprocess.run([cli, "build", md, book], capture_output=True)
+    assert bad.returncode != 0 and b"expected ![caption](path)" in bad.stderr, bad.stderr
