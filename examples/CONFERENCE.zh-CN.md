@@ -269,3 +269,16 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 ### 跨栏环境
 
 使用任一会议样式表编译 `wide-proof.md`。当页面宽度达到 540pt 时，给定理、引理、证明、算法或表格使用以 `wide-` 开头的标识即可请求通栏排版。也可自定义 `theorem#wide-gap { column-span: all; }`。规则作用于领域包生成的直接子块，包括标题和独立公式，环境结束后恢复原有栏宽。可用 `proof > p { column-span: none; }` 覆盖组内段落的设置。表格单元格和组合子图仍共享各自的布局容器。
+
+## 贡献列表与实验步骤
+
+每项顶格写。连续使用同一种标记的条目组成一个列表，编号从首项指定的数字开始。有序列表用 `1.` 或 `1)`，无序列表可用 `-`、`+` 或 `*`，统一显示为短横线。空行结束列表。两个模板分别通过 `ol > li` 和 `ul > li` 设置悬挂缩进。缩进的正文续接当前条目，暂不支持嵌套列表。
+
+~~~md
+1. Collect measurements.
+1. Compare the two models.
+   Repeat each trial five times.
+
+- Report accuracy.
+- Include confidence intervals.
+~~~

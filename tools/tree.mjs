@@ -80,6 +80,26 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     if(!text.trim()||/^@(article|page|ref|cite-style)\b/.test(text)){
       rows.push({raw:text});para=null;continue;
     }
+    // Only prose reaches this point. Keep list rows separate in the
+    // line stream while preserving the list hierarchy for CSS selectors.
+    const item=/^([-+*]|([0-9]{1,9})[.)])[ \t]+(\S.*)$/.exec(text);
+    if(item){
+      const tag=item[2]?'ol':'ul';
+      const delimiter=item[1].at(-1);
+      let container=para?.parent;
+      if(container?.listDelimiter!==delimiter || container.parent!==parent){
+        const attrs=item[2]?{start:String(Number(item[2]))}:{};
+        container=add(parent,tag,attrs);
+        container.listDelimiter=delimiter;
+        container.next=Number(item[2]||0);
+      }
+      const marker=item[2]?String(container.next++)+delimiter:'-';
+      para=add(container,'li',{},marker+' '+item[3]);
+      para.target=destination(parent);
+      rows.push({raw:''},{n:para,at});
+      continue;
+    }
+    if(para?.parent?.listDelimiter && /^[ \t]/.test(text))text=text.trimStart();
     const start=text.search(/\S/);
     const element=readTag(text,at,start);
     if(!element && text.startsWith('</',start))throw Error('line '+at+': malformed XML close');

@@ -269,3 +269,16 @@ Build `proofs.md` with `--style proof-breaks.scss`. At 612×792 the product lemm
 ### Full-width environments
 
 Build `wide-proof.md` with either conference stylesheet. At widths of 540pt or more, IDs beginning with `wide-` on a theorem, lemma, proof, algorithm or table request the full text width. In a custom stylesheet use `theorem#wide-gap { column-span: all; }`. The setting reaches the immediate package rows, including captions and display equations, and stops at the environment boundary. A direct child rule such as `proof > p { column-span: none; }` overrides the group setting. Table cells and grouped panels still share their layout container.
+
+## Contributions and experiment steps
+
+Start each item at the left margin. Consecutive items with the same delimiter form one list. The first number sets the starting value. Use `1.` or `1)` for ordered items and `-`, `+` or `*` for unordered items, rendered with a dash. A blank line ends the list. Both templates apply hanging indents via `ol > li` and `ul > li`. Indented prose continues the current item. Nested lists are not yet supported.
+
+~~~md
+1. Collect measurements.
+1. Compare the two models.
+   Repeat each trial five times.
+
+- Report accuracy.
+- Include confidence intervals.
+~~~

@@ -737,3 +737,40 @@ TEST_CASE("package column spans reach direct rows only and allow narrower child 
                                                                                   : 0));
     }
 }
+
+TEST_CASE("conference: contributions form selectable list items with stable numbering") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(ol > li {text-indent:16pt hanging;}
+        ol > li:nth-of-type(2) {font-size:13pt;}
+        ul > li {text-indent:10pt hanging;})";
+    const std::string source =
+        "@article\n# Paper\nContributions:\n9. First step\n"
+        "   continued here\n1. Second step compares accuracy across repeated trials with "
+        "independent samples.\n- Baseline\n- Results\n\nConclusion.";
+    const auto ir = compile_ir(source, "", sheet);
+    int items = 0;
+    for (const auto& n : ir.nodes) {
+        items += n.tag == "li";
+    }
+    CHECK(items == 4);
+    const auto doc = decode(encode(compile(source, "", sheet)));
+    REQUIRE(doc.blocks.size() == 7);
+    CHECK(doc.blocks[2].text == "9. First step continued here");
+    CHECK(doc.blocks[3].text.starts_with("10. Second step"));
+    CHECK(doc.blocks[3].appearance.hangingIndent == 16);
+    CHECK(doc.blocks[4].appearance.hangingIndent == 10);
+    CHECK(doc.blocks[6].appearance.hangingIndent == -1);
+    const auto result = layout(doc, {280, 540});
+    int start = -1;
+    bool wrapped = false;
+    for (const auto& line : result.pages.front()) {
+        if (line.size == 13 && line.text.starts_with("10. Second")) {
+            start = line.x;
+        } else if (start >= 0 && line.size == 13) {
+            CHECK(line.x == start + 16);
+            wrapped = true;
+        }
+    }
+    CHECK(wrapped);
+}
