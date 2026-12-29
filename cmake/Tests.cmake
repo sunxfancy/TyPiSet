@@ -169,6 +169,9 @@ if(Python3_Interpreter_FOUND)
     "${PROJECT_SOURCE_DIR}/tests/pdf_compat.py" ${paper_proofs})
   set_tests_properties(paper_pdf_compat PROPERTIES
     FIXTURES_REQUIRED "${paper_fixtures}" SKIP_RETURN_CODE 77)
+  add_test(NAME review_credits COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/review_credits.py" "$<TARGET_FILE:typiset>")
+  set_tests_properties(review_credits PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME paper_init COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/paper_init.py" "$<TARGET_FILE:typiset>")
 endif()
