@@ -412,3 +412,28 @@ markdown;
             assert len(doc[0].search_for(f"({number})")) == 2
             with export("280x540", "order-page.pdf", "--page", "1") as one:
                 assert destinations(one[0]) == targets
+
+    listing = mixed.with_name("listing-lines.md").read_text(encoding="utf8")
+    listing = listing.replace("@article", "@article\n@page 280 540 18 1 10\n@page 612 792 45 2 10")
+    source.write_text(listing, encoding="utf8")
+    subprocess.run([cli, "build", source, book], check=True)
+    for target in ("280x540", "612x792"):
+        with export(target, "listing.pdf") as doc:
+            links = [link for page in doc for link in page.get_links()]
+            assert len(links) == 3
+            for mark, link in zip(("103  ", "104  ", "Incremental average"), links):
+                page = doc[link["page"]]
+                assert any(abs(box.y0 - link["to"].y) < 12 for box in page.search_for(mark)), mark
+            text = "".join(page.get_text() for page in doc)
+            assert "#include" not in text and "count;" in text and "lines=" not in text
+            for i, page in enumerate(doc):
+                with export(target, "listing-page.pdf", "--page", str(i + 1)) as one:
+                    assert page.get_pixmap().digest == one[0].get_pixmap().digest
+    for option in ("lines=0", "lines=4-2", "lines=2-7", "start=0", "start=3-4",
+                   "lines=2 lines=3", "lines=1-3", "lines=2-6 start=1010"):
+        if option in ("lines=1-3", "lines=2-6 start=1010"):
+            invalid = listing.replace("lines=2-6 start=100", option)
+        else:
+            invalid = f"@import listings\n:::code [{option}] Test\none\ntwo\nthree\n:::"
+        source.write_text(invalid, encoding="utf8")
+        assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0

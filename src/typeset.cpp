@@ -510,15 +510,28 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
             throw std::runtime_error("listing column too narrow");
         }
         std::vector<Box> rows;
+        const auto separator = b.text.find("  ", b.text.find_first_not_of(' '));
+        const int gutter = separator < 10 ? static_cast<int>(separator) + 2 : 4;
         for (size_t pos = 0; pos < b.text.size();) {
-            int hanging = pos ? std::min(4, chars / 3) : 0;
-            auto fragment = b.text.substr(pos, chars - hanging);
+            int hanging = pos ? std::min(gutter, chars / 3) : 0;
+            size_t length = std::min(b.text.size() - pos, size_t(chars - hanging));
+            // Keep identifiers intact when possible. A long token still makes progress.
+            if (pos + length < b.text.size() && b.text[pos + length] != ' ') {
+                auto chunk = std::string_view(b.text).substr(pos, length);
+                const auto space = chunk.rfind(' ');
+                const auto start = pos ? 0U : std::min(chunk.size(), size_t(gutter));
+                if (space != chunk.npos && chunk.find_first_not_of(' ', start) < space) {
+                    length = space + 1;
+                }
+            }
+            auto fragment = b.text.substr(pos, length);
             pos += fragment.size();
             rows.push_back(
                 {{inset + hanging * size * 6 / 10, 0, size, std::move(fragment), Face::mono},
                  line_height(b.appearance, size, size + 3, rows.size()),
                  0,
                  false});
+            rows.back().line.color = b.appearance.color;
         }
         return rows;
     }

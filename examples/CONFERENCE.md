@@ -370,3 +370,9 @@ In `protocol.md`, append `{#measure}` to the first line of an ordered item and c
 Both templates use `li:has(> ol, > ul) { break-after: avoid; }` to keep a parent with its first subitem when space allows. This subset of `:has()` accepts up to 64 direct child tag names, each preceded by `>`. It contributes the specificity of one tag. Use `li#prepare { break-after: auto; }` to allow a break after a particular step.
 
 Both templates also use `li:nth-last-of-type(2) { break-after: avoid; }` to keep the final pair of sibling items together when possible. Use `section > p:last-of-type` for the final paragraph even if a figure follows, or `p:last-child` only when the paragraph ends the section. Both families support `first`, `last`, `only`, `nth` and `nth-last`. Position formulas include `2n + 1` for odd positions and `-n + 2` for the first two positions in the counting direction. Positions follow XML source order, including when references are subsequently sorted.
+
+## Citing source lines
+
+Import `@import listings` and open a fenced listing with `:::code #mean [lines=2-6 start=100] Incremental average`. Close it with `:::`. Both options are optional. `lines` selects one source line or an inclusive range, counting from one including blank lines. `start` sets the displayed number of the first **input** line. This excerpt shows 101 through 105. Only the selected lines are published.
+
+Use `[#mean]` for the listing, `[#mean:103]` for the numbered line or `[the update](#mean:103)` for custom text. Keep `ID:number` available for line anchors within the 96-character ID limit. Wrapped fragments share a single number. See [running mean](listing-lines.md).

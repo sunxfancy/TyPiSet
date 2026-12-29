@@ -370,3 +370,9 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 两个模板都用 `li:has(> ol, > ul) { break-after: avoid; }` 尽量让父项和首个子项留在同一栏。目前 `:has()` 支持最多 64 个直接子标签名，每个名称前写 `>`，整体按一个标签计算优先级。若允许某一步之后断栏，可写 `li#prepare { break-after: auto; }`。
 
 两个模板还用 `li:nth-last-of-type(2) { break-after: avoid; }` 尽量让同级列表的最后两项留在同一栏。`section > p:last-of-type` 选中本节最后一个直属段落，即使后面还有插图也能匹配。若要求段落是最后一个子节点，可用 `p:last-child`。两类选择器均支持 `first`、`last`、`only`、`nth` 和 `nth-last`。位置公式中，`2n + 1` 匹配奇数位，`-n + 2` 匹配计数方向上的前两位。位置以 XML 源顺序为准，后续参考文献排序不改变匹配结果。
+
+## 引用源码行
+
+用 `@import listings` 导入代码包。以 `:::code #mean [lines=2-6 start=100] Incremental average` 开头，以 `:::` 结束。两个选项均可省略。`lines` 选择单行或包含两端的行区间，从 1 开始计数，包含空行。`start` 指定**输入第一行**的显示行号。这个例子仅发布第 101 至 105 行。
+
+用 `[#mean]` 引用代码清单，用 `[#mean:103]` 引用行号，用 `[更新步骤](#mean:103)` 自定义链接文字。行锚点 `ID:行号` 需保持唯一，总长不超过 96 个字符。自动折行只显示一次行号。参见[在线均值示例](listing-lines.md)。
