@@ -236,3 +236,7 @@ typiset export artifacts.typs artifacts.pdf --target 612x792 --format pdf
 ### 文末作者姓名
 
 IEEE 样例使用 `reference { typiset-bib-names: initials; }`，ACM 使用 `full`。默认值 `source` 保留经过 BibTeX 文本规范化的原始作者字符串。这个静态属性仅影响导入的文献。用 `de La Cruz, Jean-Paul` 明确姓氏，`Smith, Jr., Anna Maria` 表示姓名后缀，`author = {{Research and Design, Inc.}}` 保留机构全名。可能产生歧义的姓名建议明确用逗号分隔姓和名。仅提供首字母时无法还原全名。可用 `--bib references.bib` 配合两套会议样式表分别编译 `citation-groups.md` 进行比较。
+
+### 参考文献格式
+
+使用 `reference { typiset-bib-style: ieee; typiset-bib-names: initials; }` 或 `reference { typiset-bib-style: acm; typiset-bib-names: full; }`。这两种静态预设适用于英文论文中从 BibTeX 导入的期刊文章、会议论文和书籍。期刊填写 `journal`、`volume`、`number` 和 `pages`，会议填写 `booktitle`，书籍可填写 `edition`（例如 `2nd`）、`publisher` 和 `address`。默认样式、中文稿件和其他文献类型沿用通用格式。手写 `@ref` 条目保留原文。正文引用编号独立设置。投稿前请按具体会议的要求核对。

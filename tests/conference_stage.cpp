@@ -486,3 +486,30 @@ TEST_CASE("bibliography names: particles, initials, suffixes and literal organiz
         CHECK(doc.blocks.at(4).text.find("2025b") != std::string::npos);
     }
 }
+
+TEST_CASE("conference bibliography presets retain DOI targets and omit absent fields") {
+    using namespace typiset;
+    PackageSource bib{
+        "papers.bib",
+        R"(@article{a,author={Ada Lee},title={A test.},year=2024,journal={Reports},volume=5,number=2,pages={11--20},doi={10.1234/test}}
+        @book{b,author={Ben Li},title={Models},publisher={Press},address={Paris},edition={2nd},year=2020}
+        @inproceedings{c,author={Cam Yu},title={Study},booktitle={Proceedings},year=2021,pages={9}})",
+        true};
+    for (bool ieee : {true, false}) {
+        Stylesheet sheet;
+        sheet.css =
+            ieee ? "reference{typiset-bib-style:ieee;}" : "reference{typiset-bib-style:acm;}";
+        auto doc =
+            decode(encode(compile("@article\n# Paper\nSee [@a; @b; @c].", "", sheet, {}, {bib})));
+        const auto& b = doc.blocks;
+        CHECK(b.at(3).text ==
+              (ieee ? "[1] Ada Lee, \"A test,\" Reports, vol. 5, no. 2, pp. 11-20, 2024. DOI "
+                      "10.1234/test"
+                    : "[1] Ada Lee. 2024. A test. Reports 5, 2 (2024), 11-20. DOI 10.1234/test"));
+        CHECK(b.at(3).links.at(0).target == "https://doi.org/10.1234/test");
+        CHECK(b.at(4).text == (ieee ? "[2] Ben Li, Models, 2nd ed. Paris: Press, 2020."
+                                    : "[2] Ben Li. 2020. Models (2nd ed.). Press, Paris."));
+        CHECK(b.at(5).text == (ieee ? "[3] Cam Yu, \"Study,\" in Proceedings, 2021, p. 9."
+                                    : "[3] Cam Yu. 2021. Study. In Proceedings, 9."));
+    }
+}

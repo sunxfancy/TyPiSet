@@ -236,3 +236,7 @@ Author-year citations with the same displayed author label and year receive suff
 ### Author names in the bibliography
 
 The IEEE sample uses `reference { typiset-bib-names: initials; }` and ACM uses `full`. The default `source` keeps the original author string after BibTeX text normalization. This static property affects imported entries only. Write `de La Cruz, Jean-Paul` for an explicit family name, `Smith, Jr., Anna Maria` for a suffix, or `author = {{Research and Design, Inc.}}` for a literal organization. For ambiguous names prefer the comma form. Full names cannot be recovered from initials. To compare, build `citation-groups.md` with `--bib references.bib` and either conference stylesheet.
+
+### Bibliography layout
+
+Use `reference { typiset-bib-style: ieee; typiset-bib-names: initials; }` or `reference { typiset-bib-style: acm; typiset-bib-names: full; }`. These static presets arrange English BibTeX articles, conference papers and books. Supply `journal`, `volume`, `number` and `pages` for journals, `booktitle` for proceedings, and `edition` (for example `2nd`), `publisher` and `address` for books. The default style, Chinese manuscripts and other record types retain the general format. Handwritten `@ref` entries retain their supplied text. Citation numbering is independent. Check the resulting draft against your venue’s instructions.

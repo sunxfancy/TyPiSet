@@ -171,7 +171,41 @@ function authorText(r, chinese, mode) {
   return names.slice(0,-1).join(', ')+', and '+names.at(-1);
 }
 
-export function formatBib(r, chinese = false, mode = 0) {
+// Conference presets compose only fields supplied by the author. Keep the
+// common tail (notes, DOI, repository and access date) outside these patterns.
+function publication(r, author, style, sentence) {
+  const join = parts => parts.filter(Boolean).join(', ');
+  const pages = r.pages?.replace(/--/g, '-');
+  const edition = r.edition && (/\bed\.?$/i.test(r.edition) ? r.edition : r.edition + ' ed.');
+  const article = r.type === 'article';
+  const book = r.type === 'book';
+  if (style === 1) {
+    const pageRange = pages && (/[,-]/.test(pages) ? 'pp. ' : 'p. ') + pages;
+    const imprint = [r.address, r.publisher].filter(Boolean).join(': ');
+    if (book) {
+      return [sentence(join([author, r.title, edition])),
+              sentence(join([imprint, r.volume && 'vol. ' + r.volume, r.year, pageRange]))];
+    }
+    const title = /[!?]$/.test(r.title) ? r.title : r.title.replace(/\.$/, '') + ',';
+    const venue = article ? r.journal : r.booktitle && 'in ' + r.booktitle;
+    return [author + ',', '"' + title + '"', sentence(join([venue,
+      !article && imprint, r.volume && 'vol. ' + r.volume,
+      r.number && 'no. ' + r.number, article && pageRange, r.year, !article && pageRange]))];
+  }
+  const start = [sentence(author), r.year + '.'];
+  if (article) {
+    const journal = [r.journal, join([r.volume, r.number])].filter(Boolean).join(' ');
+    return [...start, sentence(r.title), sentence(join([journal && journal + ' (' + r.year + ')', pages]))];
+  }
+  const title = book && edition ? r.title + ' (' + edition + ')' : r.title;
+  const proceedings = !book && r.booktitle && 'In ' + r.booktitle;
+  const imprint = join([r.publisher, r.address, r.volume && 'Vol. ' + r.volume]);
+  if (!imprint && proceedings)
+    return [...start, sentence(title), sentence(join([proceedings, pages]))];
+  return [...start, sentence(title), sentence(proceedings), sentence(join([imprint, pages]))];
+}
+
+export function formatBib(r, chinese = false, mode = 0, style = 0) {
   const journal = [r.journal, r.volume && r.volume + (r.number ? '(' + r.number + ')' : '')]
     .filter(Boolean).join(' ');
   const venue = r.type === 'article' ? journal :
@@ -197,7 +231,10 @@ export function formatBib(r, chinese = false, mode = 0) {
   else if (r.eprint) links.push([archive, r.eprint].filter(Boolean).join(' '));
   if (r.url && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi))
     links.push(r.url);
-  return [authorText(r,chinese,mode) + ' (' + r.year + ')' + words.stop, sentence(r.title), sentence(details),
-          sentence(r.note), ...links, r.urldate && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
+  const author = authorText(r,chinese,mode);
+  const head = style && !chinese && ['article','inproceedings','book'].includes(r.type)
+    ? publication(r, author, style, sentence)
+    : [author + ' (' + r.year + ')' + words.stop, sentence(r.title), sentence(details)];
+  return [...head, sentence(r.note), ...links, r.urldate && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
     .filter(Boolean).join(' ');
 }

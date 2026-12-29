@@ -124,6 +124,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::lineNumbers, &Appearance::lineNumbers, 0, 2, 0},
     {CssDeclaration::hangingIndent, &Appearance::hangingIndent, 0, 100, -1},
     {CssDeclaration::bibNames, &Appearance::bibNames, 0, 2, 0},
+    {CssDeclaration::bibStyle, &Appearance::bibStyle, 0, 2, 0},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {
