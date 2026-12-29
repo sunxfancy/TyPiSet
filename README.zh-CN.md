@@ -66,6 +66,46 @@ LibSass 负责变量、运算、函数和混入。页面规则需要包含上述
 
 只有计算后的数值会写入现有的 TYPS 配置表。阅读和导出不依赖 Node.js 或源样式表。
 
+## 专业学术表达
+
+```md
+@import align
+@import units
+@import chemistry
+
+@align #motion Motion
+  #speed v(t) = v_0 + at
+  #position x(t) &= x_0 + v_0 t + at^2/2
+
+Integrate [#speed] to obtain [#position].
+
+@proof By differentiation
+  Differentiate the position with respect to time.
+
+@algorithm #scan Scan
+  for item in items
+    #visit inspect(item)
+
+See [#visit].
+
+@measure 12.340(15) V
+@measure 1.234(5)e-3 A
+@reaction Cu^2+(aq) + 2e^- ->[cathode] Cu(s)
+```
+
+```sh
+typiset build examples/align.md align.typs
+typiset export align.typs align.pdf --target 280x540 --format pdf
+```
+
+[对齐公式](examples/align.md) · [证明](examples/proofs.md) · [伪代码](examples/steps.md) · [计量](examples/measurements.md) · [离子](examples/ions.md)
+
+- @align 每行直接写一个数学表达式，无需美元符。默认按第一个顶层等号对齐，也可显式写一个 & 指定对齐点。跨组连续编号，和原有独立公式标签分开计数。行首加 #id 即可引用。窄栏允许在右式的数学边界换行，编号保留在最后一行。对齐公式使用 TYPS v10，需要新版阅读器。
+- 证明支持标题、多段正文与独立公式。最后一段或末尾公式会自动追加空心方框，已有结束标记时不重复添加。定理、引理、命题和推论默认按节共享编号。
+- 在算法的执行步骤前写 #id，正文用 [#id] 引用。嵌套行显示引导线，注释和输入不占行号，分页后继续编号。
+- @measure 支持末位误差或显式 +/-，沿用现有单位语法。12.340(15) V 表示 12.340 ± 0.015 V，括号后的指数作用于整个测量值，显示时保留尾零。包含小数的纯数值表格列在宽度允许时自动对齐小数点。混合列保持原有对齐方式。
+- 电荷写在化学式之后、物态之前，例如 ^+、^2- 或 e^-。可在 -> 或 <-> 后用方括号标注简短 ASCII 条件。编译器检查原子和净电荷守恒，不自动求配平系数，也不判断反应能否发生。
+
 ## 插图、组合子图与长表
 
 ```md
@@ -274,7 +314,7 @@ typiset build examples/series.md series.typs
 
 正文按文本传入，不递归执行其中的命令。返回的节点继续参与样式匹配和引用解析。普通段落不会隐式切换语言。
 
-- [chemistry](packages/chemistry.js) 检查中性反应式的原子守恒，支持整数系数、括号、物态 (s)、(l)、(g)、(aq) 和箭头 ->、<->。暂不支持离子或自动配平。
+- [chemistry](packages/chemistry.js) 检查中性反应式的原子守恒，支持整数系数、括号、物态 (s)、(l)、(g)、(aq) 和箭头 ->、<->。离子写法见专业学术表达，暂不自动配平。
 - [units](packages/units.js) 对支持的单位按从左到右的乘除顺序换算，幂可写 m3 或 m^3。前缀支持 G、M、k、c、m、u、n。暂不支持有偏移量的单位，最多显示 12 位有效数字。
 - [statistics](packages/statistics.js) 接受 2 至 100000 个逗号或空白分隔的数字，输出均值、样本标准差（分母 n−1）、中位数和范围，保留至多六位有效数字。反应式和单位换算在块内每行一条。
 

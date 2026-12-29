@@ -66,6 +66,46 @@ LibSass evaluates variables, calculations, functions and mixins. Page rules requ
 
 Only resolved numbers enter the existing TYPS profile table. Reading and exporting need neither Node.js nor source styles.
 
+## Research notation
+
+```md
+@import align
+@import units
+@import chemistry
+
+@align #motion Motion
+  #speed v(t) = v_0 + at
+  #position x(t) &= x_0 + v_0 t + at^2/2
+
+Integrate [#speed] to obtain [#position].
+
+@proof By differentiation
+  Differentiate the position with respect to time.
+
+@algorithm #scan Scan
+  for item in items
+    #visit inspect(item)
+
+See [#visit].
+
+@measure 12.340(15) V
+@measure 1.234(5)e-3 A
+@reaction Cu^2+(aq) + 2e^- ->[cathode] Cu(s)
+```
+
+```sh
+typiset build examples/align.md align.typs
+typiset export align.typs align.pdf --target 280x540 --format pdf
+```
+
+[Equations](examples/align.md) · [Proofs](examples/proofs.md) · [Pseudocode](examples/steps.md) · [Measurements](examples/measurements.md) · [Ions](examples/ions.md)
+
+- Put one bare math expression on each line of @align. The first top-level = sets the common axis unless one explicit & is present. Rows are numbered across groups independently of legacy display labels. Use #id before a row to link it. On narrow targets the right side can break at math boundaries. The number stays on the last fragment. Aligned blocks use TYPS v10 and need the new reader.
+- Proofs support titles, paragraphs and separate display equations. A hollow square is appended to the last paragraph or display unless it already has an ending mark. Theorem, lemma, proposition and corollary share section numbering by default.
+- Prefix an executable algorithm step with #id. Reference it with [#id]. Nested rows have guides. Comments and inputs do not consume numbers, and page breaks do not restart them.
+- @measure accepts last-digit uncertainty or explicit +/- with existing units. 12.340(15) V denotes 12.340 ± 0.015 V. The exponent after a parenthetical value applies to the entire measurement. Display precision is preserved. Numeric @table columns with a decimal point align automatically when there is enough room. Mixed columns retain the previous alignment.
+- Charge notation follows the formula before its physical state. Use ^+, ^2-, or e^- and optionally a short ASCII condition in brackets after -> or <->. The compiler checks atoms and total charge. It does not infer coefficients or assess reaction feasibility.
+
 ## Figures, panels and long tables
 
 ```md
@@ -274,7 +314,7 @@ The host owns boundaries. A parser receives one invocation. The form field is in
 
 Bodies are passed as text without recursive command expansion. Output nodes still participate in styles and references. A paragraph in ordinary prose never selects a parser implicitly.
 
-- [chemistry](packages/chemistry.js) checks conservation of atoms in neutral formulas with integer coefficients, groups and optional (s), (l), (g), (aq). Use -> or <->. No ions or automatic balancing.
+- [chemistry](packages/chemistry.js) checks conservation of atoms in neutral formulas with integer coefficients, groups and optional (s), (l), (g), (aq). Use -> or <->. See Research notation for ion syntax. No automatic balancing.
 - [units](packages/units.js) converts products and quotients of supported units, evaluated left to right. Use m3 or m^3. Prefixes are G, M, k, c, m, u and n. No offset units. Output uses up to 12 significant digits.
 - [statistics](packages/statistics.js) accepts 2–100000 comma or whitespace separated numbers. Reports mean, sample standard deviation (n−1), median and range to six significant digits. Each reaction or conversion occupies one line in a block.
 

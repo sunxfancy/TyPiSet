@@ -4,7 +4,7 @@
 
 包名链接指向 CTAN。优先级按论文写作中的复用价值和实现依赖安排，不代表下载量排名。数学公式延续已支持的 TeX 语法，其余能力采用 TyPiSet 的 DSL 和 Sass。规划中的模块名可调整。
 
-**下一个里程碑**　专业学术表达，从多行公式开始。第三阶段首版见[插图](examples/figures.md)与[长表](examples/grid.md)。
+**下一个里程碑**　页面几何、色彩、多语言与微排版。第四阶段样例见[多行公式](examples/align.md)。
 
 每行作为一个独立工作项。交付时提供最小文稿、错误输入、序列化往返测试、宽窄两版 PDF、独立阅读器一致性验证和中英文文档。旧版 TYPS 应保持可读，JS 只在编译期运行。跨平台完成状态按 Windows、macOS 和 Linux 实测分别记录。
 
@@ -44,11 +44,11 @@
 
 | 序号 | CTAN | TyPiSet | 当前能力 | 下一步验收 |
 |---|---|---|---|---|
-| 18 | [amsmath](https://ctan.org/pkg/amsmath) | math | 原生公式子集 | 多行对齐、逐行编号和窄栏断行 |
-| 19 | [amsthm](https://ctan.org/pkg/amsthm) | academic | 定理、证明与计数器 | 证明结束标记与共享编号重置 |
-| 20 | [algorithm2e](https://ctan.org/pkg/algorithm2e) | algorithms | 缩进伪代码 | 分支引导线、行引用和跨页续号 |
-| 21 | [siunitx](https://ctan.org/pkg/siunitx) | units | 量纲转换 | 误差记法、科学计数与小数点对齐 |
-| 22 | [mhchem](https://ctan.org/pkg/mhchem) | chemistry | 中性反应式守恒 | 离子、电荷守恒和箭头条件 |
+| 18 | [amsmath](https://ctan.org/pkg/amsmath) | math | 公共轴、逐行编号与换行 | 多对齐点与独立公式共用编号 |
+| 19 | [amsthm](https://ctan.org/pkg/amsthm) | academic | 证明结束标志与按节计数 | 证明专属样式和结束标记位置 |
+| 20 | [algorithm2e](https://ctan.org/pkg/algorithm2e) | algorithms | 行链接、引导线和跨页续号 | 块折叠和命名过程 |
+| 21 | [siunitx](https://ctan.org/pkg/siunitx) | units | 误差、指数与小数列对齐 | 复合误差和表格科学计数 |
+| 22 | [mhchem](https://ctan.org/pkg/mhchem) | chemistry | 离子、电荷守恒与反应条件 | 同位素与结晶水点号 |
 
 ## 5 · 页面和文字基础能力
 

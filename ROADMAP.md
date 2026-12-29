@@ -4,7 +4,7 @@
 
 The reference links lead to CTAN. The order reflects reuse in papers and implementation dependencies, not a download ranking. Preserve TeX math syntax within the supported subset. Other features use TyPiSet DSLs and Sass. Names in planned rows are proposals.
 
-**Next milestone** · Research notation, starting with multiline math. See the [figures](examples/figures.md) and [long table](examples/grid.md) for the third release.
+**Next milestone** · Page geometry, color, language support and typography. Research examples start with [aligned equations](examples/align.md).
 
 Each row is one work item. Ship a minimal manuscript, negative parser cases, round-trip tests, both paper and narrow PDFs, reader equality and synchronized documentation. Verify Windows, macOS and Linux separately before marking portability complete. Keep old TYPS inputs readable. JS only runs at build time.
 
@@ -44,11 +44,11 @@ Each row is one work item. Ship a minimal manuscript, negative parser cases, rou
 
 | # | CTAN | TyPiSet | Today | Next acceptance test |
 |---|---|---|---|---|
-| 18 | [amsmath](https://ctan.org/pkg/amsmath) | math | Native math subset | Align multiline equations, number rows and reflow |
-| 19 | [amsthm](https://ctan.org/pkg/amsthm) | academic | Theorems, proofs and counters | Proof endings and shared counter resets |
-| 20 | [algorithm2e](https://ctan.org/pkg/algorithm2e) | algorithms | Indented pseudocode | Branch guides, line references and page continuations |
-| 21 | [siunitx](https://ctan.org/pkg/siunitx) | units | Dimension conversion | Uncertainty, scientific notation and decimal alignment |
-| 22 | [mhchem](https://ctan.org/pkg/mhchem) | chemistry | Neutral equation checks | Ions, charge balance and arrow annotations |
+| 18 | [amsmath](https://ctan.org/pkg/amsmath) | math | Shared axis, numbered lines and wrapping | Multiple axes and shared numbering with display math |
+| 19 | [amsthm](https://ctan.org/pkg/amsthm) | academic | Proof endings and section counters | Proof-specific styles and end mark placement |
+| 20 | [algorithm2e](https://ctan.org/pkg/algorithm2e) | algorithms | Line links, guides and continued numbering | Block folding and named procedures |
+| 21 | [siunitx](https://ctan.org/pkg/siunitx) | units | Uncertainty, exponents and decimal columns | Compound uncertainties and scientific table cells |
+| 22 | [mhchem](https://ctan.org/pkg/mhchem) | chemistry | Ions, charge checks and arrow conditions | Isotope notation and hydrate dots |
 
 ## 5 · Page and typography foundations
 
