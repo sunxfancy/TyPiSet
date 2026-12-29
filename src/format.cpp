@@ -18,6 +18,18 @@ static void validate_formula(const Formula &f) {
       f.paths.empty() || f.paths.size() > 8388608 ||
       f.paths.find_first_not_of("0123456789- mlchf") != std::string::npos)
     throw std::runtime_error("invalid formula metrics or outline");
+  if (f.breaks.size() > 8192 || (!f.display && !f.breaks.empty()))
+    throw std::runtime_error("invalid math breaks");
+  int lastX = 0, lastOffset = 0;
+  for (auto cut : f.breaks) {
+    if (cut.x <= lastX || cut.x >= f.width || cut.offset <= lastOffset ||
+        cut.offset < 2 || static_cast<size_t>(cut.offset) >= f.paths.size() ||
+        f.paths.substr(cut.offset - 2, 2) != "f " || cut.penalty < 0 ||
+        cut.penalty > 1000)
+      throw std::runtime_error("invalid formula split");
+    lastX = cut.x;
+    lastOffset = cut.offset;
+  }
   std::istringstream path(f.paths);
   std::string token;
   int args = 0;
@@ -42,6 +54,16 @@ static void validate_formula(const Formula &f) {
   if (open || args || f.paths.back() != 'f')
     throw std::runtime_error("unfinished outline");
 }
+bool extended(const Document &d) {
+  for (auto &b : d.blocks) {
+    if (b.role >= Role::tableHead)
+      return true;
+    for (auto &f : b.formulas)
+      if (!f.breaks.empty())
+        return true;
+  }
+  return false;
+}
 void validate(const Document &d) {
   if (d.blocks.empty() || d.blocks.size() > 100000 || d.profiles.size() > 256)
     throw std::runtime_error("invalid block or profile count");
@@ -57,12 +79,28 @@ void validate(const Document &d) {
   }
   if (d.article && d.blocks.front().level != 1)
     throw std::runtime_error("article requires a title");
-  size_t total = 0;
+  size_t total = 0, columns = 0, pixels = 0;
   for (auto &b : d.blocks) {
-    if (static_cast<unsigned>(b.role) >
-            static_cast<unsigned>(Role::reference) ||
-        (b.role != Role::normal && (!d.article || b.level)))
+    if (static_cast<unsigned>(b.role) > static_cast<unsigned>(Role::figure) ||
+        (b.role != Role::normal &&
+         ((!d.article && b.role < Role::tableHead) || b.level)))
       throw std::runtime_error("invalid role");
+    if (b.role == Role::tableHead || b.role == Role::tableRow) {
+      size_t n = std::count(b.text.begin(), b.text.end(), '|');
+      if (n < 3 || n > 17 || b.text.front() != '|' || b.text.back() != '|' ||
+          (b.role == Role::tableRow && columns != n))
+        throw std::runtime_error("invalid table row");
+      columns = n;
+    } else
+      columns = 0;
+    const auto &im = b.image;
+    if (b.role == Role::figure) {
+      if (im.width <= 0 || im.height <= 0 || im.width > 8192 ||
+          im.height > 8192 || im.rgb.size() != 3ULL * im.width * im.height ||
+          (pixels += im.rgb.size()) > 8388608)
+        throw std::runtime_error("invalid image dimensions");
+    } else if (im.width || im.height || !im.rgb.empty())
+      throw std::runtime_error("unexpected image");
     total += b.text.size();
     if (b.level < 0 || b.level > 6 || b.text.empty() || total > 8 * 1024 * 1024)
       throw std::runtime_error("invalid block or text limit exceeded");
@@ -90,8 +128,9 @@ std::string encode(const Document &d) {
     }
   };
   bool math = has_math(d);
-  put(math ? 3 : d.article ? 2 : 1);
-  if (math)
+  bool v4 = extended(d);
+  put(v4 ? 4 : math ? 3 : d.article ? 2 : 1);
+  if (math || v4)
     put(d.article);
   put(static_cast<unsigned>(d.profiles.size()));
   for (auto p : d.profiles) {
@@ -104,10 +143,15 @@ std::string encode(const Document &d) {
   put(static_cast<unsigned>(d.blocks.size()));
   for (auto &b : d.blocks) {
     put(b.level);
-    if (d.article)
+    if (d.article || v4)
       put(static_cast<unsigned>(b.role));
     put(static_cast<unsigned>(b.text.size()));
     out += b.text;
+    if (b.role == Role::figure) {
+      put(b.image.width);
+      put(b.image.height);
+      out += b.image.rgb;
+    }
     for (auto &f : b.formulas) {
       put(f.display);
       put(f.number);
@@ -117,6 +161,14 @@ std::string encode(const Document &d) {
       for (auto s : {&f.tex, &f.paths}) {
         put(static_cast<unsigned>(s->size()));
         out += *s;
+      }
+      if (v4) {
+        put(static_cast<unsigned>(f.breaks.size()));
+        for (auto cut : f.breaks) {
+          put(cut.x);
+          put(cut.offset);
+          put(cut.penalty);
+        }
       }
     }
     if (out.size() > 16 * 1024 * 1024)
@@ -138,11 +190,11 @@ Document decode(const std::string &s) {
     return static_cast<int>(v);
   };
   int version = s.starts_with("TYPS") ? get() : 0;
-  if (version < 1 || version > 3)
+  if (version < 1 || version > 4)
     throw std::runtime_error("unsupported TYPS file");
   Document d;
   d.article = version == 2;
-  if (version == 3) {
+  if (version >= 3) {
     int flag = get();
     if (flag > 1)
       throw std::runtime_error("invalid article flag");
@@ -158,13 +210,24 @@ Document decode(const std::string &s) {
     throw std::runtime_error("too many blocks");
   while (n--) {
     int level = get();
-    auto role = d.article ? static_cast<Role>(get()) : Role::normal;
+    auto role =
+        (d.article || version == 4) ? static_cast<Role>(get()) : Role::normal;
     size_t len = get();
     if (len > s.size() - pos)
       throw std::runtime_error("truncated block");
     d.blocks.push_back({level, s.substr(pos, len), role});
     pos += len;
-    if (version == 3) {
+    if (role >= Role::tableHead && version != 4)
+      throw std::runtime_error("unsupported role");
+    if (role == Role::figure) {
+      int w = get(), h = get();
+      auto count = 3ULL * w * h;
+      if (count > 8388608 || count > s.size() - pos)
+        throw std::runtime_error("truncated raster");
+      d.blocks.back().image = {w, h, s.substr(pos, count)};
+      pos += count;
+    }
+    if (version >= 3) {
       for (char c : d.blocks.back().text)
         if (c == 1) {
           Formula f{get(), get(), get(), get(), get()};
@@ -174,6 +237,13 @@ Document decode(const std::string &s) {
               throw std::runtime_error("truncated formula");
             *field = s.substr(pos, count);
             pos += count;
+          }
+          if (version == 4) {
+            int cuts = get();
+            if (cuts > 8192)
+              throw std::runtime_error("excessive break count");
+            while (cuts--)
+              f.breaks.push_back({get(), get(), get()});
           }
           d.blocks.back().formulas.push_back(std::move(f));
         }

@@ -26,6 +26,7 @@ int number(std::string_view s) {
 int main(int argc, char **argv) try {
   using namespace typiset;
   std::string data;
+#ifndef TYPISET_READER_ONLY
   if (argc >= 4 && std::string_view(argv[1]) == "build") {
     const char *script = nullptr, *style = nullptr;
     for (int i = 4; i < argc; i += 2) {
@@ -44,11 +45,14 @@ int main(int argc, char **argv) try {
     }
     data =
         encode(compile(read(argv[2]), script ? read(script) : "",
-                       style ? compile_styles(style) : std::vector<Profile>{}));
-  } else if (argc == 8 && std::string_view(argv[1]) == "export" &&
-             std::string_view(argv[4]) == "--target" &&
-             std::string_view(argv[6]) == "--format" &&
-             std::string_view(argv[7]) == "pdf") {
+                       style ? compile_styles(style) : std::vector<Profile>{},
+                       fs::absolute(argv[2]).parent_path()));
+  } else
+#endif
+      if (argc == 8 && std::string_view(argv[1]) == "export" &&
+          std::string_view(argv[4]) == "--target" &&
+          std::string_view(argv[6]) == "--format" &&
+          std::string_view(argv[7]) == "pdf") {
     std::string_view dims = argv[5];
     auto x = dims.find('x');
     if (x == dims.npos)
@@ -56,10 +60,12 @@ int main(int argc, char **argv) try {
     data = pdf(layout(decode(read(argv[2])),
                       {number(dims.substr(0, x)), number(dims.substr(x + 1))}));
   } else {
-    std::cerr
-        << "typiset build INPUT.md OUTPUT.typs [--script build.js] [--style "
-           "FILE.scss|FILE.sass]\ntypiset "
-           "export INPUT.typs OUTPUT.pdf --target WIDTHxHEIGHT --format pdf\n";
+#ifndef TYPISET_READER_ONLY
+    std::cerr << "typiset build INPUT.md OUTPUT.typs [--script build.js] "
+                 "[--style FILE.scss|FILE.sass]\n";
+#endif
+    std::cerr << "typiset export INPUT.typs OUTPUT.pdf --target WIDTHxHEIGHT "
+                 "--format pdf\n";
     return 2;
   }
   if (fs::exists(argv[3]) && fs::equivalent(argv[2], argv[3]))

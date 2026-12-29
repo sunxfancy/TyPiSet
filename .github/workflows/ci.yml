@@ -14,3 +14,11 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release --parallel 4
       - run: ctest --test-dir build -C Release --output-on-failure
+      - run: cmake -S . -B build-reader -DTYPISET_READER_ONLY=ON -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build-reader --config Release --parallel 4
+      - shell: bash
+        run: |
+          exe=build-reader/typiset
+          if [[ "$RUNNER_OS" == Windows ]]; then exe=build-reader/Release/typiset.exe; fi
+          "$exe" export build/flow.typs reader.pdf --target 280x540 --format pdf
+          cmake -E compare_files reader.pdf build/flow-280x540.pdf

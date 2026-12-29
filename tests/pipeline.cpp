@@ -142,3 +142,70 @@ TEST_CASE("native stylesheet parameter overrides and validation") {
   CHECK(rejects([&] { make("@page {"); }));
   std::filesystem::remove(file);
 }
+
+TEST_CASE("display math splits only at complete top-level atoms") {
+  auto doc = compile(R"(@page 595 842 42 1 12
+@page 180 540 20 1 12
+$$ P(x)=x^2+x^3+x^4+x^5+x^6+x^7+x^8+x^9+x^{10}+\frac{1+x}{2+x}\label{p} $$)");
+  auto bytes = encode(doc);
+  CHECK(bytes[4] == 4);
+  auto decoded = decode(bytes);
+  CHECK(encode(decoded) == bytes);
+  auto &f = decoded.blocks.front().formulas.front();
+  CHECK(f.breaks.size() == 10);
+  CHECK(f.breaks.front().penalty == 0);
+  CHECK(render_math("-x", true).formula.breaks.empty());
+  CHECK(render_math(R"(\frac{a+b}{c+d})", true).formula.breaks.empty());
+  CHECK(render_math(R"(\begin{pmatrix}a+b&c\\d&e\end{pmatrix})", true)
+            .formula.breaks.empty());
+  auto lines = [&](const Layout &layout) {
+    int count = 0, labels = 0;
+    std::string paths;
+    for (auto &page : layout.pages)
+      for (auto &l : page)
+        for (auto &run : l.runs) {
+          if (run.scale > 0) {
+            CHECK(run.scale == 0.012);
+            paths += run.content;
+            ++count;
+          } else if (run.content == "(1)")
+            ++labels;
+        }
+    CHECK(labels == 1);
+    return std::make_pair(count, paths);
+  };
+  auto wide = lines(layout(decoded, {595, 842}));
+  auto narrow = lines(layout(decoded, {180, 540}));
+  CHECK(wide.first == 1);
+  CHECK(narrow.first > 1);
+  CHECK(narrow.second == f.paths);
+  f.breaks.front().offset = 1;
+  CHECK(rejects([&] { encode(decoded); }));
+  CHECK(rejects([&] { decode(bytes.substr(0, bytes.size() - 1)); }));
+}
+TEST_CASE("tables and captioned images stay self-contained") {
+  auto doc = compile("| Variable | Value |\n| --- | --- |\n| $x$ | 7 |\n");
+  CHECK(doc.blocks.at(1).formulas.size() == 1);
+  Block fig{0, "Figure 1. Sample", Role::figure};
+  fig.image = {2, 1, std::string(6, 'a')};
+  doc.blocks.push_back(fig);
+  auto bytes = encode(doc);
+  CHECK(bytes.at(4) == 4);
+  CHECK(encode(decode(bytes)) == bytes);
+  auto result = layout(decode(bytes), {240, 180});
+  bool image = false;
+  for (auto &page : result.pages)
+    for (size_t i = 0; i < page.size(); ++i) {
+      auto &line = page[i];
+      if (!line.drawWidth)
+        continue;
+      image = true;
+      CHECK(line.drawWidth == 2 * line.drawHeight);
+      CHECK(page.at(i + 1).text.starts_with("Figure"));
+    }
+  CHECK(image);
+  CHECK(pdf(result).find("/Subtype /Image") != std::string::npos);
+  CHECK(rejects([&] { decode(bytes.substr(0, bytes.size() - 2)); }));
+  CHECK(rejects([] { compile("| A | B |\n|---|---|\n|1|2|3|"); }));
+  CHECK(rejects([] { compile("![image](missing.png)"); }));
+}

@@ -1,3 +1,4 @@
+#include "boxes.hpp"
 #include <algorithm>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
@@ -10,12 +11,13 @@ Profile resolve(const Document &d, Target t) {
       return p;
   return {t, std::min({36, t.width / 12, t.height / 12}), 1, 12};
 }
+bool extended(const Document &);
 bool has_math(const Document &);
 Layout typeset(const Document &, Profile);
 Layout layout(const Document &d, Target t) {
   validate(d);
   auto p = resolve(d, t);
-  if (d.article || has_math(d))
+  if (d.article || has_math(d) || extended(d))
     return typeset(d, p);
   Layout out{t, {{}}};
   const int width = (t.width - 2 * p.margin - 16 * (p.columns - 1)) / p.columns;
@@ -40,8 +42,9 @@ Layout layout(const Document &d, Target t) {
           out.pages.emplace_back();
         }
       }
-      out.pages.back().push_back({p.margin + col * (width + 16), y + size, size,
-                                  b.text.substr(start, end - start)});
+      flow::Box box{
+          {0, 0, size, b.text.substr(start, end - start)}, step, 0, false};
+      box.place(out.pages.back(), p.margin + col * (width + 16), y);
       y += step;
       start = end;
       while (start < b.text.size() && b.text[start] == ' ')

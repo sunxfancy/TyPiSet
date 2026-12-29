@@ -1,4 +1,5 @@
 #include "math-api.hpp"
+#include <algorithm>
 #include <memory>
 #include <quickjs.h>
 #include <sstream>
@@ -87,20 +88,27 @@ static std::string transform(const std::string &input,
   JS_FreeValue(c, result);
   return out;
 }
+Raster read_figure(const std::filesystem::path &, const std::string &,
+                   size_t &);
 void prepare_math(Document &);
 void prepare_article(Document &);
 Document compile(std::string markdown, const std::string &script,
-                 const std::vector<Profile> &styles) {
+                 const std::vector<Profile> &styles,
+                 const std::filesystem::path &root) {
   if (!script.empty())
     markdown = transform(markdown, script);
   std::istringstream lines(markdown);
   std::string line;
   Document doc;
   bool paragraph = false;
-  bool first = true;
+  bool first = true, table = false;
+  int figure = 0;
+  size_t remaining = 8 * 1024 * 1024;
   while (std::getline(lines, line)) {
     if (line.ends_with('\r'))
       line.pop_back();
+    if (line.size() < 2 || line.front() != '|' || line.back() != '|')
+      table = false;
     if (line.find_first_not_of(" \t") == std::string::npos) {
       paragraph = false;
       continue;
@@ -111,6 +119,44 @@ Document compile(std::string markdown, const std::string &script,
       continue;
     }
     first = false;
+    if (line.starts_with("![") && line.ends_with(')') &&
+        line.find("](") != line.npos) {
+      auto at = line.find("](");
+      Block b{0,
+              "Figure " + std::to_string(++figure) + ". " +
+                  line.substr(2, at - 2),
+              Role::figure};
+      b.image = read_figure(root, line.substr(at + 2, line.size() - at - 3),
+                            remaining);
+      doc.blocks.push_back(std::move(b));
+      paragraph = false;
+      continue;
+    }
+    if (line.starts_with('|') && line.ends_with('|') &&
+        std::count(line.begin(), line.end(), '|') >= 3) {
+      if (!table) {
+        std::string sep;
+        if (!std::getline(lines, sep))
+          throw std::runtime_error("missing table separator");
+        if (sep.ends_with('\r'))
+          sep.pop_back();
+        if (!sep.starts_with('|') || !sep.ends_with('|') ||
+            sep.find_first_not_of("-| ") != sep.npos ||
+            std::count(sep.begin(), sep.end(), '|') !=
+                std::count(line.begin(), line.end(), '|'))
+          throw std::runtime_error("expected |---|---| table separator");
+        for (size_t pos = 1; pos < sep.size();) {
+          auto end = sep.find('|', pos);
+          if (std::count(sep.begin() + pos, sep.begin() + end, '-') < 3)
+            throw std::runtime_error("invalid table separator");
+          pos = end + 1;
+        }
+      }
+      doc.blocks.push_back({0, line, table ? Role::tableRow : Role::tableHead});
+      table = true;
+      paragraph = false;
+      continue;
+    }
     if (line.starts_with("$$") || line.starts_with("\\[")) {
       std::string end = line.starts_with("$$") ? "$$" : "\\]";
       std::string math = line.substr(0, line.find_last_not_of(" \t") + 1);

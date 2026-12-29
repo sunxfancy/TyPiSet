@@ -1,3 +1,4 @@
+#include "boxes.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -32,19 +33,12 @@ constexpr int widths[3][95] = {
 int advance(Face face, char c) {
   return widths[static_cast<int>(face) - 1][c - 32];
 }
-struct Row {
-  Line line;
-  int height;
-  int gap;
-  bool avoidAfter;
-  int rise = 0;
-};
-
-std::vector<Row> wrap(const Block &b, int width, int base) {
+using namespace flow;
+std::vector<Box> wrap(const Block &b, int width, int base, bool bold = false) {
   const bool centered =
       b.level == 1 || b.role == Role::author || b.role == Role::affiliation;
   const bool ref = b.role == Role::reference;
-  const auto face = b.level ? Face::bold
+  const auto face = (bold || b.level) ? Face::bold
                     : (b.role == Role::affiliation || b.role == Role::keywords)
                         ? Face::italic
                         : Face::roman;
@@ -58,7 +52,7 @@ std::vector<Row> wrap(const Block &b, int width, int base) {
   else if (ref || b.role == Role::affiliation)
     size = std::max(6, base - 1);
   const int height = size + (size + 3) / 4;
-  std::vector<Row> rows;
+  std::vector<Box> rows;
   auto &text = b.text;
   if (!b.formulas.empty() && b.formulas.front().display) {
     const auto &f = b.formulas.front();
@@ -70,37 +64,46 @@ std::vector<Row> wrap(const Block &b, int width, int base) {
     int available = width - (label.empty() ? 0 : labelWidth + size);
     if (available <= 0)
       throw std::runtime_error("no room for equation number");
-    double scale = std::min(size / 1000., double(available) / f.width);
-    int up = static_cast<int>(std::ceil(scale * f.ascent));
-    int down = static_cast<int>(std::ceil(scale * f.descent));
-    Line line{0, 0, size, "", face};
-    double left =
-        std::min((width - scale * f.width) / 2, (available - scale * f.width));
-    line.runs.push_back({left, scale, f.paths});
-    if (!label.empty())
-      line.runs.push_back({double(width - labelWidth), 0, label});
-    int rise = std::max(size, up) + size / 4;
-    rows.push_back({std::move(line), rise + std::max(down, size / 4) + size / 4,
-                    base / 2, false, rise - size});
+    auto cuts = flow::split(f, available, size);
+    for (size_t i = 1; i < cuts.size(); i++) {
+      auto prev = cuts[i - 1], end = cuts[i];
+      int span = end.x - prev.x;
+      double scale = std::min(size / 1000., double(available) / span);
+      int up = static_cast<int>(std::ceil(scale * f.ascent));
+      int down = static_cast<int>(std::ceil(scale * f.descent));
+      Line line{0, 0, size, "", face};
+      double left =
+          std::min((width - scale * span) / 2, available - scale * span);
+      line.runs.push_back(
+          {left - scale * prev.x, scale,
+           f.paths.substr(prev.offset, end.offset - prev.offset)});
+      if (i + 1 == cuts.size() && !label.empty())
+        line.runs.push_back({double(width - labelWidth), 0, label});
+      int rise = std::max(size, up) + size / 4;
+      rows.push_back({std::move(line),
+                      rise + std::max(down, size / 4) + size / 4,
+                      i == 1 ? base / 2 : 0, i + 1 < cuts.size(), rise - size});
+    }
     return rows;
   }
   size_t formulaIndex = 0;
   for (size_t start = 0; start < text.size();) {
     int inset = ref && start ? base : 0;
     int limit = (width - inset) * 1000;
-    int used = 0;
+    HBox h{limit};
+    const Glue glue{advance(face, ' ') * size, size * 350, size * 60};
     size_t end = start, space = start;
     size_t probe = formulaIndex;
     while (end < text.size()) {
-      int next =
-          used + (text[end] == 1
-                      ? std::min(limit, size * b.formulas.at(probe++).width)
-                      : size * advance(face, text[end]));
-      if (next > limit)
+      const auto c = text[end];
+      Atom atom{c == 1 ? std::min(limit, size * b.formulas.at(probe++).width)
+                : c == ' ' ? glue.natural
+                           : size * advance(face, c),
+                c == ' '};
+      if (!h.append(atom))
         break;
-      if (text[end] == ' ')
+      if (atom.space)
         space = end;
-      used = next;
       ++end;
     }
     if (end == start)
@@ -115,7 +118,7 @@ std::vector<Row> wrap(const Block &b, int width, int base) {
       ++start;
     if (s.empty())
       continue;
-    used = 0;
+    int used = 0;
     probe = formulaIndex;
     for (char c : s)
       used += c == 1 ? std::min(limit, size * b.formulas.at(probe++).width)
@@ -123,9 +126,7 @@ std::vector<Row> wrap(const Block &b, int width, int base) {
     auto spaces = std::count(s.begin(), s.end(), ' ');
     double extra = 0;
     if (!centered && !b.level && !ref && start < text.size() && spaces) {
-      double stretch = (limit - used) / (1000.0 * spaces);
-      if (stretch <= size * 0.35)
-        extra = stretch;
+      extra = glue.adjustment(limit - used, static_cast<int>(spaces));
     }
     if (centered)
       inset = (limit - used) / 2000;
@@ -171,36 +172,82 @@ std::vector<Row> wrap(const Block &b, int width, int base) {
   return rows;
 }
 
-// Greedily fill one column, backtracking to the latest legal break.
-size_t fit(const std::vector<Row> &rows, size_t start, int capacity,
-           bool force) {
-  size_t end = start, legal = start;
-  while (end < rows.size()) {
-    auto &r = rows[end];
-    capacity -= r.height + (end == start ? 0 : r.gap);
-    if (capacity < 0)
-      break;
-    if (!r.avoidAfter)
-      legal = end + 1;
-    ++end;
+// Cells use the same paragraph and inline-math layout as the body.
+// The grid row stays together at a column boundary.
+Box grid_row(const Block &b, int width, int base) {
+  const bool header = b.role == Role::tableHead;
+  int n = static_cast<int>(std::count(b.text.begin(), b.text.end(), '|')) - 1;
+  int pitch = width / n;
+  int size = std::max(6, base - 1);
+  if (pitch < 2 * size)
+    throw std::runtime_error("table columns too narrow for target");
+  int padding = std::max(2, size / 3);
+  Box row{{}, 0, header ? base / 2 : 0, header};
+  size_t cursor = 1, formula = 0;
+  for (int col = 0; col < n; col++) {
+    auto end = b.text.find('|', cursor);
+    auto value = b.text.substr(cursor, end - cursor);
+    cursor = end + 1;
+    auto begin = value.find_first_not_of(' ');
+    if (begin == std::string::npos)
+      continue;
+    Block cell{0, value.substr(begin, value.find_last_not_of(' ') - begin + 1)};
+    for (char c : cell.text)
+      if (c == 1)
+        cell.formulas.push_back(b.formulas.at(formula++));
+    int y = padding;
+    for (auto &line : wrap(cell, pitch - padding * 2, size, header)) {
+      line.place(row.children, padding + pitch * col, y);
+      y += line.height;
+    }
+    row.height = std::max(row.height, y + padding);
   }
-  if (end == rows.size())
-    return end;
-  return legal == start && force ? end : legal;
+  if (row.children.empty())
+    throw std::runtime_error("empty table row");
+  auto rule = [&](int y) {
+    Line l{0, y, base, "", Face::roman};
+    auto x = std::to_string(width * 100);
+    l.runs.push_back({0, .01, "0 0 m " + x + " 0 l " + x + " 45 l 0 45 l h f"});
+    row.children.push_back(std::move(l));
+  };
+  if (header)
+    rule(1);
+  rule(row.height);
+  return row;
 }
-void place(std::vector<Line> &page, const std::vector<Row> &rows, size_t first,
-           size_t end, int x, int y) {
-  for (auto i = first; i < end; i++) {
-    auto &r = rows[i];
-    if (i != first)
-      y += r.gap;
-    auto line = r.line;
-    line.x += x;
-    line.y = y + line.size + r.rise;
-    page.push_back(std::move(line));
-    y += r.height;
+
+std::vector<Box> block_boxes(const Block &b, int width, int base,
+                             int capacity) {
+  if (b.role == Role::tableRow || b.role == Role::tableHead)
+    return {grid_row(b, width, base)};
+  if (b.role != Role::figure)
+    return wrap(b, width, base);
+  Box box{{}, 0, base / 2, false};
+  auto caption = wrap(b, width, std::max(6, base - 1));
+  int reserved = base / 2;
+  for (auto &line : caption)
+    reserved += line.height;
+  if (reserved >= capacity)
+    throw std::runtime_error("figure caption too tall");
+  auto &img = b.image;
+  auto scale = std::min(double(width) / img.width,
+                        double(capacity - reserved) / img.height);
+  Line item{0, 0, base, ""};
+  item.image = img;
+  item.drawWidth = std::max(1, int(img.width * scale));
+  item.drawHeight = std::max(1, int(img.height * scale));
+  item.x = (width - item.drawWidth) / 2;
+  box.height = item.drawHeight + base / 2;
+  box.children.push_back(std::move(item));
+  for (auto &line : caption) {
+    line.place(box.children, 0, box.height);
+    box.height += line.height;
   }
+  std::vector<Box> out;
+  out.push_back(std::move(box));
+  return out;
 }
+
 } // namespace
 Layout typeset(const Document &doc, Profile p) {
   auto [w, h] = p.target;
@@ -211,14 +258,14 @@ Layout typeset(const Document &doc, Profile p) {
     throw std::runtime_error("article page too short");
   Layout result{p.target, {{}}};
   int top = m;
-  std::vector<Row> body;
+  flow::VBox body;
   for (auto &b : doc.blocks) {
     bool front =
-        b.level == 1 || (b.role != Role::normal && b.role != Role::reference);
-    auto rows = wrap(b, front ? full : width, base);
+        b.level == 1 || (b.role > Role::normal && b.role < Role::reference);
+    auto rows = block_boxes(b, front ? full : width, base, bottom - m);
     if (!front) {
       for (auto &row : rows)
-        body.push_back(std::move(row));
+        body.append(std::move(row));
       continue;
     }
     for (auto &row : rows) {
@@ -230,9 +277,7 @@ Layout typeset(const Document &doc, Profile p) {
         result.pages.emplace_back();
         top = m;
       }
-      row.line.x += m;
-      row.line.y = top + row.line.size + row.rise;
-      result.pages.back().push_back(std::move(row.line));
+      row.place(result.pages.back(), m, top);
       top += row.height;
     }
   }
@@ -240,7 +285,7 @@ Layout typeset(const Document &doc, Profile p) {
   size_t at = 0;
   while (at < body.size()) {
     int capacity = bottom - top;
-    if (top != m && fit(body, at, capacity, false) == at) {
+    if (top != m && body.fit(at, capacity, false) == at) {
       result.pages.emplace_back();
       top = m;
       continue;
@@ -248,7 +293,7 @@ Layout typeset(const Document &doc, Profile p) {
     auto fits = [&](int height) {
       auto pos = at;
       for (int c = 0; c < p.columns && pos < body.size(); ++c)
-        pos = fit(body, pos, height, false);
+        pos = body.fit(pos, height, false);
       return pos == body.size();
     };
     // Minimize the height of the last page's columns without relaxing keeps.
@@ -263,10 +308,10 @@ Layout typeset(const Document &doc, Profile p) {
       }
     }
     for (int c = 0; c < p.columns && at < body.size(); ++c) {
-      auto end = fit(body, at, capacity, true);
+      auto end = body.fit(at, capacity, true);
       if (end == at)
         throw std::runtime_error("article content does not fit");
-      place(result.pages.back(), body, at, end, m + c * (width + 16), top);
+      body.place(result.pages.back(), at, end, m + c * (width + 16), top);
       at = end;
     }
     if (at < body.size()) {

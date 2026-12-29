@@ -19,14 +19,37 @@ std::string pdf(const Layout &doc) {
   for (auto &page : doc.pages) {
     auto id = objects.size() + 1;
     kids += to_string(id) + " 0 R ";
+    std::string images;
+    std::vector<std::string> streams;
+    for (auto &l : page)
+      if (l.drawWidth) {
+        images += "/Im" + to_string(streams.size()) + " " +
+                  to_string(id + 2 + streams.size()) + " 0 R ";
+        streams.push_back(
+            "<< /Type /XObject /Subtype /Image /Width " +
+            to_string(l.image.width) + " /Height " + to_string(l.image.height) +
+            " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length " +
+            to_string(l.image.rgb.size()) + " >>\nstream\n" + l.image.rgb +
+            "\nendstream");
+      }
+    if (!images.empty())
+      images = "/XObject << " + images + ">> ";
     objects.push_back("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
                       to_string(doc.target.width) + " " +
                       to_string(doc.target.height) +
                       "] /Resources << /Font << /F 3 0 R /R 4 0 R /B 5 0 R /I "
-                      "6 0 R >> >> /Contents " +
-                      to_string(id + 1) + " 0 R >>");
+                      "6 0 R >> " +
+                      images + ">> /Contents " + to_string(id + 1) + " 0 R >>");
     std::string stream;
+    size_t imageIndex = 0;
     for (auto &line : page) {
+      if (line.drawWidth) {
+        stream += "q " + to_string(line.drawWidth) + " 0 0 " +
+                  to_string(line.drawHeight) + " " + to_string(line.x) + " " +
+                  to_string(doc.target.height - line.y - line.drawHeight) +
+                  " cm /Im" + to_string(imageIndex++) + " Do Q\n";
+        continue;
+      }
       static constexpr const char *names[] = {"F", "R", "B", "I"};
       auto text = [&](double offset, const std::string &fragment) {
         stream += "BT /";
@@ -65,6 +88,8 @@ std::string pdf(const Layout &doc) {
     }
     objects.push_back("<< /Length " + to_string(stream.size()) +
                       " >>\nstream\n" + stream + "endstream");
+    for (auto &image : streams)
+      objects.push_back(std::move(image));
   }
   objects[1] = "<< /Type /Pages /Kids [" + kids + "] /Count " +
                to_string(doc.pages.size()) + " >>";

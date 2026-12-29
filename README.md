@@ -76,7 +76,7 @@ typiset export article.typs mobile.pdf --target 320x600 --format pdf
 
 Start with `@article` on the first nonblank line. See the [complete source](examples/article.md). After the single `#` title, optional one-line fields `@author`, `@affiliation`, `@abstract` and `@keywords` span all columns. Use `##` for numbered sections and `###` for subsections. Do not skip levels. Cite with `[@key]` and supply one `@ref key Bibliography text` line per work. Entries are numbered in first-use order. Missing citations and duplicate definitions are errors.
 
-Article mode measures proportional Times faces, limits word spacing during justification, prefers to keep headings with text, avoids isolated lines when space permits, balances the last columns and adds page numbers. It writes TYPS v2 with a role integer after each block level. Ordinary sources still emit v1. New readers accept both versions. The sample uses printable ASCII and manually formatted bibliography entries. BibTeX import is pending.
+Article mode measures proportional Times faces, limits word spacing during justification, prefers to keep headings with text, avoids isolated lines when space permits, balances the last columns and adds page numbers. A text-only article writes TYPS v2 with a role integer after each block level. Ordinary sources still emit v1. New readers accept both versions. The sample uses printable ASCII and manually formatted bibliography entries. BibTeX import is pending.
 
 ## TeX math and JavaScript
 
@@ -110,7 +110,30 @@ Write inline math with `$...$` or `\(...\)`. Start a separate line with `$$` or 
 
 QuickJS helpers return Markdown fragments. The synchronous `typiset.math.render()` calls the C++ API below. It returns SVG, vector paths, width, ascent and descent. JavaScript uses em units and C++ uses thousandths of an em. Identical formulas are cached per document.
 
-TYPS v3 stores TeX, metrics and vector outlines. Reading and PDF export work offline without JS. The layout keeps each formula together, enlarges line height and scales wide expressions to fit. A document with math uses the proportional layout engine. Without math, existing v1 and v2 files remain unchanged. PDF formulas are outlines, so text extraction omits them. This subset supports fractions, radicals, scripts, sums, integrals and matrices. Full LaTeX documents, arbitrary packages and automatic equation line breaking are outside its scope.
+The [vendored MicroTeX core](third_party/microtex/README.md) measures TeX at compile time. It marks top-level relations and binary operators after unary signs have been classified. The document carries these positions with complete outline boundaries. On narrow screens the reader chooses breaks, places the equation number once on the last line and scales only groups too wide to fit. Inline expressions, fractions and matrices stay intact. PDF math is vector artwork and is omitted by text extractors. Full LaTeX documents and arbitrary packages are outside the supported subset.
+
+## Reflowing equations, tables and figures
+
+```sh
+typiset build examples/flow.md flow.typs
+typiset export flow.typs print.pdf --target 595x842 --format pdf
+typiset export flow.typs phone.pdf --target 280x540 --format pdf
+```
+
+[The example](examples/flow.md) contains a polynomial, an embedded plot and a table with math in its header. Compare one equation line at 595 pt with two at 280 pt. The same file works after the original PNG has been removed.
+
+- Pipe tables require outer pipes, a separator row of at least three dashes per cell and 2–16 equal-width columns. Rows can wrap internally. Each row must fit on one page. Merged cells and literal pipes inside cells are unsupported.
+- Write `![Caption](profile.png)` on a separate line. PNG and JPEG paths must remain under the Markdown directory. In C++, pass the asset directory as the fourth argument of `compile`. Images flatten onto white, keep their aspect ratio and stay with the numbered caption. The uncompressed RGB budget is 8 MiB per document. The complete file limit is 16 MiB.
+- [The layout primitives](src/boxes.hpp) measure atoms and adjustable spaces in thousandths of a point. Horizontal boxes pack text or math groups. Vertical boxes paginate rows, including compound rows for tables and figures. The v1 Courier path preserves its fixed-width breaking rules.
+
+### Standalone reader
+
+```sh
+cmake -S . -B build-reader -DTYPISET_READER_ONLY=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build-reader --config Release --parallel 4
+```
+
+This builds `typiset_engine` and an export-only CLI with no dependency downloads. The reader does not parse TeX or execute scripts. The full compiler still fetches the other pinned dependencies on first configuration.
 
 ## Architecture
 
@@ -118,7 +141,7 @@ TYPS v3 stores TeX, metrics and vector outlines. Reading and PDF export work off
 
 [The compiler](src/compiler.cpp) loads a Markdown file into memory. An optional [build script](examples/build.js) sees the global string `markdown` and must evaluate to a string. Only run trusted scripts. QuickJS-NG is linked on the compiler side. The compiler parses headings and paragraphs, joins soft line breaks, validates page geometry and serializes the result. No script or bytecode enters the package.
 
-[The codec](src/format.cpp) writes the four bytes `TYPS`, version 1, a counted profile table, then a counted sequence of blocks. Each profile contains the five directive fields. Each block stores heading level (0 for paragraphs), byte length and text. Integers are unsigned 32-bit little-endian. The decoder rejects unknown versions, invalid counts, truncated data and trailing bytes.
+[The codec](src/format.cpp) writes the four bytes `TYPS`, a version field, a counted profile table, then a counted sequence of blocks. Each profile contains the five directive fields. Each block stores heading level (0 for paragraphs), byte length and text. Integers are unsigned 32-bit little-endian. The decoder rejects unknown versions, invalid counts, truncated data and trailing bytes.
 
 ### 2. Resolve, lay out and render · `typiset_engine`
 
@@ -133,6 +156,8 @@ auto render(const std::string& bytes, typiset::Target target) {
 }
 ```
 
+Versions 1–3 cover plain text, articles and math outlines respectively. Breakable formulas, tables or figures select v4. Version 4 adds an article flag after the version and a role for every block. A figure adds dimensions and RGB bytes. Each formula ends with a counted list of horizontal offsets, path byte offsets and break penalties. Older files remain readable. Older readers cannot open v4.
+
 ## Fidelity and performance
 
 The authoring preview and export should share the same layout function. [Tests](tests/pipeline.cpp) check profile selection, column changes, byte-identical repeat PDF export in one build, script removal and malformed inputs. An exact profile fixes geometry. Reproducing a publication across engine versions and platforms will also require embedded fonts, versioned shaping rules and reference layout tests.
@@ -141,6 +166,6 @@ The current implementation performs a full layout per call. Real-time resizing i
 
 ## Scope
 
-- **Today** — Single-file Markdown subset (ATX headings and paragraphs), printable ASCII, Courier, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Inline Markdown is literal text.
+- **Today** — Single-file Markdown subset (ATX headings and paragraphs), printable ASCII, Courier, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Other inline Markdown is literal text.
 - **Next** — Multi-file projects, XML metadata and element-level styles, compressed resources, Unicode shaping and CJK line breaking.
-- **Publication workflow** — Figures, tables, cross-references and configurable pagination, an interactive reader and HTML/EPUB backends.
+- **Publication workflow** — Floating figures, multi-page tables, cross-references and configurable pagination, an interactive reader and HTML/EPUB backends.

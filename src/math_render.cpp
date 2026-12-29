@@ -63,6 +63,17 @@ struct Canvas final : Graphics2D {
   Stroke pen;
   double tx = 0, ty = 0, ax = 1, ay = 1;
   std::string path, svg;
+  const Box *root = nullptr;
+  std::vector<typiset::MathBreak> breaks;
+  void flowBreak(const Box *box, float x, bool relation) override {
+    if (box != root || path.empty())
+      return;
+    int pos = static_cast<int>(std::lround(tx + ax * x));
+    int offset = static_cast<int>(path.size());
+    if (pos > 0 && (breaks.empty() ||
+                    (breaks.back().x < pos && breaks.back().offset < offset)))
+      breaks.push_back({pos, offset, relation ? 0 : 20});
+  }
   void setColor(color c) override { ink = c; }
   color getColor() const override { return ink; }
   void setStroke(const Stroke &s) override { pen = s; }
@@ -239,10 +250,16 @@ MathResult render_math(const std::string &source, bool display) {
   int height = render->getHeight(), up = height - render->getDepth(),
       width = render->getWidth();
   tex::Canvas canvas;
+  if (display)
+    canvas.root = render->rootBox();
   render->draw(canvas, 0, -up);
   if (canvas.path.empty() || width <= 0)
     throw std::runtime_error("empty equation");
   canvas.path.pop_back();
+  while (!canvas.breaks.empty() &&
+         (canvas.breaks.back().x >= width ||
+          canvas.breaks.back().offset >= canvas.path.size()))
+    canvas.breaks.pop_back();
   std::string svg =
       "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 " +
       std::to_string(-up) + " " + std::to_string(width) + " " +
@@ -250,7 +267,7 @@ MathResult render_math(const std::string &source, bool display) {
       "\"><path transform=\"scale(1,-1)\" fill=\"currentColor\" d=\"" +
       canvas.svg + "\"/></svg>";
   return {{int(display), 0, width, std::max(0, up), std::max(0, height - up),
-           source, std::move(canvas.path)},
+           source, std::move(canvas.path), std::move(canvas.breaks)},
           std::move(svg)};
 }
 } // namespace typiset

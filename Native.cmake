@@ -1,7 +1,5 @@
 # Fetch sources only. Upstream demo projects pull in GUI toolkits.
-FetchContent_Declare(microtex SOURCE_SUBDIR no-subproject
-  URL https://codeload.github.com/NanoMichael/MicroTeX/zip/0e3707f6dafebb121d98b53c64364d16fefe481d
-  URL_HASH SHA256=9da82a0d05ff4edec080938570ac86e3024c8d461c2d739a5eb3b6259aa69c1a)
+set(microtex_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/microtex")
 FetchContent_Declare(stb SOURCE_SUBDIR no-subproject
   URL https://codeload.github.com/nothings/stb/zip/21866938dc8288aec83f31bb02e655a0d3847cd7
   URL_HASH SHA256=29989d2654989c2212bbecfe689c36f54a77b383d02fdf647c90ea6c1ebca396)
@@ -11,10 +9,10 @@ FetchContent_Declare(xml SOURCE_SUBDIR no-subproject
 FetchContent_Declare(libsass SOURCE_SUBDIR no-subproject
   URL https://codeload.github.com/sass/libsass/zip/9bb4ebcc1484dd2f3a94a0e735464993ecbae986
   URL_HASH SHA256=c1dfc63bbff07c8e4040f4edcdb438b09ab5aaac032497387e939187ee5d0a80)
-FetchContent_MakeAvailable(microtex stb xml libsass)
+FetchContent_MakeAvailable(stb xml libsass)
 
 file(GLOB_RECURSE tex_sources "${microtex_SOURCE_DIR}/src/*.cpp")
-list(FILTER tex_sources EXCLUDE REGEX "/(samples|platform)/")
+
 add_library(native_tex STATIC ${tex_sources} "${xml_SOURCE_DIR}/tinyxml2.cpp")
 target_include_directories(native_tex PUBLIC "${microtex_SOURCE_DIR}/src" "${xml_SOURCE_DIR}")
 file(READ "${libsass_SOURCE_DIR}/Makefile.conf" manifest)
@@ -48,4 +46,4 @@ endforeach()
 string(APPEND font_data "throw std::runtime_error(\"Unknown TeX font\"); }\n")
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/math-fonts.hpp" CONTENT "${font_data}")
 file(GLOB_RECURSE font_licenses "${microtex_SOURCE_DIR}/res/fonts/*.txt")
-file(COPY ${font_licenses} DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/licenses/tex-fonts")
+file(COPY "${microtex_SOURCE_DIR}/LICENSE" ${font_licenses} DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/licenses/tex-fonts")
