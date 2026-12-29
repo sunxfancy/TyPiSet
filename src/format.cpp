@@ -86,6 +86,7 @@ void validate(const Document &d) {
   if (d.article && d.blocks.front().level != 1)
     throw std::runtime_error("article requires a title");
   std::set<std::string> anchors;
+  int pending = 0, groupSize = 0;
   size_t total = 0, columns = 0, pixels = 0;
   for (auto &b : d.blocks) {
     const auto &c = b.component;
@@ -114,6 +115,29 @@ void validate(const Document &d) {
         throw std::runtime_error("invalid link span");
       prev = link.end;
     }
+    if (c.widthPercent < 1 || c.widthPercent > 100 || c.captionTop < 0 ||
+        c.captionTop > 1 || c.panelIndex < 0 || c.panelCount < 0 ||
+        c.panelCount > 4 ||
+        ((c.widthPercent != 100 || c.panelIndex || c.panelCount ||
+          c.captionTop) &&
+         (b.role != Role::figure || c.command.empty())) ||
+        c.grid.size() > 97 ||
+        (!c.grid.empty() &&
+         (c.command.empty() ||
+          !(b.role == Role::tableHead
+                ? c.grid.find_first_not_of("0123456789*,") == c.grid.npos
+                : b.role == Role::tableRow && c.grid == "rule"))))
+      throw std::runtime_error("invalid layout constraints");
+    if (c.panelCount || pending) {
+      if (!pending)
+        groupSize = c.panelCount;
+      if (groupSize < 2 || groupSize != c.panelCount ||
+          c.panelIndex != pending + 1)
+        throw std::runtime_error("invalid panel sequence");
+      if (++pending == groupSize)
+        pending = 0;
+    } else if (c.panelIndex)
+      throw std::runtime_error("unexpected panel index");
     if (c.command.size() > 97 ||
         c.command.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") !=
             c.command.npos ||
@@ -123,10 +147,11 @@ void validate(const Document &d) {
             c.anchor.npos ||
         (!c.anchor.empty() && !anchors.insert(c.anchor).second) ||
         c.indent < 0 || c.indent > 8 || unsigned(c.style) > 6 ||
-        (c.command.empty() ? (c.indent || c.style != NodeStyle::text)
-                           : (b.level || (b.role != Role::normal &&
-                                          b.role != Role::tableHead &&
-                                          b.role != Role::tableRow))))
+        (c.command.empty()
+             ? (c.indent || c.style != NodeStyle::text)
+             : (b.level ||
+                (b.role != Role::normal && b.role != Role::tableHead &&
+                 b.role != Role::tableRow && b.role != Role::figure))))
       throw std::runtime_error("invalid component");
     if (c.style == NodeStyle::code &&
         (b.role != Role::normal || !a.spans.empty() || !b.formulas.empty()))
@@ -172,6 +197,8 @@ void validate(const Document &d) {
       if (c != 1 && (c < 32 || c > 126))
         throw std::runtime_error("prototype requires printable ASCII text");
   }
+  if (pending)
+    throw std::runtime_error("incomplete panel group");
   // Resolve forward references only after collecting the complete anchor set.
   for (const auto &b : d.blocks)
     for (const auto &link : b.links)
@@ -189,7 +216,11 @@ std::string encode(const Document &d) {
   };
   bool math = has_math(d);
   bool v4 = extended(d);
-  bool v8 = std::any_of(d.blocks.begin(), d.blocks.end(), needs_links);
+  bool v9 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
+    return !b.component.grid.empty() ||
+           (b.role == Role::figure && !b.component.command.empty());
+  });
+  bool v8 = v9 || std::any_of(d.blocks.begin(), d.blocks.end(), needs_links);
   bool v5 = v8 || std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
               return !b.component.command.empty() || b.appearance.active();
             });
@@ -200,7 +231,8 @@ std::string encode(const Document &d) {
   bool v7 = std::any_of(d.blocks.begin(), d.blocks.end(), [](auto &b) {
     return b.component.style == NodeStyle::code;
   });
-  put(v8          ? 8
+  put(v9          ? 9
+      : v8        ? 8
       : v7        ? 7
       : v6        ? 6
       : v5        ? 5
@@ -253,6 +285,15 @@ std::string encode(const Document &d) {
         out += link.target;
       }
     }
+    if (v9) {
+      auto &c = b.component;
+      put(unsigned(c.grid.size()));
+      out += c.grid;
+      put(c.widthPercent);
+      put(c.captionTop);
+      put(c.panelIndex);
+      put(c.panelCount);
+    }
     if (b.role == Role::figure) {
       put(b.image.width);
       put(b.image.height);
@@ -296,7 +337,7 @@ Document decode(const std::string &s) {
     return static_cast<int>(v);
   };
   int version = s.starts_with("TYPS") ? get() : 0;
-  if (version < 1 || version > 8)
+  if (version < 1 || version > 9)
     throw std::runtime_error("unsupported TYPS file");
   Document d;
   d.article = version == 2;
@@ -358,6 +399,15 @@ Document decode(const std::string &s) {
         while (count-- > 0)
           b.links.push_back({get(), get(), field()});
       }
+      if (version >= 9) {
+        auto &c = b.component;
+        c.grid = field();
+        c.widthPercent = get();
+        c.captionTop = get();
+        c.panelIndex = get();
+        c.panelCount = get();
+      } else if (role == Role::figure && !b.component.command.empty())
+        throw std::runtime_error("unsupported figure component");
     }
     if (role >= Role::tableHead && version < 4)
       throw std::runtime_error("unsupported role");

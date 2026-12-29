@@ -47,6 +47,9 @@ struct Component {
   std::string command, anchor;
   NodeStyle style = NodeStyle::text;
   int indent = 0;
+  // TYPS v9 element constraints, independent of the target page.
+  std::string grid;
+  int widthPercent = 100, captionTop = 0, panelIndex = 0, panelCount = 0;
 };
 struct PackageSource {
   std::string name, code;
