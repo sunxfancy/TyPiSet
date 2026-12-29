@@ -1,0 +1,212 @@
+#pragma once
+#include <typiset/book.hpp>
+#include "utf8.hpp"
+#include <bit>
+#include <cmath>
+#include <stdexcept>
+#include <type_traits>
+
+namespace typiset::book {
+inline void require(bool ok, const char* reason = "invalid TYPS book record") {
+    if (!ok) {
+        throw std::runtime_error(reason);
+    }
+}
+
+constexpr unsigned max_chunk = 32 * 1024 * 1024;
+constexpr unsigned group_size = 128;
+
+// One field definition serves both directions. Bound allocation before resize.
+class Record {
+    bool reading = false;
+    size_t pos = 0;
+    size_t budget = 64 * 1024 * 1024;
+
+    void reserve(size_t bytes) {
+        require(bytes <= budget, "book record allocation limit");
+        budget -= bytes;
+    }
+
+    void field(unsigned& n) {
+        if (reading) {
+            require(bytes.size() - pos >= 4, "truncated book field");
+            n = 0;
+            for (int j = 0; j < 32; j += 8) {
+                n |= unsigned(static_cast<unsigned char>(bytes[pos++])) << j;
+            }
+        } else {
+            for (int j = 0; j < 32; j += 8) {
+                bytes.push_back(static_cast<char>((n >> j) & 255));
+            }
+        }
+    }
+
+    void field(int& v) {
+        auto n = std::bit_cast<unsigned>(v);
+        field(n);
+        v = std::bit_cast<int>(n);
+    }
+
+    void field(bool& v) {
+        unsigned n = v;
+        field(n);
+        require(n <= 1);
+        v = n != 0;
+    }
+
+    void field(double& v) {
+        auto bits = std::bit_cast<uint64_t>(v);
+        unsigned lo = static_cast<unsigned>(bits);
+        unsigned hi = static_cast<unsigned>(bits >> 32);
+        field(lo);
+        field(hi);
+        v = std::bit_cast<double>((uint64_t(hi) << 32) | lo);
+        require(std::isfinite(v) && std::abs(v) <= 100000000, "invalid geometry");
+    }
+
+    void field(std::string& v) {
+        unsigned n = static_cast<unsigned>(v.size());
+        field(n);
+        require(n <= max_chunk);
+        reserve(n);
+        if (reading) {
+            require(n <= bytes.size() - pos, "truncated book string");
+            v.assign(bytes, pos, n);
+            pos += n;
+        } else {
+            bytes += v;
+        }
+    }
+
+  public:
+    std::string bytes;
+    Record() = default;
+
+    explicit Record(std::string data) : reading(true), bytes(std::move(data)) {}
+
+    template <class... T> void operator()(T&... v) {
+        (field(v), ...);
+    }
+
+    void finish() const {
+        require(!reading || pos == bytes.size(), "trailing book data");
+    }
+
+    template <class T, class F> void list(std::vector<T>& items, unsigned limit, F visit) {
+        unsigned n = static_cast<unsigned>(items.size());
+        field(n);
+        require(n <= limit);
+        reserve(sizeof(T) * n);
+        if (reading) {
+            require(n <= (bytes.size() - pos) / 4);
+            items.resize(n);
+        }
+        for (auto& item : items) {
+            visit(item);
+        }
+    }
+
+    void node(XmlNode& n) {
+        (*this)(n.parent, n.tag, n.text, n.inline_element);
+        list(n.children, 200000, [&](auto& v) { field(v); });
+        list(n.attributes, 1024, [&](auto& a) { (*this)(a.first, a.second); });
+        auto& s = n.css;
+        (*this)(s.size, s.face, s.inset, s.color, s.firstIndent);
+        list(s.spans, 65536, [&](Span& v) { (*this)(v.start, v.end, v.face); });
+        list(s.rules, 256, [&](StyleRule& r) {
+            auto& c = r.condition;
+            (*this)(c.min_width,
+                    c.max_width,
+                    c.min_height,
+                    c.max_height,
+                    r.declaration.property,
+                    r.declaration.value);
+        });
+        s.validate_style();
+    }
+
+    void flow(FlowLine& line) {
+        bool has = line.payload.has_value();
+        (*this)(line.node, line.prefix, has);
+        if (has) {
+            if (reading) {
+                line.payload.emplace();
+            }
+            field(*line.payload);
+        }
+    }
+
+    void profiles(std::vector<Profile>& items) {
+        list(items, 256, [&](Profile& p) {
+            (*this)(p.target.width, p.target.height, p.margin, p.columns, p.size, p.gutter);
+        });
+    }
+
+    void page(std::vector<Line>& lines) {
+        list(lines, 100000, [&](Line& l) {
+            unsigned face = static_cast<unsigned>(l.face);
+            (*this)(l.x,
+                    l.y,
+                    l.size,
+                    l.text,
+                    face,
+                    l.spacing,
+                    l.image.width,
+                    l.image.height,
+                    l.image.rgb,
+                    l.drawWidth,
+                    l.drawHeight,
+                    l.anchor,
+                    l.color,
+                    l.bidi);
+            require(face <= 3 && l.size >= 0 && l.size <= 20000 && l.x >= -1000000 &&
+                    l.x <= 1000000 && l.y >= -1000000 && l.y <= 1000000);
+            l.face = static_cast<Face>(face);
+            auto& im = l.image;
+            require(im.width >= 0 && im.height >= 0 && im.width <= 8388608 &&
+                    im.height <= 8388608 && 3ULL * im.width * im.height == im.rgb.size() &&
+                    l.drawWidth >= 0 && l.drawWidth <= 1000000 && l.drawHeight >= 0 &&
+                    l.drawHeight <= 1000000);
+            require(l.color >= -1 && l.color <= 0xffffff);
+            list(l.runs, 262144, [&](Run& r) {
+                (*this)(r.offset, r.scale, r.content, r.face, r.font, r.gid, r.rise, r.advance);
+                require(r.face >= 0 && r.face <= 3 && r.font >= -1 && r.font < 16 &&
+                        r.gid <= 65535 && r.advance >= -1000000 && r.advance <= 1000000);
+                // Vector runs are embedded as graphics operators by the PDF backend.
+                if (r.scale != 0) {
+                    require(r.font == -1 && r.content.find_first_not_of(
+                                                "0123456789.- mlchfGreRGBgwS") == std::string::npos,
+                            "invalid page outline");
+                }
+            });
+            list(l.links, 65536, [&](LinkArea& a) {
+                (*this)(a.left, a.right, a.target);
+                require(a.right >= a.left);
+            });
+        });
+    }
+};
+
+struct Index {
+    Target target{};
+    unsigned first = 0, count = 0;
+};
+
+struct Manifest {
+    unsigned nodes = 0, lines = 0, doc_start = 0, doc_count = 0, fonts = 0;
+    std::vector<Profile> profiles;
+    std::vector<Index> indexes;
+
+    void transfer(Record& r) {
+        r(nodes, lines, doc_start, doc_count, fonts);
+        r.profiles(profiles);
+        r.list(
+            indexes, 256, [&](Index& i) { r(i.target.width, i.target.height, i.first, i.count); });
+        r.finish();
+    }
+};
+
+inline unsigned groups(unsigned count) {
+    return (count + group_size - 1) / group_size;
+}
+} // namespace typiset::book

@@ -1,0 +1,42 @@
+#pragma once
+#include <typiset/typiset.hpp>
+#include <cstdint>
+#include <memory>
+#include <string_view>
+
+namespace typiset {
+struct PageIndex {
+    Target target;
+    unsigned pages;
+};
+
+struct BookIO {
+    uint64_t bytes_read = 0, bytes_expanded = 0, chunks = 0;
+};
+
+// v15 preserves the build snapshot and a reflowable document. Indexed targets
+// additionally have independent page display lists. Page numbers start at 1.
+void validate_ir(const DocumentIR&);
+std::string encode_book(const DocumentIR&, const Document&, std::vector<Target> targets = {});
+bool is_book(std::string_view prefix);
+
+class BookReader {
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+
+  public:
+    explicit BookReader(const std::filesystem::path&);
+    ~BookReader();
+    BookReader(BookReader&&) noexcept;
+    BookReader& operator=(BookReader&&) noexcept;
+    std::vector<PageIndex> indexes() const;
+    BookIO stats() const;
+    unsigned node_count() const;
+    unsigned flow_count() const;
+    XmlNode node(NodeId);
+    FlowLine flow_line(unsigned index);
+    DocumentIR ir();
+    Document document();
+    Layout page(Target, unsigned number);
+};
+} // namespace typiset

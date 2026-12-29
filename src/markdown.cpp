@@ -286,7 +286,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
     size_t table_columns = 0;
     bool chinese = false;
     int figure = 0;
-    size_t remaining = 8 * 1024 * 1024;
+    size_t remaining = 192 * 1024 * 1024;
     try {
         while (lines.next(line)) {
             const auto& look = ir.nodes.at(ir.flow[lines.number - 1].node).css;

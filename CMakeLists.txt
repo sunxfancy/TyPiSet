@@ -8,9 +8,21 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(cmake/Dependencies.cmake)
+# Both the compiler and the standalone reader use independent Zstd frames.
+set(ZSTD_BUILD_PROGRAMS OFF)
+set(ZSTD_BUILD_TESTS OFF)
+set(ZSTD_BUILD_SHARED OFF)
+set(ZSTD_BUILD_STATIC ON)
+set(ZSTD_MULTITHREAD_SUPPORT OFF)
+set(ZSTD_LEGACY_SUPPORT OFF)
+FetchContent_Declare(zstd SOURCE_SUBDIR build/cmake
+  URL https://codeload.github.com/facebook/zstd/zip/refs/tags/v1.5.7
+  URL_HASH SHA256=7897BC5D620580D9B7CD3539C44B59D78F3657D33663FE97A145E07B4EBD69A4)
+FetchContent_MakeAvailable(zstd)
 
 # Both build modes share the layout engine and the same CLI entry point.
 add_library(typiset_engine STATIC
+  src/book.cpp
   src/format.cpp
   src/layout.cpp
   src/pdf.cpp
@@ -18,7 +30,7 @@ add_library(typiset_engine STATIC
   src/typeset.cpp
 )
 target_include_directories(typiset_engine PUBLIC include)
-target_link_libraries(typiset_engine PRIVATE harfbuzz typiset_bidi)
+target_link_libraries(typiset_engine PRIVATE harfbuzz typiset_bidi libzstd_static)
 
 add_executable(typiset src/main.cpp)
 if(TYPISET_READER_ONLY)

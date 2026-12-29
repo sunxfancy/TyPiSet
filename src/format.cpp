@@ -5,7 +5,7 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
-#include <typiset/typiset.hpp>
+#include <typiset/book.hpp>
 
 namespace typiset {
 bool has_math(const Document& d) {
@@ -267,8 +267,8 @@ void validate(const Document& d) {
         const auto& im = b.image;
         if (b.role == Role::figure) {
             if (im.width <= 0 || im.height <= 0 || im.width > 8192 || im.height > 8192 ||
-                im.rgb.size() != 3ULL * im.width * im.height ||
-                (pixels += im.rgb.size()) > 8388608) {
+                im.rgb.size() != 3ULL * im.width * im.height || im.rgb.size() > 8388608 ||
+                (pixels += im.rgb.size()) > 192 * 1024 * 1024) {
                 throw std::runtime_error("invalid image dimensions");
             }
         } else if (im.width || im.height || !im.rgb.empty()) {
@@ -386,7 +386,7 @@ static int required_version(const Document& doc) {
     return has_math(doc) ? 3 : version;
 }
 
-std::string encode(const Document& d) {
+std::string encode_reflow(const Document& d, size_t limit) {
     validate(d);
     std::string out = "TYPS";
     auto put = [&](unsigned v) {
@@ -516,8 +516,8 @@ std::string encode(const Document& d) {
                 }
             }
         }
-        if (out.size() > 16 * 1024 * 1024) {
-            throw std::runtime_error("TYPS exceeds 16 MiB");
+        if (out.size() > limit) {
+            throw std::runtime_error("TYPS reflow data exceeds byte limit");
         }
     }
     return out;
@@ -741,7 +741,16 @@ class DocumentReader {
 };
 } // namespace
 
+std::string encode(const Document& d) {
+    return encode_reflow(d, 16 * 1024 * 1024);
+}
+
+Document decode_book_document(const std::string&);
+
 Document decode(const std::string& bytes) {
+    if (is_book(bytes)) {
+        return decode_book_document(bytes);
+    }
     return DocumentReader(bytes).read();
 }
 } // namespace typiset

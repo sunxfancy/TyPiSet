@@ -336,7 +336,9 @@ DocumentIR transform(const std::string& input,
     if (!rt) {
         throw std::bad_alloc();
     }
-    JS_SetMemoryLimit(rt.get(), 64 * 1024 * 1024);
+    // Compilation holds source, XML and flow simultaneously. The input cap of
+    // 16 MiB bounds this allowance at 192 MiB, independent of page count.
+    JS_SetMemoryLimit(rt.get(), 64 * 1024 * 1024 + 8 * input.size());
     int budget = 10000;
     JS_SetInterruptHandler(
         rt.get(), [](JSRuntime*, void* p) -> int { return --*static_cast<int*>(p) <= 0; }, &budget);

@@ -29,12 +29,12 @@ Raster read_figure(const std::filesystem::path& root, const std::string& name, s
     int h;
     int c;
     if (data.empty() || !stbi_info_from_memory(data.data(), int(data.size()), &w, &h, &c) ||
-        3ULL * w * h > remaining) {
+        3ULL * w * h > 8388608 || 3ULL * w * h > remaining) {
         throw std::runtime_error("invalid figure or RGB budget exceeded");
     }
     std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> rgba(
         stbi_load_from_memory(data.data(), int(data.size()), &w, &h, &c, 4), stbi_image_free);
-    if (!rgba || 3ULL * w * h > remaining) {
+    if (!rgba || 3ULL * w * h > 8388608 || 3ULL * w * h > remaining) {
         throw std::runtime_error("cannot decode figure");
     }
     Raster out{w, h, {}};
