@@ -343,7 +343,8 @@ Box grid_row(const Block& b,
              int base,
              bool last,
              const Fonts& fonts,
-             std::string_view alignment = {}) {
+             std::string_view alignment = {},
+             int rowPadding = -1) {
     const bool header = b.role == Role::tableHead;
     const bool plain = b.component.command.empty();
     int n = static_cast<int>(plain ? pipe_count(b.text)
@@ -358,6 +359,7 @@ Box grid_row(const Block& b,
         throw std::runtime_error("table columns too narrow for target");
     }
     int padding = std::max(2, size / 3);
+    const int vertical = rowPadding < 0 ? padding : rowPadding;
     Box row{{}, 0, header ? base / 2 : 0, header};
     size_t cursor = 1;
     size_t linkIndex = 0;
@@ -378,7 +380,7 @@ Box grid_row(const Block& b,
                 cell.formulas.push_back(b.formulas.at(formula++));
             }
         }
-        int y = padding;
+        int y = vertical;
         for (auto& line : wrap(cell, pitch - padding * 2, size, fonts, header, true)) {
             int shift = 0;
             if (!b.component.command.empty() && col > 0 && line.line.runs.empty()) {
@@ -391,7 +393,7 @@ Box grid_row(const Block& b,
             line.place(row.children, padding + pitch * col + shift, y);
             y += line.height;
         }
-        row.height = std::max(row.height, y + padding);
+        row.height = std::max(row.height, y + vertical);
     }
     if (row.children.empty()) {
         throw std::runtime_error("empty table row");
@@ -1508,13 +1510,23 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         if (block.role == Role::tableHead && block.component.command.empty()) {
             const int base = style.size ? style.size + 1 : page.profile.size;
             std::vector<Box> table;
-            table.push_back(
-                grid_row(block, trackWidth, base, false, doc.fonts, block.component.grid));
+            table.push_back(grid_row(block,
+                                     trackWidth,
+                                     base,
+                                     false,
+                                     doc.fonts,
+                                     block.component.grid,
+                                     style.tableRowPadding));
             size_t end = index + 1;
             while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
                    doc.blocks[end].component.command.empty()) {
-                table.push_back(grid_row(
-                    doc.blocks[end++], trackWidth, base, false, doc.fonts, block.component.grid));
+                table.push_back(grid_row(doc.blocks[end++],
+                                         trackWidth,
+                                         base,
+                                         false,
+                                         doc.fonts,
+                                         block.component.grid,
+                                         style.tableRowPadding));
             }
             if (table.size() == 1) {
                 body.append(std::move(table.front()));
@@ -1537,7 +1549,8 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                                        trackWidth,
                                        page.profile.size,
                                        page.available_height,
-                                       doc.fonts);
+                                       doc.fonts,
+                                       page.profile.target);
             if (!block.component.anchor.empty()) {
                 table.front().children.front().anchor = block.component.anchor;
             }

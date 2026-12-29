@@ -674,3 +674,45 @@ markdown;
         with export("280x540", "literal.pdf") as doc:
             words = {w[4]: w[2] for w in doc[0].get_text("words")}
             assert abs(words[token] - words["12.345"]) < 1, (token, words)
+
+
+    # The two table syntaxes share vertical spacing but retain distinct column sizing.
+    source.write_text("""@import tables
+@article
+@page 280 540 18 1 10
+@page 612 792 45 1 10
+# Spacing
+
+| Plain | Value |
+| --- | --- |
+| Alpha | 1.2 |
+| Beta | 2.3 |
+
+@table #times Times
+  Group | Value
+  Gamma | 2.01
+  Delta | 1.02
+""" + "".join(f"  Sample{i:03d} | {i}.03\n" for i in range(100)), encoding="utf8")
+    style.write_text("table {table-row-padding:2pt;} table > thead {table-row-padding:6pt;}"
+                     "@media (max-width:360pt){table {table-row-padding:4pt;}"
+                     "table > tr {table-row-padding:1pt;}}", encoding="utf8")
+    subprocess.run([cli, "build", source, book, "--style", style], check=True)
+    for target, simple, advanced, head in (("612x792", 16, 16, 20), ("280x540", 20, 14, 19)):
+        with export(target, "spacing.pdf") as doc:
+            assert len(doc) > 1
+            samples = []
+            for i, page in enumerate(doc):
+                rows = {w[4]: round(w[1]) for w in page.get_text("words")}
+                if not i:
+                    assert rows["Alpha"] - rows["Plain"] == rows["Beta"] - rows["Alpha"] == simple
+                    assert rows["Delta"] - rows["Gamma"] == advanced
+                values = [key for key in rows if key.startswith("Sample")]
+                samples.extend(values)
+                assert rows[values[0] if i else "Gamma"] - rows["Group"] == head
+                with export(target, "spacing-page.pdf", "--page", str(i+1)) as one:
+                    assert page.get_pixmap().digest == one[0].get_pixmap().digest
+            assert samples == [f"Sample{i:03d}" for i in range(100)]
+    for value in ("-1pt", "73pt", "20%", "large"):
+        style.write_text("table { table-row-padding: " + value + "; }", encoding="utf8")
+        assert subprocess.run([cli, "build", source, book, "--style", style],
+                              capture_output=True).returncode != 0

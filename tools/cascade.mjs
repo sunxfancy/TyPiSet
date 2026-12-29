@@ -257,7 +257,8 @@ const properties = [
   {key:'groupAfter', inherit:false},
   {key:'captionGap', name:'caption-gap', min:0, max:256, inherit:true},
   {key:'panelColumns', inherit:false},
-  {key:'panelAlign', inherit:false}
+  {key:'panelAlign', inherit:false},
+  {key:'tableRowPadding', name:'table-row-padding', min:0, max:72, inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));

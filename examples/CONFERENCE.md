@@ -408,3 +408,7 @@ In `@table`, keep a reading in one cell, for example `-12.30(4)e-3`. The optiona
 ### Mean and uncertainty
 
 For a column of paired readings, type `12.3 ± 0.04` or `12.3 +/- 0.04`. Use `--font` with a font containing ± for the Unicode form. Both forms preserve the input spelling. Each side accepts a decimal or scientific number. The error must be unsigned. With enough space, the column aligns on the separator. Keep ordinary numbers and paired readings in separate columns for alignment. See [runtime measurements](mean-error.md).
+
+### Table row spacing
+
+Use `table { table-row-padding: 2pt; }` for Markdown pipe tables and `@table`. The inherited value adds equal space above and below the content, preserving column widths. Use an absolute length from 0 to 72 pt. If omitted, each side uses one third of the cell font size rounded down, with a minimum of 2 pt. In `@table`, use `table > thead` for the repeated header and `table > tr` for body rows. A Markdown pipe table has one style for all rows. See [measurements](row-spacing.md) with [IEEE](ieee-rows.scss) or [ACM](acm-rows.scss). Files using this property require a reader that understands it.

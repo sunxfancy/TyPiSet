@@ -1,0 +1,8 @@
+@use "ieee";
+
+table { table-row-padding: 2pt; }
+table > thead { table-row-padding: 4pt; }
+
+@media (max-width: 360pt) {
+  table { table-row-padding: 5pt; }
+}

@@ -150,7 +150,8 @@ struct CssDeclaration {
         groupAfter,
         captionGap,
         panelColumns,
-        panelAlign
+        panelAlign,
+        tableRowPadding
     };
 
     Property property;
@@ -199,6 +200,7 @@ struct Appearance {
     int groupBefore = 0, groupAfter = 0;
     int captionGap = -1;
     int panelColumns = 0, panelAlign = 0;
+    int tableRowPadding = -1;
     int groupKeep = 0;      // 1 keeps this block, 2 also keeps the following sibling.
     int hangingIndent = -1; // Implicit reference indent until text-indent is specified.
     std::size_t wire_rule_count() const;

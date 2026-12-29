@@ -133,6 +133,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::captionGap, &Appearance::captionGap, 0, 256, -1},
     {CssDeclaration::panelColumns, &Appearance::panelColumns, 0, 4, 0},
     {CssDeclaration::panelAlign, &Appearance::panelAlign, 0, 3, 0},
+    {CssDeclaration::tableRowPadding, &Appearance::tableRowPadding, 0, 72, -1},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {
@@ -320,21 +321,22 @@ void validate(const Document& d) {
             throw std::runtime_error("too many style rules");
         }
         const bool pipeTable = b.role == Role::tableHead && c.command.empty();
-        if (std::ranges::any_of(a.rules,
-                                [pipeTable](const StyleRule& r) {
-                                    if (pipeTable &&
-                                        r.declaration.property == CssDeclaration::size) {
-                                        return false;
-                                    }
-                                    return r.declaration.property != CssDeclaration::panelColumns &&
-                                           r.declaration.property != CssDeclaration::panelAlign &&
-                                           r.declaration.property != CssDeclaration::captionGap &&
-                                           r.declaration.property != CssDeclaration::columnSpan &&
-                                           r.declaration.property != CssDeclaration::floating &&
-                                           r.declaration.property != CssDeclaration::groupKeep &&
-                                           r.declaration.property != CssDeclaration::groupBefore &&
-                                           r.declaration.property != CssDeclaration::groupAfter;
-                                }) &&
+        if (std::ranges::any_of(
+                a.rules,
+                [pipeTable](const StyleRule& r) {
+                    if (pipeTable && r.declaration.property == CssDeclaration::size) {
+                        return false;
+                    }
+                    return r.declaration.property != CssDeclaration::tableRowPadding &&
+                           r.declaration.property != CssDeclaration::panelColumns &&
+                           r.declaration.property != CssDeclaration::panelAlign &&
+                           r.declaration.property != CssDeclaration::captionGap &&
+                           r.declaration.property != CssDeclaration::columnSpan &&
+                           r.declaration.property != CssDeclaration::floating &&
+                           r.declaration.property != CssDeclaration::groupKeep &&
+                           r.declaration.property != CssDeclaration::groupBefore &&
+                           r.declaration.property != CssDeclaration::groupAfter;
+                }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||
              c.style == NodeStyle::drawing)) {

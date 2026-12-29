@@ -408,3 +408,7 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 ### 均值与误差
 
 同列数据可写成 `12.3 ± 0.04` 或 `12.3 +/- 0.04`。使用 Unicode 符号时请通过 `--font` 指定含 ± 的字体。两种写法均保留原文。两侧都支持十进制数和科学计数法，误差项不带正负号。空间足够时按分隔符对齐。普通读数与带误差的读数请分列放置，以便各自对齐。参见[运行耗时示例](mean-error.md)。
+
+### 表格行内留白
+
+用 `table { table-row-padding: 2pt; }` 设置 Markdown 管道表格和 `@table` 的行内留白。该属性可继承，内容上、下各留出指定的距离，不改变列宽。支持相当于 0 至 72pt 的绝对长度。省略时每侧取单元格字号的三分之一并向下取整，最少 2pt。`@table` 可用 `table > thead` 设置重复表头，用 `table > tr` 设置数据行。Markdown 管道表格的所有行共用一个样式。参见[测量示例](row-spacing.md)及 [IEEE](ieee-rows.scss)、[ACM](acm-rows.scss) 样式。含此属性的存档需要新版阅读器。
