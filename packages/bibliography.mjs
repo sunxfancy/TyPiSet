@@ -81,33 +81,7 @@ export function readBib(source) {
     add(raw.length);
     return result;
   }
-  function format(r) {
-    const journal = [r.journal, r.volume && r.volume + (r.number ? '(' + r.number + ')' : '')]
-      .filter(Boolean).join(' ');
-    const venue = r.type === 'article' ? journal :
-      r.type === 'book' ? r.publisher :
-      r.type === 'inproceedings' ? r.booktitle :
-      r.type === 'techreport' ? [r.institution, r.number].filter(Boolean).join(', ') :
-      r.howpublished || r.publisher;
-    const kind = r.type === 'software' ? 'Software' : r.type === 'dataset' ? 'Data set' : '';
-    const details = [kind, r.version && 'version ' + r.version, venue,
-      r.pages && r.pages.replace(/--/g, '-')].filter(Boolean).join(', ');
-    const sentence = text => text && (/[.!?]$/.test(text) ? text : text + '.');
-    const doi = (r.doi || '').replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, '');
-    const links = [];
-    if (doi) links.push('DOI ' + doi);
-    const archive = r.archiveprefix || r.eprinttype || '';
-    const arxiv = r.eprint && /^arxiv$/i.test(archive) &&
-      /^(?:\d{4}\.\d{4,5}|[a-z][a-z.-]*\/\d{7})(?:v[1-9]\d*)?$/i.test(r.eprint)
-      ? 'https://arxiv.org/abs/' + r.eprint : '';
-    if (arxiv) links.push(arxiv);
-    else if (r.eprint) links.push([archive, r.eprint].filter(Boolean).join(' '));
-    if (r.url && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi))
-      links.push(r.url);
-    return [r.author + ' (' + r.year + ').', sentence(r.title), sentence(details),
-            sentence(r.note), ...links, r.urldate && '(accessed ' + r.urldate + ')']
-      .filter(Boolean).join(' ');
-  }
+
   spaces();
   while (pos < source.length) {
     expect('@');
@@ -144,9 +118,39 @@ export function readBib(source) {
       if (!fields[required]) fail('Missing ' + required + ' in ' + key);
     if (!/^\d{4}$/.test(fields.year)) fail('Expected four-digit year in ' + key);
     const record = {...fields, type, key, familyNames:names(authors)};
-    record.entry = format(record);
     records.push(record);
     spaces();
   }
   return records;
+}
+
+export function formatBib(r, chinese = false) {
+  const journal = [r.journal, r.volume && r.volume + (r.number ? '(' + r.number + ')' : '')]
+    .filter(Boolean).join(' ');
+  const venue = r.type === 'article' ? journal :
+    r.type === 'book' ? r.publisher :
+    r.type === 'inproceedings' ? r.booktitle :
+    r.type === 'techreport' ? [r.institution, r.number].filter(Boolean).join(', ') :
+    r.howpublished || r.publisher;
+  const words = chinese
+    ? {software:'软件', dataset:'数据集', version:'版本 ', accessed:'访问日期 ', separator:'，', stop:'。'}
+    : {software:'Software', dataset:'Data set', version:'version ', accessed:'accessed ', separator:', ', stop:'.'};
+  const kind = r.type === 'software' ? words.software : r.type === 'dataset' ? words.dataset : '';
+  const details = [kind, r.version && words.version + r.version, venue,
+    r.pages && r.pages.replace(/--/g, '-')].filter(Boolean).join(words.separator);
+  const sentence = text => text && (/[.!?。！？]$/.test(text) ? text : text + words.stop);
+  const doi = (r.doi || '').replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, '');
+  const links = [];
+  if (doi) links.push('DOI ' + doi);
+  const archive = r.archiveprefix || r.eprinttype || '';
+  const arxiv = r.eprint && /^arxiv$/i.test(archive) &&
+    /^(?:\d{4}\.\d{4,5}|[a-z][a-z.-]*\/\d{7})(?:v[1-9]\d*)?$/i.test(r.eprint)
+    ? 'https://arxiv.org/abs/' + r.eprint : '';
+  if (arxiv) links.push(arxiv);
+  else if (r.eprint) links.push([archive, r.eprint].filter(Boolean).join(' '));
+  if (r.url && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi))
+    links.push(r.url);
+  return [r.author + ' (' + r.year + ')' + words.stop, sentence(r.title), sentence(details),
+          sentence(r.note), ...links, r.urldate && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
+    .filter(Boolean).join(' ');
 }

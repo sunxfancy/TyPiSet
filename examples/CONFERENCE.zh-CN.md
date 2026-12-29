@@ -229,4 +229,4 @@ typiset build artifacts.md artifacts.typs --style acm.scss --bib artifacts.bib -
 typiset export artifacts.typs artifacts.pdf --target 612x792 --format pdf
 ```
 
-软件和数据集使用 `software` 或 `dataset`，可填写 `version` 和 `publisher`。技术报告使用 `techreport`、`institution` 和 `number`。arXiv 预印本可用 `misc`，设置 `archivePrefix={arXiv}` 并在 `eprint` 中写入带版本的编号。在线资源可填写 `url` 和 `urldate`。相同的标准 DOI 和 arXiv 地址只显示一次。机构作者可使用 `organization`。缺少 year 时，date 可写为 YYYY、YYYY-MM 或 YYYY-MM-DD。字段为纯文本，自动生成的类型和版本标签使用英文。
+软件和数据集使用 `software` 或 `dataset`，可填写 `version` 和 `publisher`。技术报告使用 `techreport`、`institution` 和 `number`。arXiv 预印本可用 `misc`，设置 `archivePrefix={arXiv}` 并在 `eprint` 中写入带版本的编号。在线资源可填写 `url` 和 `urldate`。相同的标准 DOI 和 arXiv 地址只显示一次。机构作者可使用 `organization`。缺少 year 时，date 可写为 YYYY、YYYY-MM 或 YYYY-MM-DD。字段为纯文本，软件、数据集、版本和访问日期标签跟随论文语言。使用 `@article zh-CN` 可生成中文标签。姓名、标题和链接保留原文。

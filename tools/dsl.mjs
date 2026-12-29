@@ -3,7 +3,7 @@ import {grammar} from './syntax-api.mjs';
 // A registry belongs to one build and never survives into the reader.
 import {loadPackage} from 'typiset:native';
 import {builtins, preloaded} from '../packages/index.mjs';
-import {readBib} from '../packages/bibliography.mjs';
+import {formatBib, readBib} from '../packages/bibliography.mjs';
 import {math} from './math-api.mjs';
 import {style, tree} from './tree.mjs';
 
@@ -120,7 +120,6 @@ const bibliography=new Map();
 export function addBibliography(text) {
   for(const item of readBib(text)){
     check(!bibliography.has(item.key),'Duplicate bibliography key '+item.key);
-    check(plain(item.entry),'Invalid bibliography text for '+item.key);
     bibliography.set(item.key,item);
   }
 }
@@ -291,8 +290,11 @@ export function expandDocument(markdown,css) {
   check(!display,'line '+openedAt+': unclosed display formula');
   if(bibliography.size){
     check(article,'--bib requires @article');
-    for(const {key,entry} of bibliography.values())
-      parts.push({text:'@ref '+key+' '+entry,at:lines.length+1});
+    for(const record of bibliography.values()) {
+      const entry=formatBib(record,chinese);
+      check(plain(entry),'Invalid bibliography text for '+record.key);
+      parts.push({text:'@ref '+record.key+' '+entry,at:lines.length+1});
+    }
   }
   return tree(parts,labels,css,citationStyle,bibliography,chinese);
 }

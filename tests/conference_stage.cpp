@@ -403,3 +403,37 @@ TEST_CASE("BibTeX: software, data and preprints preserve artifact identifiers") 
     CHECK(b.at(5).links.size() == 1);
     CHECK(b.at(5).links.at(0).target == "https://arxiv.org/abs/2101.12345v2");
 }
+
+TEST_CASE("bibliography fields follow manuscript language without rewriting source data") {
+    using namespace typiset;
+    PackageSource bib{"records.bib",
+                      R"(@software{sample,organization={研究小组},title={Software version 3?},
+        year=2025,version={2.1},urldate={2025-12-31},url={https://github.com/a/b}}
+        @dataset{corpus,author={{数据中心}},title={样本。},year=2023})",
+                      true};
+    for (bool zh : {false, true}) {
+        auto ir = compile_ir(std::string(zh ? "@article zh-CN" : "@article") +
+                                 "\n# Test\nSee [@sample; @corpus].",
+                             "",
+                             {},
+                             {bib});
+        int found = 0;
+        for (const auto& n : ir.nodes) {
+            if (n.tag != "reference") {
+                continue;
+            }
+            if (found++ == 0) {
+                CHECK(n.text.find("Software version 3?") != std::string::npos);
+                CHECK(n.text.find(zh ? "软件，版本 2.1" : "Software, version 2.1") !=
+                      std::string::npos);
+                CHECK(n.text.find(zh ? "（访问日期 2025-12-31）" : "(accessed 2025-12-31)") !=
+                      std::string::npos);
+                CHECK(n.text.find("https://github.com/a/b") != std::string::npos);
+            } else {
+                CHECK(n.text.find(zh ? "样本。 数据集。" : "样本。 Data set.") !=
+                      std::string::npos);
+            }
+        }
+        CHECK(found == 2);
+    }
+}
