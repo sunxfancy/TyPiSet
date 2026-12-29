@@ -1,0 +1,64 @@
+# TYPS v15 · Chunked books and page indexes
+
+[简体中文](BOOK.zh-CN.md) · [C++ API](../include/typiset/book.hpp) · [Benchmark](../tests/book_benchmark.py)
+
+## Build once and seek across profiles
+
+~~~sh
+typiset build examples/cascade.md demo.typs --style examples/cascade.scss --index 320x600 --index 595x842
+typiset indexes demo.typs
+typiset export demo.typs first.pdf --target 320x600 --format pdf --page 1
+typiset export demo.typs full.pdf --target 361x600 --format pdf
+~~~
+
+The CLI writes v15 by default. Explicit targets select the indexed layouts. Otherwise, all declared profiles are indexed, falling back to 595×842 pt. Keys use full page dimensions. Pages start at 1. `indexes` prints dimensions and page counts. `--page` rejects an unindexed size or out-of-range page. Single-page PDFs omit links to other pages. The reader API retains original link data.
+
+Without `--page`, export reads the reflow data and lays out the full book. This supports new sizes and v1–v14 files. The standalone reader executes no JS or SCSS. Indexed pages use per-page display lists generated at build time, including images, tables, equations, glyph positions and folios. No previous pagination state is needed. Each extra indexed size costs build time and storage.
+
+## Memory and persistence
+
+~~~cpp
+#include <typiset/book.hpp>
+
+void inspect(const std::filesystem::path& path) {
+    typiset::BookReader reader(path);
+    const auto root = reader.node(0);
+    const auto first = reader.flow_line(0);
+    const auto target = reader.indexes().at(0).target;
+    const auto page = reader.page(target, 1);
+    const auto io = reader.stats();
+}
+~~~
+
+- `encode_book(ir, doc, targets)` expects matching `compile_ir()` and `lower_ir()` results. `ir()` restores the complete compiled snapshot including ordered XML elements, attributes, text, inline nodes, matched base styles, ordered conditional declarations, flow, prefixes, optional line payloads and stylesheet profiles. Original Sass variables, selector source, JS and build callbacks are excluded. Recompiling the snapshot still requires build inputs such as external image paths. Reading and reflow use embedded resources.
+- `document()` or `decode(bytes)` loads the reflowable `Document`. Legacy `encode(Document)` preserves v1–v14 behavior. It lacks the source tree and cannot rewrite v15 losslessly.
+- `node()` and `flow_line()` use zero-based indices and cache one group each. `page()` fetches just the requested display list plus the cached document font bundle when needed. `stats()` counts cumulative bytes requested, bytes expanded and chunks. Physical I/O depends on filesystem read-ahead and caching.
+
+## File layout
+
+~~~text
+header (24 B)  = "TYPS" | u32(15) | u32(count) | u64(directory) | u32(check)
+data           = independent Zstandard frames
+directory      = count × [u32(id) | u64(offset) | u32(stored) | u32(raw) | u32(check)]
+manifest       = last frame, id = count - 1
+page chunk ID  = profile.first + physical_page - 1
+entry offset   = directory + 24 × chunk_ID
+~~~
+
+Integers are little-endian. The header check is 32-bit FNV-1a of its first 20 bytes. Each entry check XORs the hash of its first 20 bytes with that of the compressed frame. This detects accidental damage and does not authenticate publishers. Frame order is groups of 128 XML nodes, groups of 128 flow lines, 256 KiB reflow slices, optional font bundle, contiguous display lists per profile and the final manifest. The manifest records node and line counts, reflow start and count, font bundle ID, stylesheet profiles and each indexed size, first chunk and page count.
+
+The format requires a seekable file. Opening reads the header and manifest without scanning the directory. A page lookup needs one fixed-size entry and its frame. Forward-only live input, background indexing at new sizes and arbitrary cross-profile bookmark mapping remain open. Builds still paginate each indexed target in full. Caps are 32 MiB per expanded frame, 128 MiB for the IR, 256 MiB for reflow data, 8 MiB for body text and 8 MiB per RGB image with 192 MiB in aggregate.
+
+## Measurement
+
+~~~sh
+python tests/book_benchmark.py build/Release/typiset.exe build-reader/Release/typiset.exe --blocks 5000
+python tests/book_benchmark.py build/Release/typiset.exe build-reader/Release/typiset.exe --blocks 10000
+~~~
+
+Windows, MSVC Release, standalone reader and PyMuPDF. Fixtures use repetitive English paragraphs, a table every 100 paragraphs and the same PNG every 250. Each query launches a process, opens the book and exports one PDF page with OS caching enabled. Run 30 trials each for first, designated and last pages plus 100 seeded random jumps. Check text and pixels of 103 pages per book against full export. Compression and latency do not predict photo books, other platforms or cold storage.
+
+| Pages | Bytes | Page 1 p95 | Page 2345 p95 | Page 2345 requested bytes | Random p95 |
+|---:|---:|---:|---:|---:|---:|
+| 3147 | 1481273 | 11.13 ms | 8.55 ms | 476 | 11.88 ms |
+| 6294 | 2981189 | 10.30 ms | 8.74 ms | 476 | 10.37 ms |

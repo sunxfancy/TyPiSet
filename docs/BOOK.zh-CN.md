@@ -1,0 +1,64 @@
+# TYPS v15 · 分块文档与分页索引
+
+[English](BOOK.md) · [C++ 接口](../include/typiset/book.hpp) · [性能测试](../tests/book_benchmark.py)
+
+## 一次构建，多版式跳页
+
+~~~sh
+typiset build examples/cascade.md demo.typs --style examples/cascade.scss --index 320x600 --index 595x842
+typiset indexes demo.typs
+typiset export demo.typs first.pdf --target 320x600 --format pdf --page 1
+typiset export demo.typs full.pdf --target 361x600 --format pdf
+~~~
+
+命令行默认写 v15。显式传入的尺寸列表决定哪些版式带索引。省略时使用文档声明的所有版式，无声明时使用 595×842 pt。索引绑定整页尺寸，页码从 1 开始。`indexes` 按行输出尺寸和页数。`--page` 只接受已索引的尺寸，越界或不匹配时报错。单页 PDF 保留页内链接，去掉指向其他页的链接。读者 API 保留原始链接数据。
+
+不指定 `--page` 时，导出会读取完整排版数据并重新排版，支持其他尺寸和 v1–v14 旧文件。独立阅读器不执行 JS 或 SCSS。索引页使用构建时确定的逐页绘制结果，包含图像、表格、公式、字形位置和页码，不需要从前面的分页状态恢复。每增加一个索引尺寸都会增加构建时间和存储量。
+
+## 内存与持久化
+
+~~~cpp
+#include <typiset/book.hpp>
+
+void inspect(const std::filesystem::path& path) {
+    typiset::BookReader reader(path);
+    const auto root = reader.node(0);
+    const auto first = reader.flow_line(0);
+    const auto target = reader.indexes().at(0).target;
+    const auto page = reader.page(target, 1);
+    const auto io = reader.stats();
+}
+~~~
+
+- `encode_book(ir, doc, targets)` 要求传入同一次构建的 `compile_ir()` 和 `lower_ir()` 结果。`ir()` 恢复完整编译快照，包括 XML 元素顺序、属性、文本、行内节点、已匹配的基础样式、按优先级排序的条件声明、阅读顺序、前缀、可选行内容及样式表页面配置。原始 Sass 变量、选择器源码、JS 和构建回调不打包。若将快照重新交给编译器，外部图像路径等构建输入仍须可用。阅读和重排使用已嵌入的资源。
+- `document()` 或 `decode(bytes)` 恢复用于重排的 `Document`。旧的 `encode(Document)` 保持 v1–v14 行为，不具备源树，不能用于无损重写 v15。
+- `node()` 和 `flow_line()` 按从零开始的下标查询，各缓存最近一组。`page()` 仅取目标页，遇到嵌入字体时额外装入并缓存文档字体包。`stats()` 统计累计请求字节、解压字节和数据块数，文件系统的预读和缓存可能改变物理 I/O。
+
+## 文件布局
+
+~~~text
+header (24 B)  = "TYPS" | u32(15) | u32(count) | u64(directory) | u32(check)
+data           = independent Zstandard frames
+directory      = count × [u32(id) | u64(offset) | u32(stored) | u32(raw) | u32(check)]
+manifest       = last frame, id = count - 1
+page chunk ID  = profile.first + physical_page - 1
+entry offset   = directory + 24 × chunk_ID
+~~~
+
+整数采用小端序。校验使用 32 位 FNV-1a，文件头覆盖前 20 字节，目录项覆盖前 20 字节的哈希与压缩帧哈希的异或。用于发现意外损坏，不提供来源认证。分块顺序依次为每组 128 个 XML 节点、每组 128 条阅读顺序记录、每片 256 KiB 的重排数据、可选字体包、各版式连续排列的页面及最终清单。清单记录节点数、行数、重排数据起点与数量、字体包 ID、页面配置及各版式尺寸、起始块和页数。
+
+这是可定位文件格式。打开时读取文件头和清单，不扫描整张目录。每个目标页只需要一次定长目录查找和对应的数据帧。暂不支持只有顺序访问能力的实时输入、自动为新尺寸后台制索引或任意书签跨尺寸映射。构建仍完整排版每个索引尺寸。单帧解压上限 32 MiB，完整 IR 上限 128 MiB，重排数据上限 256 MiB，正文上限 8 MiB，单图 RGB 上限 8 MiB，合计 192 MiB。
+
+## 测量方法
+
+~~~sh
+python tests/book_benchmark.py build/Release/typiset.exe build-reader/Release/typiset.exe --blocks 5000
+python tests/book_benchmark.py build/Release/typiset.exe build-reader/Release/typiset.exe --blocks 10000
+~~~
+
+Windows、MSVC Release、独立阅读器、PyMuPDF。样本采用重复的英文段落，每 100 段插入表格，每 250 段插入一张相同的 PNG。每次查询创建新进程、打开文件并导出一个单页 PDF。操作系统缓存开启。首页、指定页、末页各测 30 次，另测 100 次固定种子随机跳页。每本书比较 103 页与全书 PDF 对应页的文字和像素。压缩率与耗时不代表照片集、其他平台或冷磁盘表现。
+
+| Pages | Bytes | Page 1 p95 | Page 2345 p95 | Page 2345 requested bytes | Random p95 |
+|---:|---:|---:|---:|---:|---:|
+| 3147 | 1481273 | 11.13 ms | 8.55 ms | 476 | 11.88 ms |
+| 6294 | 2981189 | 10.30 ms | 8.74 ms | 476 | 10.37 ms |
