@@ -302,11 +302,7 @@ std::vector<Box> wrap(
         rows.push_back({{inset, 0, size, std::move(s), face, extra}, height, gap, b.level != 0});
         rows.back().line.links = std::move(areas);
     }
-    // Avoid leaving a single line at either end of a split paragraph.
-    if (rows.size() > 1) {
-        rows.front().avoidAfter = true;
-        rows[rows.size() - 2].avoidAfter = true;
-    }
+    paragraph_breaks(rows, b.appearance);
     return rows;
 }
 

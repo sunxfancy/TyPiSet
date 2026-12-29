@@ -201,7 +201,9 @@ const properties = [
   {key:'hyphens', inherit:true},
   {key:'runningHead', inherit:false},
   {key:'weight', inherit:true},
-  {key:'slant', inherit:true}
+  {key:'slant', inherit:true},
+  {key:'orphans', inherit:true},
+  {key:'widows', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -215,6 +217,10 @@ function lengthInPoints(value) {
 }
 
 function declaration(k,v) {
+  if (k === 'orphans' || k === 'widows') {
+    check(/^[1-9]\d{0,2}$/.test(v) && Number(v) <= 255, 'Invalid ' + k + ' line count');
+    return {key:k,value:Number(v)};
+  }
   if (k === 'hyphens') {
     const value = ['manual','auto'].indexOf(v);
     if (value >= 0) return {key:'hyphens',value};

@@ -178,3 +178,7 @@ With Python packages `pikepdf` and `pypdfium2` installed, run `ctest -R paper_pd
 ### Bold italic text
 
 Weight and slant cascade independently. Use `term { font-weight: bold; font-style: italic; }` for emphasized terms. Reset only the slant with `font-style: normal`. With base PDF fonts, combined text uses Times-BoldItalic. With embedded fonts, pass `--font-bold-italic BoldItalic.ttf` alongside `--font`, `--font-bold` and `--font-italic`. Supply the matching face for a static font. Variable font subsets request weight 700 and the italic or slant axis. Missing styles may be synthesized. Subsets include characters needed by conditional block styles before the reader selects a target.
+
+### Paragraph breaks
+
+Both templates use `orphans: 2; widows: 3;` in print body paragraphs. A split leaves at least two lines at the foot of the old column and three at the top of the next column or page. At 360 pt and below the templates reduce `widows` to 2. Both properties inherit, default to 2 and accept integers from 1 to 255. When no permitted break fits even an empty column, the engine relaxes these constraints to keep the text moving.

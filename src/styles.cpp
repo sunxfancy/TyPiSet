@@ -227,7 +227,8 @@ Stylesheet parse(std::string css) {
                     name != "column-span" && name != "typiset-running-head" &&
                     name != "typiset-folio" && name != "typiset-numbering" &&
                     name != "column-gap" && name != "break-before" && name != "break-inside" &&
-                    name != "break-after" && name != "float" && name != "typiset-js") {
+                    name != "widows" && name != "orphans" && name != "break-after" &&
+                    name != "float" && name != "typiset-js") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();

@@ -104,3 +104,28 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert (b"2 Tr" in stream) == (combined and not explicit), stream[:500]
                     assert (b"1 0 0.2 1" in stream) == (combined and not explicit)
                     assert (b"/U1 " in stream) == (combined and explicit)
+
+# The second column must give one line back to the final page (6 + 5 + 3).
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    source, sheet = root / "columns.md", root / "columns.scss"
+    labels = [f"1234567890{i:02}" for i in range(14)]
+    source.write_text(" ".join(labels), encoding="utf8")
+    sheet.write_text("@page narrow {size:216pt 136pt; margin:20pt; column-count:2; font-size:10pt;}"
+                     "p {widows:3; orphans:2; line-height:16pt; margin-top:0;}", encoding="utf8")
+    for args in ([], ["--font", fonts / "NotoSerif.ttf"]):
+        book = root / "columns.typs"
+        subprocess.run([cli, "build", source, book, "--style", sheet, *args], check=True)
+        for opts in ([], ["--page", "1"], ["--page", "2"]):
+            pdf = root / "columns.pdf"
+            subprocess.run([cli, "export", book, pdf, "--target", "216x136",
+                            "--format", "pdf", *opts], check=True)
+            with fitz.open(pdf) as doc:
+                assert len(doc) == (1 if opts else 2)
+                for i, page in enumerate(doc):
+                    number = int(opts[-1]) if opts else i + 1
+                    words = [w for w in page.get_text("words") if w[4] in labels]
+                    expected = labels[:11] if number == 1 else labels[11:]
+                    assert [w[4] for w in words] == expected, words
+                    if number == 1:
+                        assert sum(w[0] < 108 for w in words) == 6

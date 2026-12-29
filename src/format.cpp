@@ -118,6 +118,8 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::runningHead, &Appearance::runningHead, 0, 2, 0},
     {CssDeclaration::weight, &Appearance::weight, 0, 1, -1},
     {CssDeclaration::slant, &Appearance::slant, 0, 1, -1},
+    {CssDeclaration::orphans, &Appearance::orphans, 1, 255, 2},
+    {CssDeclaration::widows, &Appearance::widows, 1, 255, 2},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {

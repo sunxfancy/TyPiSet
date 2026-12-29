@@ -574,9 +574,8 @@ std::vector<Box> unicode_wrap(const Block& b,
         rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
         start = next;
     }
-    if (rows.size() > 1 && !code) {
-        rows.front().avoidAfter = true;
-        rows[rows.size() - 2].avoidAfter = true;
+    if (!code) {
+        paragraph_breaks(rows, b.appearance);
     }
     return rows;
 }

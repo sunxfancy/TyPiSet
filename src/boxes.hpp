@@ -103,6 +103,18 @@ struct Box {
     }
 };
 
+// Only mark interior boundaries. A heading or break-after keep already
+// attached to the final row must survive this pass. The column fitter relaxes
+// impossible keeps on a fresh column to guarantee forward progress.
+inline void paragraph_breaks(std::vector<Box>& rows, const Appearance& style) {
+    for (size_t cut = 1; cut < rows.size(); ++cut) {
+        if (cut < static_cast<size_t>(style.orphans) ||
+            rows.size() - cut < static_cast<size_t>(style.widows)) {
+            rows[cut - 1].avoidAfter = true;
+        }
+    }
+}
+
 struct RowMetrics {
     int height, gap, noteHeight, continuationGap, breakBefore, headerHeight, placement;
     bool avoidAfter;

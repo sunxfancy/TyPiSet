@@ -136,7 +136,9 @@ struct CssDeclaration {
         hyphens,
         runningHead,
         weight,
-        slant
+        slant,
+        orphans,
+        widows
     };
 
     Property property;
@@ -176,6 +178,7 @@ struct Appearance {
     int hyphens = 0;
     int runningHead = 0;
     int weight = -1, slant = -1;
+    int orphans = 2, widows = 2;
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
     void append_rule(StyleRule rule);
