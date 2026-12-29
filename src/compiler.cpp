@@ -167,7 +167,7 @@ static void embed_fonts(Document &doc, FontPaths paths,
       auto cp = next_utf8(b.text, pos);
       if (cp == 0xad)
         cp = '-';
-      if (cp < 32 || cp == 0x200b)
+      if (cp < 32 || cp == 0x200b || format_control(cp))
         continue;
       points.insert(cp);
       if (face == Face::bold && !boldFonts.empty())

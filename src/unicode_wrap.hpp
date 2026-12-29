@@ -101,6 +101,11 @@ std::vector<Unit> decode_units(const Block &b, Face face,
         span < spans.size() && size_t(spans[span].start) <= begin
             ? Face(spans[span].face)
             : face;
+    if (format_control(cp)) {
+      int f = units.empty() ? 0 : std::max(0, units.back().font);
+      units.push_back({cp, begin, f, 0, current});
+      continue;
+    }
     if (cp == 0x200b) {
       units.push_back({cp, begin, 0, 0, current});
       continue;
@@ -347,6 +352,7 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
       }
     for (size_t i : cjk::visual(units, start, end)) {
       const auto &u = units[i];
+      if (u.level % 2) line.bidi = true;
       if (hidden(i))
         continue;
       const std::string_view literal =

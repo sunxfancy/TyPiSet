@@ -134,6 +134,7 @@ struct Line {
   std::string anchor;
   std::vector<LinkArea> links;
   int color = -1;
+  bool bidi = false;
 };
 struct Layout {
   Target target;

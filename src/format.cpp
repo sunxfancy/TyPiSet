@@ -233,7 +233,7 @@ void validate(const Document &d) {
       auto cp = next_utf8(b.text, i);
       if (cp != 1 && ((cp < 32) || (cp >= 127 && cp <= 159)))
         throw std::runtime_error("unsupported control character");
-      if (cp >= 128 && cp != 0x200b && cp != 0xad && !coverage.contains(cp))
+      if (cp >= 128 && cp != 0x200b && cp != 0xad && !format_control(cp) && !coverage.contains(cp))
         throw std::runtime_error("missing embedded glyph for Unicode text");
     }
     auto boundary = [&](int i) {
