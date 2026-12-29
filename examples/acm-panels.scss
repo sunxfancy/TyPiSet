@@ -1,0 +1,7 @@
+@use "acm";
+
+panels { panel-align: caption; panel-columns: 1; }
+
+@media (min-width: 595pt) {
+  panels { column-span: all; panel-columns: 3; }
+}

@@ -581,3 +581,31 @@ markdown;
     (root / "base.scss").write_text('@use "highlight";', encoding="utf8")
     result = subprocess.run([cli, "build", source, book, "--style", style], capture_output=True)
     assert result.returncode != 0 and b"cyclic @use" in result.stderr, result.stderr
+
+    grid = mixed.with_name("panel-grid.md")
+    for venue in ("acm", "ieee"):
+        subprocess.run([cli, "build", grid, book, "--style", grid.with_name(venue+"-panels.scss")],
+                       check=True)
+        for target in ("612x792", "280x540"):
+            with export(target, "panels.pdf") as doc:
+                pictures = []
+                labels = {}
+                for i, page in enumerate(doc):
+                    pictures.extend((i, fitz.Rect(img["bbox"])) for img in page.get_image_info())
+                    for word in ("(a)", "(b)", "(c)"):
+                        for rect in page.search_for(word):
+                            labels[word] = (i, round(rect.y0))
+                    with export(target, "panel-page.pdf", "--page", str(i + 1)) as one:
+                        assert page.get_pixmap().digest == one[0].get_pixmap().digest
+                assert len(pictures) == len(labels) == 3
+                if target == "612x792":
+                    assert len(set(labels.values())) == 1, labels
+                    assert len({round(box.y0) for _, box in pictures}) == 3
+                    assert all(a.x1 < b.x0 for (_, a), (_, b) in zip(pictures, pictures[1:]))
+                else:
+                    assert all(i < j or a.y1 < b.y0 for (i, a), (j, b) in zip(pictures, pictures[1:]))
+                    assert len({round(box.x0) for _, box in pictures}) == 1
+    for field in ("panel-columns: 0", "panel-columns: 5", "panel-align: left"):
+        style.write_text("panels {" + field + ";}", encoding="utf8")
+        assert subprocess.run([cli, "build", grid, book, "--style", style],
+                              capture_output=True).returncode != 0

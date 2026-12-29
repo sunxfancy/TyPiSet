@@ -390,3 +390,9 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 在 `figure` 或 `panels` 上设置 `caption-gap`，控制图片与上方或下方图注之间的距离。该属性可继承，也可通过 `image#reverse { caption-gap: 2pt; }` 单独调整子图。支持相当于 0 至 256pt 的绝对长度。省略时取正文基础字号的一半并向下取整，外边距独立设置。用 [IEEE](ieee-captions.scss) 或 [ACM](acm-captions.scss) 样式编译 `rotated-panels.md`，对比纸张与窄屏的间距。使用此声明的存档需用支持该属性的阅读器打开。
 
 要派生本地样式，在同目录的 SCSS 文件开头写 `@use "ieee";` 或 `@use "acm";`，再追加覆盖规则。每个文件支持一条开头的指令，依次查找同目录的 `_name.scss`、`_name.sass`、`name.scss`、`name.sass`。包含入口文件在内最多嵌套 16 个文件，循环引用会报错。此功能由 LibSass 编译前的预处理实现，仅支持上述子集。
+
+### 多子图对比
+
+可用 `panels { panel-columns: 2; panel-align: caption; }` 对比宽高比不同的图片。`panel-columns` 默认按宽度自动排列（`auto`），也可指定 1 至 4 列，最多不超过子图数。指定列数后请用媒体规则处理窄屏。`panel-align` 控制同一行内各子图整体的垂直位置，可取 `top`（默认）、`center`、`bottom` 或 `caption`。最后一种对齐图注首行，若对齐后行高超过可用栏高，则回退到顶部对齐。整组使用首张子图取得的布局设置，建议将两个属性写在 `panels` 上。含新声明的存档需要新版阅读器。
+
+用 [IEEE](ieee-panels.scss) 或 [ACM](acm-panels.scss) 样式编译[三个观察窗口](panel-grid.md)，比较纸张通栏三列与窄屏单列效果。

@@ -726,26 +726,74 @@ static const Block& resolve_style(const Block& source, Target target, Block& scr
 }
 
 // One row of panels is indivisible. At smaller widths reflow into more rows.
-std::vector<Box>
-panel_rows(const Document& doc, size_t start, int width, int base, int capacity, Target target) {
+std::vector<Box> panel_rows(const Document& doc,
+                            size_t start,
+                            int width,
+                            int base,
+                            int capacity,
+                            Target target,
+                            const Block& first) {
     const int count = doc.blocks.at(start).component.panelCount;
     int columns = std::min(count, std::max(1, (width + base) / (15 * base)));
-    if (count == 4 && columns == 3) {
+    const auto& style = first.appearance;
+    if (style.panelColumns) {
+        columns = std::min(count, style.panelColumns);
+    } else if (count == 4 && columns == 3) {
         columns = 2;
     }
     std::vector<Box> rows;
     for (int i = 0; i < count; i += columns) {
         const int n = std::min(count - i, columns);
         const int pitch = (width + base) / columns;
+        if (pitch <= base) {
+            throw std::runtime_error("panel columns too narrow");
+        }
+
+        struct Cell {
+            Box box;
+            int captionY;
+        };
+
+        std::vector<Cell> cells;
+        cells.reserve(n);
+        int baseline = 0;
+        int below = 0;
         Box row{{}, 0, base / 2, false};
         for (int col = 0; col < n; ++col) {
             Block scratch{};
-            const auto& panel = resolve_style(doc.blocks.at(start + i + col), target, scratch);
+            const auto& panel =
+                i + col == 0 ? first
+                             : resolve_style(doc.blocks.at(start + i + col), target, scratch);
             auto items = block_boxes(panel, pitch - base, base, capacity, true, doc.fonts);
             auto& box = items.front();
             box.children.front().anchor = panel.component.anchor;
             row.height = std::max(row.height, box.height);
+            // The first text line defines the caption baseline on either side.
+            int y = 0;
+            if (style.panelAlign == 3 && box.children.size() >= 2) {
+                y = box.children[panel.component.captionTop ? 0 : 1].y;
+                baseline = std::max(baseline, y);
+            }
+            if (style.panelAlign == 3) {
+                below = std::max(below, box.height - y);
+            }
+            cells.push_back({std::move(box), y});
+        }
+        // Never force a row taller than the available column.
+        const bool alignCaptions = style.panelAlign == 3 && baseline + below <= capacity;
+        if (alignCaptions) {
+            row.height = baseline + below;
+        }
+        for (int col = 0; col < n; ++col) {
+            auto& [box, captionY] = cells[col];
+            int offset = 0;
+            if (alignCaptions) {
+                offset = baseline - captionY;
+            } else if (style.panelAlign == 1 || style.panelAlign == 2) {
+                offset = (row.height - box.height) / (style.panelAlign == 1 ? 2 : 1);
+            }
             for (auto& child : box.children) {
+                child.y += offset;
                 child.x += col * pitch + (columns - n) * pitch / 2;
                 row.children.push_back(std::move(child));
             }
@@ -1505,7 +1553,8 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                                    trackWidth,
                                    page.profile.size,
                                    page.available_height,
-                                   page.profile.target);
+                                   page.profile.target,
+                                   block);
             for (auto& row : rows) {
                 body.append(std::move(row));
             }

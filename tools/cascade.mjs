@@ -255,7 +255,9 @@ const properties = [
   {key:'groupKeep', inherit:false},
   {key:'groupBefore', inherit:false},
   {key:'groupAfter', inherit:false},
-  {key:'captionGap', name:'caption-gap', min:0, max:256, inherit:true}
+  {key:'captionGap', name:'caption-gap', min:0, max:256, inherit:true},
+  {key:'panelColumns', inherit:false},
+  {key:'panelAlign', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -329,6 +331,12 @@ function declaration(k,v) {
     const value = ['auto', 'none'].indexOf(v);
     if (value >= 0) return {key:'folio',value};
   }
+  if (k === 'panel-columns' && /^(auto|[1-4])$/.test(v))
+    return {key:'panelColumns',value:v==='auto'?0:Number(v)};
+  if (k === 'panel-align') {
+    const value = ['top','center','bottom','caption'].indexOf(v);
+    if (value >= 0) return {key:'panelAlign',value};
+  }
   if (k === 'column-span') {
     const value = ['auto', 'none', 'all'].indexOf(v);
     if (value >= 0) return {key:'columnSpan',value};
@@ -384,7 +392,7 @@ export function compute(n,list) {
   const inherits = key => {
     if(note && ['size','firstIndent','hangingIndent'].includes(key))return false;
     return byKey.get(key).inherit ||
-      ((key==='columnSpan' || key==='floating') && n.parent.packageGroup && !n.inline);
+      ((key==='columnSpan' || key==='floating' || key==='panelColumns' || key==='panelAlign') && n.parent.packageGroup && !n.inline);
   };
   const inheritedValue = (key,value) =>
     note && key==='lineHeight' && value<=256 ? 0 : value;

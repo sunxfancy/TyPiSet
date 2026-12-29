@@ -390,3 +390,9 @@ With `@import figures`, add `| rotate=90` to an image line in `@figure` or `@pan
 Set `caption-gap` on `figure` or `panels` to control the space between the image and its caption on either side. The property inherits. Target a single panel with `image#reverse { caption-gap: 2pt; }`. Use absolute lengths from 0 to 256 pt. When omitted the gap is half the base text size rounded down to whole points. Outer margins are separate. Build `rotated-panels.md` with [IEEE](ieee-captions.scss) or [ACM](acm-captions.scss) to compare print and pocket spacing. Archives using this declaration require a reader that recognizes it.
 
 For a local variant, start a sibling SCSS file with `@use "ieee";` or `@use "acm";`, followed by overrides. Each file may start with one such directive. Resolution tries `_name.scss`, `_name.sass`, `name.scss`, then `name.sass` in the same directory. The chain may contain up to 16 files including the entry point. Cycles are rejected. This is a limited LibSass preprocessing step.
+
+### Comparing panels
+
+Use `panels { panel-columns: 2; panel-align: caption; }` to compare images with different aspect ratios. `panel-columns` accepts `auto` (the default width-based grid) or 1–4 columns, capped by the panel count. An explicit number overrides automatic reflow. Use a media rule for narrow pages. `panel-align` positions whole panels within each row using `top` (default), `center`, `bottom` or `caption`. The last option aligns the first caption lines and falls back to top alignment if the row would exceed the available column height. The first panel supplies the group settings. Apply both properties to `panels`. Use an updated reader for files with these declarations.
+
+Build [three windows](panel-grid.md) with [IEEE](ieee-panels.scss) or [ACM](acm-panels.scss) to compare a three-column spread and a single-column pocket view.
