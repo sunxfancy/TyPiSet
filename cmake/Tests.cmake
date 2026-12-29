@@ -175,6 +175,9 @@ if(Python3_Interpreter_FOUND AND TYPISET_SCRIPT_FONTS)
 endif()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME wide_proof COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/wide_proof.py" "$<TARGET_FILE:typiset>" "${sample}")
+  set_tests_properties(wide_proof PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME citation_groups COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/citation_groups.py" "$<TARGET_FILE:typiset>" "${sample}")
   set_tests_properties(citation_groups PROPERTIES SKIP_RETURN_CODE 77)

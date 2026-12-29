@@ -23,5 +23,5 @@ label { font-weight: bold; }
 
 // Compare the same source at equal scale across the full print measure.
 @media (min-width: 595pt) {
-  panels > heading, panels > image { column-span: all; }
+  panels { column-span: all; }
 }

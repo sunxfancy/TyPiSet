@@ -265,3 +265,7 @@ Use `proof, theorem { break-inside: avoid; }` to keep a heading, its paragraphs 
 ### Breaks around a proof
 
 Build `proofs.md` with `--style proof-breaks.scss`. At 612×792 the product lemma starts in the right column and the next section begins on page two. At 280×540 the forced breaks are inactive. `theorem { break-after: avoid; }` keeps the final line with the next block when possible. Apply it selectively when that block is a proof. An environment's `break-before` applies only to its first block and `break-after` only to its last. Explicit page breaks outrank column breaks, which outrank avoidance.
+
+### Full-width environments
+
+Build `wide-proof.md` with either conference stylesheet. At widths of 540pt or more, IDs beginning with `wide-` on a theorem, lemma, proof, algorithm or table request the full text width. In a custom stylesheet use `theorem#wide-gap { column-span: all; }`. The setting reaches the immediate package rows, including captions and display equations, and stops at the environment boundary. A direct child rule such as `proof > p { column-span: none; }` overrides the group setting. Table cells and grouped panels still share their layout container.

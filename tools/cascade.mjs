@@ -335,13 +335,18 @@ function declaration(k,v) {
 
 export function compute(n,list) {
   const style = {};
+  // A DSL environment has no physical box of its own. Its immediate rows
+  // share the span unless a row explicitly opts out. Do not propagate to
+  // inline runs, document sections or unrelated following paragraphs.
+  const inherits = key => byKey.get(key).inherit ||
+    (key==='columnSpan' && n.parent.packageGroup && !n.inline);
   if (n.parent) {
     for (const [key,value] of Object.entries(n.parent.style))
-      if (byKey.get(key).inherit) style[key] = value;
+      if (inherits(key)) style[key] = value;
   }
   // Inherited candidates precede every matching child declaration, even
   // when the parent's selector had higher specificity.
-  let pending = n.parent ? n.parent.pending.filter(r=>byKey.get(r.key).inherit) : [];
+  let pending = n.parent ? n.parent.pending.filter(r=>inherits(r.key)) : [];
   function apply(rule) {
     const {key,value,bounds} = rule;
     // Cascade both halves together, including explicit zeroes and media overrides.

@@ -52,6 +52,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         if(part.group.anchor)destinations.add(part.group.anchor);
         group=part.group;
         env=add(parent,part.tag,group.anchor?{id:group.anchor,ref:group.anchor}:{});
+        env.packageGroup=true;
       }
       if(part.sub)destinations.add(part.sub);
       const n=add(env,part.kind==='text'||part.kind==='emphasis'?'p':part.kind,part.sub?{id:part.sub,ref:part.sub}:{},text);

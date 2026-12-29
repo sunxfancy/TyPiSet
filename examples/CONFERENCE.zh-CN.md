@@ -265,3 +265,7 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 ### 证明前后的换栏与换页
 
 使用 `--style proof-breaks.scss` 编译 `proofs.md`。在 612×792 页面中，乘积引理从右栏开始，下一节从第二页开始。280×540 的手机页面不启用这些强制断点。设置 `theorem { break-after: avoid; }` 可让定理末行尽量与下一块保持在一起，适合紧接证明的定理。环境上的 `break-before` 仅作用于首块，`break-after` 仅作用于末块。显式换页优先于换栏，两者均优先于避免断开。
+
+### 跨栏环境
+
+使用任一会议样式表编译 `wide-proof.md`。当页面宽度达到 540pt 时，给定理、引理、证明、算法或表格使用以 `wide-` 开头的标识即可请求通栏排版。也可自定义 `theorem#wide-gap { column-span: all; }`。规则作用于领域包生成的直接子块，包括标题和独立公式，环境结束后恢复原有栏宽。可用 `proof > p { column-span: none; }` 覆盖组内段落的设置。表格单元格和组合子图仍共享各自的布局容器。

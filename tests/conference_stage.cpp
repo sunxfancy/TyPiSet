@@ -62,7 +62,7 @@ TEST_CASE("spanning table balances preceding columns and resumes the body below 
     using namespace typiset;
     Stylesheet styles;
     styles.pages.push_back({{612, 792}, 45, 2, 10});
-    styles.css = "@media (min-width: 600pt){table > heading, table > thead {column-span:all;}}";
+    styles.css = "@media (min-width: 600pt){table {column-span:all;}}";
     auto doc = decode(encode(compile("@import tables\n@article\n# Test\n## "
                                      "Analysis\nBefore\n\n@table #t Results\n  A|B\n  1|2\n\nAfter",
                                      "",
@@ -713,4 +713,27 @@ TEST_CASE("theorem end can stay with the opening of the next proof") {
         }
     }
     CHECK(joined);
+}
+
+TEST_CASE("package column spans reach direct rows only and allow narrower child overrides") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(@media (min-width: 540pt) { theorem#wide {column-span:all;} }
+                  @media (min-width: 700pt) { theorem > p {column-span:none;} }
+                  section {column-span:all;})";
+    const auto doc = decode(encode(compile(
+        "@article\n# Title\n## Section\nBefore\n\n"
+        "@theorem #wide Example\n  One paragraph.\n\n  $$x+y=z$$\n\n  Another paragraph.\n\nAfter",
+        "",
+        sheet)));
+    CHECK(doc.blocks.size() == 8);
+    for (size_t i = 0; i < doc.blocks.size(); ++i) {
+        const auto& b = doc.blocks[i];
+        const bool inside = i >= 3 && i <= 6;
+        CHECK(b.appearance.resolved({280, 540}).columnSpan == 0);
+        CHECK(b.appearance.resolved({612, 792}).columnSpan == (inside ? 2 : 0));
+        CHECK(b.appearance.resolved({720, 920}).columnSpan == ((i == 4 || i == 6) ? 1
+                                                               : inside           ? 2
+                                                                                  : 0));
+    }
 }
