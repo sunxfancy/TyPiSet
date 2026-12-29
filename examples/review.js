@@ -6,7 +6,7 @@
   // and display math are data, not boundaries. Keep global definitions.
   function reviewBody(body) {
     const rows = /([^\r\n]*)(\r\n|\n|\r|$)/y;
-    let closing = '', hidden = false;
+    let closing = '', hidden = false, publication = false;
     while (rows.lastIndex < body.length) {
       const [raw, content, ending] = rows.exec(body);
       const text = content.trimEnd();
@@ -17,6 +17,19 @@
       } else if (text.startsWith('$$') || text.startsWith('\\[')) {
         const end = text.startsWith('$$') ? '$$' : '\\]';
         if (!text.slice(2).endsWith(end)) closing = end;
+      } else if (/^\s*<publication(?=[\s/>])/.test(text)) {
+        // XML attributes and preceding custom elements are common in ACM styles.
+        if (publication) throw Error('Review preview found nested publication blocks');
+        if (!/<\/publication\s*>$/.test(text) && !/\/>$/.test(text)) {
+          if (!/>$/.test(text)) throw Error('Review preview needs a complete publication tag');
+          publication = true;
+        }
+        output.push(ending);
+        continue;
+      } else if (publication) {
+        if (/^\s*<\/publication\s*>$/.test(text)) publication = false;
+        output.push(ending);
+        continue;
       } else if (/^##[ \t]+/.test(text)) {
         hidden = /[ \t]+\{#acknowledgments\}$/.test(text);
         if (hidden) {
@@ -28,9 +41,9 @@
         output.push(raw);
         continue;
       }
-      output.push(hidden ? ending : raw);
+      output.push(hidden || publication ? ending : raw);
     }
-    if (closing) throw Error('Review preview found an unclosed body block');
+    if (closing || publication) throw Error('Review preview found an unclosed body block');
   }
   const line = /([^\r\n]*)(\r\n|\n|\r|$)/y;
   const output = [];
@@ -63,9 +76,6 @@
       if (!anonymous) output.push('@author Anonymous Author(s)' + ending);
       anonymous = true;
     } else if (/^@affiliation[ \t]/.test(field)) {
-      continue;
-    } else if (/^<publication>.*<\/publication>$/.test(field)) {
-      // The ACM reference-format line repeats the authors and affiliation.
       continue;
     } else if (/^@(abstract|keywords)[ \t]/.test(field) ||
                /^<concepts>.*<\/concepts>$/.test(field)) {
