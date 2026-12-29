@@ -197,6 +197,18 @@ std::vector<Box> unicode_wrap(const Block &b, int width, int base, int size,
       else if (fallback > start)
         next = fallback;
     }
+    // Avoid leaving a lone Han character (possibly followed by a stop)
+    // on a line of its own. Only borrow a legal adjacent CJK break.
+    if (justify && next >= start + 5 && next < count && count - next <= 2 &&
+        (next + 1 == count || cjk::closing(units.back().cp)) &&
+        cjk::ideograph(units[next].cp) &&
+        cjk::ideograph(units[next - 1].cp) &&
+        !cjk::closing(units[next - 1].cp) &&
+        !cjk::prohibited(units[next - 2].cp, units[next - 1].cp) &&
+        cjk::boundary(units[next - 2].cp, units[next - 1].cp) &&
+        measure(next - 1) + measure(next) +
+                (next + 1 < count ? measure(next + 1) : 0.) <= width)
+      --next;
     size_t end = next;
     if (!code)
       while (end > start && units[end - 1].cp == ' ')
