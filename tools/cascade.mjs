@@ -376,16 +376,25 @@ export function compute(n,list) {
   // A DSL environment has no physical box of its own. Its immediate rows
   // share span and float settings unless a row explicitly opts out. Do not propagate to
   // inline runs, document sections or unrelated following paragraphs.
-  // Footnotes start at the target's note size unless styled directly.
-  const inherits = key => (byKey.get(key).inherit && !(n.tag==='footnote' && key==='size')) ||
-    ((key==='columnSpan' || key==='floating') && n.parent.packageGroup && !n.inline);
+  // Footnotes use their own size and indentation. A body ratio scales
+  // with the note face. A fixed body step resets to natural leading,
+  // including when a media query overrides a previously inherited ratio.
+  const note = n.tag==='footnote';
+  const inherits = key => {
+    if(note && ['size','firstIndent','hangingIndent'].includes(key))return false;
+    return byKey.get(key).inherit ||
+      ((key==='columnSpan' || key==='floating') && n.parent.packageGroup && !n.inline);
+  };
+  const inheritedValue = (key,value) =>
+    note && key==='lineHeight' && value<=256 ? 0 : value;
   if (n.parent) {
     for (const [key,value] of Object.entries(n.parent.style))
-      if (inherits(key)) style[key] = value;
+      if (inherits(key)) style[key] = inheritedValue(key,value);
   }
   // Inherited candidates precede every matching child declaration, even
   // when the parent's selector had higher specificity.
   let pending = n.parent ? n.parent.pending.filter(r=>inherits(r.key)) : [];
+  if(note)pending=pending.map(r=>({...r,value:inheritedValue(r.key,r.value)}));
   function apply(rule) {
     const {key,value,bounds} = rule;
     // Cascade both halves together, including explicit zeroes and media overrides.

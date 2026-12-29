@@ -113,6 +113,8 @@ section > p { line-height: 12pt; margin-bottom: 2pt; }
 
 多个定义可以连续逐行书写。用 `footnote[ref="clock"] { font-size: 8pt; }` 单独设置字号，也可用 `@media (max-width: 360pt) { footnote { font-size: 10pt; } }` 适配窄屏。默认脚注字号比页面正文字号小 2 pt，最小为 6 pt。正文段落选择器不再匹配脚注定义。脚注链接换行后仍可点击，按页导出时也会保留有效链接。
 
+两个模板均用 `footnote { text-indent: 12pt hanging; }` 让脚注续行缩进。脚注继承正文的比例行距，不继承固定行距和段落缩进。可用 `footnote { line-height: 14pt; text-indent: 0; }` 设置固定行距并让各行左侧对齐。
+
 ## 图表浮动
 
 可以直接在 `figure`、`panels` 或 `table` 等 DSL 环境上设置 `float`。图片、绘图、子图组首张图片或表头上的声明优先，包括 `float: none`。用 `top` 或 `bottom` 分别放到栏顶或栏底。栏底的脚注先占位。用 `auto` 保持原位，空间不足时允许后文补白并把图表推至下一栏。默认 `none` 按源码顺序排版。图表与相邻的包题注一起移动。超出整栏的长表保留换栏和重复表头。仅当后续正文有合法断点时才补白，不跨越强制分栏、另一浮动对象或章节标题。

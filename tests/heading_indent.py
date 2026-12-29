@@ -38,8 +38,9 @@ Tabulated results.
 
 $$x+y=z$$
 
-Computed results.
-""", encoding="utf8")
+Computed results.[^sample]
+
+[^sample]: """ + "measurement " * 20 + ".", encoding="utf8")
         subprocess.run([cli, "build", source, book, "--style", style], check=True)
         subprocess.run([cli, "export", book, output, "--target", "280x540", "--format", "pdf"], check=True)
         with fitz.open(output) as sample:
@@ -47,3 +48,11 @@ Computed results.
             assert abs(positions["Opening"] - 18) < 0.1, positions
             for word in ("Tabulated", "Computed"):
                 assert abs(positions[word] - (28 if ieee else 27)) < 0.1, positions
+
+            note_lines = [line for page in sample
+                          for block in page.get_text("dict", flags=0)["blocks"]
+                          for line in block.get("lines", [])
+                          if any("measurement" in span["text"].lower() for span in line["spans"])]
+            assert len(note_lines) >= 3
+            for i, line in enumerate(note_lines):
+                assert abs(line["bbox"][0] - (18 if i == 0 else 30)) < 0.1, line

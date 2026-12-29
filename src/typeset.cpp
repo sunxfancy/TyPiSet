@@ -1085,12 +1085,6 @@ static void attach_footnotes(std::vector<Box>& rows,
             const auto size =
                 note.appearance.size ? note.appearance.size : std::max(6, page.profile.size - 2);
             note.appearance.size = size;
-            note.appearance.firstIndent = 0;
-            // Keep inherited ratios relative to the smaller note face. Fixed
-            // body leading does not apply to the footnote area.
-            if (note.appearance.lineHeight <= Appearance::fixedLeadingLimit) {
-                note.appearance.lineHeight = -1;
-            }
             note.appearance.balance = 0;
             auto lines = wrap(note, width, size, doc.fonts);
             if (lines.empty()) {

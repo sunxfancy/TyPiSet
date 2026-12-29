@@ -185,3 +185,46 @@ TEST_CASE("footnotes: adjacent definitions have independent selectors and wrappe
         CHECK(fragments >= 2);
     }
 }
+
+TEST_CASE("footnotes: fixed leading and indent distinguish inherited and direct media rules") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages = {{{220, 640}, 20, 1, 12}, {{280, 640}, 20, 1, 12}};
+    sheet.css = R"(document {line-height:1.6;text-indent:28pt hanging;}
+        footnote[ref=a]{line-height:14pt;text-indent:12pt hanging;}
+        @media(max-width:240pt){
+            document{line-height:27pt;}
+            footnote[ref=a]{line-height:17pt;text-indent:6pt;}
+        })";
+    const auto doc = decode(
+        encode(compile("@article\n# Notes\nSee[^a] and[^b].\n\n"
+                       "[^a]: Sample measurements from the second run are included here for "
+                       "comparison with the original experiment. Additional observations follow.\n"
+                       "[^b]: More measurements for comparison.",
+                       "",
+                       sheet)));
+    for (Target target : {Target{220, 640}, Target{280, 640}}) {
+        const bool narrow = target.width == 220;
+        const auto inherited = doc.blocks.back().appearance.resolved(target);
+        CHECK(inherited.lineHeight == (narrow ? 0 : Appearance::fixedLeadingLimit + 1600));
+        CHECK(inherited.firstIndent == 0);
+        CHECK(inherited.hangingIndent <= 0);
+        const auto out = layout(doc, target);
+        int count = 0, prior = 0;
+        for (const auto& line : out.pages.front()) {
+            if (line.anchor == "fn:b") {
+                break;
+            }
+            if (!count && line.anchor != "fn:a") {
+                continue;
+            }
+            CHECK(line.x == 20 + (narrow ? (count ? 0 : 6) : (count ? 12 : 0)));
+            if (count) {
+                CHECK(line.y - prior == (narrow ? 17 : 14));
+            }
+            prior = line.y;
+            ++count;
+        }
+        CHECK(count >= 3);
+    }
+}

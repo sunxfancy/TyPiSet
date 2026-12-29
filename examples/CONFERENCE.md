@@ -113,6 +113,8 @@ Use `Timing starts at the first sample.[^clock]` in a body paragraph. After a bl
 
 Definitions may follow each other on consecutive lines. Style one with `footnote[ref="clock"] { font-size: 8pt; }` or use `@media (max-width: 360pt) { footnote { font-size: 10pt; } }`. The default is two points below the page body size, with a minimum of 6 pt. Body paragraph selectors no longer match definitions. Footnote links can wrap and remain clickable in indexed exports.
 
+Both templates use `footnote { text-indent: 12pt hanging; }` to offset continuation lines. Footnotes inherit proportional leading but reset the body’s fixed line height and indentation. Apply `footnote { line-height: 14pt; text-indent: 0; }` to set fixed leading and align all note lines.
+
 ## Floating figures and tables
 
 Set `float` on a DSL environment such as `figure`, `panels` or `table`. A declaration on the image, drawing, first panel or table header takes precedence, including `float: none`. Values `top` and `bottom` place the object at the respective column edge with space reserved for footnotes. Use `auto` for source order with deferral when the object does not fit. The default `none` keeps source order. Adjacent package captions move with the object. Oversized tables retain row breaks and repeated headers. Deferral fills space with following prose only up to a legal break and never passes forced breaks, another float or a section heading.
