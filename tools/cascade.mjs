@@ -215,7 +215,8 @@ const properties = [
   {key:'hangingIndent', inherit:true},
   {key:'bibNames', inherit:false},
   {key:'bibStyle', inherit:false},
-  {key:'bibOrder', inherit:false}
+  {key:'bibOrder', inherit:false},
+  {key:'groupKeep', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));

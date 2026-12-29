@@ -1406,12 +1406,12 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         }
         if (!front) {
             if (!rows.empty()) {
-                if (block.appearance.breakInside) {
+                if (block.appearance.breakInside || block.appearance.groupKeep) {
                     for (size_t r = 1; r < rows.size(); ++r) {
                         rows[r - 1].avoidAfter = true;
                     }
                 }
-                if (block.appearance.breakAfter == 1) {
+                if (block.appearance.breakAfter == 1 || block.appearance.groupKeep == 2) {
                     rows.back().avoidAfter = true;
                 }
             }

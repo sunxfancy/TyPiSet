@@ -275,6 +275,28 @@ Profile parse_page(std::string_view line) {
              page.size);
     return page;
 }
+
+// Environments have no row of their own. Preserve the parent's conditional
+// keep separately so a child's own break policy can still apply when it ends.
+void apply_environment_keep(Block& block, const DocumentIR& ir, NodeId id) {
+    const auto& node = ir.nodes.at(id);
+    if (!node.parent) {
+        return;
+    }
+    const auto& parent = ir.nodes.at(node.parent);
+    if (parent.children.empty()) {
+        return;
+    }
+    const int keep = parent.children.back() == id ? 1 : 2;
+    auto& style = block.appearance;
+    style.groupKeep = parent.css.breakInside ? keep : 0;
+    for (const auto& rule : parent.css.rules) {
+        if (rule.declaration.property == CssDeclaration::breakInside) {
+            style.rules.push_back(
+                {rule.condition, {CssDeclaration::groupKeep, rule.declaration.value ? keep : 0}});
+        }
+    }
+}
 } // namespace
 
 Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root) {
@@ -328,6 +350,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 break;
             case Kind::component:
                 doc.blocks.push_back(parse_component(line, look, root, remaining, figure));
+                apply_environment_keep(doc.blocks.back(), ir, ir.flow[lines.number - 1].node);
                 break;
             case Kind::image: {
                 const auto split = token.offset;

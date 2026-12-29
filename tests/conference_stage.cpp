@@ -579,3 +579,77 @@ TEST_CASE("bibliography sort keys preserve the original names and citation years
     CHECK(rejected);
 #endif
 }
+
+TEST_CASE("environment keeps cover sibling paragraphs only on matching targets") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(proof{break-inside:avoid;} @media(max-width:240pt){proof{break-inside:auto;}})";
+    const std::string proof =
+        "\n\n@proof\n  First argument.\n\n  Second argument.\n\n  Final argument.\n\nAfter";
+    auto doc = decode(encode(compile("@article\n# Title\nIntro" + proof, "", sheet)));
+    CHECK(doc.blocks.at(2).appearance.resolved({320, 240}).groupKeep == 2);
+    CHECK(doc.blocks.at(4).appearance.resolved({320, 240}).groupKeep == 2);
+    CHECK(doc.blocks.at(5).appearance.resolved({320, 240}).groupKeep == 1);
+    CHECK(doc.blocks.at(5).appearance.resolved({220, 240}).groupKeep == 0);
+    CHECK(doc.blocks.at(6).appearance.groupKeep == 0);
+    auto pages = [](const Layout& layout) {
+        std::vector<size_t> locations;
+        for (size_t n = 0; n < layout.pages.size(); ++n) {
+            for (const auto& row : layout.pages[n]) {
+                if (row.text.find("First argument") != row.text.npos ||
+                    row.text.find("Second argument") != row.text.npos) {
+                    locations.push_back(n);
+                }
+            }
+        }
+        return locations;
+    };
+    bool moved = false;
+    for (int height = 160; height <= 320; height += 5) {
+        auto original = doc;
+        for (auto& block : original.blocks) {
+            block.appearance.groupKeep = 0;
+        }
+        const auto before = pages(layout(original, {320, height}));
+        const auto after = pages(layout(doc, {320, height}));
+        if (before.size() == 2 && after.size() == 2 && before[0] != before[1] &&
+            after[0] == after[1]) {
+            moved = true;
+            break;
+        }
+    }
+    CHECK(moved);
+}
+
+TEST_CASE("explicit page breaks override environment keeps and long proofs still terminate") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "proof{break-inside:avoid;} proof > p:nth-of-type(2){break-before:page;}";
+    std::string md =
+        "@article\n@page 320 260 25 2 10\n# Test\nIntro\n\n@proof\n  Opening.\n\n  Restart.";
+    for (int i = 0; i < 80; ++i) {
+        md += "\n\n  Repeated argument.";
+    }
+    md += "\n\n  End.\n\nConclusion.";
+    auto doc = decode(encode(compile(md, "", sheet)));
+    auto proof = layout(doc, {320, 260});
+    size_t first = proof.pages.size(), second = first;
+    int count = 0;
+    for (size_t n = 0; n < proof.pages.size(); ++n) {
+        for (const auto& line : proof.pages[n]) {
+            if (line.text == "Opening.") {
+                first = n;
+            }
+            if (line.text == "Restart.") {
+                second = n;
+            }
+            if (line.text == "Repeated argument.") {
+                ++count;
+            }
+        }
+    }
+    CHECK(first == 0);
+    CHECK(second == 1);
+    CHECK(count == 80);
+    CHECK(proof.pages.size() < 12);
+}
