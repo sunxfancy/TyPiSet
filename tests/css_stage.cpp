@@ -118,3 +118,86 @@ TEST_CASE("css: font weight and style cascade independently across media and inl
         CHECK(pdf(page).find("/Times-BoldItalic") != std::string::npos);
     }
 }
+
+TEST_CASE("css: positional selectors count siblings of mixed types in source order") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(
+        section:last-child > h2 {margin-bottom:15pt;}
+        section > h2:first-child {margin-top:7pt;}
+        p:first-of-type {margin-top:8pt;}
+        p:nth-of-type(2n + 1) {font-size:13pt;}
+        p:nth-last-of-type(-n + 2) {margin-bottom:6pt;}
+        p:nth-last-child(2) {break-after:avoid;}
+        p:last-child {margin-top:10pt;}
+        p:only-of-type {margin-bottom:11pt;}
+        li:only-child {margin-left:9pt;}
+        @media (max-width:300pt){p:last-of-type {margin-bottom:12pt;}}
+    )";
+    auto doc = decode(encode(compile(
+        "@article\n# Test\n## First\nA\n\nB\n\nC\n\nD\n\n## Next\nOnly\n\n- Item", "", sheet)));
+    const auto& blocks = doc.blocks;
+    REQUIRE(blocks.size() == 9);
+    CHECK(blocks[1].appearance.marginTop == 7);
+    CHECK(blocks[2].appearance.marginTop == 8);
+    CHECK(blocks[2].appearance.size == 13);
+    CHECK(blocks[3].appearance.size != 13);
+    CHECK(blocks[3].appearance.marginBottom != 6);
+    CHECK(blocks[4].appearance.size == 13);
+    CHECK(blocks[4].appearance.marginBottom == 6);
+    CHECK(blocks[4].appearance.breakAfter == 1);
+    CHECK(blocks[5].appearance.marginTop == 10);
+    CHECK(blocks[5].appearance.resolved({280, 540}).marginBottom == 12);
+    CHECK(blocks[6].appearance.marginBottom == 15);
+    CHECK(blocks[7].appearance.marginBottom == 11);
+    CHECK(blocks[7].appearance.marginTop == 8);
+    CHECK(blocks[8].appearance.inset == 9);
+    for (const auto& bad : {"2n +", "n 3", "2 n", "--n", "9007199254740993", "1.2"}) {
+        sheet.css = std::string("p:nth-last-child(") + bad + "){font-size:10pt;}";
+        bool rejected = false;
+        try {
+            (void)compile("A", "", sheet);
+        } catch (const std::exception&) {
+            rejected = true;
+        }
+        CHECK(rejected);
+    }
+}
+
+TEST_CASE("css: keeping the last two items prevents a lone item in the next column") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{500, 320}, 32, 2, 10});
+    std::string md = "@article\n# Results\n";
+    for (int i = 0; i < 22; ++i) {
+        md += "1. Sample\n";
+    }
+    md += "1. Compare\n1. Report";
+    auto plain = compile(md, "", sheet);
+    sheet.css = "li:nth-last-of-type(2){break-after:avoid;}";
+    auto kept = decode(encode(compile(md, "", sheet)));
+    auto separated = [&](const Layout& out) {
+        int first = -1, last = -1, column = 0;
+        for (const auto& page : out.pages) {
+            for (const auto& line : page) {
+                if (line.text == "23. Compare") {
+                    first = column + (line.x >= 250);
+                }
+                if (line.text == "24. Report") {
+                    last = column + (line.x >= 250);
+                }
+            }
+            column += 2;
+        }
+        CHECK(first >= 0);
+        CHECK(last >= 0);
+        return first != last;
+    };
+    bool reproduced = false;
+    for (int h = 180; h <= 340; h += 4) {
+        plain.profiles.front().target.height = kept.profiles.front().target.height = h;
+        reproduced |= separated(layout(plain, {500, h}));
+        CHECK(!separated(layout(kept, {500, h})));
+    }
+    CHECK(reproduced);
+}

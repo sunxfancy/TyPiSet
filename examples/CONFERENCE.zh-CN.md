@@ -288,3 +288,5 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 参见 `protocol.md`。在有序条目首行末尾加 `{#measure}`，即可在正文任意位置用 `[#measure]` 引用。连续的有序层级组成**步骤 2.2** 这样的编号，遇到无序父级后重新计算路径。可用 `li#measure` 单独设定样式，用 `[#prepare, #report]` 同时引用多个步骤。
 
 两个模板都用 `li:has(> ol, > ul) { break-after: avoid; }` 尽量让父项和首个子项留在同一栏。目前 `:has()` 支持最多 64 个直接子标签名，每个名称前写 `>`，整体按一个标签计算优先级。若允许某一步之后断栏，可写 `li#prepare { break-after: auto; }`。
+
+两个模板还用 `li:nth-last-of-type(2) { break-after: avoid; }` 尽量让同级列表的最后两项留在同一栏。`section > p:last-of-type` 选中本节最后一个直属段落，即使后面还有插图也能匹配。若要求段落是最后一个子节点，可用 `p:last-child`。两类选择器均支持 `first`、`last`、`only`、`nth` 和 `nth-last`。位置公式中，`2n + 1` 匹配奇数位，`-n + 2` 匹配计数方向上的前两位。位置以 XML 源顺序为准，后续参考文献排序不改变匹配结果。

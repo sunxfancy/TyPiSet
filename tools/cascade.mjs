@@ -5,6 +5,20 @@ export function style(name,fn){
   hooks.set(name,fn);
 }
 const attr=/^\[([\w:-]+)(?:(\^?=)(?:"([^"]*)"|'([^']*)'|([\w.:-]+)))?\]/;
+// Compile An+B once per selector. Positions are one-based, with n >= 0.
+function positionTest(source) {
+  if(source==='odd')return i=>i%2===1;
+  if(source==='even')return i=>i%2===0;
+  const expr=/^([+-]?\d*)n(?:\s*([+-])\s*(\d+))?$/.exec(source);
+  if(!expr)check(/^[+-]?\d+$/.test(source),'Invalid position '+source);
+  const coefficient=expr?.[1];
+  const a=!expr?0:coefficient==='-'?-1:coefficient==='+'||!coefficient?1:Number(coefficient);
+  const b=expr?Number(expr[3]||0)*(expr[2]==='-'?-1:1):Number(source);
+  check(Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&Math.abs(b)<=Number.MAX_SAFE_INTEGER/2,
+        'Position out of range '+source);
+  if(!a)return i=>i===b;
+  return i=>(i-b)%a===0 && (a>0?i>=b:i<=b);
+}
 function selector(src){
   let score=[0,0,0], path=[];
   for(let token of tokens(src,false)){
@@ -18,7 +32,8 @@ function selector(src){
     }
     while(token){
       const m=/^([#.])([\w-]+)/.exec(token), a=attr.exec(token);
-      const nth=/^:nth-(child|of-type)\((\d+|odd|even)\)/.exec(token);
+      const nth=/^:nth-(last-)?(child|of-type)\(([^()]*)\)/.exec(token);
+      const edge=/^:(first|last|only)-(child|of-type)(?![\w-])/.exec(token);
       const has=/^:has\(\s*>\s*([\w-]+)(?:\s*,\s*>\s*[\w-]+)*\s*\)/.exec(token);
       if(m){
         if(m[1]==='#'){score[0]++;tests.push(n=>n.attrs.id===m[2]);}
@@ -29,11 +44,16 @@ function selector(src){
         tests.push(n=>Object.hasOwn(n.attrs,a[1])&&(a[2]==='^='
           ? v!=='' && String(n.attrs[a[1]]).startsWith(v)
           : v===undefined || n.attrs[a[1]]===v));
-      }else if(nth){
+      }else if(nth||edge){
         score[1]++;
+        const typed=(nth||edge)[2]==='of-type';
+        const reverse=nth?!!nth[1]:edge[1]==='last';
+        const matches=nth?positionTest(nth[3].trim()):i=>i===1;
         tests.push(n=>{
-          const i=nth[1]==='child'?n.index:n.ordinal;
-          return nth[2]==='odd'?i%2:nth[2]==='even'?!(i%2):i===Number(nth[2]);
+          const count=typed?n.parent?.counts.get(n.tag):n.parent?.children.length;
+          if(edge?.[1]==='only')return (count??1)===1;
+          const i=typed?n.ordinal:n.index;
+          return matches(reverse?(count??1)-i+1:i);
         });
       }else if(has){
         // Every alternative is one direct child type. Its specificity is
@@ -43,7 +63,7 @@ function selector(src){
         score[2]++;
         tests.push(n=>tags.some(tag=>n.counts.has(tag)));
       }else throw Error('Unsupported selector '+src);
-      token=token.slice((m||a||nth||has)[0].length);
+      token=token.slice((m||a||nth||edge||has)[0].length);
     }
     path.push(n=>tests.every(f=>f(n)));
   }
