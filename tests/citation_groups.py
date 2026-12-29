@@ -153,3 +153,44 @@ with tempfile.TemporaryDirectory() as temp:
                 hit, = [r for r in returns if r["from"].contains((marker.tl + marker.br) / 2)]
                 assert abs(hit["to"].y - call.y0) < 5
                 assert abs(hit["from"].width - marker.width) < 3
+
+    # A source first cited in a table gets the same label in subsequent prose.
+    for style in ("numeric", "author-year"):
+        md.write_text("""@import tables
+@article
+@cite-style """ + style + """
+@page 612 792 45 1 10
+# Methods
+
+| Topic | Source |
+| --- | ---: |
+| A\\|B | [@knuth1984, p. 97] |
+| Compared | [@hopper1952; @knuth1984] |
+
+@table #methods Reading list
+  Topic | Source
+  Sorting | [@knuth1997]
+
+Repeat [@knuth1984].
+""", encoding="utf8")
+        subprocess.run([cli, "build", md, book, "--bib", samples / "references.bib"], check=True)
+        size = "612x792"
+        with export("methods.pdf") as doc:
+            page = doc[0]
+            text = " ".join(page.get_text().split())
+            assert "A|B" in text and "[@" not in text, text
+            assert ("[1, p. 97]" if style == "numeric" else "Knuth, 1984, p. 97") in text, text
+            assert ("[2], [1]" if style == "numeric" else "Hopper, 1952; Knuth, 1984") in text, text
+            assert ("Sorting [3]" if style == "numeric" else "Sorting (Knuth, 1997)") in text, text
+            calls = [l for l in page.get_links() if l["kind"] == fitz.LINK_GOTO
+                     and l["from"].y0 < page.search_for("References")[0].y0]
+            assert len(calls) == 5, calls
+            targets = [round(l["to"].y) for l in calls]
+            assert len(set(targets)) == 3 and targets[0] == targets[2] == targets[4]
+            returns = [l for l in page.get_links() if l["kind"] == fitz.LINK_GOTO
+                       and l["from"].y0 > page.search_for("References")[0].y0]
+            assert len(returns) == 3, returns
+            for i in (0, 1, 3):
+                box = calls[i]["from"]
+                assert any(abs(link["to"].x + 2 - box.x0) < 1.01 and
+                           abs(link["to"].y - destination_y(box)) < 1 for link in returns), (i, box, returns)

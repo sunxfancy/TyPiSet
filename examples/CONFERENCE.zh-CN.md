@@ -231,6 +231,8 @@ ACM 阅读版采用 `margin: 48pt 54pt 60pt`。等边距配置沿用原有编码
 
 在本目录运行 `typiset build citation-groups.md groups.typs --bib references.bib` 编译[组合引用示例](citation-groups.md)。将 `@cite-style numeric` 改成 `@cite-style author-year` 可比较两种格式。
 
+在 Markdown 表格和 `@table` 的单元格内可写 `[@knuth1984, p. 97]` 或 `[@hopper1952; @knuth1984]`。表格与正文共用文献编号和跳转目标。用 `typiset build table-citations.md tables.typs --style ieee.scss --bib references.bib` 编译[对比表示例](table-citations.md)。
+
 单页写作 `[@knuth1984, p. 97]`，组合引用中可写 `[@hopper1952; @knuth1984, pp. 97-99]`。作者年份制的叙述式引用也支持 `[+@knuth1984, p. 97]`。点击页码会跳转到对应的参考文献条目。同一来源的不同页码共用一个文献编号。页码范围要求两个递增的正整数。
 
 IEEE 示例使用 `p { typiset-citation-ranges: compact; }`。以逗号和空格分隔的三个或更多连续递增编号会合并成 `[1]-[4]` 这样的范围。两个端点均可点击，参考文献表保留全部四条记录。带页码的引用会中断范围，作者年份制保持原样。若希望逐项显示链接，使用默认值 `none`。该属性在分页前生效，请写在目标条件之外。

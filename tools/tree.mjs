@@ -64,7 +64,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       if(!table) {
         table=add(parent,'table');
       }
-      rows.push({raw:text,owner:table});para=null;continue;
+      rows.push({n:table,rowText:text,at});para=null;continue;
     }
     if(text.startsWith('![')){
       const attrs={};
@@ -208,7 +208,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     works.get(id).uses.push({child,end});
   }
-  const emit = rows.map(({raw,n,owner,prefix='',at,packageNode})=>{
+  const emit = rows.map(({raw,n,owner,rowText,prefix='',at,packageNode})=>{
     if(raw!==undefined)return ()=>[owner?.nodeId??0,'',raw];
     const spans=[];
     let groupedYear=false, locator='';
@@ -364,7 +364,12 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     const rawText=['aligned','code','drawing','equation','reference','thead','tr'].includes(n.tag);
     // A package has already parsed its body. Do not treat its text as XML input.
-    const text=rawText ? n.text : packageNode ? scanInline(n.text,at,false).map(p=>p.math?p.text:linkedProse(p.text)).join('') :
+    // A row remains a single flow record. Resolve citations before the
+    // native parser splits cells so document order and year suffixes agree.
+    const row=rowText??(['thead','tr'].includes(n.tag)?n.text:undefined);
+    const text=row!==undefined ? (!/\[\+?@/.test(row) ? row :
+      scanInline(row,at,false).map(p=>p.math?p.text:groupedProse(p.text)).join('')) :
+      rawText ? n.text : packageNode ? scanInline(n.text,at,false).map(p=>p.math?p.text:linkedProse(p.text)).join('') :
       scanInline(n.text,at,true).map(part => {
         if(part.math)return part.text;
         if(part.reference)return reference(part.text);

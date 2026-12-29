@@ -231,6 +231,8 @@ Write `[@knuth1984; @knuth1997]` or use commas between keys. The numeric style d
 
 Build [the grouped citation example](citation-groups.md) with `typiset build citation-groups.md groups.typs --bib references.bib` from this directory. Change `@cite-style numeric` to `@cite-style author-year` to compare styles.
 
+Use `[@knuth1984, p. 97]` or `[@hopper1952; @knuth1984]` in Markdown cells and `@table`. Table and prose citations share numbering and bibliography destinations. Build [the comparison tables](table-citations.md) with `typiset build table-citations.md tables.typs --style ieee.scss --bib references.bib`.
+
 Use `[@knuth1984, p. 97]` for one page and `[@hopper1952; @knuth1984, pp. 97-99]` for a group with a range. Author-year prose also accepts `[+@knuth1984, p. 97]`. A locator links to the bibliography entry. Different locators for the same source keep the same reference number. Ranges require two increasing positive page numbers.
 
 The IEEE example sets `p { typiset-citation-ranges: compact; }`. Three or more consecutive ascending numeric citations separated by a comma and space become a range such as `[1]-[4]`. Both endpoints remain clickable and all four entries appear in the bibliography. A page locator interrupts the range. Author-year citations keep their labels. Use `none` (the default) to keep every link visible. Set this property before pagination, outside target conditions.
