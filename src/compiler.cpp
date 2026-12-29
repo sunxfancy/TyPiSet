@@ -3,6 +3,7 @@
 #include <typiset/book.hpp>
 #include "utf8.hpp"
 #include <algorithm>
+#include <map>
 #include <stdexcept>
 #include <utility>
 
@@ -17,6 +18,101 @@ void validate_source(const Document& doc) {
             block.text.find('\x01') != std::string::npos) {
             throw std::runtime_error("invalid source block or document too large");
         }
+    }
+}
+
+// Math has already been isolated. Insert the same internal target markers as
+// normal references, so all offsets are computed once after replacements.
+void lower_footnotes(Document& doc) {
+    if (!doc.article) {
+        return;
+    }
+
+    struct Note {
+        size_t index;
+        int number = 0;
+    };
+
+    std::map<std::string, Note> definitions;
+    auto eligible = [](const Block& b) {
+        return b.role == Role::normal && !b.level && b.component.command.empty();
+    };
+    auto key = [](const std::string& text, size_t start, size_t end) {
+        if (end == std::string::npos || end <= start || end - start > 90) {
+            throw std::runtime_error("invalid footnote identifier");
+        }
+        auto id = text.substr(start, end - start);
+        if (id.find_first_not_of(
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") != id.npos) {
+            throw std::runtime_error("invalid footnote identifier");
+        }
+        return id;
+    };
+    for (size_t i = 0; i < doc.blocks.size(); ++i) {
+        auto& b = doc.blocks[i];
+        if (!eligible(b) || !b.text.starts_with("[^")) {
+            continue;
+        }
+        auto close = b.text.find(']');
+        if (close == b.text.npos || b.text.compare(close, 2, "]:") != 0) {
+            continue;
+        }
+        auto id = key(b.text, 2, close);
+        auto body = b.text.find_first_not_of(" \t", close + 2);
+        if (body == b.text.npos || body == close + 2) {
+            throw std::runtime_error("expected footnote text");
+        }
+        if (b.text.find("[^", body) != b.text.npos) {
+            throw std::runtime_error("nested footnote or missing blank line");
+        }
+        if (!definitions.emplace(id, Note{i}).second) {
+            throw std::runtime_error("duplicate footnote " + id);
+        }
+        b.role = Role::footnote;
+        b.component.anchor = "fn:" + id;
+        b.text.erase(0, body);
+    }
+    int count = 0;
+    for (auto& b : doc.blocks) {
+        if (!eligible(b)) {
+            continue;
+        }
+        auto start = b.text.find("[^");
+        if (start == b.text.npos) {
+            continue;
+        }
+        std::string result;
+        size_t cursor = 0;
+        while (start != b.text.npos) {
+            auto end = b.text.find(']', start + 2);
+            auto id = key(b.text, start + 2, end);
+            auto pos = definitions.find(id);
+            if (pos == definitions.end()) {
+                throw std::runtime_error("undefined footnote " + id);
+            }
+            auto& info = pos->second;
+            if (!info.number) {
+                info.number = ++count;
+            }
+            result.append(b.text, cursor, start - cursor);
+            result += "\x04"
+                      "fn:" +
+                      id + "\x05[" + std::to_string(info.number) + "]\x06";
+            if (result.size() > 16 * 1024 * 1024) {
+                throw std::runtime_error("too many footnote references");
+            }
+            cursor = end + 1;
+            start = b.text.find("[^", cursor);
+        }
+        result.append(b.text, cursor);
+        b.text = std::move(result);
+    }
+    for (const auto& [id, info] : definitions) {
+        if (!info.number) {
+            throw std::runtime_error("unreferenced footnote " + id);
+        }
+        auto& b = doc.blocks[info.index];
+        b.text = "[" + std::to_string(info.number) + "] " + b.text;
     }
 }
 
@@ -142,6 +238,7 @@ Document lower_ir(const DocumentIR& ir,
     auto doc = parse_markdown(ir, root);
     validate_source(doc);
     prepare_math(doc);
+    lower_footnotes(doc);
     for (auto& block : doc.blocks) {
         lower_inline_markers(block);
         if (block.role == Role::reference && block.links.empty()) {

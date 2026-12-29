@@ -26,7 +26,7 @@ Deterministic traffic bounds give a useful way to reason about a finite queue [@
 
 ### Timing assumptions
 
-The producer writes a record every $T$ milliseconds, beginning at time zero. A receiver offers a service slot every $S$ milliseconds, beginning at time $S$. A successful slot drains the queue immediately. At a shared timestamp the drain occurs before the next write. A write at a drain timestamp belongs to the following interval.
+The producer writes a record every $T$ milliseconds, beginning at time zero. A receiver offers a service slot every $S$ milliseconds, beginning at time $S$. A successful slot drains the queue immediately. At a shared timestamp the drain occurs before the next write.[^clock] A write at a drain timestamp belongs to the following interval.
 
 Let $m$ be the maximum number of consecutive missed slots. With $B$ payload bytes per record, [#bounds] gives the longest interval, the required record count and the byte budget.
 
@@ -81,6 +81,8 @@ The result assumes an instantaneous drain. A receiver with a bounded transfer ra
 ## CONCLUSION
 
 The slot schedule determines a reproducible queue limit for this model. The bound in [#capacity] provides a direct test for a proposed memory allocation. A deployment must budget separately for metadata, alignment and synchronization.
+
+[^clock]: The timestamps use a single device clock. No synchronization between radios is assumed.
 
 @ref calculus J.-Y. Le Boudec and P. Thiran, Network Calculus: A Theory of Deterministic Queuing Systems for the Internet. Berlin, Germany: Springer, 2001.
 @ref algorithms T. H. Cormen, C. E. Leiserson, R. L. Rivest, and C. Stein, Introduction to Algorithms, 4th ed. Cambridge, MA, USA: MIT Press, 2022.

@@ -51,6 +51,9 @@ struct Box {
     std::vector<Line> children;
     size_t repeat = 0; // One-based continuation header index.
 
+    // Column-bottom material travels with the first line citing it.
+    int noteHeight = 0;
+    std::vector<Line> notes;
     int breakBefore = 0; // 1 starts a column, 2 starts a page.
     int after = 0;       // Fold into the next gap, never into the final line's height.
 
@@ -134,7 +137,7 @@ class VBox {
             if (end != start && r.breakBefore) {
                 return end;
             }
-            capacity -= r.extent(end == start);
+            capacity -= r.extent(end == start) + r.noteHeight;
             if (capacity < 0) {
                 break;
             }
@@ -149,7 +152,13 @@ class VBox {
         return legal == start && force ? end : legal;
     }
 
-    int place(std::vector<Line>& page, size_t first, size_t end, int x, int y) const {
+    int place(std::vector<Line>& page,
+              size_t first,
+              size_t end,
+              int x,
+              int y,
+              int bottom,
+              int columnWidth) const {
         if (first < end && rows[first].repeat) {
             const auto& header = headers[rows[first].repeat - 1];
             header.place(page, x, y);
@@ -160,7 +169,31 @@ class VBox {
             y += r.extent(i == first);
             r.place(page, x, y - r.height);
         }
-        return y;
+        int height = 0;
+        for (auto i = first; i < end; ++i) {
+            height += rows[i].noteHeight;
+        }
+        if (!height) {
+            return y;
+        }
+        int top = bottom - height;
+        if (top < y) {
+            throw std::runtime_error("footnotes overlap column body");
+        }
+        // One hairline per column, inside the reserved leading of its first note.
+        const auto extent = std::to_string(std::min(64, columnWidth / 3) * 100);
+        Line divider{x, top + 3, 1, "", Face::roman};
+        divider.runs.push_back({0, .01, "0 0 m " + extent + " 0 l " + extent + " 40 l 0 40 l h f"});
+        page.push_back(std::move(divider));
+        for (auto i = first; i < end; ++i) {
+            for (auto line : rows[i].notes) {
+                line.x += x;
+                line.y += top;
+                page.push_back(std::move(line));
+            }
+            top += rows[i].noteHeight;
+        }
+        return bottom;
     }
 };
 

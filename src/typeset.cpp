@@ -707,7 +707,9 @@ int paginate(const flow::VBox& body, const PageGeometry& page, Layout& result, i
                                          end,
                                          page.left(result.pages.size()) +
                                              c * (page.column_width + page.column_gap),
-                                         top));
+                                         top,
+                                         page.bottom,
+                                         page.column_width));
             at = end;
             if (body.page_start(at)) {
                 break;
@@ -925,6 +927,46 @@ static void embed_labels(Layout& layout) {
     }
 }
 
+// Measure only the first use of each note, at its actual column width.
+static void attach_footnotes(std::vector<Box>& rows,
+                             std::map<std::string, const Block*>& notes,
+                             const Document& doc,
+                             const PageGeometry& page,
+                             int width) {
+    if (notes.empty()) {
+        return;
+    }
+    for (auto& row : rows) {
+        for (const auto& area : row.line.links) {
+            auto found = notes.find(area.target);
+            if (found == notes.end()) {
+                continue;
+            }
+            Block note = *found->second;
+            notes.erase(found);
+            note.appearance = note.appearance.resolved(page.profile.target);
+            const auto size = std::max(6, page.profile.size - 2);
+            note.appearance.size = size;
+            note.appearance.firstIndent = 0;
+            note.appearance.lineHeight = -1;
+            note.appearance.balance = 0;
+            auto lines = wrap(note, width, size, doc.fonts);
+            if (lines.empty()) {
+                throw std::runtime_error("empty footnote");
+            }
+            lines.front().line.anchor = area.target;
+            row.noteHeight += size;
+            for (const auto& part : lines) {
+                if (row.noteHeight + part.height + row.height > page.available_height) {
+                    throw std::runtime_error("footnote and reference exceed column height");
+                }
+                part.place(row.notes, 0, row.noteHeight);
+                row.noteHeight += part.height;
+            }
+        }
+    }
+}
+
 static Layout compose_article(const Document& doc, Profile profile, Measurements* cache) {
     // A paper has one title. Its resolved settings govern the entire page sequence.
     const auto title = doc.article && !doc.blocks.empty()
@@ -961,9 +1003,18 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         after = 0;
         bodyGap = profile.size;
     };
+    std::map<std::string, const Block*> notes;
+    for (const auto& b : doc.blocks) {
+        if (b.role == Role::footnote) {
+            notes.emplace(b.component.anchor, &b);
+        }
+    }
     for (size_t index = 0; index < doc.blocks.size(); ++index) {
         Block scratch{};
         const auto& block = resolve_style(doc.blocks[index], profile.target, scratch);
+        if (block.role == Role::footnote) {
+            continue;
+        }
         if (block.role == Role::author && !body.size() && profile.columns > 1) {
             const auto end = author_row(doc, index, page, result, top, after);
             if (end != index) {
@@ -1059,6 +1110,9 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             return rows;
         };
         auto rows = measure();
+        if (is_paragraph(block)) {
+            attach_footnotes(rows, notes, doc, page, trackWidth);
+        }
         if (doc.article && block.level >= 2 && !rows.empty()) {
             auto& first = rows.front();
             auto& line = first.children.empty() ? first.line : first.children.front();
@@ -1096,6 +1150,9 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         place_front_matter(rows, page, result, top, after);
     }
     flush();
+    if (!notes.empty()) {
+        throw std::runtime_error("unplaced footnote");
+    }
     if (!title.folio) {
         add_page_numbers(result, profile);
     }

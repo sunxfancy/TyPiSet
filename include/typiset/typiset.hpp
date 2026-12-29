@@ -25,7 +25,8 @@ enum class Role {
     reference,
     tableHead,
     tableRow,
-    figure
+    figure,
+    footnote
 };
 
 // Vector geometry in thousandths of an em, measured from the baseline.

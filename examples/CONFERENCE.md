@@ -106,6 +106,10 @@ section > p { line-height: 12pt; margin-bottom: 2pt; }
 
 Pass `--font /path/to/NotoSerif.ttf --font-italic /path/to/NotoSerifItalic.ttf` to build with your own font files. Supply a matching bold file with `--font-bold` if available. The compiler subsets fonts for text, including generated labels. PDF export can fit ASCII labels to the reserved width. Without suitable input fonts the output may still use standard PDF fonts. Inspect the final PDF for embedded faces, code alignment and conference requirements.
 
+## Column footnotes
+
+Use `Timing starts at the first sample.[^clock]` in a body paragraph. After a blank line write `[^clock]: Timestamps use one device clock.` Separate definitions with blank lines. Keys accept ASCII letters, digits, underscores, dots and hyphens. The first use assigns the number and reserves space for the note in that column. Later references link to the same note. Inline mathematics is supported. Nested, duplicate, missing or unused notes and notes too tall to share a column with their reference are rejected. Move lengthy discussion to an appendix.
+
 ## Editor preview
 
 ~~~cpp

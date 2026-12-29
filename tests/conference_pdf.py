@@ -17,6 +17,14 @@ with fitz.open(path) as doc:
     assert "Abstract" in text and "references" in text.lower(), text[-500:]
     assert "I. INTRODUCTION" in text if ieee else "CCS Concepts" in text
     if ieee:
+        cited = next(p for p in doc if p.search_for("At a shared"))
+        note = cited.search_for("The timestamps")[0]
+        marker = cited.search_for("write.[1]")[0]
+        assert marker.y1 < note.y0 and note.y1 > height * 0.78
+        if width >= 595:
+            assert (note.x0 < width/2) == (marker.x0 < width/2)
+        assert any(link["from"].intersects(marker) and link.get("page") == cited.number
+                   for link in cited.get_links())
         assert "A. Timing assumptions" in text and "B. Tightness" in text
         assert "A. Failure outside the bound" in text and "REFERENCES" in text
     toc = doc.get_toc()

@@ -243,7 +243,7 @@ void validate(const Document& d) {
     if (d.article && d.blocks.front().level != 1) {
         throw std::runtime_error("article requires a title");
     }
-    std::set<std::string> anchors;
+    std::set<std::string> anchors, footnotes;
     int pending = 0;
     int group_size = 0;
     size_t total = 0;
@@ -342,7 +342,13 @@ void validate(const Document& d) {
             }
             (void)Drawing(b.text);
         }
-        if (static_cast<unsigned>(b.role) > static_cast<unsigned>(Role::figure) ||
+        if (b.role == Role::footnote) {
+            if (!d.article || !c.anchor.starts_with("fn:") || c.anchor.size() <= 3) {
+                throw std::runtime_error("invalid footnote destination");
+            }
+            footnotes.insert(c.anchor);
+        }
+        if (static_cast<unsigned>(b.role) > static_cast<unsigned>(Role::footnote) ||
             (b.role != Role::normal && ((!d.article && b.role < Role::tableHead) || b.level))) {
             throw std::runtime_error("invalid role");
         }
@@ -412,10 +418,16 @@ void validate(const Document& d) {
     // Resolve forward references only after collecting the complete anchor set.
     for (const auto& b : d.blocks) {
         for (const auto& link : b.links) {
+            if (b.role == Role::normal && !b.level && b.component.command.empty()) {
+                footnotes.erase(link.target);
+            }
             if (!anchors.contains(link.target) && !doi_link(link.target)) {
                 throw std::runtime_error("missing link target: " + link.target);
             }
         }
+    }
+    if (!footnotes.empty()) {
+        throw std::runtime_error("missing footnote reference");
     }
 }
 
