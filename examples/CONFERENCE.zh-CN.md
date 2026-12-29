@@ -96,6 +96,8 @@ For a sample period $T$, see [#sizes] and [@queue].
 
 首行写完整公式，后续行用 `&=` 或 `&\leq` 开头即可沿用对齐位置，省去重复的左侧表达式。中间行末可写 `\notag`，最后一步可在行首标 `#id`。参见[连续推导](continuation.md)。
 
+编号行也可在行末用 `\label{bound}` 代替行首 ID。两种写法都支持 `\eqref{bound}` 和 `[#bound]`。
+
 在独立公式中设置唯一标签。正文中的引用可以点击跳转到公式，也可以先引用后定义。Markdown 表格和 `@table` 的单元格、续表表头中的公式编号也支持跳转。单页导出保留页内跳转。
 
 ~~~md

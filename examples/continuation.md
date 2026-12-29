@@ -18,6 +18,6 @@ Since the square of the mean is nonnegative, \eqref{variance} gives an upper bou
 
 @align
   V(X) = E[X^2]-\mu^2 \notag
-  #bound &\leq E[X^2]
+  &\leq E[X^2] \label{bound}
 
 Equality in [#bound] holds exactly when the mean is zero.

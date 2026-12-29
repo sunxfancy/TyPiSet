@@ -158,6 +158,9 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             Value result(c, JS_NewObject(c));
             result.str("left", row.left);
             result.str("right", row.right);
+            if (!row.label.empty()) {
+                result.str("label", row.label);
+            }
             result.set("numbered", JS_NewBool(c, row.numbered));
             return result.release();
         }

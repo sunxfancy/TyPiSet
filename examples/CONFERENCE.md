@@ -96,6 +96,8 @@ Append `\notag` or `\nonumber` to an intermediate row to omit its number without
 
 After a complete row, begin a continuation with `&=` or `&\leq` to reuse the alignment axis without printing the left side again. Put `\notag` on intermediate rows and a leading `#id` on the final step. See [continued derivation](continuation.md).
 
+A numbered row can end with `\label{bound}` in place of a leading ID. Both forms support `\eqref{bound}` and `[#bound]`.
+
 Use a unique label inside a display equation. References in prose link to the equation, including forward references. Markdown tables and `@table` also link equation numbers in cells and repeated headers. A single-page export keeps jumps within that page.
 
 ~~~md

@@ -14,13 +14,15 @@ export default {
             const m = /^#([\w:.-]{1,96})\s+(.+)$/.exec(tex);
             if (!m) throw Error('Expected #id followed by an equation');
             id = m[1];
-            if (ids.has(id)) throw Error('Duplicate anchor ' + id);
-            ids.add(id);
             tex = m[2];
           }
           if (tex.length > 8192 || tex.includes('$'))
             throw Error('Use a bare math expression up to 8192 characters');
-          const {left, right, numbered} = typiset.math.splitAligned(tex);
+          const {left, right, numbered, label} = typiset.math.splitAligned(tex);
+          if (label && id) throw Error('Use only one row label');
+          id = label || id;
+          if (id && ids.has(id)) throw Error('Duplicate anchor ' + id);
+          if (id) ids.add(id);
           if (!numbered && id) throw Error('An unnumbered row cannot have an #id');
           const number = numbered ? next++ : 0;
           out.push(node.aligned(left, right, {id, number, reference: (locale==='zh-CN'?'公式 ':'Equation ') + number}));

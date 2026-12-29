@@ -5,6 +5,7 @@ namespace typiset::host {
 struct Alignment {
     View left, right;
     bool numbered = true;
+    View label{};
 };
 
 // An explicit marker wins over the first top-level relation. Do not
@@ -19,6 +20,7 @@ inline Alignment split_aligned(View tex) {
         "notin",      "subset",        "subseteq", "supset", "supseteq", "to",     "rightarrow",
         "Rightarrow", "Leftrightarrow"};
     bool numbered = true;
+    View label{};
     size_t axis = tex.npos, relation = tex.npos;
     int braces = 0, fences = 0;
     std::vector<View> env;
@@ -47,7 +49,27 @@ inline Alignment split_aligned(View tex) {
                 numbered = false;
                 break;
             }
-            if (word == "label" || word == "tag") {
+            if (word == "label") {
+                auto open = tex.find_first_not_of(" \t\r\n", i);
+                auto close = tex.find_last_not_of(" \t\r\n");
+                if (!top || open == tex.npos || tex[open] != '{' || tex[close] != '}') {
+                    throw std::invalid_argument("Expected a trailing equation label");
+                }
+                auto a = tex.find_first_not_of(" \t\r\n", open + 1);
+                auto b = tex.find_last_not_of(" \t\r\n", close - 1);
+                if (a > b || b - a >= 96) {
+                    throw std::invalid_argument("Invalid equation label length");
+                }
+                label = tex.substr(a, b - a + 1);
+                if (label.find_first_not_of(
+                        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:.-") !=
+                    View::npos) {
+                    throw std::invalid_argument("Invalid equation label");
+                }
+                tex = tex.substr(0, start);
+                break;
+            }
+            if (word == "tag") {
                 throw std::invalid_argument("Use a leading #id for row references");
             }
             if (word == "begin" || word == "end") {
@@ -108,8 +130,10 @@ inline Alignment split_aligned(View tex) {
         return first == v.npos ? View{}
                                : v.substr(first, v.find_last_not_of(" \t\r\n") - first + 1);
     };
-    Alignment result{
-        trimmed(tex.substr(0, split)), trimmed(tex.substr(split + (axis != tex.npos))), numbered};
+    Alignment result{trimmed(tex.substr(0, split)),
+                     trimmed(tex.substr(split + (axis != tex.npos))),
+                     numbered,
+                     label};
     if ((result.left.empty() && axis == tex.npos) || result.right.empty() || result.right == "=" ||
         result.right == "<" || result.right == ">" ||
         (result.right.starts_with('\\') &&

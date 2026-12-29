@@ -380,3 +380,20 @@ markdown;
     for row in (r"#bad a = b \notag", r"x = 1 \nonumber + y", r"x = 1 \notag \notag"):
         source.write_text("@import align\n@align\n  " + row, encoding="utf8")
         assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
+
+    derivation = mixed.with_name("continuation.md").read_text(encoding="utf8")
+    for name, body in (("suffix", derivation), ("prefix", derivation.replace(
+            r"&\leq E[X^2] \label{bound}", r"#bound &\leq E[X^2]"))):
+        source.write_text(body, encoding="utf8")
+        subprocess.run([cli, "build", source, book], check=True)
+        with export("280x540", name + ".pdf") as doc:
+            pages = [(p.get_pixmap().digest, p.get_links()) for p in doc]
+            assert sum(len(links) for _, links in pages) == 2
+            if name == "suffix":
+                baseline = pages
+            else:
+                assert body != derivation and pages == baseline
+    for row in (r"#a x=y \label{b}", r"x=y \label{}", r"x=y \label{a b}",
+                r"x=y \label{a}\label{b}", r"x=y \notag \label{a}", r"x={y\label{a}}"):
+        source.write_text("@import align\n@align\n  " + row, encoding="utf8")
+        assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
