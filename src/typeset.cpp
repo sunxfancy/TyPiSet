@@ -643,10 +643,12 @@ void aligned_boxes(flow::VBox& body,
         const auto& f = blocks[i].formulas;
         lhs = std::max(lhs, f[0].width);
         rhs = std::max(rhs, f[1].width);
-        labels = std::max(labels, int(std::to_string(f[1].number).size()));
+        if (f[1].number) {
+            labels = std::max(labels, int(std::to_string(f[1].number).size()));
+        }
     }
     const int label_width = (size * (labels * 500 + 666) + 999) / 1000;
-    const int room = width - label_width - size;
+    const int room = labels ? width - label_width - size : width;
     if (room < 2 * size) {
         throw std::runtime_error("equation column too narrow");
     }
@@ -679,7 +681,7 @@ void aligned_boxes(flow::VBox& body,
                                  scale,
                                  b.paths.substr(prev.offset, next.offset - prev.offset)});
             const bool last = j + 1 == cuts.size();
-            if (last) {
+            if (last && b.number) {
                 auto num = std::to_string(b.number);
                 double w = size * (static_cast<double>(num.size()) * .5 + .666);
                 line.runs.push_back({width - w, 0, "(" + num + ")"});

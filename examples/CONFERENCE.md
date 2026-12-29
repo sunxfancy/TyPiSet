@@ -92,6 +92,8 @@ Labelled displays and `@align` rows share one sequence in source order. Unlabell
 
 In `@align`, the first top-level relation (such as `=`, `<`, `\leq` or `\approx`) sets the axis. A single explicit `&` overrides it. Comments beginning with `%` do not consume numbers. Use `\%` for a literal percent sign. See [error bounds](aligned-bounds.md). JS parsers can call `typiset.math.splitAligned(tex)` on a bare expression to obtain `{left, right}`.
 
+Append `\notag` or `\nonumber` to an intermediate row to omit its number without advancing the counter. An unnumbered row cannot carry a `#id`. If all rows are unnumbered, the full width is available for math. See [selective numbering](selected-equations.md).
+
 Use a unique label inside a display equation. References in prose link to the equation, including forward references. Markdown tables and `@table` also link equation numbers in cells and repeated headers. A single-page export keeps jumps within that page.
 
 ~~~md

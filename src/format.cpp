@@ -382,8 +382,8 @@ void validate(const Document& d) {
         }
         if (c.style == NodeStyle::aligned &&
             (b.text != "\x01\x01" || b.formulas.size() != 2 || !b.formulas[0].display ||
-             !b.formulas[1].display || b.formulas[0].number || !b.formulas[1].number ||
-             c.indent > 1 || !a.spans.empty())) {
+             !b.formulas[1].display || b.formulas[0].number ||
+             (!b.formulas[1].number && !c.anchor.empty()) || c.indent > 1 || !a.spans.empty())) {
             throw std::runtime_error("invalid aligned equation");
         }
         if (c.style == NodeStyle::code &&

@@ -4,6 +4,7 @@
 namespace typiset::host {
 struct Alignment {
     View left, right;
+    bool numbered = true;
 };
 
 // An explicit marker wins over the first top-level relation. Do not
@@ -17,6 +18,7 @@ inline Alignment split_aligned(View tex) {
         "neq",        "approx",        "equiv",    "sim",    "simeq",    "propto", "in",
         "notin",      "subset",        "subseteq", "supset", "supseteq", "to",     "rightarrow",
         "Rightarrow", "Leftrightarrow"};
+    bool numbered = true;
     size_t axis = tex.npos, relation = tex.npos;
     int braces = 0, fences = 0;
     std::vector<View> env;
@@ -37,6 +39,14 @@ inline Alignment split_aligned(View tex) {
                 ++i;
             }
             const auto word = tex.substr(begin, i - begin);
+            if (word == "notag" || word == "nonumber") {
+                if (!top || tex.find_first_not_of(" \t\r\n", i) != tex.npos) {
+                    throw std::invalid_argument("Number suppression must end an aligned row");
+                }
+                tex = tex.substr(0, start);
+                numbered = false;
+                break;
+            }
             if (word == "label" || word == "tag") {
                 throw std::invalid_argument("Use a leading #id for row references");
             }
@@ -98,8 +108,8 @@ inline Alignment split_aligned(View tex) {
         return first == v.npos ? View{}
                                : v.substr(first, v.find_last_not_of(" \t\r\n") - first + 1);
     };
-    Alignment result{trimmed(tex.substr(0, split)),
-                     trimmed(tex.substr(split + (axis != tex.npos)))};
+    Alignment result{
+        trimmed(tex.substr(0, split)), trimmed(tex.substr(split + (axis != tex.npos))), numbered};
     if (result.left.empty() || result.right.empty() || result.right == "=" || result.right == "<" ||
         result.right == ">" ||
         (result.right.starts_with('\\') &&

@@ -20,14 +20,15 @@ export default {
           }
           if (tex.length > 8192 || tex.includes('$'))
             throw Error('Use a bare math expression up to 8192 characters');
-          const {left, right} = typiset.math.splitAligned(tex);
-          const number = next++;
+          const {left, right, numbered} = typiset.math.splitAligned(tex);
+          if (!numbered && id) throw Error('An unnumbered row cannot have an #id');
+          const number = numbered ? next++ : 0;
           out.push(node.aligned(left, right, {id, number, reference: (locale==='zh-CN'?'公式 ':'Equation ') + number}));
         } catch (error) {
           throw Error('row ' + (index + 1) + ': ' + error.message);
         }
       }
-      if (next === equationStart) throw Error('Expected one equation per line');
+      if (!out.some(item => item.type === 'aligned')) throw Error('Expected one equation per line');
       return out;
     }
   }

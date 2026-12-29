@@ -92,6 +92,8 @@ For a sample period $T$, see [#sizes] and [@queue].
 
 `@align` 默认按首个顶层关系符（如 `=`、`<`、`\leq` 或 `\approx`）对齐。手写一个 `&` 可指定其他对齐位置。`%` 开始的注释不占号，百分号写成 `\%`。参见[误差界示例](aligned-bounds.md)。JS 解析器可对裸公式调用 `typiset.math.splitAligned(tex)` 得到 `{left, right}`。
 
+在中间步骤的行尾写 `\notag` 或 `\nonumber`，该行不显示编号，也不占号。无编号行不能设置 `#id`。整组都不编号时，公式可使用完整栏宽。参见[选择性编号示例](selected-equations.md)。
+
 在独立公式中设置唯一标签。正文中的引用可以点击跳转到公式，也可以先引用后定义。Markdown 表格和 `@table` 的单元格、续表表头中的公式编号也支持跳转。单页导出保留页内跳转。
 
 ~~~md

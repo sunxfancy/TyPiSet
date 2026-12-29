@@ -363,3 +363,20 @@ markdown;
     for row in ("% nothing here", r"a \leq", "a & = & b", r"\begin{matrix}a\end{cases} = b"):
         source.write_text("@import align\n@align #test Title\n  " + row, encoding="utf8")
         assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
+
+    selected = mixed.with_name("selected-equations.md").read_text(encoding="utf8")
+    source.write_text(selected.replace("@article", "@article\n@page 280 540 18 1 10"), encoding="utf8")
+    subprocess.run([cli, "build", source, book], check=True)
+    with export("280x540", "selected.pdf") as doc:
+        numbers = [w for p in doc for w in p.get_text("words") if w[0] > 230 and w[4].startswith("(")]
+        assert [w[4] for w in numbers] == ["(1)", "(2)"], numbers
+        links = [link for p in doc for link in p.get_links()]
+        assert len(links) == 3 and links[0]["to"] == links[1]["to"], links
+        for link, mark in zip(links, (numbers[0], numbers[0], numbers[1])):
+            assert 0 <= mark[1] - link["to"].y < 12
+        for i, page in enumerate(doc):
+            with export("280x540", "selected-page.pdf", "--page", str(i + 1)) as single:
+                assert page.get_pixmap().digest == single[0].get_pixmap().digest
+    for row in (r"#bad a = b \notag", r"x = 1 \nonumber + y", r"x = 1 \notag \notag"):
+        source.write_text("@import align\n@align\n  " + row, encoding="utf8")
+        assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0

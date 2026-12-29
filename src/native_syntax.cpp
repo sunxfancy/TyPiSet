@@ -158,6 +158,7 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             Value result(c, JS_NewObject(c));
             result.str("left", row.left);
             result.str("right", row.right);
+            result.set("numbered", JS_NewBool(c, row.numbered));
             return result.release();
         }
         if (method == StripComment) {
