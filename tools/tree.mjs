@@ -313,8 +313,20 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       }
       return out+prose(source.slice(cursor));
     }
+    function hyperlink(label,attrs){
+      const href=attrs.href;
+      check(label.trim()&&typeof href==='string','line '+at+': invalid link');
+      if(href.startsWith('#')){
+        const id=href.slice(1);
+        check(/^[\w:.-]{1,96}$/.test(id)&&destinations.has(id),
+              'line '+at+': unknown internal link '+href);
+        return render('',label,'a',attrs,id);
+      }
+      check(href.startsWith('https://'),'line '+at+': invalid external link');
+      return render('',label,'a',attrs,href);
+    }
     function linkedProse(source){
-      if(!source.includes('](https://'))return groupedProse(source);
+      if(!source.includes(']('))return groupedProse(source);
       // Scan only plain runs. Bound the target scan and retain balanced
       // parentheses in DOI suffixes. Native lowering validates the URL.
       let from=0, out='', open=-1;
@@ -323,7 +335,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         if(source[i]!==']'||open<0)continue;
         const start=open;
         open=-1;
-        if(!source.startsWith('](https://',i)||source[start-1]==='!')continue;
+        if(source[start-1]==='!'||
+           !(source.startsWith('](https://',i)||source.startsWith('](#',i)))continue;
         const label=source.slice(start+1,i);
         check(label.trim()&&!/^[#@]/.test(label),'line '+at+': invalid link label');
         let end=i+2, depth=1;
@@ -333,7 +346,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         }
         check(!depth,'line '+at+': unclosed or oversized link');
         const href=source.slice(i+2,end);
-        out+=groupedProse(source.slice(from,start))+render('',label,'a',{href},href);
+        out+=groupedProse(source.slice(from,start))+hyperlink(label,{href});
         i=end;
         from=i+1;
       }
@@ -345,11 +358,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       scanInline(n.text,at,true).map(part => {
         if(part.math)return part.text;
         if(part.reference)return reference(part.text);
-        if(part.tag==='a'&&Object.hasOwn(part.attrs,'href')){
-          const href=part.attrs.href;
-          check(href.startsWith('https://')&&part.text.trim(),'line '+at+': invalid external link');
-          return render('',part.text,'a',part.attrs,href);
-        }
+        if(part.tag==='a'&&Object.hasOwn(part.attrs,'href'))
+          return hyperlink(part.text,part.attrs);
         if(part.tag)return render('',part.text,part.tag,part.attrs);
         return linkedProse(part.text);
       }).join('');

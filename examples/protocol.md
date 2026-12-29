@@ -21,4 +21,4 @@ The procedure and the archival requirements appear in [§protocol, §archive]. R
 
 ## Reproducibility {#archive}
 
-To repeat [§protocol], archive inputs from [#prepare] alongside the result from [#report]. Include the engine versions, clock resolution and number of failed requests.
+To repeat [§protocol], archive inputs from [#prepare] alongside the [median paired difference](#report). Include the engine versions, clock resolution and number of failed requests.

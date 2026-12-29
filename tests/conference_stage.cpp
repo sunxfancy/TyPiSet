@@ -1065,3 +1065,37 @@ TEST_CASE("conference: Markdown links retain labels, style and validated destina
         CHECK(rejected);
     }
 }
+
+TEST_CASE("conference: custom internal link labels resolve to sections, tables and steps") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "a[href^='#']{font-style:italic;}";
+    auto doc = decode(encode(compile(
+        "@import tables\n@article\n# Paper\nSee [our method](#method), [counts](#t) and "
+        "[measurements](#step).\n\n"
+        "## Method {#method}\n1. Measure {#step}\n\n@table #t Counts\n  Name|Rank\n  A|1\n\n"
+        "<a href=\"#method\">Back to the method</a>",
+        "",
+        sheet)));
+    const auto& intro = doc.blocks.at(1);
+    CHECK(intro.text == "See our method, counts and measurements.");
+    REQUIRE(intro.links.size() == 3);
+    CHECK(intro.links[0].target == "method");
+    CHECK(intro.links[1].target == "t");
+    CHECK(intro.links[2].target == "step");
+    CHECK(intro.appearance.spans.size() == 3);
+    REQUIRE(doc.blocks.back().links.size() == 1);
+    CHECK(doc.blocks.back().links.front().target == "method");
+    CHECK(doc.blocks.back().text == "Back to the method");
+    CHECK(pdf(layout(doc, {280, 540})).find("/Dest ") != std::string::npos);
+    for (auto bad :
+         {"[see](#missing)", "[see](#)", "[see](#bad id)", "<a href=\"#missing\">see</a>"}) {
+        bool rejected = false;
+        try {
+            (void)compile(std::string("@article\n# Test\n") + bad);
+        } catch (const std::exception& e) {
+            rejected = std::string(e.what()).find("unknown internal link") != std::string::npos;
+        }
+        CHECK(rejected);
+    }
+}
