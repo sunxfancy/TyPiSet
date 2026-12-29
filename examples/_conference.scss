@@ -11,8 +11,8 @@ $indent: 10pt !default;
 }
 
 @mixin paper {
-  @page letter { @include page(612pt, 792pt, $inset, 2, $body); }
-  @page a4 { @include page(595pt, 842pt, 42pt, 2, $body); }
+  @page letter { @include page(8.5in, 11in, $inset, 2, $body); }
+  @page a4 { @include page(210mm, 297mm, 42pt, 2, $body); }
   @page pocket { @include page(280pt, 540pt, 18pt, 1, 11pt); }
 
   h1 { text-wrap: balance; font-size: $title; margin-bottom: 6pt; }

@@ -164,3 +164,5 @@ auto updated = preview.reflow({612, 792});
 `@page` 中的 `margin` 支持 CSS 顺序的一至四个值。两个值依次指定上下、左右，三个值依次指定上、左右、下，四个值依次指定上、右、下、左。随后声明的 `margin-left`、`margin-right`、`margin-top` 或 `margin-bottom` 可单独覆盖对应边。省略简写时须指定全部四边。装订线额外占用奇数页左侧和偶数页右侧空间，页码相对版心居中。
 
 ACM 阅读版采用 `margin: 48pt 54pt 60pt`。等边距配置沿用原有编码，非等边距需要支持扩展配置的阅读器。栏数字段写入标记 `0x4D47` 后依次存储右、下、左边距及实际栏数，原边距字段存储上边距。
+
+页面长度支持 `pt`、`pc`、`mm`、`cm`、`in` 和 `px`（每英寸 96 px），Sass 求值后四舍五入到整数点。单个长度表示正方形纸张，两个长度依次表示宽和高。也可使用 A3、A4、A5、Letter、Legal、Ledger 等纸型，并选配 `portrait` 或 `landscape`。例如 `size: A4` 和 `size: 210mm 297mm` 对应相同的 595 × 842 pt 目标。

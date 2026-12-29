@@ -15,18 +15,18 @@ with tempfile.TemporaryDirectory() as tmp:
     md, scss, book = (root / f"paper.{ext}" for ext in ("md", "scss", "typs"))
     md.write_text("@article\n# Paper\nAlpha\n\nBeta\n\nGamma\n\nDelta\n", encoding="utf8")
 
-    def build(edges, valid=True):
+    def build(edges, valid=True, size="420pt 360pt"):
         scss.write_text(
-            "@page paper { size:420pt 360pt; column-count:2; font-size:10pt; gutter:12pt;"
+            "@page paper { size:" + size + "; column-count:2; font-size:10pt; gutter:12pt;"
             + edges + " } h1 {column-gap:16pt;typiset-running-head:title;}"
             "p:nth-of-type(2),p:nth-of-type(4){break-before:column;}"
             "p:nth-of-type(3){break-before:page;}", encoding="utf8")
         result = subprocess.run([cli, "build", md, book, "--style", scss], capture_output=True)
         assert (result.returncode == 0) == valid, (edges, result.stderr)
 
-    def export(name, *args):
+    def export(name, *args, target="420x360"):
         path = root / name
-        subprocess.run([cli, "export", book, path, "--target", "420x360",
+        subprocess.run([cli, "export", book, path, "--target", target,
                         "--format", "pdf", *args], check=True)
         return fitz.open(path)
 
@@ -58,3 +58,17 @@ with tempfile.TemporaryDirectory() as tmp:
     for invalid in ("margin:20pt 22pt 24pt 26pt 28pt;", "margin-top:10pt;",
                     "margin:10pt -2pt;", "margin:10pt 400pt;", "margin:320pt 12pt 50pt;"):
         build(invalid, False)
+
+    for size, width, height in [
+        ("A4", 595, 842), ("210mm 29.7cm", 595, 842),
+        ("letter landscape", 792, 612), ("portrait Letter", 612, 792),
+        ("8.5in 11in", 612, 792), ("50pc", 600, 600),
+    ]:
+        build("margin: .5in 3pc 48px 25.4mm;", size=size)
+        with export("units.pdf", target=f"{width}x{height}") as doc:
+            assert len(doc)==2
+            assert doc[0].rect==fitz.Rect(0, 0, width, height)
+            assert doc[0].search_for("Alpha")[0].x0==84
+            assert doc[1].search_for("Gamma")[0].x0==72
+    for size in ("a4 wide", "100% 22cm", "letter 2in", "10em 20em", "5in 8in 2in"):
+        build("margin: 12pt;", False, size)

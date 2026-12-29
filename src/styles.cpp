@@ -1,5 +1,7 @@
 #include <array>
 #include <algorithm>
+#include <charconv>
+#include <cmath>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -69,22 +71,82 @@ std::string expand(const fs::path& file) {
     return settings + load(partial) + "\n" + body;
 }
 
+// Page geometry and target lookup both use integral PDF points. Normalize
+// CSS absolute lengths once after Sass evaluation, independently of locale.
+int page_length(std::string_view token) {
+    if (token == "0") {
+        return 0;
+    }
+    if (token.empty() || token.size() > 48 || token.front() == '-') {
+        throw std::runtime_error("invalid page length");
+    }
+    double value = 0;
+    auto end = token.data() + token.size();
+    const auto [ptr, error] = std::from_chars(token.data(), end, value, std::chars_format::fixed);
+    if (error != std::errc{} || !std::isfinite(value) || value < 0) {
+        throw std::runtime_error("invalid page length");
+    }
+    std::string unit(ptr, end);
+    for (char& c : unit) {
+        if (c >= 'A' && c <= 'Z') {
+            c = char(c + 32);
+        }
+    }
+    static const std::map<std::string, double> units{
+        {"pt", 1}, {"pc", 12}, {"in", 72}, {"cm", 72 / 2.54}, {"mm", 72 / 25.4}, {"px", 0.75}};
+    if (!units.contains(unit)) {
+        throw std::runtime_error("expected absolute page length");
+    }
+    auto points = std::round(value * units.at(unit));
+    if (points > 20000) {
+        throw std::runtime_error("page length exceeds 20000pt");
+    }
+    return static_cast<int>(points);
+}
+
+Target page_size(std::string value) {
+    for (char& c : value) {
+        if (c >= 'A' && c <= 'Z') {
+            c = char(c + 32);
+        }
+    }
+    std::istringstream input(value);
+    std::string first, second, extra;
+    input >> first >> second;
+    if (input >> extra) {
+        throw std::runtime_error("too many page size values");
+    }
+    if (first == "landscape" || first == "portrait") {
+        std::swap(first, second);
+    }
+    static const std::map<std::string, Target> papers{{"a3", {842, 1191}},
+                                                      {"a4", {595, 842}},
+                                                      {"a5", {420, 595}},
+                                                      {"letter", {612, 792}},
+                                                      {"legal", {612, 1008}},
+                                                      {"ledger", {792, 1224}}};
+    Target size{};
+    if (papers.contains(first)) {
+        size = papers.at(first);
+        if (second == "landscape") {
+            std::swap(size.width, size.height);
+        } else if (!second.empty() && second != "portrait") {
+            throw std::runtime_error("invalid paper orientation");
+        }
+    } else {
+        size.width = page_length(first);
+        size.height = second.empty() ? size.width : page_length(second);
+    }
+    if (size.width < 120 || size.height < 120) {
+        throw std::runtime_error("page too small");
+    }
+    return size;
+}
+
 // Expand page margins as declarations arrive, so a later shorthand also
 // resets earlier side overrides. Page profiles store integral points.
 struct PageMargins {
     std::array<int, 4> edges{-1, -1, -1, -1};
-
-    static int length(const std::string& token) {
-        if (token == "0") {
-            return 0;
-        }
-        static const std::regex points(R"((\d{1,5})pt)");
-        std::smatch match;
-        if (!std::regex_match(token, match, points)) {
-            throw std::runtime_error("invalid page margin");
-        }
-        return std::stoi(match[1]);
-    }
 
     bool apply(const std::string& key, const std::string& value) {
         if (key == "margin") {
@@ -95,7 +157,7 @@ struct PageMargins {
                 if (count == 4) {
                     throw std::runtime_error("too many page margins");
                 }
-                edges[count++] = length(token);
+                edges[count++] = page_length(token);
             }
             if (!count) {
                 throw std::runtime_error("empty page margin");
@@ -117,7 +179,7 @@ struct PageMargins {
         if (side == names.end()) {
             return false;
         }
-        edges[side - names.begin()] = length(value);
+        edges[side - names.begin()] = page_length(value);
         return true;
     }
 };
@@ -193,19 +255,15 @@ Stylesheet parse(std::string css) {
             throw std::runtime_error(
                 "expected size, all page margins, column-count, font-size and optional gutter");
         }
-        auto read = [&](const std::string& name, const char* pattern) {
-            if (!values.contains(name) ||
-                !std::regex_match(values.at(name), m, std::regex(pattern))) {
-                throw std::runtime_error("invalid " + name);
-            }
-            return std::stoi(m[1]);
-        };
-        auto w = read("size", R"((\d+)pt\s+(\d+)pt)");
-        auto h = std::stoi(m[2]);
-        profiles.push_back({{w, h},
+        if (!values.contains("size") || !values.contains("font-size") ||
+            !values.contains("column-count") ||
+            !std::regex_match(values.at("column-count"), std::regex("[1-4]"))) {
+            throw std::runtime_error("invalid page declarations");
+        }
+        profiles.push_back({page_size(values.at("size")),
                             margins.edges[0],
-                            read("column-count", R"((\d+))"),
-                            read("font-size", R"((\d+)pt)")});
+                            std::stoi(values.at("column-count")),
+                            page_length(values.at("font-size"))});
         auto& profile = profiles.back();
         if (margins.edges[1] != profile.margin) {
             profile.right = margins.edges[1];
@@ -217,7 +275,7 @@ Stylesheet parse(std::string css) {
             profile.left = margins.edges[3];
         }
         if (values.contains("gutter")) {
-            profiles.back().gutter = read("gutter", R"((\d+)pt)");
+            profiles.back().gutter = page_length(values.at("gutter"));
         }
     }
     if (depth || (profiles.empty() && sheet.css.empty()) || profiles.size() > 256 ||
