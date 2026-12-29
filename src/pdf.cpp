@@ -102,6 +102,18 @@ std::string pdf(const Layout &doc) {
                   " cm /Im" + to_string(imageIndex++) + " Do Q\n";
         continue;
       }
+      // Set both fill and stroke so synthetic bold matches regular text.
+      // Scope the color to one line, including its inline math outlines.
+      if (line.color != -1) {
+        if (line.color < 0 || line.color > 0xffffff)
+          throw std::runtime_error("invalid PDF text color");
+        std::ostringstream rgb;
+        rgb.imbue(std::locale::classic());
+        rgb << std::fixed << std::setprecision(6);
+        for (int shift : {16, 8, 0})
+          rgb << ((line.color >> shift) & 255) / 255.0 << ' ';
+        stream += "q " + rgb.str() + "rg " + rgb.str() + "RG\n";
+      }
       static constexpr const char *names[] = {"F", "R", "B", "I"};
       auto text = [&](double offset, const std::string &fragment,
                       int face = 0) {
@@ -145,6 +157,8 @@ std::string pdf(const Layout &doc) {
            << doc.target.height - line.y << " cm\n";
         stream += cm.str() + run.content + "\nQ\n";
       }
+      if (line.color != -1)
+        stream += "Q\n";
     }
     objects.push_back("<< /Length " + to_string(stream.size()) +
                       " >>\nstream\n" + stream + "endstream");
