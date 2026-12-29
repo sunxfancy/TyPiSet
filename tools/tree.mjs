@@ -1,4 +1,4 @@
-import {readTag, inlineTags} from './grammar.mjs';
+import {readTag, scanInline} from 'typiset:native';
 // Build-time element tree. Text and executable callbacks never share a parser.
 import {cite} from '../packages/citations.mjs';
 import {smartRefs} from '../packages/refs.mjs';
@@ -177,7 +177,12 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     const rawText=['aligned','code','drawing','equation','reference','thead','tr'].includes(n.tag);
     // A package has already parsed its body. Do not treat its text as XML input.
     const text=rawText ? n.text : packageNode ? prose(n.text) :
-      inlineTags(n.text,at,prose,render,reference);
+      scanInline(n.text,at,true).map(part => {
+        if(part.math)return part.text;
+        if(part.reference)return reference(part.text);
+        if(part.tag)return render('',part.text,part.tag,part.attrs);
+        return prose(part.text);
+      }).join('');
     return ()=>{
       const content=text.replace(/\x0b(\d+)\x0c/g,(_,index)=>{
         const {child,value,key}=spans[index];

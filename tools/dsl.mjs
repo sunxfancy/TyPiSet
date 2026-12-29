@@ -1,4 +1,5 @@
-import {readHeader, readOptions} from './grammar.mjs';
+import {readHeader, readOptions} from 'typiset:native';
+import {grammar} from './syntax-api.mjs';
 // A registry belongs to one build and never survives into the reader.
 import {loadPackage} from 'typiset:native';
 import {builtins, preloaded} from '../packages/index.mjs';
@@ -310,4 +311,4 @@ for(const name of preloaded)preload(name,readPackage(name,builtinSource(name)));
 for(const name of builtins)definePackage(name,builtinSource(name));
 
 // Build scripts run in the global scope and cannot import, so this stays global.
-globalThis.typiset=Object.freeze({math,style,configure,package:preload});
+globalThis.typiset=Object.freeze({math,style,grammar,configure,package:preload});

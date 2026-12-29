@@ -53,6 +53,8 @@ add_library(typiset_compiler STATIC
   src/font_subset.cpp
   src/markdown.cpp
   src/script_runtime.cpp
+  src/native_syntax.cpp
+  src/syntax.cpp
   src/math.cpp
   src/math_render.cpp
   src/styles.cpp

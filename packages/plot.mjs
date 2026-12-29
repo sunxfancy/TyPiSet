@@ -1,51 +1,18 @@
-// Fixed grammar with right-associative powers. Never evaluate manuscript JS.
-const funcs={sin:Math.sin,cos:Math.cos,tan:Math.tan,exp:Math.exp,log:Math.log,
-             sqrt:Math.sqrt,abs:Math.abs,log10:Math.log10};
-function expression(src){
-  const tokens=src.match(/(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|[a-z][a-z0-9]*|\S/gi)||[];
-  if(tokens.length>96)throw Error('Expression too long');
-  let pos=0;
-  const take=s=>tokens[pos]===s&&++pos;
-  function parse(min=0){
-    let left;
-    if(take('-')){const arg=parse(3);left=x=>-arg(x);}
-    else if(take('+'))left=parse(3);
-    else if(take('x'))left=x=>x;
-    else if(take('pi'))left=()=>Math.PI;
-    else if(take('e'))left=()=>Math.E;
-    else if(tokens[pos]==='('||Object.hasOwn(funcs,tokens[pos])){
-      const fn=tokens[pos]==='('?v=>v:funcs[tokens[pos++]];
-      if(!take('('))throw Error('Expected (');
-      const arg=parse();
-      if(!take(')'))throw Error('Expected )');
-      left=x=>fn(arg(x));
-    }else{
-      const value=Number(tokens[pos++]);
-      if(!Number.isFinite(value))throw Error('Expected a number, x, or known function');
-      left=()=>value;
-    }
-    for(;;){
-      const op=tokens[pos], prec=({'+':1,'-':1,'*':2,'/':2,'^':3})[op];
-      if(!Number.isInteger(prec)||prec<min)break;
-      pos++;
-      const a=left,b=parse(prec+(op==='^'?0:1));
-      left=x=>{
-        const u=a(x),v=b(x);
-        switch(op){
-          case '+':return u+v;
-          case '-':return u-v;
-          case '*':return u*v;
-          case '/':return u/v;
-          case '^':return u**v;
-        }
-      };
-    }
-    return left;
-  }
-  const result=parse();
-  if(pos!==tokens.length)throw Error('Unexpected token '+tokens[pos]);
-  return result;
+import {grammar} from '../tools/syntax-api.mjs';
+
+export function createGrammar() {
+  const g = grammar()
+    .atom('x', x=>x).atom('pi', ()=>Math.PI).atom('e', ()=>Math.E)
+    .unary('-', 3, x=>-x).unary('+', 3, x=>x)
+    .infix('+', 1, 'left', (a,b)=>a+b).infix('-', 1, 'left', (a,b)=>a-b)
+    .infix('*', 2, 'left', (a,b)=>a*b).infix('/', 2, 'left', (a,b)=>a/b)
+    .infix('^', 3, 'right', Math.pow);
+  for (const name of ['sin','cos','tan','exp','log','sqrt','abs','log10'])
+    g.call(name, 1, Math[name]);
+  return g;
 }
+
+const {expression} = createGrammar();
 function bounds(s){
   const fields=s.split('..');
   if(fields.length!==2||fields.some(t=>!t.trim()))throw Error('Expected min..max');

@@ -113,7 +113,12 @@ static JSValue eval_module(JSContext* ctx, const char* name, const char* source,
 static JSValue js_render(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv);
 static JSValue js_load_package(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv);
 
+int grammar_exports(JSContext*, JSModuleDef*, bool);
+
 static int native_init(JSContext* ctx, JSModuleDef* module) {
+    if (grammar_exports(ctx, module, false) < 0) {
+        return -1;
+    }
     if (JS_SetModuleExport(
             ctx, module, "renderMath", JS_NewCFunction(ctx, js_render, "renderMath", 2)) < 0) {
         return -1;
@@ -356,6 +361,9 @@ DocumentIR transform(const std::string& input,
     JS_SetModuleLoaderFunc(rt.get(), nullptr, load_module, &host);
     auto* native = JS_NewCModule(c, "typiset:native", native_init);
     if (!native) {
+        throw std::bad_alloc();
+    }
+    if (grammar_exports(c, native, true) < 0) {
         throw std::bad_alloc();
     }
     JS_AddModuleExport(c, native, "renderMath");
