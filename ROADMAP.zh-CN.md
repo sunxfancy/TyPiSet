@@ -4,7 +4,7 @@
 
 包名链接指向 CTAN。优先级按论文写作中的复用价值和实现依赖安排，不代表下载量排名。数学公式延续已支持的 TeX 语法，其余能力采用 TyPiSet 的 DSL 和 Sass。规划中的模块名可调整。
 
-**下一个里程碑**　图像尺寸、题注与自适应子图。导航和文献管理首版见[综合示例](examples/linked.md)。
+**下一个里程碑**　专业学术表达，从多行公式开始。第三阶段首版见[插图](examples/figures.md)与[长表](examples/grid.md)。
 
 每行作为一个独立工作项。交付时提供最小文稿、错误输入、序列化往返测试、宽窄两版 PDF、独立阅读器一致性验证和中英文文档。旧版 TYPS 应保持可读，JS 只在编译期运行。跨平台完成状态按 Windows、macOS 和 Linux 实测分别记录。
 
@@ -32,13 +32,13 @@
 
 | 序号 | CTAN | TyPiSet | 当前能力 | 下一步验收 |
 |---|---|---|---|---|
-| 11 | [graphicx](https://ctan.org/pkg/graphicx) | figures | 位图插入 | 裁剪、限宽、保留比例和缺失资源诊断 |
-| 12 | [caption](https://ctan.org/pkg/caption) | captions | 基本图题 | 统一图表计数与题注位置，分页不分离 |
-| 13 | [subcaption](https://ctan.org/pkg/subcaption) | panels | 待实现 | 双图宽页并排、窄页堆叠，子图可引用 |
-| 14 | [booktabs](https://ctan.org/pkg/booktabs) | tables | 三线表 | 分组横线和表头间距 |
-| 15 | [tabularx](https://ctan.org/pkg/tabularx) | tables | 等宽列 | 固定列与弹性列分配剩余宽度 |
-| 16 | [longtable](https://ctan.org/pkg/longtable) | tables | 按整行分页 | 长表跨三页重复表头和续表标记 |
-| 17 | [multirow](https://ctan.org/pkg/multirow) | tables | 待实现 | 跨行单元格避开分页并诊断重叠 |
+| 11 | [graphicx](https://ctan.org/pkg/graphicx) | figures | 裁剪与等比限宽 | 旋转与矢量插图 |
+| 12 | [caption](https://ctan.org/pkg/caption) | captions | 上下题注 | 题注间距和本地化 |
+| 13 | [subcaption](https://ctan.org/pkg/subcaption) | panels | 可跳转、自适应子图 | 更细的子图布局策略 |
+| 14 | [booktabs](https://ctan.org/pkg/booktabs) | tables | 粗细横线与分段线 | 横线间距控制 |
+| 15 | [tabularx](https://ctan.org/pkg/tabularx) | tables | 固定与加权弹性列 | 按内容确定最小列宽 |
+| 16 | [longtable](https://ctan.org/pkg/longtable) | tables | 跨页跨栏重复表头 | 自定义续表题注 |
+| 17 | [multirow](https://ctan.org/pkg/multirow) | tables | 跨行合并与分页保护 | 横向合并单元格 |
 
 ## 4 · 专业学术表达
 

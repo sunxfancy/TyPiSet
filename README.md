@@ -66,6 +66,44 @@ LibSass evaluates variables, calculations, functions and mixins. Page rules requ
 
 Only resolved numbers enter the existing TYPS profile table. Reading and exporting need neither Node.js nor source styles.
 
+## Figures, panels and long tables
+
+```md
+@import figures
+@import tables
+
+@figure #peak Center
+  profile.png | crop=210,0,420,248 | width=70% | caption=top
+
+@panels #profiles Two views
+  profile.png | #left Rising edge | crop=0,0,420,248
+  profile.png | #right Falling edge | crop=420,0,420,248
+
+Compare [#left] and [#right].
+
+@table #runs Run time
+  widths: 80, *, 2*
+  Worker | Batch | Time (ms)
+  A      | 8     | 4.2
+  ^      | 16    | 7.1
+  ---
+  B      | 8     | 3.9
+```
+
+```sh
+typiset build examples/figures.md figures.typs
+typiset export figures.typs figures.pdf --target 280x540 --format pdf
+typiset build examples/grid.md grid.typs
+typiset export grid.typs grid.pdf --target 595x842 --format pdf
+```
+
+[Figures](examples/figures.md) · [Source image](examples/profile.png) · [72-row table](examples/grid.md)
+
+- Figure and panel image paths are relative to the manuscript. JPEG and PNG are decoded during compilation. Crop coordinates are x, y, width, height in pixels from the top left. Only cropped RGB pixels are stored. The source must fit the 8 MiB decoded RGB budget before cropping. Width is 1–100% of the available slot, limited by height and preserving aspect ratio. Captions default to bottom. Use top or bottom per image.
+- Group 2–4 panels. Each needs a unique ID and caption. The group and panels have independent PDF destinations. A panel slot needs about 15 body em for side-by-side layout. Narrow columns stack rows, which can break across pages. Each image stays with its own caption. Figures stay in manuscript order.
+- The optional widths line uses integer points and relative weights. After fixed widths, * and 2* split the remainder 1:2. A standalone --- draws a divider. A cell containing only ^ continues the data cell above and excludes that column from the divider. The continuation is expanded for chart data. A merged group must fit with its header. The tables package repeats headers and adds (continued) at column and page breaks. Plain Markdown tables retain the original layout.
+- Package figures and tables with explicit widths, separators or merged cells use TYPS v9. The new reader retains support for earlier TYPS versions.
+
 ## Linked references and bibliography
 
 ```sh
@@ -189,7 +227,7 @@ typiset export methods.typs methods.pdf --target 595x842 --format pdf
 [Methods paper](examples/methods.md) · [Stylesheet](examples/methods.scss)
 
 - **algorithms** is enabled by default. Indent two spaces per level, up to eight levels. Input and output fields are optional. Lines beginning with // become unnumbered comments. Older bullet syntax remains valid. Pseudocode is typeset without execution.
-- **tables** reads a header and rows separated by pipes, tabs or simple commas without CSV quoting. Use 2–16 equal-width columns. Text after the first column is right aligned for simple cells. Rows stay together across page breaks. Headers do not repeat. Inline math is supported. Thead and body selectors are `table > thead` and `table > tr` (font size).
+- **tables** reads a header and rows separated by pipes, tabs or simple commas without CSV quoting. Use 2–16 columns. Text after the first column is right aligned for simple cells. Rows stay together across page breaks. Headers repeat on continuation pages. Inline math is supported. Thead and body selectors are `table > thead` and `table > tr` (font size).
 - **charts** takes one series of category/value pairs, one per line such as `Small: 12`, or two named columns from a preceding table in the same document. Column names must match exactly. Categories are equally spaced in source order. Use up to 12 points, at least two for lines. Signed values are allowed. Axes include zero. Bars and lines share a counter.
 - **flow** reads directed paths. Identical names merge. A trailing question mark makes a decision diamond. Write a branch label before a colon after the arrow. Supports acyclic graphs up to 10 levels, 4 nodes per level and 48 edges. Edges must connect adjacent levels. Keep labels short. Dense graphs may have crossings.
 - **Reader** uses TYPS v6 for package tables and drawings, keeping older files readable. A drawing is one unbreakable box. Charts and diagrams contain vector paths and selectable text. Too-long labels can fail on narrow targets. Custom parsers can return `node.row(cells, header)` and `node.drawing(width, height, primitives)`. See [charts.js](packages/charts.js) and [flow.js](packages/flow.js) for drawing examples.
@@ -350,7 +388,7 @@ typiset export flow.typs phone.pdf --target 280x540 --format pdf
 
 [The example](examples/flow.md) contains a polynomial, an embedded plot and a table with math in its header. Compare one equation line at 595 pt with two at 280 pt. The same file works after the original PNG has been removed.
 
-- Pipe tables require outer pipes, a separator row of at least three dashes per cell and 2–16 equal-width columns. Rows can wrap internally. Each row must fit on one page. Merged cells and literal pipes inside cells are unsupported.
+- Pipe tables require outer pipes, a separator row of at least three dashes per cell and 2–16 columns. Rows can wrap internally. Each row must fit on one page. Merged cells and literal pipes inside cells are unsupported.
 - Write `![Caption](profile.png)` on a separate line. PNG and JPEG paths must remain under the Markdown directory. In C++, pass the asset directory as the fourth argument of `compile`. Images flatten onto white, keep their aspect ratio and stay with the numbered caption. The uncompressed RGB budget is 8 MiB per document. The complete file limit is 16 MiB.
 - [The layout primitives](src/boxes.hpp) measure atoms and adjustable spaces in thousandths of a point. Horizontal boxes pack text or math groups. Vertical boxes paginate rows, including compound rows for tables and figures. The v1 Courier path preserves its fixed-width breaking rules.
 
@@ -396,4 +434,4 @@ The current implementation performs a full layout per call. Real-time resizing i
 
 - **Today** — Single-file Markdown subset (ATX headings and paragraphs), printable ASCII, Courier and Times, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Other inline Markdown is literal text.
 - **Next** — Multi-file projects, compressed resources, Unicode shaping and CJK line breaking.
-- **Publication workflow** — Floating figures, multi-page tables, cross-references and configurable pagination, an interactive reader and HTML/EPUB backends.
+- **Publication workflow** — Floating figures and configurable pagination, an interactive reader and HTML/EPUB backends.

@@ -66,6 +66,44 @@ LibSass 负责变量、运算、函数和混入。页面规则需要包含上述
 
 只有计算后的数值会写入现有的 TYPS 配置表。阅读和导出不依赖 Node.js 或源样式表。
 
+## 插图、组合子图与长表
+
+```md
+@import figures
+@import tables
+
+@figure #peak Center
+  profile.png | crop=210,0,420,248 | width=70% | caption=top
+
+@panels #profiles Two views
+  profile.png | #left Rising edge | crop=0,0,420,248
+  profile.png | #right Falling edge | crop=420,0,420,248
+
+Compare [#left] and [#right].
+
+@table #runs Run time
+  widths: 80, *, 2*
+  Worker | Batch | Time (ms)
+  A      | 8     | 4.2
+  ^      | 16    | 7.1
+  ---
+  B      | 8     | 3.9
+```
+
+```sh
+typiset build examples/figures.md figures.typs
+typiset export figures.typs figures.pdf --target 280x540 --format pdf
+typiset build examples/grid.md grid.typs
+typiset export grid.typs grid.pdf --target 595x842 --format pdf
+```
+
+[插图示例](examples/figures.md) · [原图](examples/profile.png) · [72 行长表](examples/grid.md)
+
+- 图像路径相对于文稿。编译时解码 JPEG 或 PNG，裁剪参数依次为从左上角起算的 x、y、宽、高，单位为源像素。只保存裁剪后的 RGB 数据。裁剪前的源图也须符合 8 MiB 解码预算。宽度可设为可用区域的 1% 至 100%，按原比例缩放，另受页面高度限制。题注默认放在下方，可逐图指定 top 或 bottom。
+- 组合图含 2 至 4 个子图，每个子图需要唯一 ID 和题注。整组与子图均可独立跳转。并排时每格约需 15 个正文字号的宽度，窄栏自动堆叠，允许在子图行之间分页。图和自己的题注保持在一起，按原文顺序排版。
+- 可选的 widths 行接受整数磅和弹性权重。扣除固定宽度后，* 与 2* 按 1 比 2 分配剩余空间。单独一行 --- 绘制分组线。仅含 ^ 的单元格与上方数据格合并，分组线自动绕开该列。图表取数会展开合并值。合并组及其表头必须能放入一栏。tables 包的表格跨栏、跨页时重复表头并标记 (continued)。普通 Markdown 表格沿用原有布局。
+- 包生成的插图，以及带有宽度、分组线或合并单元格的表格使用 TYPS v9。新版阅读器保留对旧格式的读取支持。
+
 ## 可跳转的引用与文献管理
 
 ```sh
@@ -189,7 +227,7 @@ typiset export methods.typs methods.pdf --target 595x842 --format pdf
 [论文示例](examples/methods.md) · [样式表](examples/methods.scss)
 
 - **algorithms** 默认启用。每级缩进两空格，最多八级。输入输出可省略。以 // 开头的行作为不编号的注释。旧式短横线写法仍然可用。伪代码只排版，不执行。
-- **tables** 首行为表头，支持竖线、制表符或简单逗号分隔，不解析带引号的 CSV。支持 2 至 16 个等宽列。首列之后的简单文本单元格右对齐。可跨页，单行不拆分，表头暂不重复。支持行内公式。用 `table > thead` 和 `table > tr` 设置表头和正文的字号。
+- **tables** 首行为表头，支持竖线、制表符或简单逗号分隔，不解析带引号的 CSV。支持 2 至 16 列。首列之后的简单文本单元格右对齐。可跨页，单行不拆分，续页重复表头。支持行内公式。用 `table > thead` 和 `table > tr` 设置表头和正文的字号。
 - **charts** 单系列分类图支持每行一个 `Small: 12`，也可直接读取同一文档前面表格的两列，列名须精确匹配。按输入顺序等距排列，最多 12 个点，折线至少两个点。支持负数和包含零的自动刻度。柱状图和折线图共享编号。
 - **flow** 用箭头描述路径，同名节点自动合并，问号结尾生成判断菱形。箭头后用冒号分隔分支名与节点。支持最多 10 层、每层 4 个节点、48 条边的有向无环图。连线需连接相邻层。建议使用短标签，密集图可能出现交叉。
 - **阅读器** 使用 TYPS v6 保存包生成的表格和绘图，仍可读取旧文件。每张图整体分页，包含矢量图形和可选中文字。标签过长时可能无法适应窄页。自定义解析器可返回 `node.row(cells, header)` 和 `node.drawing(width, height, primitives)`，参见 [charts.js](packages/charts.js) 与 [flow.js](packages/flow.js)。
@@ -350,7 +388,7 @@ typiset export flow.typs phone.pdf --target 280x540 --format pdf
 
 [示例论文](examples/flow.md)包含一个多项式、一幅内嵌曲线图和表头带公式的表格。页面宽度为 595 磅时公式占一行，280 磅时分成两行。编译后即使移走原始 PNG 也能阅读。
 
-- 表格每行首尾都需要竖线，分隔行每格至少三个短横线，支持 2 至 16 个等宽列。单元格内可换行，每一整行必须能放进单页。不支持合并单元格及单元格内的字面竖线。
+- 表格每行首尾都需要竖线，分隔行每格至少三个短横线，支持 2 至 16 列。单元格内可换行，每一整行必须能放进单页。不支持合并单元格及单元格内的字面竖线。
 - 插图单独一行写作 `![Caption](profile.png)`。PNG 和 JPEG 文件须位于 Markdown 所在目录或其子目录。C++ 调用时用 `compile` 第四个参数传入资源根目录。透明背景按白色合成，图片等比缩放，与自动编号图注一起分页。每份文档的未压缩 RGB 数据总量上限为 8 MiB，文件总大小上限为 16 MiB。
 - [排版基础组件](src/boxes.hpp)以千分之一磅测量排版单元和弹性间距。水平盒排列文字和公式片段，垂直盒对各行分页，表格行和带图注的图片作为复合单元处理。v1 的 Courier 路径保留原等宽断行规则。
 
@@ -396,4 +434,4 @@ v1、v2、v3 分别支持基础文本、论文语义和公式轮廓。存在公�
 
 - **已实现**　单文件 Markdown 子集（井号标题与段落）、可打印 ASCII、Courier 和 Times 字体、1 至 4 栏、宽高各 120 至 20,000 磅。过长单词按字符切分，其余行内 Markdown 标记按原文显示。
 - **下一阶段**　多文件工程、资源压缩、Unicode 文字塑形及中日韩文字断行。
-- **论文出版**　浮动插图、跨页表格、交叉引用、可配置分页约束、交互式阅读器以及 HTML 和 EPUB 输出。
+- **论文出版**　浮动插图、可配置分页约束、交互式阅读器以及 HTML 和 EPUB 输出。

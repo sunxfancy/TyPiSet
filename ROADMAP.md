@@ -4,7 +4,7 @@
 
 The reference links lead to CTAN. The order reflects reuse in papers and implementation dependencies, not a download ranking. Preserve TeX math syntax within the supported subset. Other features use TyPiSet DSLs and Sass. Names in planned rows are proposals.
 
-**Next milestone** · Figure sizing, captions and responsive panels. See the [linked paper](examples/linked.md) for the first navigation and citation release.
+**Next milestone** · Research notation, starting with multiline math. See the [figures](examples/figures.md) and [long table](examples/grid.md) for the third release.
 
 Each row is one work item. Ship a minimal manuscript, negative parser cases, round-trip tests, both paper and narrow PDFs, reader equality and synchronized documentation. Verify Windows, macOS and Linux separately before marking portability complete. Keep old TYPS inputs readable. JS only runs at build time.
 
@@ -32,13 +32,13 @@ Each row is one work item. Ship a minimal manuscript, negative parser cases, rou
 
 | # | CTAN | TyPiSet | Today | Next acceptance test |
 |---|---|---|---|---|
-| 11 | [graphicx](https://ctan.org/pkg/graphicx) | figures | Raster images | Crop, bound width, preserve aspect and flag missing files |
-| 12 | [caption](https://ctan.org/pkg/caption) | captions | Basic captions | Shared counters and positioning, keep captions attached |
-| 13 | [subcaption](https://ctan.org/pkg/subcaption) | panels | Planned | Two panels stack on narrow pages with stable subreferences |
-| 14 | [booktabs](https://ctan.org/pkg/booktabs) | tables | Three horizontal rules | Partial group rules and header spacing |
-| 15 | [tabularx](https://ctan.org/pkg/tabularx) | tables | Equal-width columns | Mix fixed and flexible columns without overflow |
-| 16 | [longtable](https://ctan.org/pkg/longtable) | tables | Page breaks between rows | Repeat headers and continuation markers across three pages |
-| 17 | [multirow](https://ctan.org/pkg/multirow) | tables | Planned | Keep row spans together and reject overlapping cells |
+| 11 | [graphicx](https://ctan.org/pkg/graphicx) | figures | Crop and proportional sizing | Rotation and vector imports |
+| 12 | [caption](https://ctan.org/pkg/caption) | captions | Top and bottom captions | Caption spacing and localization |
+| 13 | [subcaption](https://ctan.org/pkg/subcaption) | panels | Linked responsive panels | Panel-specific sizing policies |
+| 14 | [booktabs](https://ctan.org/pkg/booktabs) | tables | Weighted rules and group separators | Rule spacing controls |
+| 15 | [tabularx](https://ctan.org/pkg/tabularx) | tables | Fixed and weighted columns | Content-driven minimum sizes |
+| 16 | [longtable](https://ctan.org/pkg/longtable) | tables | Repeated headers at page and column breaks | Custom continuation captions |
+| 17 | [multirow](https://ctan.org/pkg/multirow) | tables | Atomic row spans | Horizontal cell spans |
 
 ## 4 · Research notation
 
