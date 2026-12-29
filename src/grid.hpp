@@ -79,7 +79,61 @@ std::vector<int> boundaries(const Block &header, int width) {
   return edges;
 }
 
-Row measure(const Block &b, const std::vector<int> &edges, int base) {
+// Measure both sides of the decimal before any rows are paginated. Skip
+// mixed columns and keep the original alignment if the combined width would
+// wrap. Integer cells use an implicit decimal at their right edge.
+struct Decimal {
+  int before = 0, after = 0;
+  bool eligible = true, dotted = false;
+  void observe(const std::string &s, int size, int pad) {
+    if (!eligible || s.empty() || s == "^")
+      return;
+    if (s.size() > 128) {
+      eligible = false;
+      return;
+    }
+    bool dot = false, digit = false;
+    int lhs = 0, rhs = 0;
+    for (size_t i = 0; i < s.size(); ++i) {
+      char ch = s[i];
+      if (ch == '.' && !dot)
+        dot = dotted = true;
+      else if (ch >= '0' && ch <= '9')
+        digit = true;
+      else if (i || (ch != '+' && ch != '-')) {
+        eligible = false;
+        return;
+      }
+      (dot ? rhs : lhs) += advance(Face::roman, ch) * size;
+    }
+    eligible = digit;
+    before = std::max(before, pad + (lhs + 999) / 1000);
+    after = std::max(after, pad + (rhs + 999) / 1000);
+  }
+};
+std::vector<Decimal> decimals(const std::vector<Block> &blocks, size_t first,
+                              size_t end, size_t cols, int base) {
+  std::vector<Decimal> info(cols);
+  for (size_t i = first + 1; i < end; ++i) {
+    const auto &b = blocks[i];
+    int size = b.appearance.size ? b.appearance.size : std::max(6, base - 1);
+    size_t start = 1;
+    for (auto &column : info) {
+      auto stop = b.text.find('|', start);
+      if (stop == b.text.npos)
+        throw std::runtime_error("missing column");
+      auto value = b.text.substr(start, stop - start);
+      auto lo = value.find_first_not_of(' ');
+      if (lo != value.npos)
+        column.observe(value.substr(lo, value.find_last_not_of(' ') - lo + 1),
+                       size, std::max(2, size / 3));
+      start = stop + 1;
+    }
+  }
+  return info;
+}
+Row measure(const Block &b, const std::vector<int> &edges, int base,
+            const std::vector<Decimal> &numbers) {
   const bool header = b.role == Role::tableHead;
   const int size =
       b.appearance.size ? b.appearance.size : std::max(6, base - 1);
@@ -120,7 +174,17 @@ Row measure(const Block &b, const std::vector<int> &edges, int base) {
     cell.height = 2 * pad;
     for (auto &line : cell.lines) {
       int shift = 0;
-      if (col > 0 && line.line.runs.empty()) {
+      auto &num = numbers[col];
+      if (!header && num.eligible && num.dotted &&
+          num.before + num.after <= pitch && cell.lines.size() == 1) {
+        int left = 0;
+        for (char c : line.line.text) {
+          if (c == '.')
+            break;
+          left += advance(Face::roman, c) * size;
+        }
+        shift = pitch - pad - num.after - (left + 500) / 1000;
+      } else if (col > 0 && line.line.runs.empty()) {
         int measure = 0;
         for (char c : line.line.text)
           measure += advance(line.line.face, c) * size;
@@ -207,10 +271,11 @@ std::vector<Box> advanced_grid(const std::vector<Block> &blocks, size_t first,
     throw std::runtime_error("invalid table bounds");
   auto edges = grid::boundaries(blocks[first], width);
   std::vector<Box> result;
+  auto numbers = grid::decimals(blocks, first, end, edges.size() - 1, base);
   std::vector<grid::Row> rows;
   int minHeight = 0;
   for (size_t i = first; i < end; ++i) {
-    auto row = grid::measure(blocks[i], edges, base);
+    auto row = grid::measure(blocks[i], edges, base, numbers);
     if (row.joins && i == first + 1)
       throw std::runtime_error("cannot extend a header into the table body");
     if (!row.joins && !rows.empty()) {
