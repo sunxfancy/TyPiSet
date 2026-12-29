@@ -218,6 +218,8 @@ typiset export review.typs review.pdf --target 612x792 --format pdf
 
 使用 `reference { text-indent: 16pt hanging; }` 可让首行顶格，后续各行缩进 16pt。手机模板使用 20pt。普通的 `text-indent: 8pt` 只缩进首行，`text-indent: 0` 则让各行对齐。两种写法均可继承，支持目标条件，最大长度为 100pt。在很窄的栏中，排版引擎会尽量保留至少两倍字号的可用宽度。
 
+IEEE 和 ACM 模板使用 `reference { break-inside: avoid; }`，尽量让每条短文献排在同一栏或同一窄屏页面内。单条文献超过整栏高度时仍可跨栏或跨页续排。若允许普通文献在行间分栏，可在引入模板后加上 `reference { break-inside: auto; }`。
+
 ### 软件和数据链接
 
 使用任一会议样式表编译 `software-references.md`。在同一条 `@ref` 中用空白分隔多个链接。每个 DOI 或支持的 HTTPS 地址都能独立点击，跨栏时仍然有效。可写 `DOI 10.1093/comjnl/27.2.97`、`doi:10.1093/comjnl/27.2.97` 或完整的 doi.org HTTPS 地址。还支持 GitHub、GitLab、Zenodo 的 `/records/` 以及 arXiv 的 `/abs/` 和 `/pdf/`。路径可使用 ASCII 字母、数字、斜杠、点、连字符、下划线和波浪号。其他域名、带查询参数或片段的地址及超过 512 字节的地址保留为纯文本。编译器不会联网检查资源是否存在。

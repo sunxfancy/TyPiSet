@@ -40,7 +40,7 @@ $indent: 10pt !default;
   li:has(> ol, > ul), li:nth-last-of-type(2) { break-after: avoid; }
   ol > li { text-indent: 16pt hanging; margin-bottom: 3pt; }
   ul > li { text-indent: 10pt hanging; margin-bottom: 3pt; }
-  reference { font-size: 8pt; text-indent: 16pt hanging; }
+  reference { break-inside: avoid; font-size: 8pt; text-indent: 16pt hanging; }
 
   @media (min-width: 540pt) {
     theorem, lemma, corollary, proposition, definition, proof { break-inside: avoid; }

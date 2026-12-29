@@ -159,6 +159,9 @@ foreach(paper IN ITEMS ieee acm)
 endforeach()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME check_reference_flow COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/reference_flow.py" "$<TARGET_FILE:typiset>")
+  set_tests_properties(check_reference_flow PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME check_heading_indent COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/heading_indent.py" "$<TARGET_FILE:typiset>")
   set_tests_properties(check_heading_indent PROPERTIES SKIP_RETURN_CODE 77)
