@@ -15,6 +15,7 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTYPISET_TEST_FONT=test-fonts/NotoSerifSC.ttf -DTYPISET_SCRIPT_FONTS=test-fonts -DTYPISET_CFF_FONTS=test-fonts
       - run: cmake --build build --config Release --parallel 4
       - run: ctest --test-dir build -C Release --output-on-failure
+      - run: cmake -P examples/render.cmake
       - uses: actions/setup-python@v5
         if: runner.os == 'Linux'
         with:
