@@ -1,15 +1,70 @@
+#include "utf8.hpp"
 #include <charconv>
+#include <cstdlib>
+#include <memory>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <shellapi.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
 namespace fs = std::filesystem;
-std::string read(const char *path) {
+static std::string path_utf8(const fs::path &path) {
+  auto bytes = path.u8string();
+  return {reinterpret_cast<const char *>(bytes.data()), bytes.size()};
+}
+
+#ifndef TYPISET_READER_ONLY
+static fs::path default_font(const fs::path &program) {
+  std::error_code ec;
+  fs::path executable;
+#ifdef _WIN32
+  std::wstring path(32768, L'\0');
+  auto length = GetEnvironmentVariableW(L"TYPISET_FONT", path.data(),
+                                        static_cast<DWORD>(path.size()));
+  if (length && length < path.size())
+    return path.substr(0, length);
+  length =
+      GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+  if (length && length < path.size())
+    executable = path.substr(0, length);
+#else
+  if (auto env = std::getenv("TYPISET_FONT"); env && *env)
+    return env;
+#ifdef __linux__
+  executable = fs::read_symlink("/proc/self/exe", ec);
+#elif defined(__APPLE__)
+  uint32_t size = 0;
+  _NSGetExecutablePath(nullptr, &size);
+  std::vector<char> path(size);
+  if (size && _NSGetExecutablePath(path.data(), &size) == 0)
+    executable = fs::weakly_canonical(path.data(), ec);
+#endif
+#endif
+  if (executable.empty() && program.has_parent_path())
+    executable = fs::absolute(program, ec);
+  if (executable.empty())
+    return {};
+  auto bundled = executable.parent_path() / "fonts" / "NotoSerifSC.ttf";
+  return fs::is_regular_file(bundled, ec) ? bundled : fs::path{};
+}
+#endif
+
+std::string read(const fs::path &path) {
   std::ifstream in(path, std::ios::binary | std::ios::ate);
   auto n = in.tellg();
   if (n < 0 || n > 16 * 1024 * 1024)
-    throw std::runtime_error(std::string("cannot read or oversized: ") + path);
+    throw std::runtime_error(std::string("cannot read or oversized: ") +
+                             path_utf8(path));
   std::string data(static_cast<size_t>(n), 0);
   if (!in.seekg(0).read(data.data(), n))
     throw std::runtime_error("read failed");
@@ -23,45 +78,63 @@ int number(std::string_view s) {
     throw std::runtime_error("invalid dimension");
   return v;
 }
-int main(int argc, char **argv) try {
+int main(int argc, char **args) try {
+  // The narrow Windows CRT argv has already lost filenames outside the active
+  // ANSI code page. Keep native paths until a UTF-8 source name is needed.
+#ifdef _WIN32
+  std::unique_ptr<wchar_t *, decltype(&LocalFree)> wide(
+      CommandLineToArgvW(GetCommandLineW(), &argc), LocalFree);
+  if (!wide)
+    throw std::runtime_error("cannot parse Windows command line");
+  std::vector<fs::path> argv(wide.get(), wide.get() + argc);
+#else
+  std::vector<fs::path> argv(args, args + argc);
+#endif
   using namespace typiset;
   std::string data;
 #ifndef TYPISET_READER_ONLY
-  if (argc >= 4 && std::string_view(argv[1]) == "build") {
+  if (argc >= 4 && argv[1] == "build") {
     std::vector<PackageSource> packages;
     std::vector<fs::path> fonts;
-    const char *script = nullptr, *style = nullptr;
+    const fs::path *script = nullptr, *style = nullptr;
     for (int i = 4; i < argc; i += 2) {
-      std::string_view flag = argv[i];
+      const auto flag = path_utf8(argv[i]);
       if (i + 1 == argc)
         throw std::runtime_error("missing option value");
       if (flag == "--font")
         fonts.emplace_back(argv[i + 1]);
       else if (flag == "--package")
-        packages.push_back({argv[i + 1], read(argv[i + 1])});
+        packages.push_back({path_utf8(argv[i + 1]), read(argv[i + 1])});
       else if (flag == "--bib")
-        packages.push_back({argv[i + 1], read(argv[i + 1]), true});
+        packages.push_back({path_utf8(argv[i + 1]), read(argv[i + 1]), true});
       else if (flag == "--style" && !style)
-        style = argv[i + 1];
+        style = &argv[i + 1];
       else if (flag == "--script" && !script)
-        script = argv[i + 1];
+        script = &argv[i + 1];
       else
         throw std::runtime_error("unknown or repeated build flag: " +
                                  std::string(flag));
       if (fs::exists(argv[3]) && fs::equivalent(argv[i + 1], argv[3]))
         throw std::runtime_error("refusing to overwrite build input");
     }
+    auto markdown = read(argv[2]);
+    std::string_view content(markdown);
+    if (content.starts_with("\xef\xbb\xbf"))
+      content.remove_prefix(3);
+    if (fonts.empty() && non_ascii(content)) {
+      auto face = default_font(argv[0]);
+      if (!face.empty())
+        fonts.push_back(std::move(face));
+    }
     data =
-        encode(compile(read(argv[2]), script ? read(script) : "",
-                       style ? compile_styles(style) : Stylesheet{},
+        encode(compile(std::move(markdown), script ? read(*script) : "",
+                       style ? compile_styles(*style) : Stylesheet{},
                        fs::absolute(argv[2]).parent_path(), packages, fonts));
   } else
 #endif
-      if (argc == 8 && std::string_view(argv[1]) == "export" &&
-          std::string_view(argv[4]) == "--target" &&
-          std::string_view(argv[6]) == "--format" &&
-          std::string_view(argv[7]) == "pdf") {
-    std::string_view dims = argv[5];
+      if (argc == 8 && argv[1] == "export" && argv[4] == "--target" &&
+          argv[6] == "--format" && argv[7] == "pdf") {
+    const auto dims = path_utf8(argv[5]);
     auto x = dims.find('x');
     if (x == dims.npos)
       throw std::runtime_error("expected WIDTHxHEIGHT");

@@ -11,11 +11,15 @@
 namespace typiset {
 namespace fs = std::filesystem;
 namespace {
+std::string path_utf8(const fs::path &path) {
+  auto bytes = path.u8string();
+  return {reinterpret_cast<const char *>(bytes.data()), bytes.size()};
+}
 std::string load(const fs::path &file) {
   std::ifstream in(file);
   if (!in || fs::file_size(file) > 1024 * 1024)
     throw std::runtime_error("missing or oversized stylesheet: " +
-                             file.string());
+                             path_utf8(file));
   std::string src(std::istreambuf_iterator<char>(in), {});
   if (file.extension() == ".scss")
     return src;
@@ -120,7 +124,7 @@ Stylesheet compile_styles(const fs::path &file) {
   auto *ctx = sass_data_context_get_context(data.get());
   auto *opts = sass_context_get_options(ctx);
   sass_option_set_output_style(opts, SASS_STYLE_EXPANDED);
-  sass_option_set_input_path(opts, file.string().c_str());
+  sass_option_set_input_path(opts, path_utf8(file).c_str());
   if (sass_compile_data_context(data.get()))
     throw std::runtime_error(sass_context_get_error_message(ctx));
   auto css = sass_context_get_output_string(ctx);
