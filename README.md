@@ -77,7 +77,42 @@ typiset export article.typs mobile.pdf --target 320x600 --format pdf
 
 Start with `@article` on the first nonblank line. See the [complete source](examples/article.md). After the single `#` title, optional one-line fields `@author`, `@affiliation`, `@abstract` and `@keywords` span all columns. Use `##` for numbered sections and `###` for subsections. Do not skip levels. Cite with `[@key]` and supply one `@ref key Bibliography text` line per work. Entries are numbered in first-use order. Missing citations and duplicate definitions are errors.
 
-Article mode measures proportional Times faces, limits word spacing during justification, prefers to keep headings with text, avoids isolated lines when space permits, balances the last columns and adds page numbers. It writes TYPS v2 with a role integer after each block level. Ordinary sources still emit v1. New readers accept both versions. The sample uses printable ASCII and manually formatted bibliography entries. There is no BibTeX or math parser yet.
+Article mode measures proportional Times faces, limits word spacing during justification, prefers to keep headings with text, avoids isolated lines when space permits, balances the last columns and adds page numbers. It writes TYPS v2 with a role integer after each block level. Ordinary sources still emit v1. New readers accept both versions. The sample uses printable ASCII and manually formatted bibliography entries. BibTeX import is pending.
+
+## TeX math and JavaScript
+
+[Markdown sample](examples/math.md) · [QuickJS example](examples/math.js) · [Node API](tools/math.mjs)
+
+Use Node.js 20.19+ at build time. Install dependencies before configuring CMake to register the integration tests. The build uses MathJax 4 with the base and AMS packages and New Computer Modern outlines. Keep the source checkout available for the helper.
+
+```sh
+npm ci --ignore-scripts
+typiset build examples/math.md math.typs --script examples/math.js
+typiset export math.typs paper.pdf --target 595x842 --format pdf
+typiset export math.typs phone.pdf --target 320x600 --format pdf
+```
+
+```js
+// QuickJS (build.js)
+const { inline, display, ref, render } = typiset.math;
+const tex = String.raw`\frac{a+b}{2}`;
+const preview = render(tex, { display: true });
+markdown + "\n\nFor " + inline("a,b>0") + ", see " + ref("mean") +
+  display(tex, { label: "mean" });
+```
+
+```js
+// Node.js (ES module)
+import { renderMath } from "./tools/math.mjs";
+const { svg, width, ascent, descent } =
+  await renderMath(String.raw`\sqrt{x^2+1}`, { display: true });
+```
+
+Write inline math with `$...$` or `\(...\)`. Start a separate line with `$$` or `\[` and close with `$$` or `\]` for display math. A display may span multiple lines. Add `\label{key}` inside to number it. Use `\eqref{key}` in prose, including before the definition. Unlabelled displays are unnumbered.
+
+QuickJS helpers return Markdown fragments. Its synchronous `render` and the asynchronous Node API return SVG and width, ascent and descent in em units. Each explicit QuickJS preview starts a Node process. Prefer the fragment helpers for batch work. The compiler processes the document in a single additional pass and caches identical formulas.
+
+TYPS v3 stores TeX, metrics and vector outlines. Reading and PDF export work offline without JS. The layout keeps each formula together, enlarges line height and scales wide expressions to fit. A document with math uses the proportional layout engine. Without math, existing v1 and v2 files remain unchanged. PDF formulas are outlines, so text extraction omits them. This subset supports fractions, radicals, scripts, sums, integrals and matrices. Full LaTeX documents, arbitrary packages and automatic equation line breaking are outside its scope.
 
 ## Architecture
 
@@ -110,4 +145,4 @@ The current implementation performs a full layout per call. Real-time resizing i
 
 - **Today** — Single-file Markdown subset (ATX headings and paragraphs), printable ASCII, Courier, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Inline Markdown is literal text.
 - **Next** — Multi-file projects, XML metadata and element-level styles, compressed resources, Unicode shaping and CJK line breaking.
-- **Publication workflow** — Equations, figures, tables, cross-references and configurable pagination, an interactive reader and HTML/EPUB backends.
+- **Publication workflow** — Figures, tables, cross-references and configurable pagination, an interactive reader and HTML/EPUB backends.

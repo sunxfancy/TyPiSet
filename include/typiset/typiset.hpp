@@ -12,10 +12,16 @@ struct Profile {
   int margin, columns, size;
 };
 enum class Role { normal, author, affiliation, abstract, keywords, reference };
+// Vector geometry in thousandths of an em, measured from the baseline.
+struct Formula {
+  int display, number, width, ascent, descent;
+  std::string tex, paths;
+};
 struct Block {
   int level;
   std::string text;
   Role role = Role::normal;
+  std::vector<Formula> formulas;
 };
 struct Document {
   std::vector<Profile> profiles;
@@ -23,11 +29,16 @@ struct Document {
   bool article = false;
 };
 enum class Face { mono, roman, bold, italic };
+struct Run {
+  double offset, scale;
+  std::string content; // scale == 0 denotes text, otherwise a vector outline
+};
 struct Line {
   int x, y, size;
   std::string text;
   Face face = Face::mono;
   double spacing = 0;
+  std::vector<Run> runs;
 };
 struct Layout {
   Target target;

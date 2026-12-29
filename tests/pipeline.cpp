@@ -82,3 +82,19 @@ TEST_CASE("article keeps a heading with its first paragraph") {
   CHECK(l.pages.at(1).back().text == "2");
   CHECK(pdf(l).find("/Times-Bold") != std::string::npos);
 }
+
+TEST_CASE("math v3 stores geometry and rejects invalid commands") {
+  Document doc;
+  Block block{0, "a\x01."};
+  block.formulas.push_back(
+      {0, 0, 1000, 800, 200, "x", "0 0 m 300 500 l 500 0 l h f"});
+  doc.blocks.push_back(block);
+  auto bytes = encode(doc);
+  CHECK(bytes.at(4) == 3);
+  CHECK(encode(decode(bytes)) == bytes);
+  CHECK(rejects([&] { decode(bytes.substr(0, bytes.size() - 1)); }));
+  bytes.back() = 'q';
+  CHECK(rejects([&] { decode(bytes); }));
+  auto page = layout(doc, {320, 600});
+  CHECK(page.pages.at(0).at(0).runs.size() == 3);
+}

@@ -1,9 +1,30 @@
+#include "math-api.hpp"
 #include <memory>
 #include <quickjs.h>
 #include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
 namespace typiset {
+std::string render_math_json(const std::string &);
+static JSValue js_render(JSContext *ctx, JSValueConst, int argc,
+                         JSValueConst *argv) {
+  if (argc != 1 || !JS_IsString(argv[0]))
+    return JS_ThrowTypeError(ctx, "expected a math request");
+  size_t len = 0;
+  auto data = JS_ToCStringLen(ctx, &len, argv[0]);
+  if (!data)
+    return JS_EXCEPTION;
+  try {
+    if (len > 65536)
+      throw std::runtime_error("oversized math request");
+    auto output = render_math_json(std::string(data, len));
+    JS_FreeCString(ctx, data);
+    return JS_ParseJSON(ctx, output.c_str(), output.size(), "formula");
+  } catch (const std::exception &e) {
+    JS_FreeCString(ctx, data);
+    return JS_ThrowInternalError(ctx, "%s", e.what());
+  }
+}
 static std::string transform(const std::string &input,
                              const std::string &script) {
   std::unique_ptr<JSRuntime, decltype(&JS_FreeRuntime)> rt(JS_NewRuntime(),
@@ -24,7 +45,14 @@ static std::string transform(const std::string &input,
   auto global = JS_GetGlobalObject(c);
   JS_SetPropertyStr(c, global, "markdown",
                     JS_NewStringLen(c, input.data(), input.size()));
+  JS_SetPropertyStr(c, global, "__renderMath",
+                    JS_NewCFunction(c, js_render, "renderMath", 1));
   JS_FreeValue(c, global);
+  auto api = JS_Eval(c, math_api, sizeof(math_api) - 1, "math-api.js",
+                     JS_EVAL_TYPE_GLOBAL);
+  if (JS_IsException(api))
+    throw std::runtime_error("cannot initialize math API");
+  JS_FreeValue(c, api);
   auto result = JS_Eval(c, script.c_str(), script.size(), "build.js",
                         JS_EVAL_TYPE_GLOBAL);
   if (JS_IsException(result)) {
@@ -51,6 +79,7 @@ static std::string transform(const std::string &input,
   JS_FreeValue(c, result);
   return out;
 }
+void prepare_math(Document &);
 void prepare_article(Document &);
 Document compile(std::string markdown, const std::string &script,
                  const std::vector<Profile> &styles) {
@@ -74,6 +103,20 @@ Document compile(std::string markdown, const std::string &script,
       continue;
     }
     first = false;
+    if (line.starts_with("$$") || line.starts_with("\\[")) {
+      std::string end = line.starts_with("$$") ? "$$" : "\\]";
+      std::string math = line;
+      while (math.size() <= 2 || !math.ends_with(end)) {
+        if (!std::getline(lines, line))
+          throw std::runtime_error("unclosed display formula");
+        if (line.ends_with('\r'))
+          line.pop_back();
+        math += " " + line;
+      }
+      doc.blocks.push_back({0, math});
+      paragraph = false;
+      continue;
+    }
     if (doc.article && line.starts_with("@") && !line.starts_with("@page ")) {
       doc.blocks.push_back({0, line});
       paragraph = false;
@@ -106,6 +149,8 @@ Document compile(std::string markdown, const std::string &script,
   }
   if (doc.article)
     prepare_article(doc);
+  validate(doc);
+  prepare_math(doc);
   validate(doc);
   if (!styles.empty()) {
     // A stylesheet replaces a complete matching Markdown profile.

@@ -77,7 +77,42 @@ typiset export article.typs mobile.pdf --target 320x600 --format pdf
 
 首个非空行写 `@article`，完整用法见[示例论文](examples/article.md)。唯一的一级标题 `#` 后可用 `@author`、`@affiliation`、`@abstract`、`@keywords` 分行指定作者、单位、摘要和关键词。这些字段均跨栏。用 `##`、`###` 等标题生成章节编号，不可跳级。正文以 `[@key]` 引用，文末每行用 `@ref key 文献内容` 定义一条文献。文献按首次引用顺序编号，引用未定义或重复定义会报错。
 
-论文模式按 Times 比例字体测量字宽，在词距允许时两端对齐。排版时优先保持标题与正文相邻、避免段落首尾单行落在不同栏，并平衡末页栏高、添加页码。论文写入 TYPS v2，在每个语义块级别后增加一个角色整数。普通文档仍写入 v1，新版阅读端兼容两者。目前限可打印 ASCII，文献条目由作者手工编排，暂不解析 BibTeX 和数学公式。
+论文模式按 Times 比例字体测量字宽，在词距允许时两端对齐。排版时优先保持标题与正文相邻、避免段落首尾单行落在不同栏，并平衡末页栏高、添加页码。论文写入 TYPS v2，在每个语义块级别后增加一个角色整数。普通文档仍写入 v1，新版阅读端兼容两者。目前限可打印 ASCII，文献条目由作者手工编排，暂不解析 BibTeX。
+
+## TeX 数学公式与 JavaScript 接口
+
+[Markdown 源稿](examples/math.md) · [QuickJS 示例](examples/math.js) · [Node 接口](tools/math.mjs)
+
+构建时使用 Node.js 20.19 或更高版本。先安装依赖，再运行 CMake 配置即可注册集成测试。公式编译使用 MathJax 4 的基础包、AMS 包和 New Computer Modern 字形轮廓。构建时请保留源码目录中的辅助程序。
+
+```sh
+npm ci --ignore-scripts
+typiset build examples/math.md math.typs --script examples/math.js
+typiset export math.typs paper.pdf --target 595x842 --format pdf
+typiset export math.typs phone.pdf --target 320x600 --format pdf
+```
+
+```js
+// QuickJS (build.js)
+const { inline, display, ref, render } = typiset.math;
+const tex = String.raw`\frac{a+b}{2}`;
+const preview = render(tex, { display: true });
+markdown + "\n\nFor " + inline("a,b>0") + ", see " + ref("mean") +
+  display(tex, { label: "mean" });
+```
+
+```js
+// Node.js (ES module)
+import { renderMath } from "./tools/math.mjs";
+const { svg, width, ascent, descent } =
+  await renderMath(String.raw`\sqrt{x^2+1}`, { display: true });
+```
+
+行内公式用 `$...$` 或 `\(...\)`。独立公式另起一行，以 `$$` 或 `\[` 开始，用 `$$` 或 `\]` 结束，可以跨多行。在公式内写 `\label{key}` 即可编号，正文用 `\eqref{key}` 引用，允许先引用后定义。无标签公式不编号。
+
+QuickJS 的行内、独立公式及引用函数返回 Markdown 片段。同步的 `render` 和 Node 异步接口都返回 SVG，以及以 em 为单位的宽度、基线上高度和基线下深度。QuickJS 每次显式预览都会启动一个 Node 进程。批量生成时建议使用片段函数，编译器会另行集中处理整篇文档，并缓存相同公式。
+
+TYPS v3 保存 TeX 源码、尺寸与矢量轮廓。阅读和导出 PDF 可离线运行，无需 JS。排版时公式整体换行，行高随公式调整，超宽公式按栏宽缩小。含公式的文档采用比例字体排版引擎，无公式文档沿用 v1、v2。PDF 中的公式以轮廓绘制，提取文本时不包含公式。当前支持分式、根号、上下标、求和、积分及矩阵等子集，不支持完整 LaTeX 文档、任意宏包和公式内部自动断行。
 
 ## 架构
 
@@ -110,4 +145,4 @@ auto render(const std::string& bytes, typiset::Target target) {
 
 - **已实现**　单文件 Markdown 子集（井号标题与段落）、可打印 ASCII、Courier 字体、1 至 4 栏、宽高各 120 至 20,000 磅。过长单词按字符切分，行内 Markdown 标记按原文显示。
 - **下一阶段**　多文件工程、XML 元数据、元素级样式、资源压缩、Unicode 文字塑形及中日韩文字断行。
-- **论文出版**　公式、插图、表格、交叉引用、可配置分页约束、交互式阅读器以及 HTML 和 EPUB 输出。
+- **论文出版**　插图、表格、交叉引用、可配置分页约束、交互式阅读器以及 HTML 和 EPUB 输出。

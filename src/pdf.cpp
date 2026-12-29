@@ -28,23 +28,40 @@ std::string pdf(const Layout &doc) {
     std::string stream;
     for (auto &line : page) {
       static constexpr const char *names[] = {"F", "R", "B", "I"};
-      stream += "BT /";
-      stream += names[static_cast<int>(line.face)];
-      stream += " " + to_string(line.size) + " Tf ";
-      if (line.face != Face::mono) {
-        std::ostringstream tw;
-        tw.imbue(std::locale::classic());
-        tw << std::fixed << std::setprecision(4) << line.spacing << " Tw ";
-        stream += tw.str();
+      auto text = [&](double offset, const std::string &fragment) {
+        stream += "BT /";
+        stream += names[static_cast<int>(line.face)];
+        stream += " " + to_string(line.size) + " Tf ";
+        if (line.face != Face::mono) {
+          std::ostringstream tw;
+          tw.imbue(std::locale::classic());
+          tw << std::fixed << std::setprecision(4) << line.spacing << " Tw ";
+          stream += tw.str();
+        }
+        stream +=
+            (offset == 0 ? to_string(line.x) : to_string(line.x + offset)) +
+            " " + to_string(doc.target.height - line.y) + " Td (";
+        for (char c : fragment) {
+          if (c == '(' || c == ')' || c == '\\')
+            stream += '\\';
+          stream += c;
+        }
+        stream += ") Tj ET\n";
+      };
+      if (line.runs.empty())
+        text(0, line.text);
+      for (auto &run : line.runs) {
+        if (run.scale == 0) {
+          text(run.offset, run.content);
+          continue;
+        }
+        std::ostringstream cm;
+        cm.imbue(std::locale::classic());
+        cm << std::fixed << std::setprecision(9) << "q " << run.scale << " 0 0 "
+           << run.scale << " " << line.x + run.offset << " "
+           << doc.target.height - line.y << " cm\n";
+        stream += cm.str() + run.content + "\nQ\n";
       }
-      stream += to_string(line.x) + " " +
-                to_string(doc.target.height - line.y) + " Td (";
-      for (char c : line.text) {
-        if (c == '(' || c == ')' || c == '\\')
-          stream += '\\';
-        stream += c;
-      }
-      stream += ") Tj ET\n";
     }
     objects.push_back("<< /Length " + to_string(stream.size()) +
                       " >>\nstream\n" + stream + "endstream");

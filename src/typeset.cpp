@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
 
@@ -36,6 +37,7 @@ struct Row {
   int height;
   int gap;
   bool avoidAfter;
+  int rise = 0;
 };
 
 std::vector<Row> wrap(const Block &b, int width, int base) {
@@ -58,13 +60,42 @@ std::vector<Row> wrap(const Block &b, int width, int base) {
   const int height = size + (size + 3) / 4;
   std::vector<Row> rows;
   auto &text = b.text;
+  if (!b.formulas.empty() && b.formulas.front().display) {
+    const auto &f = b.formulas.front();
+    auto label = f.number ? "(" + std::to_string(f.number) + ")" : "";
+    int labelWidth = 0;
+    for (char c : label)
+      labelWidth += advance(face, c) * size;
+    labelWidth = (labelWidth + 999) / 1000;
+    int available = width - (label.empty() ? 0 : labelWidth + size);
+    if (available <= 0)
+      throw std::runtime_error("no room for equation number");
+    double scale = std::min(size / 1000., double(available) / f.width);
+    int up = static_cast<int>(std::ceil(scale * f.ascent));
+    int down = static_cast<int>(std::ceil(scale * f.descent));
+    Line line{0, 0, size, "", face};
+    double left =
+        std::min((width - scale * f.width) / 2, (available - scale * f.width));
+    line.runs.push_back({left, scale, f.paths});
+    if (!label.empty())
+      line.runs.push_back({double(width - labelWidth), 0, label});
+    int rise = std::max(size, up) + size / 4;
+    rows.push_back({std::move(line), rise + std::max(down, size / 4) + size / 4,
+                    base / 2, false, rise - size});
+    return rows;
+  }
+  size_t formulaIndex = 0;
   for (size_t start = 0; start < text.size();) {
     int inset = ref && start ? base : 0;
     int limit = (width - inset) * 1000;
     int used = 0;
     size_t end = start, space = start;
+    size_t probe = formulaIndex;
     while (end < text.size()) {
-      int next = used + size * advance(face, text[end]);
+      int next =
+          used + (text[end] == 1
+                      ? std::min(limit, size * b.formulas.at(probe++).width)
+                      : size * advance(face, text[end]));
       if (next > limit)
         break;
       if (text[end] == ' ')
@@ -85,8 +116,10 @@ std::vector<Row> wrap(const Block &b, int width, int base) {
     if (s.empty())
       continue;
     used = 0;
+    probe = formulaIndex;
     for (char c : s)
-      used += size * advance(face, c);
+      used += c == 1 ? std::min(limit, size * b.formulas.at(probe++).width)
+                     : size * advance(face, c);
     auto spaces = std::count(s.begin(), s.end(), ' ');
     double extra = 0;
     if (!centered && !b.level && !ref && start < text.size() && spaces) {
@@ -97,6 +130,34 @@ std::vector<Row> wrap(const Block &b, int width, int base) {
     if (centered)
       inset = (limit - used) / 2000;
     int gap = rows.empty() ? (b.level ? base : base / 2) : 0;
+    if (probe != formulaIndex) {
+      Line line{inset, 0, size, "", face, extra};
+      double x = 0;
+      int up = size, down = height - size;
+      for (size_t i = 0; i < s.size();) {
+        if (s[i] == 1) {
+          auto &f = b.formulas.at(formulaIndex++);
+          double scale = std::min(size / 1000., limit / (1000. * f.width));
+          line.runs.push_back({x, scale, f.paths});
+          x += scale * f.width;
+          up = std::max(up, static_cast<int>(std::ceil(scale * f.ascent)) + 1);
+          down = std::max(down,
+                          static_cast<int>(std::ceil(scale * f.descent)) + 1);
+          ++i;
+        } else {
+          auto first = i;
+          auto origin = x;
+          while (i < s.size() && s[i] != 1) {
+            x += advance(face, s[i]) * size / 1000. + (s[i] == ' ' ? extra : 0);
+            ++i;
+          }
+          line.runs.push_back({origin, 0, s.substr(first, i - first)});
+        }
+      }
+      rows.push_back(
+          {std::move(line), up + down, gap, b.level != 0, up - size});
+      continue;
+    }
     rows.push_back({{inset, 0, size, std::move(s), face, extra},
                     height,
                     gap,
@@ -135,7 +196,7 @@ void place(std::vector<Line> &page, const std::vector<Row> &rows, size_t first,
       y += r.gap;
     auto line = r.line;
     line.x += x;
-    line.y = y + line.size;
+    line.y = y + line.size + r.rise;
     page.push_back(std::move(line));
     y += r.height;
   }
@@ -161,6 +222,8 @@ Layout typeset(const Document &doc, Profile p) {
       continue;
     }
     for (auto &row : rows) {
+      if (row.height > bottom - m)
+        throw std::runtime_error("front matter too tall");
       if (top != m)
         top += row.gap;
       if (top + row.height > bottom) {
@@ -168,7 +231,7 @@ Layout typeset(const Document &doc, Profile p) {
         top = m;
       }
       row.line.x += m;
-      row.line.y = top + row.line.size;
+      row.line.y = top + row.line.size + row.rise;
       result.pages.back().push_back(std::move(row.line));
       top += row.height;
     }

@@ -1,7 +1,47 @@
+#include <algorithm>
+#include <charconv>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
 namespace typiset {
+bool has_math(const Document &d) {
+  return std::any_of(d.blocks.begin(), d.blocks.end(),
+                     [](auto &b) { return !b.formulas.empty(); });
+}
+// Accept only a bounded sequence of numeric outline operations.
+static void validate_formula(const Formula &f) {
+  if (f.display < 0 || f.display > 1 || f.number < 0 || f.number > 100000 ||
+      (!f.display && f.number) || f.width <= 0 || f.width > 1000000 ||
+      f.ascent < 0 || f.descent < 0 || f.ascent > 100000 ||
+      f.descent > 100000 || f.tex.empty() || f.tex.size() > 8192 ||
+      f.paths.empty() || f.paths.size() > 8388608 ||
+      f.paths.find_first_not_of("0123456789- mlchf") != std::string::npos)
+    throw std::runtime_error("invalid formula metrics or outline");
+  std::istringstream path(f.paths);
+  std::string token;
+  int args = 0;
+  bool open = false;
+  while (path >> token) {
+    if (token == "m" || token == "l" || token == "c" || token == "h" ||
+        token == "f") {
+      int count = token == "c" ? 6 : token == "m" || token == "l" ? 2 : 0;
+      if (args != count || (!open && token != "m"))
+        throw std::runtime_error("invalid path operator");
+      open = token != "f";
+      args = 0;
+    } else {
+      int v;
+      auto [p, ec] =
+          std::from_chars(token.data(), token.data() + token.size(), v);
+      if (ec != std::errc{} || p != token.data() + token.size() ||
+          v < -2000000 || v > 2000000 || ++args > 6)
+        throw std::runtime_error("invalid path coordinate");
+    }
+  }
+  if (open || args || f.paths.back() != 'f')
+    throw std::runtime_error("unfinished outline");
+}
 void validate(const Document &d) {
   if (d.blocks.empty() || d.blocks.size() > 100000 || d.profiles.size() > 256)
     throw std::runtime_error("invalid block or profile count");
@@ -26,8 +66,17 @@ void validate(const Document &d) {
     total += b.text.size();
     if (b.level < 0 || b.level > 6 || b.text.empty() || total > 8 * 1024 * 1024)
       throw std::runtime_error("invalid block or text limit exceeded");
+    if (static_cast<size_t>(std::count(b.text.begin(), b.text.end(), '\x01')) !=
+        b.formulas.size())
+      throw std::runtime_error("missing formula");
+    for (auto &f : b.formulas) {
+      if (f.display &&
+          (b.text.size() != 1 || b.level || b.role != Role::normal))
+        throw std::runtime_error("misplaced display");
+      validate_formula(f);
+    }
     for (unsigned char c : b.text)
-      if (c < 32 || c > 126)
+      if (c != 1 && (c < 32 || c > 126))
         throw std::runtime_error("prototype requires printable ASCII text");
   }
 }
@@ -40,7 +89,10 @@ std::string encode(const Document &d) {
       v >>= 8;
     }
   };
-  put(d.article ? 2 : 1);
+  bool math = has_math(d);
+  put(math ? 3 : d.article ? 2 : 1);
+  if (math)
+    put(d.article);
   put(static_cast<unsigned>(d.profiles.size()));
   for (auto p : d.profiles) {
     put(p.target.width);
@@ -56,6 +108,19 @@ std::string encode(const Document &d) {
       put(static_cast<unsigned>(b.role));
     put(static_cast<unsigned>(b.text.size()));
     out += b.text;
+    for (auto &f : b.formulas) {
+      put(f.display);
+      put(f.number);
+      put(f.width);
+      put(f.ascent);
+      put(f.descent);
+      for (auto s : {&f.tex, &f.paths}) {
+        put(static_cast<unsigned>(s->size()));
+        out += *s;
+      }
+    }
+    if (out.size() > 16 * 1024 * 1024)
+      throw std::runtime_error("TYPS exceeds 16 MiB");
   }
   return out;
 }
@@ -73,10 +138,16 @@ Document decode(const std::string &s) {
     return static_cast<int>(v);
   };
   int version = s.starts_with("TYPS") ? get() : 0;
-  if (version != 1 && version != 2)
+  if (version < 1 || version > 3)
     throw std::runtime_error("unsupported TYPS file");
   Document d;
   d.article = version == 2;
+  if (version == 3) {
+    int flag = get();
+    if (flag > 1)
+      throw std::runtime_error("invalid article flag");
+    d.article = flag != 0;
+  }
   int n = get();
   if (n > 256)
     throw std::runtime_error("too many profiles");
@@ -93,6 +164,20 @@ Document decode(const std::string &s) {
       throw std::runtime_error("truncated block");
     d.blocks.push_back({level, s.substr(pos, len), role});
     pos += len;
+    if (version == 3) {
+      for (char c : d.blocks.back().text)
+        if (c == 1) {
+          Formula f{get(), get(), get(), get(), get()};
+          for (auto field : {&f.tex, &f.paths}) {
+            size_t count = get();
+            if (count > s.size() - pos)
+              throw std::runtime_error("truncated formula");
+            *field = s.substr(pos, count);
+            pos += count;
+          }
+          d.blocks.back().formulas.push_back(std::move(f));
+        }
+    }
   }
   if (pos != s.size())
     throw std::runtime_error("trailing data");
