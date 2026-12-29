@@ -1086,6 +1086,16 @@ static void attach_footnotes(std::vector<Box>& rows,
                 note.appearance.size ? note.appearance.size : std::max(6, page.profile.size - 2);
             note.appearance.size = size;
             note.appearance.balance = 0;
+            // Measure the return link with the same shaping and wrapping as
+            // the note. Its destination is the first callout, not the start
+            // of the paragraph, which can be several columns earlier.
+            const auto marker = note.text.find("] ");
+            if (note.text.starts_with('[') && marker != std::string::npos && marker > 1 &&
+                marker < 12 && note.text.find_first_not_of("0123456789", 1) == marker &&
+                (note.links.empty() || note.links.front().start > int(marker))) {
+                note.links.insert(note.links.begin(),
+                                  LinkSpan{0, int(marker + 1), "@" + area.target});
+            }
             auto lines = wrap(note, width, size, doc.fonts);
             if (lines.empty()) {
                 throw std::runtime_error("empty footnote");

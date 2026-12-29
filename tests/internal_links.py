@@ -50,14 +50,15 @@ Return to <a href="#plan">study design</a> or [this section](#results).
     style.write_text("section#results > h2 {break-before: page;}", encoding="utf8")
     book = root / "paper.typs"
     subprocess.run([cli, "build", source, book, "--style", style], check=True)
-    for size in ("280x540", "612x792"):
-        def export(name, *args):
-            path = root / name
-            subprocess.run([cli, "export", book, path, "--target", size,
-                            "--format", "pdf", *args], check=True)
-            return fitz.open(path)
 
-        with export("full.pdf") as full:
+    def export(size, name, *args):
+        path = root / name
+        subprocess.run([cli, "export", book, path, "--target", size,
+                        "--format", "pdf", *args], check=True)
+        return fitz.open(path)
+
+    for size in ("280x540", "612x792"):
+        with export(size, "full.pdf") as full:
             assert len(full) == 2
             for i, (local, remote, target) in enumerate([
                     ("local setup", "later findings", "Results"),
@@ -67,6 +68,43 @@ Return to <a href="#plan">study design</a> or [this section](#results).
                 assert links[local][0] == i and links[remote][0] == 1 - i
                 heading = full[1-i].search_for(target)[0]
                 assert abs(links[remote][1].y - heading.y0) < 6
-                with export("page.pdf", "--page", str(i + 1)) as single:
+                with export(size, "page.pdf", "--page", str(i + 1)) as single:
                     assert destinations(single[0]) == {local: (0, links[local][1])}
                     assert single[0].get_pixmap().digest == full[i].get_pixmap().digest
+
+    # A later use on another page must not overwrite the first return address.
+    source.write_text("""@article
+@page 280 540 18 1 11
+@page 612 792 45 2 10
+# Notes
+
+## Design
+
+First use[^data] and again[^data].
+
+## Results {#results}
+
+Repeated[^data].
+
+[^data]: Available [online](https://github.com/elite-lang/Lex).
+""", encoding="utf8")
+    subprocess.run([cli, "build", source, book, "--style", style], check=True)
+    for size in ("280x540", "612x792"):
+        with export(size, "notes.pdf") as full:
+            first = full[0]
+            calls = first.search_for("[1]")
+            assert len(calls) == 3, calls
+            areas = first.get_links()
+            assert len(areas) == 4, areas
+            for i, rect in enumerate(calls):
+                hit = [link for link in areas if link["from"].contains((rect.tl + rect.br) / 2)]
+                assert len(hit) == 1 and hit[0]["page"] == 0, hit
+                dest = hit[0]["to"]
+                expected = calls[0 if i == 2 else 2]
+                assert abs(dest.x - expected.x0) < 4 and abs(dest.y - expected.y0) < 5
+            assert any(link.get("uri", "").endswith("/Lex") for link in areas)
+            assert full[1].get_links()[0]["page"] == 0
+            with export(size, "opening.pdf", "--page", "1") as single:
+                assert len(single[0].get_links()) == 4
+            with export(size, "later.pdf", "--page", "2") as single:
+                assert not single[0].get_links()

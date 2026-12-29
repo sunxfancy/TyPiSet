@@ -118,6 +118,11 @@ static std::string single_page(typiset::Layout page) {
         if (!line.anchor.empty()) {
             anchors.insert(line.anchor);
         }
+        for (const auto& link : line.links) {
+            if (link.target.starts_with("fn:")) {
+                anchors.insert("@" + link.target);
+            }
+        }
     }
     for (auto& line : page.pages.at(0)) {
         std::erase_if(line.links, [&](const auto& link) {

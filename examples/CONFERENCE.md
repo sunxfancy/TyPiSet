@@ -111,6 +111,8 @@ Pass `--font /path/to/NotoSerif.ttf --font-italic /path/to/NotoSerifItalic.ttf` 
 
 Use `Timing starts at the first sample.[^clock]` in a body paragraph. After a blank line write `[^clock]: Timestamps use one device clock.` Keys accept ASCII letters, digits, underscores, dots and hyphens. The first use assigns the number and reserves space for the note in that column. Later references link to the same note. Inline mathematics is supported. Long notes split between measured lines across columns and pages. The first line remains with the citation. Nested, duplicate, missing or unused notes are rejected. The reference and the opening lines of all notes it cites must fit in one column.
 
+Click a footnote number in the column footer to return to its first callout. Repeated callouts share that note. An individual page export retains the return link when both ends are on the page.
+
 Definitions may follow each other on consecutive lines. Style one with `footnote[ref="clock"] { font-size: 8pt; }` or use `@media (max-width: 360pt) { footnote { font-size: 10pt; } }`. The default is two points below the page body size, with a minimum of 6 pt. Body paragraph selectors no longer match definitions. Footnote links can wrap and remain clickable in indexed exports.
 
 Both templates use `footnote { text-indent: 12pt hanging; }` to offset continuation lines. Footnotes inherit proportional leading but reset the body’s fixed line height and indentation. Apply `footnote { line-height: 14pt; text-indent: 0; }` to set fixed leading and align all note lines.

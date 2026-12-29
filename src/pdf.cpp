@@ -83,12 +83,23 @@ std::string pdf(const Layout& doc) {
             if (line.drawWidth) {
                 ++images;
             }
+            auto position = [&](int x) {
+                const int y =
+                    std::min(doc.target.height, doc.target.height - line.y + line.size + 2);
+                return "[" + to_string(page_id) + " 0 R /XYZ " + to_string(std::max(0, x - 2)) +
+                       " " + pageY(y) + " null]";
+            };
+            // Repeated references share the return address of the first callout.
+            for (const auto& area : line.links) {
+                if (area.target.starts_with("fn:")) {
+                    destinations.try_emplace("@" + area.target,
+                                             position(line.x + int(std::floor(area.left))));
+                }
+            }
             if (line.anchor.empty() && !line.headingLevel) {
                 continue;
             }
-            const int y = std::min(doc.target.height, doc.target.height - line.y + line.size + 2);
-            auto destination = "[" + to_string(page_id) + " 0 R /XYZ " +
-                               to_string(std::max(0, line.x - 2)) + " " + pageY(y) + " null]";
+            auto destination = position(line.x);
             if (line.headingLevel) {
                 outlines.add(line.headingLevel, line.headingText, destination);
             }
