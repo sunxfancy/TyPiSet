@@ -22,6 +22,20 @@ function diagram(label, draw, limit=14) {
     parse({title,body,reference,locale,form},n) {
       if(form==='line'){
         if(label==='Timing'){
+          const inline=/^(?:inline\s+)?(?:(.+?)\s+)?\[([^\]]+)\](?:\s+(.*))?$/.exec(title) ||
+            /^inline\s+([01XZCDUTMGSHLhlxzc\s=A-Za-z0-9+._?-]+)$/.exec(title);
+          if(inline){
+            const wave=(inline[2]||inline[1]||'').trim();
+            const lead=inline[2]?(inline[1]||'').trim():'';
+            const trail=(inline[3]||'').trim();
+            const ink=[];
+            const height=draw(['nogrid','W: '+wave], ink);
+            const nodes=[];
+            if(lead) nodes.push(n.text(clean(lead,'text')));
+            nodes.push(n.drawing(400,height,ink));
+            if(trail) nodes.push(n.text(clean(trail,'text')));
+            return nodes;
+          }
           body = /:/.test(title) ? title : ('W: '+title);
           title='';
         }else if(!body.trim()){
@@ -39,7 +53,7 @@ function diagram(label, draw, limit=14) {
 
 function drawSequence(rows,d){
   const names=[], kinds=[], bias=[], stack=[], bars=[], messages=[], frames=[];
-  let spacing=0, style='boxed', y=61, steps=0, extra=0;
+  let spacing=0, style='boxed', styleSet=false, y=61, steps=0, extra=0;
   const declared=new Set();
   function actor(name){
     name=name.trim();
@@ -70,12 +84,15 @@ function drawSequence(rows,d){
       continue;
     }
     const sp=/^spacing\s+(\d{2,3})$/.exec(row);
-    if(sp){ spacing=Number(sp[1]); if(spacing<40||spacing>120) throw Error('Spacing is 40-120'); continue; }
+    if(sp){ spacing=Number(sp[1]); if(spacing<40||spacing>160) throw Error('Spacing is 40-160'); continue; }
     const st=/^style\s+(boxed|plain|open)$/.exec(row);
-    if(st){ style=st[1]; continue; }
+    if(st){ style=st[1]; styleSet=true; continue; }
     const bi=/^bias\s+(\S+)\s+(-?\d{1,2})$/.exec(row);
     if(bi){
-      const id=actor(bi[1]);
+      const name=bi[1];
+      if(!declared.has(name) && !names.includes(name))
+        throw Error('Bias names an unknown participant '+name);
+      const id=actor(name);
       bias[id]=Number(bi[2]);
       if(Math.abs(bias[id])>24) throw Error('Lifeline bias is -24 to 24');
       continue;
@@ -85,8 +102,8 @@ function drawSequence(rows,d){
 
   for(; i<rows.length; i++){
     const row=rows[i];
-    const start=/^(opt|alt|loop)\s+(.{1,40})$/.exec(row);
-    const other=/^else(?:\s+(.{1,40}))?$/.exec(row);
+    const start=/^(opt|alt|loop|par|critical|break|neg)\s+(.{1,40})$/.exec(row);
+    const other=/^(else|and)(?:\s+(.{1,40}))?$/.exec(row);
     if(start){
       open.push({kind:start[1],label:start[2],top:y-4,split:0,depth:open.length});
       y+=22;
@@ -94,9 +111,12 @@ function drawSequence(rows,d){
     }
     if(other){
       const cur=open.at(-1);
-      if(!cur || cur.kind!=='alt' || cur.split)throw Error('else belongs inside one alt fragment');
+      const branch=other[1];
+      if(!cur || cur.split) throw Error(branch+' belongs inside one fragment');
+      if(branch==='else' && cur.kind!=='alt') throw Error('else belongs inside one alt fragment');
+      if(branch==='and' && cur.kind!=='par') throw Error('and belongs inside one par fragment');
       cur.split=y-6;
-      cur.other=other[1]||'else';
+      cur.other=other[2]||branch;
       y+=16;
       continue;
     }
@@ -104,6 +124,7 @@ function drawSequence(rows,d){
       const cur=open.pop();
       if(!cur)throw Error('end without an open fragment');
       if(cur.kind==='alt' && !cur.split)throw Error('alt needs an else branch');
+      if(cur.kind==='par' && !cur.split)throw Error('par needs an and branch');
       cur.bottom=y-10;
       frames.push(cur);
       y+=16;
@@ -153,14 +174,15 @@ function drawSequence(rows,d){
   if(open.length)throw Error('Missing end for '+open.at(-1).kind);
   if(stack.length)throw Error('Missing return for call to '+names[stack[stack.length-1].b]);
   if(names.length>6)throw Error('At most six participants');
-  const w=names.length>=5?35:40;
-  if(spacing) spacing=Math.max(spacing, 2*w+18);
-  if(names.length>5 && !spacing) spacing=2*w+18;
+  const w=names.length>=6?26:names.length>=5?30:40;
+  const maxSpacing=names.length<=1?160:Math.floor((392-2*w)/(names.length-1));
+  if(spacing) spacing=Math.min(Math.max(spacing, 2*w+10), Math.max(2*w+10, maxSpacing));
+  if(names.length>4 && !spacing) spacing=Math.min(maxSpacing, Math.max(2*w+12, 56));
   const x=i=>{
     const base=names.length===1?200:
-      spacing? Math.round(28+w+i*spacing) :
+      spacing? Math.round(w+8+i*spacing) :
       Math.round(42+i*316/(names.length-1));
-    const half=names.length>=5?35:40;
+    const half=w;
     let v=base+(bias[i]||0);
     if(v-half<2) v=half+2;
     if(v+half>398) v=398-half;
@@ -178,7 +200,14 @@ function drawSequence(rows,d){
   names.forEach((name,i)=>{
     const kind=kinds[i]||'instance';
     d.push(['grid',x(i),31,x(i),height-2]);
-    if(!declared.size){
+    if(styleSet && style==='plain'){
+      d.push(['text',x(i),16,2*w-4,name],
+             ['line',x(i)-w+4,26,x(i)+w-4,26]);
+    }else if(styleSet && style==='open'){
+      d.push(['text',x(i),16,2*w-4,name]);
+    }else if(styleSet && style==='boxed'){
+      d.push(['box',x(i)-w,3,x(i)+w,31],['text',x(i),17,2*w-6,name]);
+    }else if(!declared.size){
       d.push(['box',x(i)-w,3,x(i)+w,31],['text',x(i),17,2*w-6,name]);
     }else if(kind==='thread'){
       d.push(['box',x(i)-w,3,x(i)+w,31],['box',x(i)-w+3,6,x(i)+w-3,28],
@@ -338,6 +367,13 @@ function drawTiming(rows,d){
     if(row==='arrows' || row==='clock arrows'){ arrows=true; continue; }
     if(row==='uncertain' || row==='either'){ uncertain=true; continue; }
     if(row==='nogrid'){ grid=false; continue; }
+    const inl=/^inline\s+(.+)$/.exec(row);
+    if(inl){
+      const wave=/\[([^\]]+)\]/.exec(inl[1]);
+      signals.push({name:'W', bits:parseWave(wave?wave[1]:inl[1]), text:wave?wave[1]:inl[1], inline:true});
+      names.add('inline'+signals.length);
+      continue;
+    }
     const mk=/^mark\s+(\S+)\s+(\d{1,2})\s+(.{1,24})$/.exec(row);
     if(mk){ marks.push({name:mk[1], slot:+mk[2], text:clean(mk[3],'mark')}); continue; }
     const ov=/^overlay\s+([^:]+):\s*(.+)$/.exec(row);
@@ -381,12 +417,19 @@ function drawTiming(rows,d){
                        'Signals require the same 1-16 time slots'):
                        'Signals require the same 1-16 time units');
     length=span;
-    const y=28+i*33, x=j=>Math.round(74+j*320/length);
+    const pitch=marks.length||overlays.length?42:33;
+    const top=marks.length?56:28;
+    const y=top+i*pitch, x=j=>Math.round(74+j*320/length);
     if(!i && grid) for(let j=0;j<=Math.ceil(length);j++){
-      d.push(['grid',x(j),19,x(j), (signals.length)*33+19]);
+      d.push(['grid',x(j),19,x(j), top+signals.length*pitch]);
       if(j<length)d.push(['text',Math.round((x(j)+x(Math.min(j+1,length)))/2),9,18,String(j)]);
     }
-    d.push(['text',34,y+8,65,sig.name]);
+    const overlay=overlays.find(item=>item.name===sig.name);
+    if(overlay){
+      d.push(['line',74,y-12,394,y-12],['line',74,y+22,394,y+22],
+             ['line',74,y-12,74,y+22],['line',394,y-12,394,y+22]);
+    }
+    if(grid) d.push(['text',34,y+8,65,sig.name]);
     const high=y, low=y+17, floating=y+9;
     const level=bit=>bit==='H'||bit==='1'?high:bit==='L'||bit==='0'?low:floating;
     let cursor=0;
@@ -404,40 +447,55 @@ function drawTiming(rows,d){
         continue;
       }
       if(bit.kind==='S' || bit.kind==='s'){
+        const mid=Math.round((left+right)/2);
+        const dest=bits[j+1]?level(bits[j+1].kind):(prev?level(prev.kind):high);
+        const from=prev?level(prev.kind):low;
+        d.push(['line',mid,from,mid,dest],['line',mid,dest,right,dest]);
         continue;
       }
-      if(bit.kind==='D'||bit.kind==='U'){
+      if(bit.kind==='D'){
         d.push(['line',left,high,right,high],['line',left,low,right,low]);
-        const lab=bit.kind==='U'?'U':(bit.label||'D');
-        d.push(['text',Math.round((left+right)/2),y+10,Math.max(12,right-left-4),lab]);
-        // crossing transitions at cell edges
+        d.push(['text',Math.round((left+right)/2),y+10,Math.max(12,right-left-4), bit.label||'D']);
         d.push(['line',left,high,left+Math.min(6,right-left),low],
                ['line',left,low,left+Math.min(6,right-left),high]);
         continue;
       }
+      if(bit.kind==='U'){
+        d.push(['line',left,high,right,high],['line',left,low,right,low],
+               ['line',left,high,left,low],['line',right,high,right,low]);
+        for(let hx=left+4; hx<right-2; hx+=6)
+          d.push(['line',hx,low-1,Math.min(right-1,hx+5),high+1]);
+        d.push(['text',Math.round((left+right)/2),y+10,Math.max(12,right-left-4),'U']);
+        continue;
+      }
       if(bit.kind==='T'){
-        const mid=Math.round((left+right)/2);
         const from=prev?level(prev.kind):low;
         const to=from===high?low:high;
-        d.push(['line',left,from,mid,from],['line',mid,from,mid,to],['line',mid,to,right,to]);
+        d.push(['line',left,from,right,to]);
+        d.push(['text',Math.round((left+right)/2), from===high?low+2:high-2, 12, 'T']);
         continue;
       }
       if(bit.kind==='M'){
         d.push(['line',left,floating,right,floating],
                ['line',left,high,right,low],['line',left,low,right,high]);
+        d.push(['text',Math.round((left+right)/2), y+10, 12, 'M']);
         continue;
       }
       if(bit.kind==='G'){
-        const mid=Math.round((left+right)/2);
+        const q=Math.round(left+(right-left)/4), mid=Math.round((left+right)/2), r=Math.round(left+3*(right-left)/4);
         const base=prev?level(prev.kind):low;
         const spike=base===high?low:high;
-        d.push(['line',left,base,mid-2,base],['line',mid-2,base,mid,spike],
-               ['line',mid,spike,mid+2,base],['line',mid+2,base,right,base]);
+        d.push(['line',left,base,q,base],['line',q,base,mid,spike],
+               ['line',mid,spike,r,base],['line',r,base,right,base]);
         continue;
       }
-      if(bit.kind==='E' || (uncertain && prev && bit.kind!==prev.kind && (bit.kind==='H'||bit.kind==='L'))){
-        d.push(['line',left,high,right,low],['line',left,low,right,high]);
-        d.push(['line',left,floating,right,floating]);
+      if(bit.kind==='E' || (uncertain && prev && bit.kind!==prev.kind && (bit.kind==='H'||bit.kind==='L'||bit.kind==='h'||bit.kind==='l'))){
+        const from=prev?level(prev.kind):low;
+        const to=level(bit.kind==='E'?(prev && (prev.kind==='H'||prev.kind==='1')?'L':'H'):bit.kind);
+        const mid=Math.round((left+right)/2);
+        d.push(['line',left,from,mid-4,from],['line',mid+4,to,right,to]);
+        d.push(['diamond',mid-5, high, mid+5, low]);
+        d.push(['text',mid, floating, 12, '?']);
         continue;
       }
       if(j && prev && prev.kind!=='C' && prev.kind!=='D' && prev.kind!=='U' &&
@@ -457,17 +515,31 @@ function drawTiming(rows,d){
     const idx=signals.findIndex(s=>s.name===mk.name);
     if(idx<0) throw Error('Mark names an unknown signal');
     if(mk.slot<0 || mk.slot>=length) throw Error('Mark slot is out of range');
-    const y=28+idx*33, x=Math.round(74+(mk.slot+0.5)*320/length);
-    d.push(['text',x,y-8,40,mk.text]);
+    const pitch=42, top=56;
+    const y=top+idx*pitch, x=Math.round(74+(mk.slot+0.5)*320/length);
+    d.push(['text',Math.min(372,x+24),y-16,48,mk.text]);
+    d.push(['line',x,y-11,x,y-2]);
   }
   for(const ov of overlays){
     const idx=signals.findIndex(s=>s.name===ov.name);
     if(idx<0) throw Error('Overlay names an unknown signal');
-    const y=28+idx*33;
-    d.push(['box',74,y-2,394,y+19]);
+    const pitch=42, top=40;
+    const y=top+idx*pitch;
+    let cursor=0;
+    const bits=ov.bits;
+    const span=units(bits);
+    const x=j=>Math.round(74+j*320/Math.max(length, span));
+    for(const bit of bits){
+      const left=x(cursor), right=x(cursor+(bit.half?0.5:1));
+      cursor += bit.half?0.5:1;
+      const yy=bit.kind==='H'||bit.kind==='1'||bit.kind==='D'?y-8:y-2;
+      d.push(['line',left,yy,right,yy]);
+    }
   }
   if(d.length>512) throw Error('Drawing exceeds 512 items');
-  return signals.length*33+22;
+  const pitch=marks.length||overlays.length?42:33;
+  const top=marks.length?56:28;
+  return top-6+signals.length*pitch+10;
 }
 
 export default {
