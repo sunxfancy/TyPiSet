@@ -249,7 +249,7 @@ See [#trace].
     md.write_text("@article\n# Strings\nSee [@knuth1984].\n", encoding="utf8")
     bib = md.with_suffix(".bib")
     literal = (samples / "references.bib").read_text(encoding="utf8")
-    expanded = ('@string(pub = "The " # {Computer},)\n@STRING{J = PUB # " Journal"}\n'
+    expanded = ('@string{Jan = "Jan."}\n' + '@string(pub = "The " # {Computer},)\n@STRING{J = PUB # " Journal"}\n'
                 + literal.replace("{The Computer Journal}", "j")
                 .replace("year = 1984", 'month = JAN, year = 19 # "84"'))
     for venue in ("ieee", "acm"):
@@ -263,6 +263,7 @@ See [#trace].
         assert copies[0] == copies[1] and "Computer Journal" in copies[1], copies
     for prefix, error in [("@string{x=x}", "Undefined string"),
                           ("@string{x=1} @string{X=2}", "Duplicate string"),
+                          ('@string{jan="Jan."} @string{JAN="January"}', "Duplicate string"),
                           ("@string{x=1 #}", "Expected string name"),
                           ("@string{x0=1}" + "".join(
                               f"@string{{x{i}=x{i-1} # x{i-1}}}" for i in range(1, 26)),

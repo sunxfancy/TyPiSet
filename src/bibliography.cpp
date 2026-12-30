@@ -575,6 +575,7 @@ class Parser {
     }
 
     std::vector<Record> parse() {
+        std::unordered_set<std::string> declared_strings;
         spaces();
         while (pos_ < source_.size()) {
             if (source_[pos_] != '@') {
@@ -603,7 +604,7 @@ class Parser {
                 const std::string name = lower_copy(token(bib_name_char, "string name", true));
                 expect('=');
                 const std::string expanded = value();
-                if (strings_.contains(name)) {
+                if (!declared_strings.insert(name).second) {
                     fail("Duplicate string " + name);
                 }
                 strings_[name] = expanded;

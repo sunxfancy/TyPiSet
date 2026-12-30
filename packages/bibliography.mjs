@@ -83,6 +83,7 @@ export function readBib(source) {
     pos = pattern.lastIndex;
     return match[0];
   }
+  const declaredStrings = new Set();
   const strings = new Map([
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
@@ -198,7 +199,8 @@ export function readBib(source) {
       const name = token(/[a-z_][a-z0-9_.:-]*/iy, 'string name').toLowerCase();
       expect('=');
       const raw = value();
-      if (strings.has(name)) fail('Duplicate string ' + name);
+      if (declaredStrings.has(name)) fail('Duplicate string ' + name);
+      declaredStrings.add(name);
       strings.set(name, raw);
       take(',');
       expect(end);
