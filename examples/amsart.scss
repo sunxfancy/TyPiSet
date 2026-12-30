@@ -65,3 +65,6 @@ proof > aligned:last-child { margin-bottom: 13pt; }
 // Group consecutive inequalities and separate the next lettered item.
 theorem > equation + equation { padding-top: 0; padding-bottom: 0; }
 theorem > equation + p.lettered-item { margin-top: 6pt; }
+
+// The cases array already provides vertical clearance in standalone displays.
+section > equation.piecewise { margin-top: 0; margin-bottom: 0; }

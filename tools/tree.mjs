@@ -52,7 +52,10 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
   }
   const root=add(null,'document',{lang:locale});
   let bibliographyTitle, cited=false;
-  let table=false;let parent=root, para=null, group, env, display='';
+  function classifyEquation(node,text){
+    if(/\\begin\s*\{cases\}/.test(text))node.attrs.class='piecewise';
+  }
+  let table=false;let parent=root, para=null, group, env, display='', displayNode;
   const stack=[], lists=[], destinations=new Set();
   const article=chinese||parts.find(p=>p.text.trim())?.text==='@article';
   function destination(n){
@@ -89,6 +92,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
   for(const part of parts){
     let {text,at}=part;
     if(display){
+      classifyEquation(displayNode,text);
       rows.push({raw:text});
       if(text.trimEnd().endsWith(display))display='';
       continue;
@@ -116,6 +120,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       if(part.numberedDisplay)attrs.class='numbered-display';
       if(part.leftAligned)attrs.class=[attrs.class,'left-aligned'].filter(Boolean).join(' ');
       const n=add(env,part.kind==='text'||part.kind==='emphasis'?'p':part.kind,attrs,text);
+      if(n.tag==='equation')classifyEquation(n,text);
       // A parenthesized item after a display starts a new paragraph.
       if(n.tag==='p' && /^\([a-z]\)\s+/i.test(text))
         attrs.class=[attrs.class,'lettered-item'].filter(Boolean).join(' ');
@@ -274,6 +279,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       const id=part.equationId;
       if(id)destinations.add(id);
       n=add(parent,'equation',id?{id,ref:id}:{},text);
+      displayNode=n;
+      classifyEquation(n,text);
     }else{
       const bracket = bracketListingLine(text);
       if (bracket) {

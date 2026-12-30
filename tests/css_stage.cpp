@@ -511,6 +511,37 @@ TEST_CASE("css: left alignment requires empty left sides throughout a display") 
     CHECK(margins == expected);
 }
 
+TEST_CASE("css: piecewise displays are recognized across lines and inside statements") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "equation { margin-top:2pt; } equation.piecewise { margin-top:11pt; }";
+    const auto doc = decode(encode(compile(R"(@article
+# Paper
+
+$$
+f(x) =
+\begin{cases}
+1 & x>0 \\
+0 & x=0
+\end{cases}
+$$
+
+$$x=y$$
+
+@proof
+  $$
+  g(x)=\begin{cases}1 & x>0 \\ 0 & x=0\end{cases}
+  $$
+)", "", sheet)));
+    std::vector<int> margins;
+    for (const auto& block : doc.blocks) {
+        if (!block.formulas.empty() && block.formulas.front().display)
+            margins.push_back(block.appearance.marginTop);
+    }
+    const std::vector<int> expected{11, 2, 11};
+    CHECK(margins == expected);
+}
+
 TEST_CASE("css: explicit display padding replaces only the corresponding default clearance") {
     using namespace typiset;
     auto render = [](const std::string& padding) {
