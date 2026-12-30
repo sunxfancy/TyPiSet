@@ -185,8 +185,40 @@ const is = {
   ...en, Theorem: 'Setning', Lemma: 'Lemma', Figure: 'Mynd', Table: 'Tafla',
   References: 'Heimildir', Proof: 'Sönnun'
 };
+const id = {
+  ...en, Theorem: 'Teorema', Lemma: 'Lemma', Figure: 'Gambar', Table: 'Tabel',
+  References: 'Referensi', Proof: 'Bukti'
+};
+const vi = {
+  ...en, Theorem: 'Định lý', Lemma: 'Bổ đề', Figure: 'Hình', Table: 'Bảng',
+  References: 'Tài liệu', Proof: 'Chứng minh'
+};
+const ga = {
+  ...en, Theorem: 'Teoirim', Lemma: 'Lemma', Figure: 'Fíor', Table: 'Tábla',
+  References: 'Tagairtí', Proof: 'Cruthúnas'
+};
+const cy = {
+  ...en, Theorem: 'Theorem', Lemma: 'Lemma', Figure: 'Ffigur', Table: 'Tabl',
+  References: 'Cyfeiriadau', Proof: 'Prawf'
+};
+const eu = {
+  ...en, Theorem: 'Teorema', Lemma: 'Lema', Figure: 'Irudia', Table: 'Taula',
+  References: 'Erreferentziak', Proof: 'Frogapena'
+};
+const gl = {
+  ...en, Theorem: 'Teorema', Lemma: 'Lema', Figure: 'Figura', Table: 'Táboa',
+  References: 'Referencias', Proof: 'Demostración'
+};
+const af = {
+  ...en, Theorem: 'Stelling', Lemma: 'Lemma', Figure: 'Figuur', Table: 'Tabel',
+  References: 'Verwysings', Proof: 'Bewys'
+};
+const sr = {
+  ...en, Theorem: 'Теорема', Lemma: 'Лема', Figure: 'Слика', Table: 'Табела',
+  References: 'Литература', Proof: 'Доказ'
+};
 
-const catalogs = {en, 'en-GB': en, 'zh-CN': zh, 'zh-TW': zhTW, de, fr, es, ja, it, pt, nl, ru, ar, pl, sv, ca, cs, da, fi, hu, tr, ro, nb, uk, el, he, sk, hr, bg, sl, lt, lv, et, is};
+const catalogs = {en, 'en-GB': en, 'zh-CN': zh, 'zh-TW': zhTW, de, fr, es, ja, it, pt, nl, ru, ar, pl, sv, ca, cs, da, fi, hu, tr, ro, nb, uk, el, he, sk, hr, bg, sl, lt, lv, et, is, id, vi, ga, cy, eu, gl, af, sr};
 
 export function resolveLocale(locale) {
   const raw = String(locale || 'en').trim();
@@ -226,7 +258,15 @@ export function resolveLocale(locale) {
     lt: 'lt', 'lt-lt': 'lt', lithuanian: 'lt',
     lv: 'lv', 'lv-lv': 'lv', latvian: 'lv',
     et: 'et', 'et-ee': 'et', estonian: 'et',
-    is: 'is', 'is-is': 'is', icelandic: 'is'
+    is: 'is', 'is-is': 'is', icelandic: 'is',
+    id: 'id', 'id-id': 'id', indonesian: 'id',
+    vi: 'vi', 'vi-vn': 'vi', vietnamese: 'vi',
+    ga: 'ga', 'ga-ie': 'ga', irish: 'ga',
+    cy: 'cy', 'cy-gb': 'cy', welsh: 'cy',
+    eu: 'eu', 'eu-es': 'eu', basque: 'eu',
+    gl: 'gl', 'gl-es': 'gl', galician: 'gl',
+    af: 'af', 'af-za': 'af', afrikaans: 'af',
+    sr: 'sr', 'sr-rs': 'sr', serbian: 'sr'
   };
   return aliases[lower] || (Object.hasOwn(catalogs, tag) ? tag : 'en');
 }
@@ -345,7 +385,15 @@ export function formatDate(locale, iso) {
     lt: ['sausio','vasario','kovo','balandžio','gegužės','birželio','liepos','rugpjūčio','rugsėjo','spalio','lapkričio','gruodžio'],
     lv: ['janvāris','februāris','marts','aprīlis','maijs','jūnijs','jūlijs','augusts','septembris','oktobris','novembris','decembris'],
     et: ['jaanuar','veebruar','märts','aprill','mai','juuni','juuli','august','september','oktoober','november','detsember'],
-    is: ['janúar','febrúar','mars','apríl','maí','júní','júlí','ágúst','september','október','nóvember','desember']
+    is: ['janúar','febrúar','mars','apríl','maí','júní','júlí','ágúst','september','október','nóvember','desember'],
+    id: ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'],
+    vi: ['tháng 1','tháng 2','tháng 3','tháng 4','tháng 5','tháng 6','tháng 7','tháng 8','tháng 9','tháng 10','tháng 11','tháng 12'],
+    ga: ['Eanáir','Feabhra','Márta','Aibreán','Bealtaine','Meitheamh','Iúil','Lúnasa','Meán Fómhair','Deireadh Fómhair','Samhain','Nollaig'],
+    cy: ['Ionawr','Chwefror','Mawrth','Ebrill','Mai','Mehefin','Gorffennaf','Awst','Medi','Hydref','Tachwedd','Rhagfyr'],
+    eu: ['urtarrilaren','otsailaren','martxoaren','apirilaren','maiatzaren','ekainaren','uztailaren','abuztuaren','irailaren','urriaren','azaroaren','abenduaren'],
+    gl: ['xaneiro','febreiro','marzo','abril','maio','xuño','xullo','agosto','setembro','outubro','novembro','decembro'],
+    af: ['Januarie','Februarie','Maart','April','Mei','Junie','Julie','Augustus','September','Oktober','November','Desember'],
+    sr: ['јануар','фебруар','март','април','мај','јун','јул','август','септембар','октобар','новембар','децембар']
   };
   const month = Number(mo), day = Number(d);
   if (lang === 'zh-CN' || lang === 'zh-TW' || lang === 'ja') return y + '年' + month + '月' + day + '日';
@@ -378,6 +426,14 @@ export function formatDate(locale, iso) {
   if (lang === 'lv') return y + '. gada ' + day + '. ' + months.lv[month - 1];
   if (lang === 'et') return day + '. ' + months.et[month - 1] + ' ' + y;
   if (lang === 'is') return day + '. ' + months.is[month - 1] + ' ' + y;
+  if (lang === 'id') return day + ' ' + months.id[month - 1] + ' ' + y;
+  if (lang === 'vi') return day + ' tháng ' + month + ' năm ' + y;
+  if (lang === 'ga') return day + ' ' + months.ga[month - 1] + ' ' + y;
+  if (lang === 'cy') return day + ' ' + months.cy[month - 1] + ' ' + y;
+  if (lang === 'eu') return y + '(e)ko ' + months.eu[month - 1] + ' ' + day + 'a';
+  if (lang === 'gl') return day + ' de ' + months.gl[month - 1] + ' de ' + y;
+  if (lang === 'af') return day + ' ' + months.af[month - 1] + ' ' + y;
+  if (lang === 'sr') return day + '. ' + months.sr[month - 1] + ' ' + y;
   if (lang === 'en-GB') return day + ' ' + months.en[month - 1] + ' ' + y;
   return months.en[month - 1] + ' ' + day + ', ' + y;
 }

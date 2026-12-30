@@ -418,10 +418,11 @@ std::vector<Box> unicode_wrap(const Block& b,
         const double limit = width - inset;
         const bool justify = !code && justify_text(b, centered, ref);
         const int track = cjk::extra_rule(b.appearance, 41, cjk::extra_rule(b.appearance, 44, 0));
-        const int kern = cjk::extra_rule(b.appearance, 45, 0);
-        const int protrude = cjk::extra_rule(b.appearance, 42, 0);
-        const int expand = cjk::extra_rule(b.appearance, 43, 0);
-        const int spacing = cjk::extra_rule(b.appearance, 67, 0);
+        const bool micro = cjk::extra_rule(b.appearance, 68, 0) != 0;
+        const int kern = cjk::extra_rule(b.appearance, 45, micro ? 1 : 0);
+        const int protrude = cjk::extra_rule(b.appearance, 42, micro ? 350 : 0);
+        const int expand = cjk::extra_rule(b.appearance, 43, micro ? 20 : 0);
+        const int spacing = cjk::extra_rule(b.appearance, 67, micro ? 40 : 0);
         const double bound = expand > 0 ? expand / 1000.0 : 0;
         double glyph_scale = 1;
         auto tracking = [&](size_t i) {
@@ -433,7 +434,8 @@ std::vector<Box> unicode_wrap(const Block& b,
             if (!code && kern && i > start && units[i - 1].cp < 128 && units[i].cp < 128) {
                 const auto a = units[i - 1].cp, c = units[i].cp;
                 if ((a == 'A' && (c == 'V' || c == 'W' || c == 'Y')) ||
-                    (a == 'T' && (c == 'o' || c == 'e' || c == 'a')) || (a == 'V' && c == 'a')) {
+                    (a == 'T' && (c == 'o' || c == 'e' || c == 'a')) || (a == 'V' && c == 'a') ||
+                    (a == 'W' && c == 'A')) {
                     extra -= size * .04;
                 }
             }
@@ -547,6 +549,8 @@ std::vector<Box> unicode_wrap(const Block& b,
                 glyph_scale = std::max(1.0 - bound, limit / used);
             } else if (justify && next < count && used < limit) {
                 glyph_scale = std::min(1.0 + bound, limit / used);
+            } else if (used * (1.0 + bound) <= limit + 1e-7) {
+                glyph_scale = 1.0 + bound;
             }
             used *= glyph_scale;
         }
@@ -566,6 +570,9 @@ std::vector<Box> unicode_wrap(const Block& b,
             inset += std::max(0, int(limit - used - stretch * elasticity + 1e-7));
         }
         Line line{inset, 0, size, {}, face};
+        if (protrude > 0 && !code) {
+            line.x -= std::max(1, size * std::min(protrude, 80) / 1000);
+        }
         line.text.reserve(offset(end) - offset(start));
         // ActualText replaces a bidi line as a whole. Expand formula slots in
         // logical order before the visual pass reorders runs for painting.

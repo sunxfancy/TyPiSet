@@ -88,10 +88,11 @@ std::vector<Box> wrap(
     const int ligatures = extra_of(b.appearance, 46, 0);
     engine::set_shape_options(ligatures == 1, engine::locale_tag(extra_of(b.appearance, 47, 1)));
     const int track = extra_of(b.appearance, 41, extra_of(b.appearance, 44, 0));
-    const int protrude = extra_of(b.appearance, 42, 0);
-    const int expand = extra_of(b.appearance, 43, 0);
-    const int kern = extra_of(b.appearance, 45, 0);
-    const int spacing = extra_of(b.appearance, 67, 0);
+    const bool micro = extra_of(b.appearance, 68, 0) != 0;
+    const int protrude = extra_of(b.appearance, 42, micro ? 350 : 0);
+    const int expand = extra_of(b.appearance, 43, micro ? 20 : 0);
+    const int kern = extra_of(b.appearance, 45, micro ? 1 : 0);
+    const int spacing = extra_of(b.appearance, 67, micro ? 40 : 0);
     const bool liga = ligatures == 2;
     const bool loose = ligatures == 1;
     const int fontset = extra_of(b.appearance, 61, 0);

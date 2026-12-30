@@ -150,11 +150,20 @@ MediaSize page_size(std::string value) {
         {"a4", {millipoints("210mm"), millipoints("297mm")}},
         {"a5", {millipoints("148mm"), millipoints("210mm")}},
         {"a6", {millipoints("105mm"), millipoints("148mm")}},
+        {"b0", {millipoints("1000mm"), millipoints("1414mm")}},
+        {"b1", {millipoints("707mm"), millipoints("1000mm")}},
+        {"b2", {millipoints("500mm"), millipoints("707mm")}},
+        {"b3", {millipoints("353mm"), millipoints("500mm")}},
         {"b4", {millipoints("250mm"), millipoints("353mm")}},
         {"b5", {millipoints("176mm"), millipoints("250mm")}},
         {"b6", {millipoints("125mm"), millipoints("176mm")}},
+        {"c0", {millipoints("917mm"), millipoints("1297mm")}},
+        {"c1", {millipoints("648mm"), millipoints("917mm")}},
+        {"c2", {millipoints("458mm"), millipoints("648mm")}},
+        {"c3", {millipoints("324mm"), millipoints("458mm")}},
         {"c4", {millipoints("229mm"), millipoints("324mm")}},
         {"c5", {millipoints("162mm"), millipoints("229mm")}},
+        {"c6", {millipoints("114mm"), millipoints("162mm")}},
         {"letter", {612000, 792000}},
         {"legal", {612000, 1008000}},
         {"ledger", {792000, 1224000}},
@@ -195,11 +204,19 @@ struct PageMargins {
 
     bool apply(const std::string& key, const std::string& value) {
         if (key == "hmargin" || key == "vmargin") {
-            const int length = page_length(value);
+            std::istringstream input(value);
+            std::string first, second, extra;
+            if (!(input >> first) || (input >> second && (input >> extra))) {
+                throw std::runtime_error("invalid page margin");
+            }
+            const int start = page_length(first);
+            const int end = second.empty() ? start : page_length(second);
             if (key == "hmargin") {
-                edges[1] = edges[3] = length;
+                edges[3] = start;
+                edges[1] = end;
             } else {
-                edges[0] = edges[2] = length;
+                edges[0] = start;
+                edges[2] = end;
             }
             return true;
         }
@@ -316,7 +333,7 @@ Stylesheet parse(std::string css) {
                     name != "typiset-mask" && name != "mask-color" &&
                     name != "typiset-reversemp" && name != "typiset-showcrop" &&
                     name != "typiset-nomarginpar" && name != "typiset-spacing" &&
-                    name != "word-spacing") {
+                    name != "word-spacing" && name != "typiset-microtype") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();
@@ -370,6 +387,9 @@ Stylesheet parse(std::string css) {
         if (!values.contains("size") && values.contains("layoutwidth") &&
             values.contains("layoutheight")) {
             values["size"] = values.at("layoutwidth") + " " + values.at("layoutheight");
+        }
+        if (!values.contains("size") && values.contains("screensize")) {
+            values["size"] = values.at("screensize");
         }
         if (!values.contains("size")) {
             values["size"] = "letter";

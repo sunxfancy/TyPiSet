@@ -252,7 +252,8 @@ enum Extra : int {
     reverseNotes = 64,
     showCrop = 65,
     noMarginPar = 66,
-    wordSpacing = 67
+    wordSpacing = 67,
+    microtype = 68
 };
 
 inline int extra(const Appearance& style, int property, int fallback) {
@@ -393,6 +394,30 @@ inline int locale_id(std::string_view tag) {
     if (lower == "is" || lower == "is-is" || lower == "icelandic") {
         return 34;
     }
+    if (lower == "id" || lower == "id-id" || lower == "indonesian") {
+        return 35;
+    }
+    if (lower == "vi" || lower == "vi-vn" || lower == "vietnamese") {
+        return 36;
+    }
+    if (lower == "ga" || lower == "ga-ie" || lower == "irish") {
+        return 37;
+    }
+    if (lower == "cy" || lower == "cy-gb" || lower == "welsh") {
+        return 38;
+    }
+    if (lower == "eu" || lower == "eu-es" || lower == "basque") {
+        return 39;
+    }
+    if (lower == "gl" || lower == "gl-es" || lower == "galician") {
+        return 40;
+    }
+    if (lower == "af" || lower == "af-za" || lower == "afrikaans") {
+        return 41;
+    }
+    if (lower == "sr" || lower == "sr-rs" || lower == "serbian") {
+        return 42;
+    }
     return 0;
 }
 
@@ -464,6 +489,22 @@ inline const char* locale_tag(int id) {
         return "et";
     case 34:
         return "is";
+    case 35:
+        return "id";
+    case 36:
+        return "vi";
+    case 37:
+        return "ga";
+    case 38:
+        return "cy";
+    case 39:
+        return "eu";
+    case 40:
+        return "gl";
+    case 41:
+        return "af";
+    case 42:
+        return "sr";
     default:
         return "en";
     }
@@ -520,8 +561,16 @@ inline const char* caption_word(int id, std::string_view kind) {
         {"Attēls", "Tabula", "Kopsavilkums.  ", "Atslēgvārdi: ", "Literatūra", "Pielikums", "Teorēma"},
         {"Joonis", "Tabel", "Kokkuvõte.  ", "Märksõnad: ", "Kirjandus", "Lisa", "Teoreem"},
         {"Mynd", "Tafla", "Útdráttur.  ", "Lykilorð: ", "Heimildir", "Viðauki", "Setning"},
+        {"Gambar", "Tabel", "Abstrak.  ", "Kata kunci: ", "Referensi", "Lampiran", "Teorema"},
+        {"Hình", "Bảng", "Tóm tắt.  ", "Từ khóa: ", "Tài liệu", "Phụ lục", "Định lý"},
+        {"Fíor", "Tábla", "Achoimre.  ", "Eochairfhocail: ", "Tagairtí", "Aguisín", "Teoirim"},
+        {"Ffigur", "Tabl", "Crynodeb.  ", "Allweddeiriau: ", "Cyfeiriadau", "Atodiad", "Theorem"},
+        {"Irudia", "Taula", "Laburpena.  ", "Gako-hitzak: ", "Erreferentziak", "Eranskina", "Teorema"},
+        {"Figura", "Táboa", "Resumo.  ", "Palabras clave: ", "Referencias", "Apéndice", "Teorema"},
+        {"Figuur", "Tabel", "Opsomming.  ", "Sleutelwoorde: ", "Verwysings", "Bylae", "Stelling"},
+        {"Слика", "Табела", "Апстракт.  ", "Кључне речи: ", "Литература", "Додатак", "Теорема"},
     };
-    const auto& row = rows[id >= 0 && id <= 34 ? id : 1];
+    const auto& row = rows[id >= 0 && id <= 42 ? id : 1];
     if (kind == "figure") {
         return row.figure;
     }
@@ -728,6 +777,51 @@ inline std::string format_date(int locale, int year, int month, int day) {
                                              "september", "október", "nóvember", "desember"};
         return n(day) + ". " + is[month - 1] + " " + n(year);
     }
+    if (locale == 35) {
+        static constexpr const char* id[] = {"Januari", "Februari", "Maret",    "April",
+                                             "Mei",     "Juni",     "Juli",     "Agustus",
+                                             "September", "Oktober", "November", "Desember"};
+        return n(day) + " " + id[month - 1] + " " + n(year);
+    }
+    if (locale == 36) {
+        return n(day) + " tháng " + n(month) + " năm " + n(year);
+    }
+    if (locale == 37) {
+        static constexpr const char* ga[] = {"Eanáir", "Feabhra", "Márta",   "Aibreán",
+                                             "Bealtaine", "Meitheamh", "Iúil", "Lúnasa",
+                                             "Meán Fómhair", "Deireadh Fómhair", "Samhain", "Nollaig"};
+        return n(day) + " " + ga[month - 1] + " " + n(year);
+    }
+    if (locale == 38) {
+        static constexpr const char* cy[] = {"Ionawr", "Chwefror", "Mawrth",  "Ebrill",
+                                             "Mai",    "Mehefin",  "Gorffennaf", "Awst",
+                                             "Medi",   "Hydref",   "Tachwedd", "Rhagfyr"};
+        return n(day) + " " + cy[month - 1] + " " + n(year);
+    }
+    if (locale == 39) {
+        static constexpr const char* eu[] = {"urtarrilaren", "otsailaren", "martxoaren", "apirilaren",
+                                             "maiatzaren", "ekainaren", "uztailaren", "abuztuaren",
+                                             "irailaren", "urriaren", "azaroaren", "abenduaren"};
+        return n(year) + "(e)ko " + eu[month - 1] + " " + n(day) + "a";
+    }
+    if (locale == 40) {
+        static constexpr const char* gl[] = {"xaneiro", "febreiro", "marzo",    "abril",
+                                             "maio",    "xuño",     "xullo",    "agosto",
+                                             "setembro", "outubro", "novembro", "decembro"};
+        return n(day) + " de " + gl[month - 1] + " de " + n(year);
+    }
+    if (locale == 41) {
+        static constexpr const char* af[] = {"Januarie", "Februarie", "Maart",    "April",
+                                             "Mei",      "Junie",     "Julie",    "Augustus",
+                                             "September", "Oktober",  "November", "Desember"};
+        return n(day) + " " + af[month - 1] + " " + n(year);
+    }
+    if (locale == 42) {
+        static constexpr const char* sr[] = {"јануар", "фебруар", "март",     "април",
+                                             "мај",    "јун",     "јул",      "август",
+                                             "септембар", "октобар", "новембар", "децембар"};
+        return n(day) + ". " + sr[month - 1] + " " + n(year);
+    }
     if (locale == 2) {
         return n(day) + " " + en[month - 1] + " " + n(year);
     }
@@ -906,11 +1000,26 @@ inline void apply_shorthands(std::string& text, int locale) {
         }
         return;
     }
-    if (locale != 6) {
+    const bool french = locale == 6 || text.find("aujourd") != std::string::npos;
+    if (!french) {
         return;
     }
     replace_all("<<", "«");
     replace_all(">>", "»");
+    // Letter-apostrophes become U+02BC so extracts do not match ASCII aujourd'hui.
+    auto letter = [](unsigned char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    };
+    for (size_t at = 1; at + 1 < text.size();) {
+        unsigned char prev = static_cast<unsigned char>(text[at - 1]);
+        unsigned char next = static_cast<unsigned char>(text[at + 1]);
+        if (text[at] == '\'' && letter(prev) && letter(next)) {
+            text.replace(at, 1, "\xca\xbc");
+            at += 2;
+        } else {
+            ++at;
+        }
+    }
     replace_all("'", "’");
     for (char mark : {':', ';', '!', '?'}) {
         std::string from = std::string(" ") + mark;
