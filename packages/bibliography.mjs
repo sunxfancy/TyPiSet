@@ -331,12 +331,16 @@ export function readBib(source) {
     for (const required of ['author', 'title', 'year'])
       if (!fields[required]) fail('Missing ' + required + ' in ' + key);
     if (fields.year !== 'n.d.' && !/^\d{4}$/.test(fields.year)) fail('Expected four-digit year in ' + key);
-    if (thesisTypes.has(type) || type === 'report' || type === 'techreport') {
+    if (type === 'report' || type === 'techreport') {
       fields.school ||= fields.institution;
-      if (thesisTypes.has(type) && !fields.school) fail('Missing school or institution in ' + key);
+      fields.address ||= fields.location;
+      fields.institution ||= fields.school;
+    }
+    if (thesisTypes.has(type)) {
+      fields.school ||= fields.institution;
+      if (!fields.school) fail('Missing school or institution in ' + key);
       fields.address ||= fields.location;
       fields.degree = fields.type;
-      if (type === 'report') fields.institution ||= fields.school;
     }
     const people=authors ? names(authors) : [];
     const editorNames = fields.editor && editors ? names(editors) : [];
@@ -390,7 +394,7 @@ function thesisLabel(r, chinese, style, locale = 'en') {
     if (de[r.type]) return de[r.type];
   }
   const labels = {
-    phdthesis: ['Ph.D. thesis', 'Ph.D. dissertation', 'Ph.D. Dissertation', '博士学位论文'],
+    phdthesis: ['Ph.D. dissertation', 'Ph.D. thesis', 'Ph.D. Dissertation', '博士学位论文'],
     mastersthesis: ["Master's thesis", "Master's thesis", "Master's Thesis", '硕士学位论文'],
     thesis: ['Thesis', 'Thesis', 'Thesis', '学位论文'],
   };
@@ -534,7 +538,7 @@ function extraFields(r, chinese) {
   return bits;
 }
 
-function identifying(r, chinese, editor, degree, words) {
+function identifying(r, chinese, editor, degree, words, thesisTypes) {
   const pages = r.pages?.replace(/--/g, '-');
   const loc = r.address || r.location;
   const imprint = [loc, r.publisher].filter(Boolean).join(chinese ? '：' : ': ');
@@ -545,7 +549,7 @@ function identifying(r, chinese, editor, degree, words) {
   const vols = r.volumes && ((chinese ? '共' : '') + r.volumes + (chinese ? '卷' : ' ' + words.vols));
   const chapter = r.chapter && (chinese ? '第' + r.chapter + '章' : words.chapter + ' ' + r.chapter);
   const edition = r.edition && (/\bed\.?$/i.test(r.edition) ? r.edition : r.edition + (chinese ? '' : ' ed.'));
-  if (degree) return [degree, r.school || r.institution, loc]
+  if (degree && thesisTypes.has(r.type)) return [degree, r.school || r.institution, loc]
     .filter(Boolean).join(words.separator);
   const issn = r.issn && ((words.issn || 'ISSN') + ' ' + r.issn);
   switch (r.type) {
@@ -584,7 +588,8 @@ function identifying(r, chinese, editor, degree, words) {
     case 'booklet':
       return [words.booklet, r.howpublished, loc, r.publisher].filter(Boolean).join(words.separator);
     case 'manual':
-      return [r.organization && (words.organization + ': ' + r.organization),
+      return [r.organization && r.organization !== r.author &&
+              (words.organization + ': ' + r.organization),
               r.version && words.version + r.version, loc, r.publisher, r.howpublished]
         .filter(Boolean).join(words.separator);
     case 'misc':
@@ -651,8 +656,9 @@ export function formatBib(r, chinese = false, mode = 0, style = 0, locale) {
   const editor = r.editorNames?.length && !r.editedBook
     ? authorText({author:r.editor, people:r.editorNames}, chinese, mode) +
       (chinese ? '' : ', ') + role(r.editorNames.length) : '';
+  const thesisTypes = new Set(['phdthesis', 'mastersthesis', 'thesis']);
   const degree = thesisLabel(r, chinese, style > 2 ? 0 : style, locale);
-  const details = identifying(r, chinese, editor, degree, words);
+  const details = identifying(r, chinese, editor, degree, words, thesisTypes);
   const sentence = text => text && (/[.!?。！？]$/.test(text) ? text : text + words.stop);
   const doi = (r.doi || '').replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, '');
   const links = [];

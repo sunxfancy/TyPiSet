@@ -18,6 +18,7 @@ Jump to [the notes heading](#links) and return to [#links name] on [#links page]
 The historical account [+@hopper1952] keeps the full author name on the first narrative citation.
 A parenthetical alias follows [@knuth1984 alias]. Knuth (1984) is also available as [!@berg1999].
 See [cf. @knuth1984 | p. 12] and compare [@knuth1997*].
+Note [see @knuth1984 | reprint].
 The laboratory report is cited locally as [@^labreport].
 
 @bookmark 1 Coverage outline {#outline}

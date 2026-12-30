@@ -1,5 +1,6 @@
 % Rich bibliography fixture covering the biblatex entry types and natbib checks.
 @article{knuth1984,
+  entryset = {coreset},
   author = {Knuth, Donald E.},
   title = {Literate Programming},
   journal = {The Computer Journal},
@@ -20,6 +21,7 @@
 }
 
 @inproceedings{hopper1952,
+  entryset = {coreset},
   author = {Hopper, Grace Murray},
   title = {The Education of a Computer},
   booktitle = {Proceedings of the 1952 ACM National Meeting},
@@ -51,6 +53,8 @@
   title = {Fundamental Algorithms, reprint},
   pages = {21--40},
   crossref = {knuthmv},
+  related = {knuthvol},
+  relatedtype = {reprintof},
   year = 1997
 }
 
