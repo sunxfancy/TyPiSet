@@ -427,6 +427,7 @@ def convert_inline(text: str, macros: dict[str, str]) -> str:
     text = text.replace("``", '"').replace("''", '"')
     text = text.replace("---", "—").replace("--", "–")
     text = text.replace("~", " ")
+    text = re.sub(r"\\space\b", " ", text)
     text = text.replace("\\LaTeX", "LaTeX").replace("\\TeX", "TeX")
     text = text.replace("\\textcopyright", "(c)").replace("\\protect", "")
     text = text.replace("\\discretionary{}{.}{.}", ".")
@@ -624,7 +625,7 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
     )
     body = body.replace("\\toprule", "").replace("\\midrule", "").replace("\\bottomrule", "")
     body = body.replace("\\hline", "")
-    body = re.sub(r"\\(?:centering|small|footnotesize)", "", body)
+    body = re.sub(r"\\(?:centering|small|footnotesize|ul\b)", "", body)
     body = re.sub(r"\\Xhline\{[^{}]*\}|\\rowcolor(?:\[[^\]]*\])?\{[^{}]*\}", "", body)
     rows = []
     for raw in re.split(r"\\\\", body):
@@ -877,6 +878,51 @@ def extract_references(text: str) -> tuple[str, list[str]]:
     return body, refs
 
 
+def convert_algorithmic(block: str, macros: dict[str, str]) -> str:
+    """Lower a line-oriented algorithmic float to the algorithms package."""
+    body = re.search(r"\\begin\{algorithmic\}(?:\[\d+\])?(.*?)\\end\{algorithmic\}",
+                     block, re.S)
+    if not body:
+        return convert_prose(block, macros)
+    caption = re.search(r"\\caption\s*(?:\[[^]]*\])?\s*\{", block)
+    title = take_group(block, caption.end() - 1)[0] if caption else "Algorithm"
+    label = re.search(r"\\label\{([^{}]+)\}", block)
+    anchor = " #" + sanitize_id(label[1]) if label else ""
+    lines = [f"@algorithm{anchor} {convert_inline(' '.join(title.split()), macros)}"]
+    lines.append("  comments: inline")
+    opening = {"if", "for", "forall", "while", "repeat", "loop"}
+    branches = {"else", "elsif", "elseif"}
+    fields = {"require": "in:", "ensure": "out:", "state": "", "statex": ""}
+    depth = 0
+    for raw in body[1].splitlines():
+        if not raw.strip():
+            continue
+        match = re.match(r"\s*\\([a-zA-Z]+)\b(.*)", raw)
+        if not match:
+            value = convert_inline(raw.strip(), macros)
+            if len(lines) > 2:
+                lines[-1] += " " + value
+            else:
+                lines.append("  " + value)
+            continue
+        command, value = match[1].lower(), match[2].strip()
+        closing = command.startswith("end") or command == "until"
+        if closing or command in branches:
+            depth = max(depth - 1, 0)
+        value = replace_cmd(value, "Comment", 1, lambda opt, args: " // " + args[0])
+        value = re.sub(r"\\Return\b", "return", value)
+        text = convert_inline(value, macros).replace("<b>", "").replace("</b>", "")
+        keyword = fields.get(command, command)
+        step = (keyword + " " + text).strip()
+        if step:
+            lines.append("  " * (depth + 1) + step)
+        if command in opening or command in branches:
+            depth += 1
+    if len(lines) == 2:
+        return convert_prose(block, macros)
+    return "\n".join(lines) + "\n"
+
+
 def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested: bool = False) -> str:
     text = expand_macros(text, macros)
     notes, references = [], []
@@ -888,7 +934,7 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
     parts: list[tuple[str, str]] = []
     pos = 0
     env = re.compile(
-        r"\\begin\{(figure\*?|table\*?|itemize|enumerate|equation\*?|align\*?|gather\*?|verbatim|lstlisting|tcolorbox|quote|displaymath)\}"
+        r"\\begin\{(algorithm\*?|figure\*?|table\*?|itemize|enumerate|equation\*?|align\*?|gather\*?|verbatim|lstlisting|tcolorbox|quote|displaymath)\}"
     )
     fig_i = 0
     while True:
@@ -911,6 +957,8 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
     for kind, chunk in parts:
         if kind == "text":
             out.append(convert_prose(chunk, macros))
+        elif kind.startswith("algorithm"):
+            out.append(convert_algorithmic(chunk, macros))
         elif kind.startswith("figure") and figs is not None:
             fig_i += 1
             out.append(convert_figure(chunk, macros, figs, kind.endswith("*"), fig_i))
@@ -1054,6 +1102,7 @@ def write_acm() -> None:
         "Our project code and data are available at https://github.com/brave-experiments/AgentStop."
     )
     md = f"""@import figures
+@import algorithms
 @import align
 @import tables
 @import listings
@@ -1164,6 +1213,7 @@ def write_ieee() -> None:
     for name, aff, email in authors:
         bylines.append(f"@author {name}\n@affiliation {aff}\n@affiliation {email}")
     md = f"""@import figures
+@import algorithms
 @import align
 @import tables
 @article

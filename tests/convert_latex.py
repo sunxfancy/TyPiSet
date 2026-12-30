@@ -131,6 +131,37 @@ with tempfile.TemporaryDirectory() as directory:
     assert (root / "clean.bib").read_text(encoding="utf8") == bib.read_text(encoding="utf8")
 
     source, book, pdf = root / "paper.md", root / "paper.typs", root / "paper.pdf"
+    algorithm = convert_body(r"""
+\begin{algorithm}[t]
+\renewcommand{\algorithmicrequire}{\textbf{Input:}}
+\caption{Search}\label{alg:test}
+\begin{algorithmic}[1]
+\Require Sorted array
+\Ensure First index
+\While{$x < y$}
+  \State // compare
+  \If{$x = 0$}
+    \State \Return $x$ \Comment{found}
+  \Else
+    \State advance
+  \EndIf
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+""", {}, None)
+    assert "@algorithm #alg-test Search" in algorithm
+    assert "    // compare\n    if $x = 0$" in algorithm
+    assert "      return $x$ // found" in algorithm
+    assert "    else\n      advance\n    endif\n  endwhile" in algorithm
+    assert "renewcommand" not in algorithm
+    source.write_text("@import algorithms\n@article\n# Search\n\n" + algorithm +
+                      "\n@algorithm More\n  step // separate\n", encoding="utf8")
+    subprocess.run([sys.argv[1], "build", source, book], check=True)
+    subprocess.run([sys.argv[1], "export", book, pdf, "--target", "595x842", "--format", "pdf"], check=True)
+    with pymupdf.open(pdf) as doc:
+        text = " ".join(" ".join(page.get_text() for page in doc).split())
+        assert "// compare" in text and "// found" in text and "Remark. separate" in text, text
+
     source.write_text("@import tables\n@article\n# Tables\n\n" + table + "\n" + wide, encoding="utf8")
     subprocess.run([sys.argv[1], "build", source, book], check=True)
     source.write_text("@import align\n@article\n# Nested\nSee " + r"\eqref{nested}" +
@@ -171,3 +202,8 @@ from papers.tools.convert_latex import extract_footnotes
 
 summary, definitions = extract_footnotes(r"Abstract.\footnote{Code.}", {}, prefix="summary")
 assert summary == "Abstract.[^summary1]" and definitions == [("summary1", "Code.")]
+
+assert convert_inline(r"Name\space Value", {}) == "Name Value"
+assert convert_inline(r"$\space$ tail", {}) == r"$\space$ tail"
+assert r"\ul" not in convert_table(
+    r"\begin{tabular}{cc}A & B\\X & {\ul 42}\\\end{tabular}", {}, False)

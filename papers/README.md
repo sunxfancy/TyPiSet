@@ -100,3 +100,13 @@ the abstract. It returns the marked text and a list of (identifier, text)
 pairs. Emit the marked text as `@abstract` and append each definition as
 `[^identifier]: text`. Separate prefixes keep these identifiers distinct
 from body notes. The compiler numbers the notes in order of first use.
+
+### Converting algorithmic floats
+
+For a LaTeX `algorithm` float containing a line-oriented `algorithmic`
+environment, include `@import algorithms` in the generated article.
+The converter maps requirements, outputs, steps, nested loops and branches
+to the package syntax. It emits `comments: inline` so a trailing comment
+stays on the same step and a comment-only statement retains a step number.
+The option is local to that algorithm. Other algorithms still use separate
+remarks by default. Review custom macros and unnumbered steps manually.

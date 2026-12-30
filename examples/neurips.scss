@@ -21,7 +21,8 @@ author { typiset-author-columns: 2; }
   h1 { typiset-rule-above: 4pt; typiset-rule-above-gap: 13pt;
        typiset-rule-below: 1pt; typiset-rule-below-gap: 15pt; }
 }
-h4, h5, h6 { typiset-run-in: auto; font-style: italic; }
+h4 { font-size: 10pt; font-weight: bold; margin-top: 8pt; margin-bottom: 4pt; }
+h5, h6 { typiset-run-in: auto; font-weight: bold; }
 section > p + p, subsection > p + p { margin-top: 5.5pt; }
 
 section#acknowledgments > h2 { typiset-numbering: none; }
@@ -35,3 +36,14 @@ ol > li, ul > li {
 }
 
 ul > li { margin-left: 12pt; text-indent: 9pt hanging; }
+
+// Repeated displays already include vertical padding in their math boxes.
+equation + p + equation { margin-top: 0; }
+equation + p + equation + p { margin-top: 0; margin-bottom: 0; }
+
+algorithm > heading, algorithm > p, algorithm > step {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+algorithm > heading { font-size: 10pt; line-height: 11pt; }
+algorithm > p, algorithm > step { font-size: 8pt; line-height: 9pt; }
