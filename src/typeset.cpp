@@ -844,14 +844,17 @@ block_boxes(const Block& b, int width, int base, int capacity, bool last, const 
         }
             const int fill = extra_of(b.appearance, 40, -1);
         const int mask = extra_of(b.appearance, 63, -1);
-        if (fill >= 0 && fill != mask && row.height > 0) {
+        // A mask drops the fill when the colours match. A different mask colour
+        // replaces the band so the original fill is no longer painted.
+        const int painted = mask >= 0 && fill >= 0 && fill != mask ? mask : fill;
+        if (painted >= 0 && fill != mask && row.height > 0) {
             Line box{0, 0, b.appearance.size ? b.appearance.size : 10, "", Face::roman};
-            box.color = fill;
+            box.color = painted;
             std::ostringstream paint;
             paint.imbue(std::locale::classic());
             paint << std::fixed << std::setprecision(3)
-                  << ((fill >> 16) & 255) / 255.0 << ' ' << ((fill >> 8) & 255) / 255.0 << ' '
-                  << (fill & 255) / 255.0 << " rg 0 " << -row.height << ' ' << width << ' '
+                  << ((painted >> 16) & 255) / 255.0 << ' ' << ((painted >> 8) & 255) / 255.0 << ' '
+                  << (painted & 255) / 255.0 << " rg 0 " << -row.height << ' ' << width << ' '
                   << row.height << " re f";
             box.runs.push_back({0, 1, paint.str()});
             const int opacity = extra_of(b.appearance, 53, 100);

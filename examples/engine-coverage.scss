@@ -35,3 +35,5 @@ p.cmyk { color: cmyk(1, 0, 0, 0); background-color: cmyk(0, 0, 0, 0.08); }
 p.gray { color: gray(0.25); background-color: gray(0.9); }
 p.hsb { color: hsb(0.66, 0.8, 0.7); background-color: hsb(0.66, 0.15, 1); }
 p.mask { color: #1a5276; background-color: #3366cc; typiset-mask: #3366cc; }
+p.mix { color: red!40!blue; background-color: mix(yellow, white, 40); }
+p.shade { color: green!60; background-color: blue!25; }

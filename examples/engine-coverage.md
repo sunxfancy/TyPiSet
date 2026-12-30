@@ -16,9 +16,9 @@ Siehe [#claim].
 
 <p lang="fr">aujourd'hui <<bonjour>> : oui!</p>
 
-Efficient office WAVE To
+<p class="mix">Efficient office WAVE To</p>
 
-A tinted paragraph with $\color{red}{E=mc^2}$ inline math.
+<p class="shade">A tinted paragraph with $\color{red}{E=mc^2}$ inline math.</p>
 
 | Shared | Other |
 | --- | --- |
