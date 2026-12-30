@@ -252,7 +252,8 @@ std::string pdf(const Layout& doc) {
             auto anchor = line.runs.begin();
             if (line.bidi && !line.runs.empty()) {
                 auto candidate = std::find_if(anchor, line.runs.end(), [&](const Run& r) {
-                    return r.scale == 0 && !r.content.empty() && !line.text.ends_with(r.content);
+                    return r.scale == 0 && r.content.find_first_not_of(" ") != std::string::npos &&
+                           !line.text.ends_with(r.content);
                 });
                 if (candidate != line.runs.end()) {
                     anchor = candidate;

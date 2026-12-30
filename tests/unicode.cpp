@@ -55,6 +55,13 @@ TEST_CASE("preserve logical clusters and read visual order per line") {
                                       dir / "NotoSansDevanagari.ttf"},
                                      {dir / "NotoSerif.ttf"})));
     };
+    auto mixed = make("\u05e9\u05dc\u05d5\u05dd $x^2$ \u05d5 $y+1$\n\n"
+                      "\u0645\u0631\u062d\u0628\u0627 $a+b$ \u0648 $c-d$");
+    auto math = layout(mixed, {260, 400});
+    CHECK(math.pages.at(0).at(0).text == "\u05e9\u05dc\u05d5\u05dd x^2 \u05d5 y+1");
+    CHECK(math.pages.at(0).at(1).text == "\u0645\u0631\u062d\u0628\u0627 a+b \u0648 c-d");
+    CHECK(pdf(math).find("0078005E0032002005D500200079002B0031") != std::string::npos);
+    CHECK(pdf(math).find("0061002B00620020064800200063002D0064") != std::string::npos);
     auto doc = make("# Title\n\noffice\n\nשלום 123\n\nلَا\n\nकि\n\nA \u2067אב\u2069 B");
     auto result = layout(doc, {260, 400});
     auto& lines = result.pages.at(0);

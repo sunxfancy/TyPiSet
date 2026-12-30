@@ -193,3 +193,21 @@ with tempfile.TemporaryDirectory() as tmp:
                             expected = doc[0].get_pixmap().digest
                         else:
                             assert doc[0].get_pixmap().digest == expected
+
+    book = Path(tmp) / "bidi.typs"
+    subprocess.run([cli, "build", examples / "bidi-math.md", book,
+                    "--font", fonts / "NotoSerif.ttf", "--font", fonts / "NotoSansHebrew.ttf",
+                    "--font", fonts / "NotoSansArabic.ttf"], check=True)
+    for target in ("612x792", "280x540"):
+        for options in ([], ["--page", "1"]):
+            subprocess.run([cli, "export", book, pdf, "--target", target,
+                            "--format", "pdf", *options], check=True)
+            with fitz.open(pdf) as doc:
+                text = " ".join(doc[0].get_text().split())
+                assert "שלום x^2 ו y+1" in text, text
+                assert "مرحبا a+b و c-d" in text, text
+                assert "Compare שלום u_1 with مرحبا v_2" in text, text
+                if not options:
+                    expected = doc[0].get_pixmap().digest
+                else:
+                    assert doc[0].get_pixmap().digest == expected

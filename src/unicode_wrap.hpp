@@ -499,13 +499,20 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         Line line{inset, 0, size, {}, face};
         line.text.reserve(offset(end) - offset(start));
+        // ActualText replaces a bidi line as a whole. Expand formula slots in
+        // logical order before the visual pass reorders runs for painting.
+        line.bidi = std::any_of(units.begin() + start, units.begin() + end, [](const auto& unit) {
+            return unit.level % 2 != 0;
+        });
         int up = size;
         int down = line_height(b.appearance, size, size + (size + 3) / 4, rows.size()) - size;
         double x = 0;
         size_t active = b.links.size();
         for (size_t i = start; i < end; ++i) {
             if (!hidden(i)) {
-                if (units[i].cp == 0xad) {
+                if (line.bidi && units[i].font < 0) {
+                    line.text += b.formulas.at(-1 - units[i].font).tex;
+                } else if (units[i].cp == 0xad) {
                     line.text += '-';
                 } else {
                     line.text.append(b.text, offset(i), offset(i + 1) - offset(i));
@@ -514,9 +521,6 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         for (size_t i : cjk::visual(units, start, end)) {
             const auto& u = units[i];
-            if (u.level % 2) {
-                line.bidi = true;
-            }
             if (hidden(i)) {
                 continue;
             }
