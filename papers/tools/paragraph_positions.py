@@ -1,0 +1,115 @@
+"""Compare body paragraph starts from expanded LaTeX against two PDF directories.
+
+Input .tex files contain the document body with comments and inputs resolved.
+Each PDF shares the source stem. Output includes unresolved rows for review.
+"""
+import argparse
+import csv
+import difflib
+import re
+import unicodedata
+from collections import defaultdict
+from pathlib import Path
+
+import pymupdf
+
+
+def letters(text):
+    return re.sub('[^a-z]', '', unicodedata.normalize('NFKC', text).lower())
+
+
+def paragraphs(body):
+    body = body.split(r'\maketitle', 1)[-1]
+    body = re.sub(r'\\section\*?\{(?:References|Bibliography)\}.*?'
+                  r'(?=\\appendix\b|\\section\b|\Z)', '', body, flags=re.S | re.I)
+    body = re.sub(r'\\begin\{(frontmatter|keywords?|figure\*?|table\*?|algorithm\*?|abstract|IEEEkeywords|'
+                  r'thebibliography|verbatim|lstlisting|tikzpicture|tabular\*?)\}.*?'
+                  r'\\end\{\1\}', '\n', body, flags=re.S)
+    # Preserve explicit blank lines before removing inline commands or displays.
+    body = re.sub(r'\n[ \t]*\n', r'\n\n', body)
+    body = re.sub(r'(?<!\n)\n(?!\n)', ' ', body)
+    body = re.sub(r'\\(?:label|bibliography|bibliographystyle|input|include|vspace|'
+                  r'footnotetext|footnote|(?:[cp]?[Cc]ite|ref|eqref)\w*)\*?(?:\[[^]]*\])*'
+                  r'\{(?:[^{}]|\{[^{}]*\})*\}', ' ', body)
+    body = re.sub(r'\\(?:chapter|(?:sub)*section|(?:sub)?paragraph)\*?'
+                  r'(?:\[[^]]*\])?\{(?:[^{}]|\{[^{}]*\})*\}', '\n\n', body)
+    body = re.sub(r'\\begin\{(equation\*?|align\*?|gather\*?|multline\*?|displaymath)'
+                  r'\}.*?\\end\{\1\}|\\\[.*?\\\]|\$\$.*?\$\$', ' ', body, flags=re.S)
+    body = re.sub(r'\\(?:begin|end)\{[^{}]*\}(?:\[[^]]*\])?|\\(?:par|item)\b',
+                  '\n\n', body)
+    for part in re.split(r'\n\s*\n', body):
+        part = re.sub(r'\$[^$]*\$|\\\(.*?\\\)', ' ', part, flags=re.S)
+        part = re.sub(r'\\[a-zA-Z]+\*?|[{}]', '', part)
+        if re.search('[a-zA-Z]{2}', part):
+            yield ' '.join(part.split())
+
+
+def index(path):
+    lines = []
+    with pymupdf.open(path) as doc:
+        for page in doc:
+            for block in page.get_text('dict', flags=0)['blocks']:
+                for line in block.get('lines', []):
+                    spans = line['spans']
+                    text = letters(''.join(s['text'] for s in spans))
+                    if text and line['dir'] == (1, 0):
+                        x, y = spans[0]['origin']
+                        lines.append((text, (page.number + 1, x >= page.rect.width / 2, x, y)))
+    lookup = defaultdict(list)
+    for i, (_, pos) in enumerate(lines):
+        prefix = ''.join(s for s, _ in lines[i:i + 6])[:80]
+        lookup[prefix[:4]].append((prefix, pos))
+    return lookup
+
+
+def locate(lookup, paragraph):
+    key = letters(paragraph)[:60]
+    if len(key) < 8:
+        return None
+    scores = []
+    for text, pos in lookup[key[:4]]:
+        # Citations and formula glyphs can insert letters into a PDF prefix.
+        blocks = difflib.SequenceMatcher(None, key, text).get_matching_blocks()
+        end = max((b + n for _, b, n in blocks if n), default=0)
+        score = max(sum(n for _, _, n in blocks) / max(len(key), 0.8 * end),
+                    difflib.SequenceMatcher(None, key, text[:len(key)]).ratio())
+        if score >= .75:
+            scores.append((score, pos))
+    scores.sort(reverse=True)
+    if not scores or len(scores) > 1 and scores[0][0] - scores[1][0] < .05:
+        return None
+    return scores[0][1]
+
+
+def agrees(a, b):
+    return bool(a and b and a[:2] == b[:2] and
+                abs(a[2] - b[2]) <= 12 and abs(a[3] - b[3]) <= 12)
+
+
+def compare(source, original, rendered, writer):
+    indexes = [index(folder / (source.stem + '.pdf')) for folder in (original, rendered)]
+    used = [set(), set()]
+    total = matched = passed = 0
+    for text in paragraphs(source.read_text()):
+        total += 1
+        pair = []
+        for lookup, seen in zip(indexes, used):
+            pos = locate(lookup, text)
+            pair.append(None if pos in seen else pos)
+            seen.add(pos)
+        matched += all(pair)
+        passed += agrees(*pair)
+        writer.writerow([source.stem, total, agrees(*pair), *pair, text[:100]])
+    print(source.stem, passed, '/', total, 'located', matched, flush=True)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    for arg in ('sources', 'original', 'rendered', 'report'):
+        parser.add_argument(arg, type=Path)
+    args = parser.parse_args()
+    with args.report.open('w', newline='') as file:
+        writer = csv.writer(file)
+        writer.writerow(['paper', 'paragraph', 'aligned', 'reference', 'render', 'start'])
+        for source in sorted(args.sources.glob('*.tex')):
+            compare(source, args.original, args.rendered, writer)

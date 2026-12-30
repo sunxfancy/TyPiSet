@@ -67,3 +67,21 @@ python papers/tools/layout_compare.py originals rendered comparison.html
 作者与单位的 LaTeX 命令映射在 [bylines.json](tools/bylines.json) 中。新增映射时，`name` 指定姓名命令，`details` 指定单位命令，`contact` 可指定联系信息命令。支持用 `parts` 提取嵌套字段、用 `keys` 去掉键值式单位的字段名、用 `separators` 分隔同一命令中的多位作者。转换器负责保留分组和顺序，字形、栏数和标签由 [SCSS 版式](../examples/CONFERENCE.zh-CN.md#用通用属性组合论文版式) 控制。
 
 正文对照时，应按原稿字族选择字体。后续复测在 Computer Modern 稿件中使用 Latin Modern，在 Times 稿件中对比 Nimbus Roman 和 Liberation Serif。可用 `text-wrap: pretty` 配合 `text-align: justify`，让嵌入字体的西文段落在词间距和断词之间选择换行点。公式的实际高度超过行框时仍会增加行距。
+
+### Paragraph start diagnostics
+
+With PyMuPDF installed, run
+`python papers/tools/paragraph_positions.py bodies reference rendered positions.csv`.
+Give each expanded LaTeX body and its two PDFs the same filename stem. Resolve
+inputs, comments and conditionals before extracting the document body.
+Run `python papers/tools/test_paragraph_positions.py` for the matcher tests.
+
+The denominator comes from the source, including unresolved starts. The tool
+compares normalized English prefixes against PDF lines without using position
+to choose a match. It rejects ambiguous or reused starts. A pass requires the
+same page and horizontal half (a column proxy for these one- and two-column
+papers), with both the first span's x and baseline y within 12 PDF points.
+The CSV records page, right-half flag, x and y for each match. Review the
+source boundaries and ambiguous lines before using this diagnostic for signoff.
+Macros, run-in headings, mathematical text and fragmented PDF spans can
+prevent matches or produce false starts.
