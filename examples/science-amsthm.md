@@ -70,6 +70,12 @@ Lemmas use an independent counter. Theorems keep the shared theorem counter. Num
 @propositionstar [Heuristic]
   A starred proposition has no number.
 
+@theoremname lemma Lemma
+@lemma #named Named lemma
+  A declared name prints Lemma instead of the default label.
+
+@theoremname lemma Lemma
+
 ## Styles
 Plain style uses an emphasised body. Definition style uses upright text. Remark style uses an italic heading and upright body.
 

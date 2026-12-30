@@ -118,6 +118,11 @@ int main() {
         check_contains("@import units\n@qty 500 mL", "mathrm");
         check_contains("@import chemistry\n@ce NO3^-", "mathrm");
         check_contains("@proof [Sketch]\n  qed: here\n  Short.", "Sketch");
+        check_contains("@import align\n$$\n\\lim_{x \\to 0}\n$$", "lim");
+        check_contains("@import units\n@qty 10 uF", "mathrm");
+        check_contains("@import units\n@unit \\farad", "mathrm");
+        check_contains("@import chemistry\n@ce NH4^+", "+");
+        check_contains("@theoremname lemma Result\n@lemma\n  L.", "Lemma");
         check_contains("@import chemistry\n@ce ^{235}U", "235");
         check_contains("@import units\n@measure\n  4.2 V (rms)", "rms");
         check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");

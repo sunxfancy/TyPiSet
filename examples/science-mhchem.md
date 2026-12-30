@@ -15,6 +15,8 @@ A balanced ionic equation, a formula, a charge, a mass number and aggregation st
 @ce MnO4^-
 @ce NO3^-
 @ce PO4^3-
+@ce NH4^+
+@ce SO4^2-
 @ce ^{235}U
 @ce ^{18}O
 @ce H2O2

@@ -166,6 +166,10 @@ $$
 \prod_{k=1}^{n} a_k
 $$
 
+$$
+\lim_{x \to 0} \frac{\sin x}{x} = 1
+$$
+
 ## Commutative diagrams
 A labelled square uses horizontal arrows and dashed vertical arrows.
 

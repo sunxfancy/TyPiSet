@@ -48,6 +48,9 @@ Literal products, named macros, prefixes and a declared unit.
 @unit \newton
 @unit \pascal
 @unit \litre
+@unit \farad
+@unit \henry
+@unit \tesla
 @unit \square\metre
 @unit \celsius
 @unit angstrom
@@ -68,6 +71,8 @@ Literal products, named macros, prefixes and a declared unit.
 @qty 1.0 eV
 @qty 101 kPa
 @qty 500 mL
+@qty 10 uF
+@qty 5.0 T
 @complexnum 3+4i ohm
 
 ## Quantities and uncertainty

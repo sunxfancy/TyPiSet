@@ -120,6 +120,8 @@ French keywords and a custom halt word are bold. Step text can include math.
     return $n$
   endif
 
+Algorithm 8 dispatches each item in a foreach loop.
+
 @algorithm Nested dispatch
   foreach item in items
     switch kind
