@@ -481,6 +481,8 @@ JavaScript 解析器可调用 `readTableGroups(id)` 获取与数据列一一对�
 python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifItalic.ttf build/portable --reader build-reader/typiset
 ```
 
+每页都必须有可见文字。安装 `pikepdf` 和 `pypdfium2` 后，在命令末尾加上 `--strict-pdf` 即可检查 PDF 结构警告和异常控制字符。PDFium 还会逐页比较索引单页与整篇对应页面的提取文本和渲染像素。
+
 省略 `--reader` 时使用编译器程序导出。使用 Visual Studio 构建时，请在路径中补上配置目录和 `typiset.exe` 文件名。
 
 ### 从 PDF 复制数学公式

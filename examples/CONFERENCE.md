@@ -481,6 +481,8 @@ Run the optional check below from the repository root with Python and PyMuPDF in
 python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifItalic.ttf build/portable --reader build-reader/typiset
 ```
 
+Every page must contain visible text. Install `pikepdf` and `pypdfium2` and append `--strict-pdf` to reject structural warnings and unexpected control characters. PDFium then compares extracted text and rendered pixels for every indexed page against its counterpart in the full document.
+
 Omit `--reader` to use the compiler executable for export. On Visual Studio builds use the configuration directory and `typiset.exe`.
 
 ### Copying math from PDF
