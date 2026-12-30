@@ -158,6 +158,14 @@ $$
 \sum_{\substack{i \in S \\ j < n}} a_{ij}
 $$
 
+$$
+\int_0^1 x^2\,dx = \frac{1}{3}
+$$
+
+$$
+\prod_{k=1}^{n} a_k
+$$
+
 ## Commutative diagrams
 A labelled square uses horizontal arrows and dashed vertical arrows.
 

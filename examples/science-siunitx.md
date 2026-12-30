@@ -46,6 +46,8 @@ Literal products, named macros, prefixes and a declared unit.
 @unit \kilo\gram\per\second
 @unit \joule
 @unit \newton
+@unit \pascal
+@unit \litre
 @unit \square\metre
 @unit \celsius
 @unit angstrom
@@ -63,6 +65,9 @@ Literal products, named macros, prefixes and a declared unit.
 @qty 2.5 angstrom
 @qty 3.3 MHz
 @qty 1.5 kJ
+@qty 1.0 eV
+@qty 101 kPa
+@qty 500 mL
 @complexnum 3+4i ohm
 
 ## Quantities and uncertainty

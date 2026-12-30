@@ -13,6 +13,8 @@ A balanced ionic equation, a formula, a charge, a mass number and aggregation st
 @ce H2O
 @ce CrO4^2-
 @ce MnO4^-
+@ce NO3^-
+@ce PO4^3-
 @ce ^{235}U
 @ce ^{18}O
 @ce H2O2

@@ -113,6 +113,11 @@ int main() {
         check_contains("@import chemistry\n@ce ^{18}O", "18");
         check_contains("@lemmastar [Aux]\n  L.", "Lemma");
         check_contains("@propositionstar [H]\n  P.", "Proposition");
+        check_contains("@import align\n$$\n\\int_0^1 x^2\\,dx\n$$", "int");
+        check_contains("@import units\n@qty 1.0 eV", "mathrm");
+        check_contains("@import units\n@qty 500 mL", "mathrm");
+        check_contains("@import chemistry\n@ce NO3^-", "mathrm");
+        check_contains("@proof [Sketch]\n  qed: here\n  Short.", "Sketch");
         check_contains("@import chemistry\n@ce ^{235}U", "235");
         check_contains("@import units\n@measure\n  4.2 V (rms)", "rms");
         check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");

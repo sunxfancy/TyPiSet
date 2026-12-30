@@ -97,6 +97,10 @@ A proof can keep the default heading or replace it. The end mark can sit on the 
 @proof
   The default heading is Proof, and the end mark follows the last sentence.
 
+@proof [Sketch]
+  qed: here
+  A note in brackets replaces the default Proof heading.
+
 @proof !Proof of the Main Theorem
   qed: here
   The custom heading replaces Proof, and the end mark sits on this line.
