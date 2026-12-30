@@ -16,6 +16,8 @@ abstract > field-label { font-size: 12pt; font-weight: bold; text-align: center;
 author { typiset-author-columns: 2; }
 @media (min-width: 540pt) {
   figure, panels, table { float: top; }
+  figure[id^="here-"], panels[id^="here-"] { float: none; }
+  table { table-row-padding: 1pt; }
   h1 { typiset-rule-above: 4pt; typiset-rule-above-gap: 13pt;
        typiset-rule-below: 1pt; typiset-rule-below-gap: 15pt; }
 }

@@ -69,7 +69,14 @@ def locate(lookup, paragraph):
     scores = []
     for text, pos in lookup[key[:4]]:
         # Citations and formula glyphs can insert letters into a PDF prefix.
+        # A heading can repeat the first word of the following paragraph.
+        # Do not let a match starting on the next line tie an exact prefix.
+        if text.startswith(key):
+            scores.append((1.0, pos))
+            continue
         blocks = difflib.SequenceMatcher(None, key, text).get_matching_blocks()
+        if blocks[0].b and text[blocks[0].b:].startswith(key):
+            continue
         end = max((b + n for _, b, n in blocks if n), default=0)
         score = max(sum(n for _, _, n in blocks) / max(len(key), 0.8 * end),
                     difflib.SequenceMatcher(None, key, text[:len(key)]).ratio())

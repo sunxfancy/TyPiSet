@@ -12,7 +12,7 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from papers.tools.convert_latex import (
-    Figures, convert_body, convert_inline, expand_macros, flatten_inputs, sanitize_id, sanitize_bib, take_optional,
+    Figures, fixed_grid, convert_body, convert_inline, expand_macros, flatten_inputs, sanitize_id, sanitize_bib, take_optional,
 )
 
 
@@ -83,6 +83,14 @@ c &= 3 \label{eq:last}
 Before \[d=4\label{eq:display}\] after \emph{math}.
 """, macros, None)
 assert r"\frac{a}{b}" in body and "<i>math</i>" in body
+panel = Image.new("RGB", (100, 50))
+row = r"\subfloat{\includegraphics[width=1in]{a}} \subfloat{\includegraphics[width=36bp]{b}}"
+grid, width = fixed_grid(row + "\n\n" + row, [panel] * 4)
+assert width == "113.00bp" and grid.size == (339, 249)
+assert fixed_grid(row, [panel] * 2) is None
+assert fixed_grid(row + "\n\n" + row, [panel] * 3) is None
+assert fixed_grid(row + "\n\n" + row.replace("36bp", r"\linewidth"), [panel] * 4) is None
+
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     figures = Figures(root, root / "figures")
@@ -93,6 +101,14 @@ with tempfile.TemporaryDirectory() as directory:
     assert figures.resolve("figures/GRID.png") == root / saved
     (root / "part.tex").write_text("first\nsecond", encoding="utf8")
     assert "second" not in flatten_inputs(r"% \input{part}", root)
+    for placement, prefix in [("h", "here-"), ("h!", "here-"), ("!h", "here-"),
+                              ("htbp", ""), ("t", "")]:
+        inline = convert_body(r"See \ref{plot}." + "\n\n" +
+                              r"\begin{figure}[" + placement + r"]\includegraphics{grid.png}"
+                              r"\caption{Chart}\label{plot}\end{figure}", {},
+                              Figures(root / "figures", root / "plots"))
+        assert f"@figure #{prefix}plot " in inline and f"[#{prefix}plot]" in inline
+
     panels = convert_body(r"""\begin{figure}
 \begin{subfigure}\includegraphics{grid.png}\caption{A}\label{fig:left}\end{subfigure}
 \begin{subfigure}\includegraphics{grid.png}\caption{B}\label{fig:right}\end{subfigure}

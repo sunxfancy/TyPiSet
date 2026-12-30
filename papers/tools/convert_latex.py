@@ -675,6 +675,49 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
     return "\n\n".join(panels) + "\n"
 
 
+def fixed_grid(block: str, images: list[Image.Image]):
+    """Keep physical widths in rows of subfloats separated by paragraph breaks."""
+    if not re.search(r"\\subfloat\s*\{", block):
+        return None
+    pattern = re.compile(r"\\includegraphics\[\s*width\s*=\s*(\d+(?:\.\d+)?)"
+                         r"(mm|cm|in|bp|pt)\s*\]")
+    units = {"mm": 72 / 25.4, "cm": 72 / 2.54, "in": 72, "bp": 1, "pt": 72 / 72.27}
+    rows = []
+    for part in re.split(r"\n\s*\n", block):
+        widths = [float(value) * units[unit] for value, unit in pattern.findall(part)]
+        if widths:
+            rows.append(widths)
+    if len(rows) < 2 or sum(map(len, rows)) != len(images):
+        return None
+    # Leave interword space between panels and a baseline between rows.
+    gap = 5
+    width = max(sum(row) + gap * (len(row) - 1) for row in rows)
+    if not 1 <= width <= 9999:
+        return None
+    layout = []
+    y = 0
+    source = iter(images)
+    for row in rows:
+        x = (width - sum(row) - gap * (len(row) - 1)) / 2
+        height = 0
+        for w in row:
+            image = next(source)
+            h = w * image.height / image.width
+            height = max(height, h)
+            layout.append((image, x, y, w, h))
+            x += w + gap
+        y += height + 11
+    height = y - 11
+    if not 1 <= height <= 9999:
+        return None
+    scale = min(3, (4_000_000 / (width * height)) ** .5)
+    canvas = Image.new("RGB", (round(width * scale), round(height * scale)), "white")
+    for image, x, y, w, h in layout:
+        size = max(1, round(w * scale)), max(1, round(h * scale))
+        canvas.paste(image.resize(size, Image.Resampling.LANCZOS), (round(x * scale), round(y * scale)))
+    return canvas, f"{width:.2f}bp"
+
+
 def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool, index: int) -> str:
     cap = ""
     for m in re.finditer(r"\\caption\{", block):
@@ -700,6 +743,9 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
         images.append(figs.raster(spec))
         captions.append(convert_inline(sub, macros) if sub else "")
     prefix = "wide-" if wide and not lab.startswith("wide-") else ""
+    # An h-only placement requests source order even in a top-float style.
+    if re.match(r"\\begin\{figure\}\s*\[\s*!?h!?\s*\]", block) and not wide:
+        prefix = "here-"
     fid = prefix + lab
     if 2 <= len(images) <= 4 and all(captions):
         lines = [f"@panels #{fid} {cap}"]
@@ -711,7 +757,12 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
             pid = sanitize_id(label[1] if label and sanitize_id(label[1]) != fid else f"{lab}-{chr(97+i)}")
             lines.append(f"  {path} | #{pid} {sub or ('Panel ' + chr(65+i))}")
         return "\n".join(lines) + "\n" + after
-    if len(images) == 1:
+    width = "100%"
+    fixed = fixed_grid(block, images) if len(images) > 1 else None
+    if fixed:
+        grid, width = fixed
+        path = figs.save(grid, f"{fid}.png")
+    elif len(images) == 1:
         path = figs.save(images[0], f"{fid}.png")
     else:
         cols = 2 if len(images) <= 4 else 3
@@ -719,7 +770,7 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
             cols = 4
         path = figs.save(compose_grid(images, cols), f"{fid}.png")
         figs.notes.append(f"{fid}: composed {len(images)} source images into one figure")
-    return f"@figure #{fid} {cap}\n  {path} | width=100% | caption=bottom\n" + after
+    return f"@figure #{fid} {cap}\n  {path} | width={width} | caption=bottom\n" + after
 
 
 def convert_list(block: str, macros: dict[str, str], ordered: bool) -> str:
@@ -740,13 +791,15 @@ def convert_list(block: str, macros: dict[str, str], ordered: bool) -> str:
 
 
 def resolve_wide_refs(text: str) -> str:
-    # Wide floats have a prefixed ID even when the source label is unprefixed.
+    # Placement prefixes belong to the converted ID, not the source label.
     ids = set(re.findall(r"^@(?:figure|table|panels) #([\w.-]+)", text, re.M))
 
     def resolve(match):
         key = match[1]
-        if key not in ids and "wide-" + key in ids:
-            return "[#wide-" + key + "]"
+        if key not in ids:
+            for prefix in ("wide-", "here-"):
+                if prefix + key in ids:
+                    return "[#" + prefix + key + "]"
         return match[0]
 
     return re.sub(r"\[#([\w.-]+)\]", resolve, text)

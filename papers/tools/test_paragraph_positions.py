@@ -33,6 +33,7 @@ Additional prose."""
         lookup = {'this': [('thisparagraph', 1), ('thisparagraph', 2)]}
         self.assertIsNone(locate(lookup, 'This paragraph.'))
         lookup['this'].pop()
+        lookup['this'].append(('thisheadingthisparagraph', 3))
         self.assertEqual(locate(lookup, 'This paragraph.'), 1)
 
 
