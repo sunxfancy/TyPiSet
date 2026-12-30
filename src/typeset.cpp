@@ -607,11 +607,18 @@ std::vector<Box> wrap_bibliography_entry(Block reference, int width, int base, c
                                       std::min(int(end - start), link.end - int(start)),
                                       link.target});
             }
-            if (!first) {
-                part.appearance.inset += member_inset;
-                part.component.indent = 1;
+            const bool member = !first;
+            if (member) {
+                part.appearance.firstIndent = 0;
+                part.appearance.hangingIndent = 0;
             }
-            auto part_rows = wrap(part, width, base, fonts);
+            auto part_rows =
+                wrap(part, member ? std::max(1, width - member_inset) : width, base, fonts);
+            if (member) {
+                for (auto& row : part_rows) {
+                    row.line.x += member_inset;
+                }
+            }
             if (!rows.empty() && !part_rows.empty()) {
                 rows.back().gap = std::max(rows.back().gap, base / 3);
             }
@@ -680,7 +687,10 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     if (b.role != Role::figure) {
         int dx = std::min(width / 3, b.component.indent * base + b.appearance.inset);
         auto rows = [&] {
-            if (b.role == Role::reference && b.component.anchor.starts_with("bib:")) {
+            const bool bibliography_entry =
+                (b.role == Role::reference && b.component.anchor.starts_with("bib:")) ||
+                b.text.find(kBibParaSep) != std::string::npos;
+            if (bibliography_entry) {
                 return wrap_bibliography_entry(b, width - dx, base, fonts);
             }
             return wrap(b, width - dx, base, fonts);
