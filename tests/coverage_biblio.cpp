@@ -97,12 +97,14 @@ int main() try {
     expect(contains(first, "Knuth, Lamport"), "first citation keeps the full author list");
 
     auto alias = compile("@article\n@cite-style author-year\n@cite-alias knuth1984 LP\n# Coverage\n"
-                         "See [@knuth1984].",
+                         "See [@knuth1984]. Forced [!@knuth1984].",
                          "",
                          {},
                          {},
                          {bib});
     expect(contains(alias, "(LP, 1984)"), "citation alias");
+    expect(contains(alias, "Knuth, 1984") && !contains(alias, "LP, 1984"),
+           "forced bare citation keeps the real author name");
 
     auto authorOnly = compile("@article\n@cite-style author-year\n@cite-alias knuth1984 LP\n# Coverage\n"
                               "Author-only [@knuth1984 author].",
@@ -140,7 +142,8 @@ int main() try {
                          {},
                          {bib});
     expect(contains(types, "Chapter One") && contains(types, "ISBN 123") &&
-               contains(types, "Read first") && contains(types, "Spring"),
+               contains(types, "Read first") && contains(types, "author annotation: primary") &&
+               contains(types, "Spring"),
            "biblatex entry types, fields, dates and annotations");
 
     auto refs = compile("@article\n@crefname Theorem Claim\n# Coverage\n"

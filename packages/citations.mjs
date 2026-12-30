@@ -56,7 +56,7 @@ function capitaliseName(name, enabled) {
 
 function citeAuthors(record, key, locale, extra, narrative) {
   const alias = extra.alias || extra.aliases?.get(key);
-  if (alias && !extra.skipAlias) return alias;
+  if (alias && !extra.skipAlias && !extra.bare && !extra.capital) return alias;
   const full = extra.full || extra.fullFirst && !extra.seen?.has(key);
   if (full && narrative && record.people?.length) {
     const names = record.people.map(({given, family, suffix}) =>

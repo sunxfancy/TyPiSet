@@ -588,8 +588,7 @@ function identifying(r, chinese, editor, degree, words, thesisTypes) {
     case 'booklet':
       return [words.booklet, r.howpublished, loc, r.publisher].filter(Boolean).join(words.separator);
     case 'manual':
-      return [r.organization && r.organization !== r.author &&
-              (words.organization + ': ' + r.organization),
+      return [r.organization && (words.organization + ': ' + r.organization),
               r.version && words.version + r.version, loc, r.publisher, r.howpublished]
         .filter(Boolean).join(words.separator);
     case 'misc':
@@ -638,12 +637,22 @@ function relatedText(r, chinese, locale, words) {
   return lead + body + (r.relatedstring ? ' (' + r.relatedstring + ')' : '');
 }
 
+function dataAnnotationLabel(field, value) {
+  const base = field.replace(/\+an$/, '');
+  const name = base ? base.replace(/_/g, ' ') : 'data';
+  const role = /^(\d+)=(.+)$/.exec(String(value || '').trim());
+  const body = role ? role[2] : value;
+  return name + ' annotation: ' + body;
+}
+
 function annotationText(r, words) {
   const bits = [];
   if (r.annotation) bits.push(r.annotation);
   if (r.annotations) {
-    for (const [field, value] of Object.entries(r.annotations))
-      if (value) bits.push(field + '=' + value);
+    for (const [field, value] of Object.entries(r.annotations)) {
+      if (!value) continue;
+      bits.push(field.endsWith('+an') ? dataAnnotationLabel(field, value) : field + '=' + value);
+    }
   }
   return bits.length ? words.annotation + bits.join('; ') : '';
 }
