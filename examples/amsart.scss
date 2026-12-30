@@ -20,12 +20,15 @@ h4, h5, h6 { typiset-run-in: auto; font-style: italic; }
 
 theorem > heading, example > heading, definition > heading, corollary > heading,
 proposition > heading, lemma > heading, question > heading, openproblem > heading {
-    typiset-run-in: auto;
+    typiset-run-in: normal-note;
     margin-top: 7pt;
     font-weight: bold;
     font-style: normal;
 }
-theorem > heading, corollary > heading { font-weight: normal; }
+// Keep word spaces natural in run-in statements with long labels.
+definition > heading + p, theorem > heading + p, corollary > heading + p {
+    text-align: left;
+}
 remark > heading, proof > heading { typiset-run-in: auto; margin-top: 7pt; }
 equation { margin-top: 5pt; margin-bottom: 5pt; }
 equation + p, proof > aligned + p { text-indent: 0; }
@@ -39,10 +42,12 @@ remark, question, openproblem {
 }
 proof > heading { margin-top: 4pt; }
 corollary + proof > heading { margin-top: 7pt; }
-corollary + proof + p { margin-top: 2pt; }
+corollary + proof + p { margin-top: 3pt; }
+corollary + proof > equation { padding-top: 0; padding-bottom: 0; }
 
 // Display boxes already include the space needed for tall operators.
-theorem > equation, corollary > equation, example > equation {
+example > equation { margin-top: 2pt; margin-bottom: 2pt; }
+theorem > equation, corollary > equation {
     margin-top: 0;
     margin-bottom: 0;
 }

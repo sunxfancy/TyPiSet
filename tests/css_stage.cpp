@@ -562,3 +562,28 @@ TEST_CASE("css: explicit display padding replaces only the corresponding default
     CHECK(both.at(1).y == normal.at(1).y + 2);
     CHECK(both.at(2).y == normal.at(2).y + 3);
 }
+
+TEST_CASE("css: run-in notes can use a roman face without changing label punctuation") {
+    using namespace typiset;
+    for (const std::string mode : {"auto", "normal-note"}) {
+        Stylesheet sheet;
+        sheet.css = "lemma > heading { font-weight:bold; typiset-run-in:" + mode + "; }";
+        const auto doc = decode(encode(compile(
+            "@article\n# Paper\n## Results\n@lemma Bounds (local)\n  Assume $x$ exists.",
+            "", sheet)));
+        const auto& block = doc.blocks.back();
+        const auto& spans = block.appearance.spans;
+        REQUIRE(!spans.empty());
+        CHECK(spans.front().face == static_cast<int>(Face::bold));
+        if (mode == "normal-note") {
+            REQUIRE(spans.size() >= 3);
+            CHECK(spans[1].face == static_cast<int>(Face::roman));
+            CHECK(block.text.substr(spans[1].start, spans[1].end - spans[1].start) == " (Bounds (local))");
+            CHECK(spans[2].face == static_cast<int>(Face::bold));
+            CHECK(block.text.substr(spans[2].start, 1) == ".");
+        } else {
+            CHECK(block.text.substr(0, spans.front().end).ends_with(" (Bounds (local))."));
+        }
+        CHECK(block.formulas.size() == 1);
+    }
+}

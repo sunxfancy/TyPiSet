@@ -493,6 +493,17 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
     blocks = std::move(result);
 }
 
+// Match only the trailing note, allowing nested parentheses inside it.
+static int heading_note_start(std::string_view title) {
+    if (!title.ends_with(").")) return -1;
+    int depth = 0;
+    for (int i = static_cast<int>(title.size()) - 2; i > 1; --i) {
+        if (title[i] == ')') ++depth;
+        if (title[i] == '(' && --depth == 0) return title[i - 1] == ' ' ? i - 1 : -1;
+    }
+    return -1;
+}
+
 void run_in_paper_headings(Document& doc) {
     if (doc.blocks.empty()) {
         return;
@@ -537,9 +548,17 @@ void run_in_paper_headings(Document& doc) {
             link.start += shift;
             link.end += shift;
         }
-        next.appearance.spans.insert(next.appearance.spans.begin(),
-                                     {0, static_cast<int>(title.size()),
-                                      heading.appearance.face ? heading.appearance.face : static_cast<int>(Face::italic)});
+        const int face = heading.appearance.face ? heading.appearance.face : static_cast<int>(Face::italic);
+        const int end = static_cast<int>(title.size());
+        const int start = engine::extra(heading.appearance, engine::runIn) == 2 ? heading_note_start(title) : -1;
+        if (start > 0) {
+            // Keep the label and its punctuation in the heading face.
+            next.appearance.spans.insert(next.appearance.spans.begin(),
+                                         {{0, start, face}, {start, end - 1, static_cast<int>(Face::roman)},
+                                          {end - 1, end, face}});
+        } else {
+            next.appearance.spans.insert(next.appearance.spans.begin(), {0, end, face});
+        }
         next.links.insert(next.links.begin(), heading.links.begin(), heading.links.end());
         // Inline math placeholders address formulas in text order.
         next.formulas.insert(next.formulas.begin(), heading.formulas.begin(), heading.formulas.end());

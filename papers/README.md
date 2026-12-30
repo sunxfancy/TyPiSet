@@ -193,7 +193,9 @@ flattened to plain text.
 
 A component selector such as `lemma > heading { typiset-run-in: auto; }`
 joins a heading to the following text or emphasis block of the same command.
-Display-first statements keep a separate heading.
+Use `typiset-run-in: normal-note` to set a trailing parenthesized note in
+upright regular type while retaining the heading face for the label and
+final period. Display-first statements keep a separate heading.
 
 The position diagnostic recognizes numbered academic labels at a font
 change. It checks the first prose glyph after that label. For a three-letter

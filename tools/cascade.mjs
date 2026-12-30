@@ -605,7 +605,7 @@ function declarations(k,v) {
 const choices = new Map([
   ['typiset-label-display', ['blockLabel','inline','block']],
   ['font-variant-caps', ['smallCaps','normal','small-caps']],
-  ['typiset-run-in', ['runIn','none','auto']],
+  ['typiset-run-in', ['runIn','none','auto','normal-note']],
   ['typiset-number-suffix', ['numberPeriod','none','period']],
   ['typiset-affiliations', ['affiliationNotes','inline','footnotes']],
   ['typiset-appendix-position', ['appendixAfterReferences','source','after-references']],
@@ -707,8 +707,8 @@ function declaration(k,v) {
   if (k === 'typiset-author-columns' && /^(?:[1-9]|1[0-2])$/.test(v))
     return {key:'authorColumns',value:Number(v)};
   const choice = choices.get(k);
-  if (choice && (choice[1] === v || choice[2] === v))
-    return {key:choice[0],value:Number(choice[2] === v)};
+  if (choice && choice.includes(v, 1))
+    return {key:choice[0],value:choice.indexOf(v, 1) - 1};
   if (k === 'panel-weight' && /^(?:[1-9]\d?|100)$/.test(v))
     return {key:'panelWeight',value:Number(v)};
   if (k === 'panel-columns' && /^(auto|[1-8])$/.test(v))
