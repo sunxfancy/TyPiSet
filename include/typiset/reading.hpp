@@ -22,11 +22,16 @@ struct ReadingRow {
 };
 
 class QueryView {
+    std::vector<std::pair<size_t, size_t>> precedence;
+    std::vector<std::string> groups;
+    std::vector<std::string> annotations;
     std::vector<Passage> selected;
     std::vector<std::vector<FontResource>> resources;
 
   public:
+    std::string annotation(size_t i) const { return annotations.empty() ? "" : annotations.at(i); }
     std::vector<ReadingRow> rows(ReadingMode mode) const;
+    explicit QueryView(const class PlannedView& plan);
     QueryView(PublicationReader& reader, std::string_view query);
 
     std::span<const Passage> passages() const& {

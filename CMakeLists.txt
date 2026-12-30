@@ -33,6 +33,7 @@ add_library(typiset_engine STATIC
   src/math_render.cpp
   src/flow.cpp
   src/structure.cpp
+  src/view_plan.cpp
   src/publication.cpp
   src/objects.cpp
   src/search_segment.cpp

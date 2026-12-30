@@ -89,6 +89,8 @@ Views specify content, groups, relationships and required order without coordina
 
 `LogicalView::compose` interleaves blocks from original views and shares their snapshots. Continuous fragments identify the source, block, occurrence and byte range. Pagination uses the profile of the first input. Repeat `--source` to add inputs. CLI references use one-based `source:block` with source 1 as the default. Each input is fully decoded.
 
+On either `LogicalView` or `ResolvedView`, `select_occurrences({2, 0, 2})` takes the third, first and third entries of the current view. Each selection restarts occurrence numbering at zero and preserves source indices, original block numbers and the first document’s pagination profile. `ResolvedView::reference` retains the original document, revision and node identity. Single-source `select` always addresses original block numbers.
+
 ```sh
 typiset preview plain.typs --viewport 320x200 --top 0
 typiset preview plain.typs --viewport 320x200 --top 0 --blocks 3 1 3
@@ -155,6 +157,33 @@ For an instruction manual, textbook and benchmark report, build a view in the fo
 | Reading mode | Original, study and comparison views share content objects. Each gets its own occurrences and rules while sources remain unchanged |
 
 A comparison view pairs metrics. A graph view connects nodes. Both preserve a linear traversal for accessibility. Narrow layouts may stack pairs or present adjacency lists. If a target cannot preserve mandatory relationships, report the missing capability and request an alternative.
+
+### Explicit plans and pinned results
+
+[ViewPlan](../include/typiset/view_plan.hpp) runs against an in-memory catalog. The example assumes two registered reports with importer-supplied node keys.
+
+```cpp
+using namespace typiset;
+ViewPlan plan;
+for (std::string id : {"A", "B"}) {
+    PlanItem metric{id, {{id, "", "elapsed"}}, "elapsed"};
+    for (std::string key : {"precision", "unit", "timing-scope"})
+        metric.required.push_back({key, {id, "", key}});
+    plan.items.push_back(metric);
+}
+auto pinned = plan.execute(catalog, {{"A", "v1"}, {"B", "v1"}});
+auto updated = plan.execute(catalog, {{"A", "v2"}, {"B", "v1"}});
+auto changed = updated.changes_since(pinned);
+QueryView reading(updated);
+auto scroll = continuous(reading, ReadingMode::compare, {800});
+auto pages = paginate(reading, ReadingMode::evidence, {320, 600});
+```
+
+1. Each unique item ID selects a block or subtree. `contains` filters the root by case-sensitive substring. Explicit revisions stay pinned. Empty revisions use caller-supplied bindings. Missing bindings, revisions and nodes appear in `gaps()` without positional fallback.
+2. Ancestors supply headings and table headers by default. Declare domain context such as precision, units and timing scope explicitly, including across documents. Missing requirements mark the item and its dependents `Unconfirmed`. Inspect gaps before rendering since absent selections have no lines. Confirmation covers declared dependencies only. It does not validate unit compatibility.
+3. Topological ordering uses first appearance of each revision, original block position and plan order to break ties. Errors identify an actual cycle. Context precedes each selection. Results share immutable snapshots and allow up to 100,000 expanded blocks and 8 MiB of text. Use `reference(i)` for provenance and `resolve()` for a plain-text ResolvedView.
+4. `QueryView` aligns roots with matching nonempty groups. Repeated entries from a source occupy separate rows. Comparison rejects pairings that violate context or prerequisite order. Topic and evidence remain available. Each line's passage index addresses the planned occurrence.
+5. Retain a result to pin it. Re-execute with updated bindings and call `changes_since` for IDs added, removed or changed in position, reference, context, grouping or gaps. There is no automatic watcher or persistence. Source numbering in text survives. The plan does not infer numbering or semantic relationships.
 
 ### 4.1 Query-driven reading in C++
 

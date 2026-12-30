@@ -114,6 +114,7 @@ struct Selection {
 
 // Keep the source mapping alive with the resolved view, including after catalog teardown.
 class ResolvedView {
+    friend class PlannedView;
     friend class DocumentCatalog;
     LogicalView logical;
     std::vector<std::shared_ptr<const DocumentSnapshot>> sources;
@@ -127,6 +128,10 @@ class ResolvedView {
     }
 
     const LogicalView& view() const&& = delete;
+    ResolvedView select_occurrences(const std::vector<size_t>& positions) const {
+        return {logical.select_occurrences(positions), sources};
+    }
+
     ContentRef reference(size_t occurrence) const;
 };
 
