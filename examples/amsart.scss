@@ -45,7 +45,9 @@ theorem > equation, corollary > equation, example > equation {
     margin-bottom: 0;
 }
 proof > equation { margin-top: 1pt; margin-bottom: 2pt; }
-proof > aligned { margin-top: 6pt; margin-bottom: 6pt; }
+proposition > equation { margin-bottom: 2pt; }
+proof > aligned { margin-top: 5pt; margin-bottom: 5pt; }
+proof > heading + p + aligned { margin-top: 1pt; }
 definition + p { margin-top: 5pt; }
 theorem + p { margin-top: 10pt; }
 example + p { margin-top: 7pt; }
