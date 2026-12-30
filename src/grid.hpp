@@ -20,6 +20,7 @@ struct Row {
     bool rule = false, joins = false;
     int ruleGap = 0;
     int ruleFrom = 0, ruleTo = -1, ruleWidth = 0;
+    bool ruleHeavy = false;
     bool trimLeft = false, trimRight = false;
     bool strut = false;
 };
@@ -500,6 +501,9 @@ Row measure(const Block& b,
     if (auto rw = meta_value(row_payload, "rw"); !rw.empty()) {
         row.ruleWidth = std::stoi(rw);
     }
+    if (auto rk = meta_value(row_payload, "rk"); !rk.empty()) {
+        row.ruleHeavy = rk == "top" || rk == "bottom";
+    }
     row.strut = !meta_value(row_payload, "strut").empty() ||
                 row_payload.find("strut") != std::string::npos;
     if (row.strut) {
@@ -712,7 +716,7 @@ Box group(std::vector<Row>& rows,
         if (row.rule) {
             const int from = row.ruleTo < 0 ? 0 : std::max(0, row.ruleFrom);
             const int to = row.ruleTo < 0 ? int(cols) : std::min(int(cols), row.ruleTo);
-            const int inset = 14;
+            const int inset = 22;
             size_t start = size_t(from);
             auto draw = [&](int left, int right) {
                 if (row.trimLeft && left == edges[from]) {
@@ -721,7 +725,7 @@ Box group(std::vector<Row>& rows,
                 if (row.trimRight && right == edges[to]) {
                     right -= inset;
                 }
-                rule(box, left, right, offsets[i] + row.ruleGap + 1, false, row.ruleWidth);
+                rule(box, left, right, offsets[i] + row.ruleGap + 1, row.ruleHeavy, row.ruleWidth);
             };
             for (size_t c = size_t(from); c < size_t(to); ++c) {
                 if (!row.cells[c].span) {

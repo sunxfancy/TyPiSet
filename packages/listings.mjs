@@ -451,4 +451,20 @@ const inline = {
   }
 };
 
+export function expandInline(source) {
+  return source.replace(
+    /\[language=([A-Za-z][A-Za-z0-9+]{0,31})\]\s+([^\[\n]{1,200})/g,
+    (full, lang, code) => {
+      try {
+        const trimmed = code.replace(/\s+$/, '');
+        if (!trimmed || /[\[\]]/.test(trimmed)) return full;
+        const language = languageOf(lang, '');
+        const shown = highlightLine(trimmed, language, new Set(), false);
+        return shown.text;
+      } catch {
+        return full;
+      }
+    });
+}
+
 export default {code, input, language, lstindex, listoflistings, inline, lstset};

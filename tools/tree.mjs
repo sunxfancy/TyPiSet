@@ -5,6 +5,7 @@ import {readImage, readTag, scanInline, pinyinKey} from 'typiset:native';
 import {readRef} from '../packages/bibliography.mjs';
 import {expandInline as expandCitations} from '../packages/citations.mjs';
 import {expandInline as expandRefs} from '../packages/refs.mjs';
+import {expandInline as expandListings} from '../packages/listings.mjs';
 import {resolveLocale} from '../packages/i18n.mjs';
 
 function safeHttps(href) {
@@ -66,6 +67,9 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     check(!ids.has(a.id),'Duplicate anchor '+a.id);
     ids.add(a.id);labels.set(a.id,a.label||text||a.id);
     if(text)titles.set(a.id,text);
+    const kindMatch = /^(Theorem|Lemma|Corollary|Proposition|Claim|Definition|Example|Figure|Table|Listing|Algorithm)\b/.exec(
+      a.label || text || '');
+    if (kindMatch) kinds.set(a.id, kindMatch[1]);
     a.ref=a.id;
   }
   for(const part of parts){
@@ -328,6 +332,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
             return hyperlink(href, {href});
           }).replace(/\\href\{(https:\/\/[^{}]+|#)\}\{([^{}]+)\}/g, (_, href, label) =>
             hyperlink(label, {href: href === '#' ? href : href}));
+          span = expandListings(span);
           span = expandRefs(span, {labels, render, locale, literalTitles, titles, names, kinds});
           return expandCitations(span, {
             citationStyle, bibliography, locale, render, options: citeOptions, aliases, seen,

@@ -172,6 +172,7 @@ export default {
         const tags = [];
         if (pendingRule?.partial) tags.push('cm=' + pendingRule.partial);
         if (pendingRule?.ruleWidth) tags.push('rw=' + pendingRule.ruleWidth);
+        if (pendingRule?.kind) tags.push('rk=' + pendingRule.kind);
         if (pendingRule?.strut) tags.push('strut');
         pendingRule = null;
         for (let c = 0; c < cooked.length; c++) {

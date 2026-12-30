@@ -8,6 +8,8 @@
 
 The bracket form follows.
 
+[language=python] print(add)
+
 @inline [language=python] print(add)
 
 @input [language=python] sample.py

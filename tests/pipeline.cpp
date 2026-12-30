@@ -1227,6 +1227,53 @@ TEST_CASE("mapped citations and sentence references") {
     CHECK(text.find("Method") != std::string::npos);
 }
 
+TEST_CASE("prose bracket listings highlight inline") {
+    auto doc = compile(R"(@import listings
+@article
+# T
+See [language=python] print(add) in text.
+)");
+    const Block* body = nullptr;
+    for (const auto& block : doc.blocks) {
+        if (block.text.find("print(add)") != std::string::npos) {
+            body = &block;
+            break;
+        }
+    }
+    REQUIRE(body != nullptr);
+    CHECK(body->text.find("print(add)") != std::string::npos);
+    bool keyword = false;
+    for (const auto& span : body->appearance.spans) {
+        if (span.face == 4) {
+            keyword = true;
+        }
+    }
+    CHECK(keyword);
+}
+
+TEST_CASE("graphicx scale and width percent differ") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto measure = [&](std::string_view option) {
+        std::string src = std::string("@import figures\n@article\n# T\n@figure S\n  profile.png | ") +
+                          std::string(option) + "\n";
+        auto pages = layout(compile(src, "", {}, root), {700, 900});
+        for (const auto& page : pages.pages) {
+            for (const auto& line : page) {
+                if (line.drawWidth) {
+                    return line.drawWidth;
+                }
+            }
+        }
+        return 0;
+    };
+    const int by_scale = measure("scale=0.4");
+    const int by_width = measure("width=40%");
+    REQUIRE(by_scale > 0);
+    REQUIRE(by_width > 0);
+    CHECK(by_scale > by_width + 10);
+}
+
 TEST_CASE("listing file input and flexible columns") {
     const std::filesystem::path root =
         std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
