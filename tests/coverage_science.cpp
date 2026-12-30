@@ -1,0 +1,106 @@
+#include <cstdio>
+#include <stdexcept>
+#include <string>
+#include <typiset/typiset.hpp>
+#include <vector>
+
+namespace {
+int failures = 0;
+
+void expect(bool ok, const std::string& message) {
+    if (!ok) {
+        ++failures;
+        throw std::runtime_error(message);
+    }
+}
+
+std::string joined(const typiset::Document& doc) {
+    std::string text;
+    for (const auto& block : doc.blocks) {
+        text += block.text;
+        text += '\n';
+        for (const auto& formula : block.formulas) {
+            text += formula.tex;
+            text += '\n';
+        }
+    }
+    return text;
+}
+
+bool rejects(const std::string& source) {
+    try {
+        typiset::compile(source);
+    } catch (const std::runtime_error&) {
+        return true;
+    }
+    return false;
+}
+
+void check_contains(const std::string& source, const std::string& needle) {
+    const auto text = joined(typiset::compile(source));
+    expect(text.find(needle) != std::string::npos, "missing " + needle + " in " + source);
+}
+} // namespace
+
+int main() {
+    try {
+        check_contains("@import align\n@gather Pair\n  E = m c^2\n  p = m v", "E = m c^2");
+        check_contains("@import align\n@alignat Grid\n  x &= 1 & y &= 2\n  xx &= 3 & yy &= 4", "alignedat");
+        check_contains("@import align\n@gather Named\n  a = b \\tag{Sum}", "Sum");
+        check_contains("@import align\n@tags left\n@gather Named\n  a = b", "\\mathrm{(1)}");
+        check_contains("@import align\n@subequations Split\n  u = 1\n  v = 2", "1a");
+        check_contains("@import align\n@matrix pmatrix\n  a & b\n  c & d", "pmatrix");
+        check_contains("@import align\n@cases\n  x & x > 0\n  -x & x < 0", "cases");
+        check_contains("@import align\n@operatorname rank A", "\\operatorname{rank}");
+        check_contains("@import align\n@mathtext therefore", "\\text{therefore}");
+        check_contains("@import align\n@diagram\n  A -> B\n  v . v\n  C -> D", "\\rightarrow");
+        check_contains("@import align\n@multline Long\n  a + b\n  + c = d", "gathered");
+        expect(rejects("@import align\n@align\n  a & = & b"), "align still rejects two axes");
+
+        check_contains("@theoremstar [Euler]\n  One.", "Theorem");
+        check_contains("@theorem #t [Smith]\n  Claim.", "(Smith)");
+        check_contains("@set lemma counter=lemma\n## One\n@lemma\n  L", "Lemma 1.1");
+        check_contains("@theoremstyle definition\n@definition\n  Upright.", "Definition");
+        check_contains("@theoremstyle note body=emphasis\n@example\n  Custom.", "Example");
+        check_contains("@proof\n  qed: none\n  Done.", "Done.");
+        check_contains("@proof\n  qed: display\n  Done.", "\\square");
+
+        check_contains("@procedure scan(items)\n  visit(item)", "Procedure");
+        check_contains("@function first(items)\n  return items", "Function");
+        check_contains("@keywordset english\n@algorithm Walk\n  if ready\n    go\n  endif", "if");
+        check_contains("@algorithmstyle ruled\n@algorithm Box\n  step", "Box");
+        check_contains("@algorithm One\n  step\n@listofalgorithms", "Algorithm 1");
+        check_contains("@keywordset custom visit\n@algorithm Walk\n  visit(item)", "visit");
+        check_contains("@keywordset french\n@algorithm Marche\n  si pret\n    aller\n  finsi", "si");
+        check_contains("@algorithm Math\n  keywords: on\n  set $x=1$", "x=1");
+
+        check_contains("@import units\n@measure\n  1.2, 1.4 and 1.5 V", "1.4");
+        check_contains("@import units\n@angle 12.5", "circ");
+        check_contains("@import units\n@unit kohm", "ohm");
+        check_contains("@import units\n@declareunit thou = mm\n@unit thou", "mathrm");
+        check_contains("@import units\n@measure\n  1.25 +0.02 -0.01 V", "1.25");
+        check_contains("@import units\n@measure\n  4.2 V (rms)", "rms");
+        check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");
+        check_contains("@import units\n@sisetup locale=de\n@measure\n  12.5 V", "12,5");
+        check_contains("@import units\n@sisetup output-decimal-marker=,\n@num 1.5", "1,5");
+        check_contains("@import units\n@scol #meter Log\n  columns: l S[round-mode=places,round-precision=1]\n  Step | Value\n  Low | 1.2", "1.2");
+        check_contains("@import units\n@measure 12.340(15) V", "12.340");
+
+        check_contains("@import chemistry\n@ce Fe^{III}", "III");
+        check_contains("@import chemistry\n@ce 1/2 O2", "frac{1}{2}");
+        check_contains("@import chemistry\n@ce [Cu(NH3)4]^2+", "[");
+        check_contains("@import chemistry\n@ce NO^.", "bullet");
+        check_contains("@import chemistry\n@ce C_nH_{2n}", "_{n}");
+        check_contains("@import chemistry\n@ce \\alpha", "alpha");
+        check_contains("@import chemistry\n@ce C=C", "=");
+        check_contains("@import chemistry\n@reaction H2O <=> H+ + OH-", "rightleftharpoons");
+        check_contains("@import chemistry\n@reaction Ag+ + Cl- -> AgCl v", "downarrow");
+        check_contains("@import chemistry\n@reaction Zn + 2H+ -> Zn^2+ + H2 ^", "uparrow");
+        check_contains("@import chemistry\n@reaction Fe^3+ + e^- -> Fe^2+", "Fe");
+        expect(rejects("@import chemistry\n@reaction H2 + O2 -> H2O"), "balance check remains");
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "%s\n", error.what());
+        return 1;
+    }
+    return failures ? 1 : 0;
+}
