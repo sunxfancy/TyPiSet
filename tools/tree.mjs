@@ -5,13 +5,32 @@ import {readImage, readTag, scanInline, pinyinKey} from 'typiset:native';
 import {readRef} from '../packages/bibliography.mjs';
 import {expandInline as expandCitations} from '../packages/citations.mjs';
 import {expandInline as expandRefs} from '../packages/refs.mjs';
+import {resolveLocale} from '../packages/i18n.mjs';
+
+function safeHttps(href) {
+  if (typeof href !== 'string' || href.length > 512 || !href.startsWith('https://')) return false;
+  if (/[\s\\<>\"{}|^`]/.test(href) || /[^\x21-\x7e]/.test(href)) return false;
+  const rest = href.slice(8);
+  const host = rest.split(/[/?#]/)[0];
+  if (!host || host.includes('@') || host.includes(':') || host.startsWith('.') || host.endsWith('.') ||
+      host.includes('..') || !/[A-Za-z]/.test(host)) return false;
+  const path = rest.slice(host.length).split(/[?#]/)[0];
+  if (path.split('/').some(part => part === '.' || part === '..')) return false;
+  return true;
+}
 
 import {compute, rules, styleFields} from './cascade.mjs';
 export {style} from './cascade.mjs';
 
 function check(ok,msg){if(!ok)throw Error(msg);}
-export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
-  const locale=chinese?'zh-CN':'en';
+export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,options={}){
+  const locale=resolveLocale(options.locale || (chinese?'zh-CN':'en'));
+  const titles=options.titles || new Map();
+  const names=options.names || new Map();
+  const aliases=options.aliases || new Map();
+  const seen=new Set();
+  const citeOptions=options.citeOptions || {};
+  const bibStyle=options.bibStyle;
   for(const part of parts){
     if(!part.equationId)continue;
     const id=part.equationId;
@@ -46,6 +65,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     check(/^[-\w:.]{1,96}$/.test(a.id),'Invalid XML id '+a.id);
     check(!ids.has(a.id),'Duplicate anchor '+a.id);
     ids.add(a.id);labels.set(a.id,a.label||text||a.id);
+    if(text)titles.set(a.id,text);
     a.ref=a.id;
   }
   for(const part of parts){
@@ -100,6 +120,20 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     if(!text.trim()||/^@(article|page|ref|cite-style)\b/.test(text)){
       rows.push({raw:text});para=null;continue;
+    }
+    if(part.bookmark){
+      const attrs={id:part.bookmark,ref:part.bookmark};
+      identify(attrs,text);
+      const n=add(parent,'p',attrs,text);
+      n.target=destination(n);
+      rows.push({raw:''},{n,at},{raw:''});para=null;continue;
+    }
+    if(part.bibPrint){
+      const key=part.bibPrint;
+      const n=add(root,'p',{id:key,ref:key},text);
+      n.target=destination(n);
+      labels.set(key,text);
+      rows.push({n,at});para=null;continue;
     }
     const note=article&&/^\[\^([\w.-]{1,90})\]:[ \t]+(\S.*)$/.exec(text);
     if(note){
@@ -167,7 +201,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         if(a.id && !a.label)literalTitles.add(a.id);
         const n=add(parent,tag,a,value);
         rows.push({raw:''});
-        if(tail){n.target=destination(n);rows.push({n,at});}
+        if(a.id)n.target=destination(n);
+        if(tail){n.target=n.target||destination(n);rows.push({n,at});}
         else if(!single){
           check(stack.length<64,'line '+at+': XML nesting too deep');
           n.line=at;stack.push(n);parent=n;
@@ -182,7 +217,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       let title=h[2], a={};
       title=title.replace(/\s+\{#([\w:.-]+)\}$/,(_,id)=>{a.id=id;return '';});
       identify(a,title);
-      if(a.id)literalTitles.add(a.id);
+      if(a.id){literalTitles.add(a.id);titles.set(a.id,title);}
       while(parent.level>=level)parent=parent.parent;
       if(level>=2){
         parent=add(parent,level===2?'section':'subsection',a);
@@ -215,7 +250,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   function remember(id,child,end) {
     if(!works.has(id)) {
       const record=bibliography.get(id);
-      const label=citationLabel([record],citationStyle,id,false,chinese?'zh-CN':'en');
+        const label=citationLabel([record],citationStyle,id,false,locale);
       if(!groups.has(label))groups.set(label,[]);
       const work={record,uses:[]};
       groups.get(label).push(work);
@@ -283,9 +318,14 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         return scanInline(source,at,false).map(({text:span,math}) => {
           if(math)return span;
           span=span.replace(/\[\u00a7[^\[\]]*\]/g,sectionNumbers);
-          span = expandRefs(span, {labels, render, locale, literalTitles});
+          span = span.replace(/\\url\{(https:\/\/[^{}]+)\}/g, (_, href) => {
+            check(safeHttps(href), 'line '+at+': invalid external link');
+            return hyperlink(href, {href});
+          }).replace(/\\href\{(https:\/\/[^{}]+|#)\}\{([^{}]+)\}/g, (_, href, label) =>
+            hyperlink(label, {href: href === '#' ? href : href}));
+          span = expandRefs(span, {labels, render, locale, literalTitles, titles, names});
           return expandCitations(span, {
-            citationStyle, bibliography, locale, render,
+            citationStyle, bibliography, locale, render, options: citeOptions, aliases, seen,
             check(ok, msg) { if (!ok) throw Error('line '+at+': '+msg); }
           });
         }).join('');
@@ -311,7 +351,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         const seen=new Set(), labels=[];
         groupedYear=citationStyle==='author-year' && !narrative;
         for(const item of items) {
-          const entry=/^(\+?@[\w:.-]{1,92})(?:\s*,\s*(p{1,2})\.\s*([1-9]\d{0,6})(?:\s*[-\u2013]\s*([1-9]\d{0,6}))?)?$/.exec(item.trim());
+          const trimmed=item.trim();
+          const entry=/^(\+?@[\w:.-]{1,92})(?:\s*,\s*(p{1,2})\.\s*([1-9]\d{0,6})(?:\s*[-\u2013]\s*([1-9]\d{0,6}))?)?$/.exec(trimmed);
           check(entry && (entry[1][0]==='+')===narrative, 'line '+at+': invalid citation group');
           const [,key,unit,first,last]=entry;
           if(unit) {
@@ -336,15 +377,16 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       check(label.trim()&&typeof href==='string','line '+at+': invalid link');
       if(href.startsWith('#')){
         const id=href.slice(1);
-        check(/^[\w:.-]{1,96}$/.test(id)&&destinations.has(id),
+        check(/^[\w:.-]{1,96}$/.test(id)&&(destinations.has(id)||labels.has(id)),
               'line '+at+': unknown internal link '+href);
         return render('',label,'a',attrs,id);
       }
-      check(href.startsWith('https://'),'line '+at+': invalid external link');
+      check(safeHttps(href),'line '+at+': invalid external link');
       return render('',label,'a',attrs,href);
     }
     function linkedProse(source){
       if(!source.includes(']('))return groupedProse(source);
+      check(!/\]\((?:http:|javascript:)/i.test(source),'line '+at+': invalid external link');
       // Scan only plain runs. Bound the target scan and retain balanced
       // parentheses in DOI suffixes. Native lowering validates the URL.
       let from=0, out='', open=-1;
@@ -438,8 +480,9 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     if(n.tag==='reference' && bibliography.has(n.attrs.ref)){
       const record=bibliography.get(n.attrs.ref);
       const year=record.year+(works.get(record.key)?.suffix || '');
-      const format=value=>formatBib({...record,year:value},chinese,n.style.bibNames,n.style.bibStyle);
-      if(n.style.bibNames||n.style.bibStyle)n.text=format(year);
+      const style=bibStyle ?? n.style.bibStyle;
+      const format=value=>formatBib({...record,year:value},chinese,n.style.bibNames,style);
+      if(n.style.bibNames||n.style.bibStyle||bibStyle)n.text=format(year);
       if(citationStyle==='author-year'&&works.has(record.key)&&destinations.has('bib:'+record.key)){
         // Mark the formatter's first year field, not digits in a title, DOI
         // or access date. Keep a repeated journal year as ordinary text.

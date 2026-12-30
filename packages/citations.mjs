@@ -3,9 +3,28 @@ import {authorList} from './i18n.mjs';
 // Citation syntax belongs to this package: @cite-style, [@key] and [+@key].
 export function readCiteStyle(args) {
   const style = args.trim();
-  if (style !== 'numeric' && style !== 'author-year')
-    throw Error('Expected numeric or author-year');
-  return style;
+  if (style === 'numeric' || style === 'author-year') return style;
+  if (style === 'numeric-compressed' || style === 'numeric compact') return 'numeric';
+  throw Error('Expected numeric or author-year');
+}
+
+export function readCiteOptions(args) {
+  const options = {
+    fullFirst: false,
+    compress: false,
+    parens: false,
+    maxNames: 2
+  };
+  const text = String(args || '').trim();
+  if (!text) return options;
+  for (const part of text.split(/[\s,]+/).filter(Boolean)) {
+    if (part === 'full-first' || part === 'first-full') options.fullFirst = true;
+    else if (part === 'compress' || part === 'compressed') options.compress = true;
+    else if (part === 'parens' || part === 'round') options.parens = true;
+    else if (part === 'square') options.parens = false;
+    else throw Error('Unknown citation option ' + part);
+  }
+  return options;
 }
 
 // The caller owns citation links and bibliography ordering. Numeric citations
@@ -19,37 +38,80 @@ function familyNames(record, key) {
   return names;
 }
 
-export function cite(records, style, key, narrative = false, locale = 'en', part = '') {
+function titled(names, capital) {
+  if (!capital) return names;
+  return names.map(name => name ? name[0].toUpperCase() + name.slice(1) : name);
+}
+
+export function cite(records, style, key, narrative = false, locale = 'en', part = '', extra = {}) {
   const record = records.find(item => item.key === key);
   if (!record) throw Error('Undefined citation ' + key);
+  const alias = extra.aliases?.get(key);
+  const names = titled(familyNames(record, key), extra.capital);
+  const full = extra.full || extra.fullFirst && !extra.seen?.has(key);
+  const authors = alias || authorList(locale, names, {full});
   if (part === 'author' || part === 'year') {
     if (!record.author || !record.year) throw Error('Missing author or year for ' + key);
-    return part === 'year' ? '(' + record.year + ')' : authorList(locale, familyNames(record, key));
+    return part === 'year' ? '(' + record.year + ')' : authors;
   }
   if (style !== 'author-year') throw Error('Unsupported citation style ' + style);
   if (!record.author || !record.year) throw Error('Missing author or year for ' + key);
-  const label = authorList(locale, familyNames(record, key));
-  return narrative ? label + ' (' + record.year + ')' :
-    '(' + label + ', ' + record.year + ')';
+  if (extra.bare) return authors + ', ' + record.year;
+  return narrative ? authors + ' (' + record.year + ')' :
+    '(' + authors + ', ' + record.year + ')';
 }
 
-export function expandInline(source, {citationStyle, bibliography, locale, render, check}) {
-  return source.replace(/\[(\+?@)([\w:.-]+)(?:\s+(author|year))?\]/g, (all, sigil, id, part) => {
-    const narrative = sigil === '+@';
+const citePattern = /\[((?:see|cf\.|e\.g\.,)\s+)?(\+@|@\^|!@|##@|@)([\w:.-]+)(\*)?(?:\s+(author|year|full|alt|cap))?(?:\s*\|\s*([^\[\]]+))?\]/g;
+
+export function expandInline(source, {citationStyle, bibliography, locale, render, check, options = {}, aliases, seen}) {
+  return source.replace(citePattern, (all, prenote, sigil, id, star, part, post) => {
+    const narrative = sigil === '+@' || sigil === '##@';
+    const local = sigil === '@^';
+    const bare = sigil === '!@' || part === 'alt';
+    const capital = sigil === '##@' || part === 'cap';
+    const full = !!star || part === 'full';
+    const mode = part === 'author' || part === 'year' ? part : '';
+    const fancy = !!(prenote || post || star || part || local || bare || capital || narrative);
+    // Default numeric citations stay as [@key] for the article compiler,
+    // including manuscripts that only declare @ref rows.
+    if (citationStyle !== 'author-year' && !fancy)
+      return render(id, all, 'ref', '', 'bib:' + id);
+    const record = bibliography.get(id);
+    check(record, 'missing BibTeX record ' + id);
+    const extra = {aliases, seen, full, fullFirst: options.fullFirst, capital, bare};
     let value;
-    if (part) {
+    if (mode) {
       check(!narrative, 'Author and year citations do not use +@');
-      const record = bibliography.get(id);
-      check(record, 'missing BibTeX record ' + id);
-      value = '[@' + id + ']' + cite([record], citationStyle, id, false, locale, part);
-    } else if (citationStyle === 'author-year') {
-      const record = bibliography.get(id);
-      check(record, 'missing BibTeX record ' + id);
-      value = '[@' + id + ']' + cite([record], citationStyle, id, narrative, locale);
+      value = '[@' + id + ']' + cite([record], citationStyle === 'author-year' ? citationStyle : 'author-year',
+                                    id, false, locale, mode, extra);
+    } else if (local) {
+      value = cite([record], 'author-year', id, narrative, locale, '', extra);
+    } else if (citationStyle === 'author-year' || bare) {
+      check(!narrative || citationStyle === 'author-year',
+            'Narrative citations require @cite-style author-year');
+      value = '[@' + id + ']' + cite([record], 'author-year', id, narrative && !bare, locale, '', extra);
     } else {
-      check(!narrative, 'Narrative citations require @cite-style author-year');
-      value = all;
+      check(!narrative && !bare, 'Narrative citations require @cite-style author-year');
+      value = '[@' + id + ']';
     }
-    return render(id, value, 'ref', '', 'bib:' + id);
+    if (post) {
+      const note = post.trim();
+      const page = /^(p{1,2})\.\s*([1-9]\d{0,6})(?:\s*[-\u2013]\s*([1-9]\d{0,6}))?$/.exec(note);
+      if (page) {
+        check(page[3] ? page[1] === 'pp' && +page[3] > +page[2] : page[1] === 'p',
+              'invalid page locator for ' + id);
+      }
+      const locator = page
+        ? page[1] + '. ' + page[2] + (page[3] ? '-' + page[3] : '')
+        : note;
+      if ((citationStyle === 'author-year' || local || bare) && value.endsWith(')'))
+        value = value.slice(0, -1) + ', ' + locator + ')';
+      else if (value.includes('[@' + id + ']'))
+        value = value.replace('[@' + id + ']', '[@' + id + ', ' + locator + ']');
+      else value += ', ' + locator;
+    }
+    if (seen && (citationStyle === 'author-year' || local)) seen.add(id);
+    const linked = render(id, value, 'ref', '', local ? id : 'bib:' + id);
+    return prenote ? prenote + linked : linked;
   });
 }

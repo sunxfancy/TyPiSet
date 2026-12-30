@@ -8,7 +8,8 @@ const en = {
   Timing: 'Timing', Sequence: 'Sequence', Circuit: 'Circuit', Sample: 'Sample',
   Input: 'Input: ', Output: 'Output: ', Equation: 'Equation ',
   Mean: 'Mean', SampleSD: 'Sample SD', Median: 'Median', Range: 'Range', to: ' to ',
-  and: ' and ', etAl: ' et al.', listAnd: ', and '
+  and: ' and ', etAl: ' et al.', listAnd: ', and ', page: 'page ', pages: 'pages ',
+  cited: 'cited on ',References:'References'
 };
 
 const zh = {
@@ -20,7 +21,8 @@ const zh = {
   Timing: '时序图', Sequence: '序列图', Circuit: '电路图', Sample: '样本',
   Input: '输入：', Output: '输出：', Equation: '公式 ',
   Mean: '均值', SampleSD: '样本标准差', Median: '中位数', Range: '范围', to: ' 至 ',
-  and: ' 和 ', etAl: ' 等', listAnd: '、'
+  and: ' 和 ', etAl: ' 等', listAnd: '、', page: '第 ', pages: '第 ',
+  cited: '参见第 ', References: '参考文献'
 };
 
 const zhTW = {
@@ -36,7 +38,8 @@ const de = {
   Timing: 'Zeitablauf', Sequence: 'Sequenz', Circuit: 'Schaltung', Sample: 'Stichprobe',
   Input: 'Eingabe: ', Output: 'Ausgabe: ', Equation: 'Gleichung ',
   Mean: 'Mittelwert', SampleSD: 'Stichproben-SA', Median: 'Median', Range: 'Spanne', to: ' bis ',
-  and: ' und ', etAl: ' et al.', listAnd: ' und '
+  and: ' und ', etAl: ' et al.', listAnd: ' und ', page: 'Seite ', pages: 'Seiten ',
+  cited: 'zitiert auf S. ', References: 'Literatur'
 };
 
 const fr = {
@@ -48,7 +51,8 @@ const fr = {
   Timing: 'Chronogramme', Sequence: 'Séquence', Circuit: 'Circuit', Sample: 'Échantillon',
   Input: 'Entrée : ', Output: 'Sortie : ', Equation: 'Équation ',
   Mean: 'Moyenne', SampleSD: 'Écart-type', Median: 'Médiane', Range: 'Étendue', to: ' à ',
-  and: ' et ', etAl: ' et al.', listAnd: ' et '
+  and: ' et ', etAl: ' et al.', listAnd: ' et ', page: 'page ', pages: 'pages ',
+  cited: 'cité p. ', References: 'Références'
 };
 
 const es = {
@@ -60,7 +64,8 @@ const es = {
   Timing: 'Tiempos', Sequence: 'Secuencia', Circuit: 'Circuito', Sample: 'Muestra',
   Input: 'Entrada: ', Output: 'Salida: ', Equation: 'Ecuación ',
   Mean: 'Media', SampleSD: 'DE muestral', Median: 'Mediana', Range: 'Rango', to: ' a ',
-  and: ' y ', etAl: ' et al.', listAnd: ' y '
+  and: ' y ', etAl: ' et al.', listAnd: ' y ', page: 'página ', pages: 'páginas ',
+  cited: 'citado en la p. ', References: 'Referencias'
 };
 
 const ja = {
@@ -72,7 +77,8 @@ const ja = {
   Timing: 'タイミング', Sequence: 'シーケンス', Circuit: '回路', Sample: '標本',
   Input: '入力：', Output: '出力：', Equation: '式 ',
   Mean: '平均', SampleSD: '標本SD', Median: '中央値', Range: '範囲', to: ' から ',
-  and: ' と ', etAl: ' ら', listAnd: '、'
+  and: ' と ', etAl: ' ら', listAnd: '、', page: 'ページ ', pages: 'ページ ',
+  cited: '参照 ', References: '参考文献'
 };
 
 const catalogs = {en, 'en-GB': en, 'zh-CN': zh, 'zh-TW': zhTW, de, fr, es, ja};
@@ -103,6 +109,19 @@ export function t(locale, key) {
 
 export function label(locale, name) {
   return catalogs[resolveLocale(locale)][name] ?? name;
+}
+
+export function catalogKey(locale, name) {
+  const lang = resolveLocale(locale);
+  if (!name) return name;
+  if (Object.hasOwn(catalogs.en, name) || Object.hasOwn(catalogs[lang], name)) return name;
+  const trimmed = name.trim();
+  for (const table of [catalogs[lang], catalogs.en]) {
+    for (const [key, value] of Object.entries(table)) {
+      if (value === name || value.trim() === trimmed) return key;
+    }
+  }
+  return name;
 }
 
 export function heading(locale, reference, title) {
@@ -140,14 +159,22 @@ export function joinList(locale, items) {
 export function pluralize(locale, name) {
   const lang = resolveLocale(locale);
   if (lang === 'zh-CN' || lang === 'zh-TW' || lang === 'ja') return name;
+  if (lang === 'fr') {
+    if (/s$/i.test(name) || /x$/i.test(name)) return name;
+    return name + 's';
+  }
+  if (lang === 'de') return name;
   if (/sis$/.test(name)) return name.slice(0, -2) + 'es';
   if (/[^aeiou]y$/i.test(name)) return name.slice(0, -1) + 'ies';
   return name + (/(s|x|z|ch|sh)$/i.test(name) ? 'es' : 's');
 }
 
-export function authorList(locale, names) {
+export function authorList(locale, names, {full = false} = {}) {
   if (!names.length) return '';
-  if (names.length === 1) return names[0];
+  if (full || names.length === 1) {
+    if (names.length === 1) return names[0];
+    return joinList(locale, names);
+  }
   if (names.length === 2) return names[0] + t(locale, 'and') + names[1];
   return names[0] + t(locale, 'etAl');
 }
@@ -170,4 +197,22 @@ export function formatDate(locale, iso) {
   if (lang === 'es') return day + ' de ' + months.es[month - 1] + ' de ' + y;
   if (lang === 'en-GB') return day + ' ' + months.en[month - 1] + ' ' + y;
   return months.en[month - 1] + ' ' + day + ', ' + y;
+}
+
+export function pageWord(locale, plural = false) {
+  const lang = resolveLocale(locale);
+  if (lang === 'zh-CN') return '页';
+  if (lang === 'zh-TW') return '頁';
+  return t(locale, plural ? 'pages' : 'page');
+}
+
+export function abbreviateName(name) {
+  if (!name) return name;
+  const words = name.trim().split(/\s+/);
+  if (words.length === 1) {
+    const word = words[0];
+    if (word.length <= 4) return word;
+    return word.replace(/[aeiou]/gi, '').slice(0, 4) || word.slice(0, 3);
+  }
+  return words.map(word => word[0]).join('');
 }
