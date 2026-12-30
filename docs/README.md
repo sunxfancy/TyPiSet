@@ -14,5 +14,6 @@ Start with the authoring language, then the binary contract.
 | [Conversion tests](CONVERT.md) | Golden `<<<` / `>>>` fixtures for XML, Sass and PDF |
 | [Paging](PAGING.md) | Fast opening and random page access |
 | [Roadmap](ROADMAP.md) | Package work items |
+| [Direction](DIRECTION.md) | Writing burdens, evidence limits, and system direction |
 | [Coding](CODING.md) | C++ tooling |
 | [Build](../cmake/README.md) | CMake modules |
