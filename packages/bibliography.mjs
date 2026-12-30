@@ -2,6 +2,7 @@
 // No expansion of TeX commands or external files.
 export function readBib(source) {
   if (typeof source !== 'string') throw Error('Expected BibTeX text');
+  const thesisTypes = new Set(['phdthesis', 'mastersthesis', 'thesis']);
   const records = [], entries = new Map();
   let pos = source.charCodeAt(0) === 0xfeff ? 1 : 0;
   function fail(message) {
@@ -135,7 +136,7 @@ export function readBib(source) {
   while (pos < source.length) {
     expect('@');
     const type = token(/[a-z]+/iy, 'entry type').toLowerCase();
-    if (type !== 'string' && !['article', 'book', 'inproceedings', 'proceedings', 'misc', 'software', 'dataset', 'online', 'techreport', 'unpublished'].includes(type)) fail('Unsupported type ' + type);
+    if (type !== 'string' && !thesisTypes.has(type) && !['article', 'book', 'inproceedings', 'proceedings', 'misc', 'software', 'dataset', 'online', 'techreport', 'unpublished'].includes(type)) fail('Unsupported type ' + type);
     const end = take('{') ? '}' : take('(') ? ')' : null;
     if (!end) fail('Expected { or (');
     if (type === 'string') {
@@ -211,6 +212,12 @@ export function readBib(source) {
     for (const required of ['author', 'title', 'year'])
       if (!fields[required]) fail('Missing ' + required + ' in ' + key);
     if (!/^\d{4}$/.test(fields.year)) fail('Expected four-digit year in ' + key);
+    if (thesisTypes.has(type)) {
+      fields.school ||= fields.institution;
+      if (!fields.school) fail('Missing school or institution in ' + key);
+      fields.address ||= fields.location;
+      fields.degree = fields.type;
+    }
     const people=names(authors);
     const record = {...fields, type, key, people, familyNames:people.map(p=>p.family)};
     records.push(record);
@@ -238,7 +245,18 @@ function authorText(r, chinese, mode) {
 
 // Conference presets compose only fields supplied by the author. Keep the
 // common tail (notes, DOI, repository and access date) outside these patterns.
-function publication(r, author, style, sentence) {
+function thesisLabel(r, chinese, style) {
+  const labels = {
+    phdthesis: ['Ph.D. thesis', 'Ph.D. dissertation', 'Ph.D. Dissertation', '博士学位论文'],
+    mastersthesis: ["Master's thesis", "Master's thesis", "Master's Thesis", '硕士学位论文'],
+    thesis: ['Thesis', 'Thesis', 'Thesis', '学位论文'],
+  };
+  const row = labels[r.type];
+  if (!Array.isArray(row)) return '';
+  return r.degree || row[chinese ? 3 : style];
+}
+
+function publication(r, author, style, sentence, degree) {
   const join = parts => parts.filter(Boolean).join(', ');
   const pages = r.pages?.replace(/--/g, '-');
   const edition = r.edition && (/\bed\.?$/i.test(r.edition) ? r.edition : r.edition + ' ed.');
@@ -252,12 +270,16 @@ function publication(r, author, style, sentence) {
               sentence(join([imprint, r.volume && 'vol. ' + r.volume, r.year, pageRange]))];
     }
     const title = /[!?]$/.test(r.title) ? r.title : r.title.replace(/\.$/, '') + ',';
+    if (degree)
+      return [author + ',', '"' + title + '"', sentence(join([degree, r.school, r.address, r.year]))];
     const venue = article ? r.journal : r.booktitle && 'in ' + r.booktitle;
     return [author + ',', '"' + title + '"', sentence(join([venue,
       !article && imprint, r.volume && 'vol. ' + r.volume,
       r.number && 'no. ' + r.number, article && pageRange, r.year, !article && pageRange]))];
   }
   const start = [sentence(author), r.year + '.'];
+  if (degree)
+    return [...start, sentence(r.title), sentence(degree), sentence(join([r.school, r.address]))];
   if (article) {
     const journal = [r.journal, join([r.volume, r.number])].filter(Boolean).join(' ');
     return [...start, sentence(r.title), sentence(join([journal && journal + ' (' + r.year + ')', pages]))];
@@ -273,7 +295,9 @@ function publication(r, author, style, sentence) {
 export function formatBib(r, chinese = false, mode = 0, style = 0) {
   const journal = [r.journal, r.volume && r.volume + (r.number ? '(' + r.number + ')' : '')]
     .filter(Boolean).join(' ');
-  const venue = r.type === 'article' ? journal :
+  const degree = thesisLabel(r, chinese, style);
+  const venue = degree ? [degree, r.school, r.address].filter(Boolean).join(chinese ? '，' : ', ') :
+    r.type === 'article' ? journal :
     r.type === 'book' ? r.publisher :
     r.type === 'inproceedings' ? r.booktitle :
     r.type === 'techreport' ? [r.institution, r.number].filter(Boolean).join(', ') :
@@ -297,8 +321,8 @@ export function formatBib(r, chinese = false, mode = 0, style = 0) {
   if (r.url && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi))
     links.push(r.url);
   const author = authorText(r,chinese,mode);
-  const head = style && !chinese && ['article','inproceedings','book'].includes(r.type)
-    ? publication(r, author, style, sentence)
+  const head = style && !chinese && (degree || ['article','inproceedings','book'].includes(r.type))
+    ? publication(r, author, style, sentence, degree)
     : [author + ' (' + r.year + ')' + words.stop, sentence(r.title), sentence(details)];
   return [...head, sentence(r.note), ...links, r.urldate && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
     .filter(Boolean).join(' ');

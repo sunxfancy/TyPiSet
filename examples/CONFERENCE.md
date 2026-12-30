@@ -512,3 +512,7 @@ Use `@proceedings` as a metadata record in the same file, before or after its pa
 @inproceedings{one, author={Doe, Jane}, title={First}, pages={5--7}, crossref={meeting}}
 @inproceedings{two, author={Lee, Tao}, title={Second}, year=2024, crossref={meeting}}
 ```
+
+### Cite a thesis
+
+Build [the example](theses.md) with `--bib theses.bib` and either conference stylesheet from the examples directory. The [records](theses.bib) show `@phdthesis`, `@mastersthesis` and `@thesis`. Supply `school` or `institution`. Use `address` or `location` for the city and `type` to specify the exact degree label, such as `M.A. thesis`.

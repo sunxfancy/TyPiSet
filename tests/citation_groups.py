@@ -293,3 +293,18 @@ See [#trace].
         bib.write_text(data, encoding="utf8")
         bad = subprocess.run([cli, "build", md, book, "--bib", bib], capture_output=True)
         assert bad.returncode and b"BibTeX line" in bad.stderr, bad.stderr
+
+    for venue, labels in (("ieee", ("Ph.D. dissertation", "Master's thesis")),
+                          ("acm", ("Ph.D. Dissertation", "Master's Thesis"))):
+        subprocess.run([cli, "build", samples / "theses.md", book,
+                        "--style", samples / (venue + ".scss"),
+                        "--bib", samples / "theses.bib"], check=True)
+        for size in ("612x792", "280x540"):
+            with export("theses.pdf") as doc:
+                text = " ".join(" ".join(p.get_text() for p in doc).split())
+                for phrase in (*labels, "M.A. thesis", "North College, Boston",
+                               "West College", "Hill College, York", "2024"):
+                    assert phrase in text, text
+    bib.write_text("@phdthesis{one, author={Lee}, title={Test}, year=2020}", encoding="utf8")
+    bad = subprocess.run([cli, "build", md, book, "--bib", bib], capture_output=True)
+    assert bad.returncode and b"Missing school or institution in one" in bad.stderr, bad.stderr

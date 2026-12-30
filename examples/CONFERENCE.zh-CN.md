@@ -512,3 +512,7 @@ python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifIt
 @inproceedings{one, author={Doe, Jane}, title={First}, pages={5--7}, crossref={meeting}}
 @inproceedings{two, author={Lee, Tao}, title={Second}, year=2024, crossref={meeting}}
 ```
+
+### 引用学位论文
+
+在示例目录内选择 IEEE 或 ACM 样式，使用 `--bib theses.bib` 编译[示例](theses.md)。[文献库](theses.bib) 展示了 `@phdthesis`、`@mastersthesis` 和 `@thesis`。请用 `school` 或 `institution` 填写学校。城市可用 `address` 或 `location` 指定。若需准确标注学位，可用 `type` 填写具体名称，例如 `M.A. thesis`。
