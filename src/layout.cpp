@@ -1,4 +1,5 @@
 #include "boxes.hpp"
+#include "hyphen.hpp"
 #include <algorithm>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
@@ -28,9 +29,13 @@ Layout layout(const Document& d, Target t) {
     }
     Layout out{t, {{}}};
     out.media = p.media;
-    const int width = (t.width - 2 * p.margin - 16 * (p.columns - 1)) / p.columns;
+    const int left = p.left_margin();
+    const int right = p.right_margin();
+    const int top_margin = p.margin;
+    const int bottom_margin = p.bottom_margin();
+    const int width = (t.width - left - right - p.gutter - p.columnGap * (p.columns - 1)) / p.columns;
     int col = 0;
-    int y = p.margin;
+    int y = top_margin;
     for (auto& b : d.blocks) {
         int size = b.level ? p.size + (7 - b.level) * p.size / 8 : p.size;
         // Courier advances by 600 thousandths of an em.
@@ -52,15 +57,15 @@ Layout layout(const Document& d, Target t) {
                           step,
                           start ? 0 : p.size / 2,
                           false};
-            if (y + box.extent(y == p.margin) > t.height - p.margin) {
-                y = p.margin;
+            if (y + box.extent(y == top_margin) > t.height - bottom_margin) {
+                y = top_margin;
                 if (++col == p.columns) {
                     col = 0;
                     out.pages.emplace_back();
                 }
             }
-            y += box.extent(y == p.margin);
-            box.place(out.pages.back(), p.margin + col * (width + 16), y - box.height);
+            y += box.extent(y == top_margin);
+            box.place(out.pages.back(), left + col * (width + p.columnGap), y - box.height);
             start = end;
             while (start < b.text.size() && b.text[start] == ' ') {
                 ++start;

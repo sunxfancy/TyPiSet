@@ -142,13 +142,34 @@ MediaSize page_size(std::string value) {
         std::swap(first, second);
     }
     static const std::map<std::string, MediaSize> papers{
+        {"a0", {millipoints("841mm"), millipoints("1189mm")}},
+        {"a1", {millipoints("594mm"), millipoints("841mm")}},
+        {"a2", {millipoints("420mm"), millipoints("594mm")}},
         {"a3", {millipoints("297mm"), millipoints("420mm")}},
         {"a4", {millipoints("210mm"), millipoints("297mm")}},
         {"a5", {millipoints("148mm"), millipoints("210mm")}},
+        {"a6", {millipoints("105mm"), millipoints("148mm")}},
+        {"b4", {millipoints("250mm"), millipoints("353mm")}},
+        {"b5", {millipoints("176mm"), millipoints("250mm")}},
+        {"b6", {millipoints("125mm"), millipoints("176mm")}},
+        {"c4", {millipoints("229mm"), millipoints("324mm")}},
+        {"c5", {millipoints("162mm"), millipoints("229mm")}},
         {"letter", {612000, 792000}},
         {"legal", {612000, 1008000}},
-        {"ledger", {792000, 1224000}}};
+        {"ledger", {792000, 1224000}},
+        {"tabloid", {792000, 1224000}},
+        {"executive", {522000, 756000}},
+        {"statement", {396000, 612000}},
+        {"folio", {612000, 936000}},
+        {"quarto", {576000, 720000}}};
     MediaSize size{};
+    auto paper_key = first;
+    if (paper_key.ends_with("paper")) {
+        paper_key.resize(paper_key.size() - 5);
+    }
+    if (papers.contains(paper_key)) {
+        first = paper_key;
+    }
     if (papers.contains(first)) {
         size = papers.at(first);
         if (second == "landscape") {
@@ -251,7 +272,19 @@ Stylesheet parse(std::string css) {
                     name != "orphans" && name != "break-after" && name != "float" &&
                     name != "table-row-padding" && name != "table-rule-gap" &&
                     name != "panel-weight" && name != "panel-columns" && name != "panel-align" &&
-                    name != "caption-gap" && name != "typiset-js") {
+                    name != "caption-gap" && name != "typiset-js" && name != "background-color" &&
+                    name != "background" && name != "letter-spacing" && name != "typiset-tracking" &&
+                    name != "typiset-protrusion" && name != "typiset-expansion" &&
+                    name != "typiset-kerning" && name != "typiset-ligatures" &&
+                    name != "font-variant-ligatures" && name != "typiset-locale" && name != "lang" &&
+                    name != "typiset-page-color" && name != "page-color" &&
+                    name != "typiset-showframe" && name != "showframe" && name != "typiset-opacity" &&
+                    name != "opacity" && name != "typiset-twoside" && name != "typiset-marginpar" &&
+                    name != "typiset-row-color" && name != "typiset-define" && name != "height" &&
+                    name != "typiset-height" && name != "typiset-totalheight" &&
+                    name != "totalheight" && name != "typiset-scale" && name != "scale" &&
+                    name != "typiset-caption-margin" && name != "caption-margin" &&
+                    name != "typiset-caption-align" && name != "caption-align") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();
@@ -279,23 +312,124 @@ Stylesheet parse(std::string css) {
             }
             fields = m.suffix();
         }
-        if (!fields.empty() ||
-            values.size() !=
-                3 + margin_count + values.count("gutter") + values.count("column-gap") ||
-            std::ranges::find(margins.edges, -1) != margins.edges.end()) {
-            throw std::runtime_error("expected size, all page margins, column-count, font-size and "
-                                     "optional gutter or column-gap");
+        auto length_or = [&](const char* key, int fallback) {
+            return values.contains(key) ? page_length(values.at(key)) : fallback;
+        };
+        auto flag = [&](const char* key) {
+            if (!values.contains(key)) {
+                return false;
+            }
+            const auto& v = values.at(key);
+            return v == "true" || v == "1" || v == "yes";
+        };
+        if (!fields.empty()) {
+            throw std::runtime_error("expected @page profiles");
         }
-        if (!values.contains("size") || !values.contains("font-size") ||
-            !values.contains("column-count") ||
-            !std::regex_match(values.at("column-count"), std::regex("[1-4]"))) {
+        if (!values.contains("size") && values.contains("paperwidth") &&
+            values.contains("paperheight")) {
+            values["size"] = values.at("paperwidth") + " " + values.at("paperheight");
+        }
+        if (!values.contains("size") && values.contains("paper")) {
+            values["size"] = values.at("paper");
+        }
+        if (!values.contains("size")) {
+            values["size"] = "letter";
+        }
+        if (values.contains("landscape") && flag("landscape")) {
+            values["size"] += " landscape";
+        }
+        auto media = page_size(values.at("size"));
+        int page_w = page_units::points(media.width);
+        int page_h = page_units::points(media.height);
+        const int font = values.contains("font-size") ? page_length(values.at("font-size")) : 11;
+        const int columns =
+            values.contains("column-count") ? std::stoi(values.at("column-count")) : 1;
+        if (columns < 1 || columns > 4 || font < 6 || font > 48) {
             throw std::runtime_error("invalid page declarations");
         }
-        const auto media = page_size(values.at("size"));
-        profiles.push_back({{page_units::points(media.width), page_units::points(media.height)},
-                            margins.edges[0],
-                            std::stoi(values.at("column-count")),
-                            page_length(values.at("font-size"))});
+        int textwidth = length_or("textwidth", length_or("width", -1));
+        int textheight = length_or("textheight", length_or("height", -1));
+        if (values.contains("lines")) {
+            textheight = std::stoi(values.at("lines")) * (font + font / 3);
+        }
+        int scale = 1000;
+        if (values.contains("scale")) {
+            scale = static_cast<int>(std::lround(std::stod(values.at("scale")) * 1000));
+        }
+        if (values.contains("hscale")) {
+            textwidth = textwidth < 0 ? page_w * std::stod(values.at("hscale"))
+                                      : textwidth;
+        }
+        if (textwidth > 0 && scale != 1000) {
+            textwidth = textwidth * scale / 1000;
+        }
+        if (textheight > 0 && scale != 1000) {
+            textheight = textheight * scale / 1000;
+        }
+        if (textwidth < 0 && margins.edges[1] >= 0 && margins.edges[3] >= 0) {
+            textwidth = page_w - margins.edges[1] - margins.edges[3];
+        }
+        if (textheight < 0 && margins.edges[0] >= 0 && margins.edges[2] >= 0) {
+            textheight = page_h - margins.edges[0] - margins.edges[2];
+        }
+        const bool centering = flag("centering") || flag("hcentering") || !values.contains("asymmetric");
+        if (textwidth < 0) {
+            const int remain_l = margins.edges[3] >= 0 ? margins.edges[3] : -1;
+            const int remain_r = margins.edges[1] >= 0 ? margins.edges[1] : -1;
+            if (remain_l >= 0 && remain_r >= 0) {
+                textwidth = page_w - remain_l - remain_r;
+            } else if (remain_l >= 0) {
+                textwidth = page_w - remain_l - std::max(36, page_w / 12);
+            } else if (remain_r >= 0) {
+                textwidth = page_w - remain_r - std::max(36, page_w / 12);
+            } else {
+                textwidth = page_w - 2 * std::max(36, std::min(72, page_w / 10));
+            }
+        }
+        if (textheight < 0) {
+            const int remain_t = margins.edges[0] >= 0 ? margins.edges[0] : -1;
+            const int remain_b = margins.edges[2] >= 0 ? margins.edges[2] : -1;
+            if (remain_t >= 0 && remain_b >= 0) {
+                textheight = page_h - remain_t - remain_b;
+            } else {
+                textheight = page_h - 2 * std::max(36, std::min(72, page_h / 12));
+            }
+        }
+        auto complete_pair = [&](int& a, int& b, int paper, int body, bool center) {
+            if (a < 0 && b < 0) {
+                const int rest = std::max(0, paper - body);
+                a = center ? rest / 2 : rest * 2 / 5;
+                b = rest - a;
+            } else if (a < 0) {
+                a = std::max(0, paper - body - b);
+            } else if (b < 0) {
+                b = std::max(0, paper - body - a);
+            }
+        };
+        complete_pair(margins.edges[3], margins.edges[1], page_w, textwidth,
+                      flag("centering") || flag("hcentering") ||
+                          (margins.edges[1] < 0 && margins.edges[3] < 0));
+        complete_pair(margins.edges[0], margins.edges[2], page_h, textheight,
+                      flag("centering") || flag("vcentering") ||
+                          (margins.edges[0] < 0 && margins.edges[2] < 0));
+        (void)centering;
+        const int head = length_or("headheight", 12) + length_or("headsep", 8);
+        const int foot = length_or("footskip", std::max(12, font * 2));
+        if (flag("includehead") || flag("includeheadfoot") || flag("includeall")) {
+            margins.edges[0] += head;
+        }
+        if (flag("includefoot") || flag("includeheadfoot") || flag("includeall")) {
+            margins.edges[2] += foot;
+        }
+        const int marginpar = length_or("marginparwidth", 0);
+        const int marginsep = length_or("marginparsep", 8);
+        if ((flag("includemp") || flag("includeall") || flag("reversemp")) && marginpar > 0) {
+            margins.edges[1] += marginpar + marginsep;
+        }
+        if (std::ranges::find(margins.edges, -1) != margins.edges.end()) {
+            throw std::runtime_error("unable to complete omitted page dimensions");
+        }
+        profiles.push_back({{page_w, page_h}, margins.edges[0], columns, font});
         auto& profile = profiles.back();
         if (media.width % 1000) {
             profile.media.width = media.width;
@@ -318,8 +452,38 @@ Stylesheet parse(std::string css) {
                 throw std::runtime_error("page column gap exceeds 72pt");
             }
         }
-        if (values.contains("gutter")) {
-            profiles.back().gutter = page_length(values.at("gutter"));
+        if (values.contains("gutter") || values.contains("bindingoffset")) {
+            profiles.back().gutter =
+                page_length(values.contains("gutter") ? values.at("gutter")
+                                                      : values.at("bindingoffset"));
+        }
+        std::string inject = "document { ";
+        bool any = false;
+        auto add = [&](const std::string& css) {
+            inject += css;
+            inject += "; ";
+            any = true;
+        };
+        if (flag("showframe") || flag("showcrop")) {
+            add("typiset-showframe: true");
+        }
+        if (flag("twoside")) {
+            add("typiset-twoside: true");
+        }
+        if (values.contains("pagecolor") || values.contains("background")) {
+            add("typiset-page-color: " +
+                (values.contains("pagecolor") ? values.at("pagecolor") : values.at("background")));
+        }
+        if (marginpar > 0) {
+            add("typiset-marginpar: " + std::to_string(marginpar) + "pt");
+        }
+        if (values.contains("lang") || values.contains("locale")) {
+            add("typiset-locale: " +
+                (values.contains("lang") ? values.at("lang") : values.at("locale")));
+        }
+        if (any) {
+            inject += "}\n";
+            sheet.css += inject;
         }
     }
     if (depth || (profiles.empty() && sheet.css.empty()) || profiles.size() > 256 ||
@@ -330,9 +494,45 @@ Stylesheet parse(std::string css) {
 }
 } // namespace
 
+std::string absorb_colors(std::string src) {
+    const std::regex define(R"(@color\s+([\w-]+)\s+([^;]+);)");
+    const std::regex series(R"(@colorseries\s+([\w-]+)\s+([\w-]+)\s+([^;]+);)");
+    std::map<std::string, std::string> colors;
+    std::smatch m;
+    std::string rest;
+    std::string::const_iterator search = src.cbegin();
+    std::string rebuilt;
+    while (std::regex_search(search, src.cend(), m, define)) {
+        rebuilt.append(search, m[0].first);
+        colors[m[1].str()] = m[2].str();
+        search = m[0].second;
+    }
+    rebuilt.append(search, src.cend());
+    src.swap(rebuilt);
+    rebuilt.clear();
+    search = src.cbegin();
+    while (std::regex_search(search, src.cend(), m, series)) {
+        rebuilt.append(search, m[0].first);
+        const std::string name = m[1];
+        const std::string spec = m[3];
+        for (int step = 1; step <= 9; ++step) {
+            colors[name + "-" + std::to_string(step)] =
+                spec + "!" + std::to_string(step * 10) + "!white";
+        }
+        search = m[0].second;
+    }
+    rebuilt.append(search, src.cend());
+    src.swap(rebuilt);
+    for (const auto& [name, spec] : colors) {
+        src = std::regex_replace(src, std::regex("([:\\s])" + name + "([;\\s!}])"),
+                                 "$1" + spec + "$2");
+    }
+    return src;
+}
+
 Stylesheet compile_styles(const fs::path& file) {
     std::set<fs::path> chain;
-    auto src = expand(file, chain);
+    auto src = absorb_colors(expand(file, chain));
     if (src.find_first_not_of(" \t\r\n") == std::string::npos) {
         return {};
     }

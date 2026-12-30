@@ -219,6 +219,17 @@ std::string pdf(const Layout& doc) {
         }
         size_t image_index = 0;
         for (auto& line : page) {
+            if (line.anchor == "pagecolor" && line.color >= 0) {
+                std::ostringstream rgb;
+                rgb.imbue(std::locale::classic());
+                rgb << std::fixed << std::setprecision(6);
+                for (int shift : {16, 8, 0}) {
+                    rgb << ((line.color >> shift) & 255) / 255.0 << ' ';
+                }
+                stream += "q " + rgb.str() + "rg 0 0 " + to_string(doc.target.width) + " " +
+                          to_string(doc.target.height) + " re f Q\n";
+                continue;
+            }
             if (line.drawWidth) {
                 stream += "q " + to_string(line.drawWidth) + " 0 0 " + to_string(line.drawHeight) +
                           " " + to_string(line.x) + " " +

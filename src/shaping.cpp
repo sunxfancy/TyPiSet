@@ -9,8 +9,21 @@
 #include <climits>
 #include <memory>
 #include <stdexcept>
+#include <string>
 
 namespace typiset {
+namespace {
+thread_local bool disable_ligatures = false;
+thread_local std::string shape_language = "und";
+} // namespace
+
+namespace engine {
+void set_shape_options(bool disable, const char* language) {
+    disable_ligatures = disable;
+    shape_language = language && *language ? language : "und";
+}
+} // namespace engine
+
 namespace {
 void shape_run(hb_font_t* font,
                hb_buffer_t* buf,
@@ -23,12 +36,22 @@ void shape_run(hb_font_t* font,
     hb_buffer_reset(buf);
     hb_buffer_set_direction(buf, rtl ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
     hb_buffer_set_script(buf, script);
-    hb_buffer_set_language(buf, hb_language_from_string("und", -1));
+    hb_buffer_set_language(buf, hb_language_from_string(shape_language.c_str(), -1));
+    hb_feature_t features[1]{};
+    unsigned feature_count = 0;
+    if (disable_ligatures) {
+        features[0].tag = HB_TAG('l', 'i', 'g', 'a');
+        features[0].value = 0;
+        features[0].start = 0;
+        features[0].end = unsigned(-1);
+        feature_count = 1;
+    }
     hb_buffer_set_cluster_level(buf, HB_BUFFER_CLUSTER_LEVEL_MONOTONE_GRAPHEMES);
     hb_buffer_set_flags(buf, HB_BUFFER_FLAG_REMOVE_DEFAULT_IGNORABLES);
     // Supply the whole string so HarfBuzz returns original byte indices.
     hb_buffer_add_utf8(buf, text.data(), int(text.size()), unsigned(begin), int(end - begin));
-    if (!hb_buffer_allocation_successful(buf) || !hb_shape_full(font, buf, nullptr, 0, nullptr) ||
+    if (!hb_buffer_allocation_successful(buf) ||
+        !hb_shape_full(font, buf, feature_count ? features : nullptr, feature_count, nullptr) ||
         !hb_buffer_allocation_successful(buf)) {
         throw std::runtime_error("HarfBuzz shaping failed");
     }

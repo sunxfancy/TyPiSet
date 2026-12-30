@@ -1,6 +1,7 @@
 #include "image_syntax.hpp"
 #include "pipe_row.hpp"
 #include "compiler_internal.hpp"
+#include "hyphen.hpp"
 #include <algorithm>
 #include <charconv>
 #include <sstream>
@@ -311,6 +312,68 @@ Profile parse_page(std::string_view line) {
     return page;
 }
 
+std::string node_attr(const XmlNode& node, std::string_view name) {
+    for (const auto& [key, value] : node.attributes) {
+        if (key == name) {
+            return value;
+        }
+    }
+    return {};
+}
+
+int page_points(std::string_view token) {
+    if (token.empty()) {
+        return -1;
+    }
+    int value = 0;
+    const auto* end = token.data() + token.size();
+    if (token.ends_with("pt")) {
+        token.remove_suffix(2);
+        end = token.data() + token.size();
+    }
+    if (std::from_chars(token.data(), end, value).ec != std::errc{} || value < 0 || value > 10000) {
+        throw std::runtime_error("invalid geometry length");
+    }
+    return value;
+}
+
+void rewrite_caption(std::string& text, int locale) {
+    if (locale <= 1) {
+        return;
+    }
+    const auto replace_prefix = [&](std::string_view from, std::string_view to) {
+        if (text.starts_with(from)) {
+            text.replace(0, from.size(), to);
+        }
+    };
+    replace_prefix("Figure ", std::string(engine::caption_word(locale, "figure")) + " ");
+    replace_prefix("Table ", std::string(engine::caption_word(locale, "table")) + " ");
+    replace_prefix("Abstract.  ", engine::caption_word(locale, "abstract"));
+    replace_prefix("Keywords: ", engine::caption_word(locale, "keywords"));
+    replace_prefix("References", engine::caption_word(locale, "references"));
+    replace_prefix("Appendix ", std::string(engine::caption_word(locale, "appendix")) + " ");
+    replace_prefix("Theorem ", std::string(engine::caption_word(locale, "theorem")) + " ");
+    replace_prefix("Lemma ", locale == 5 ? "Lemma " : locale == 6 ? "Lemme " : "Lemma ");
+    if (locale == 3) {
+        replace_prefix("图 ", "图 ");
+    }
+}
+
+std::string localize_date_tag(std::string_view text, int locale) {
+    int year = 0, month = 0, day = 0;
+    const auto body = trim(text);
+    if (body.size() >= 10 && body[4] == '-' && body[7] == '-') {
+        year = std::stoi(std::string(body.substr(0, 4)));
+        month = std::stoi(std::string(body.substr(5, 2)));
+        day = std::stoi(std::string(body.substr(8, 2)));
+        auto formatted = engine::format_date(locale, year, month, day);
+        if (!formatted.empty()) {
+            return formatted;
+        }
+    }
+    return std::string(body);
+}
+
 // Environments have no row of their own. Preserve the parent's conditional
 // keep separately so a child's own break policy can still apply when it ends.
 void apply_environment_breaks(Block& block, const DocumentIR& ir, NodeId id) {
@@ -351,12 +414,47 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
     bool first = true;
     size_t table_columns = 0;
     bool chinese = false;
+    int locale = 1;
     int figure = 0;
     size_t remaining = 192 * 1024 * 1024;
+    if (!ir.nodes.empty()) {
+        locale = engine::extra(ir.nodes.front().css, engine::locale, 1);
+        chinese = locale == 3 || locale == 4;
+    }
     try {
         while (lines.next(line)) {
             const auto& node = ir.nodes.at(ir.flow[lines.number - 1].node);
-            const auto& look = node.css;
+            auto look = node.css;
+            const auto lang = node_attr(node, "lang");
+            if (!lang.empty()) {
+                const int switched = engine::locale_id(lang);
+                if (switched) {
+                    locale = switched;
+                    chinese = locale == 3 || locale == 4;
+                    engine::set_extra(look, engine::locale, locale);
+                }
+            } else if (locale > 1 && engine::extra(look, engine::locale, 0) == 0) {
+                engine::set_extra(look, engine::locale, locale);
+            }
+            engine::apply_shorthands(line, locale);
+            if (node.tag == "date") {
+                line = localize_date_tag(line, locale);
+            }
+            if (node.tag == "geometry" || node.tag == "newgeometry") {
+                Block marker{0, "geometry"};
+                marker.component.command = "geometry";
+                marker.appearance = look;
+                const int left = page_points(node_attr(node, "margin-left"));
+                const int right = page_points(node_attr(node, "margin-right"));
+                const int top = page_points(node_attr(node, "margin-top"));
+                const int bottom = page_points(node_attr(node, "margin-bottom"));
+                const int uniform = page_points(node_attr(node, "margin"));
+                marker.text = "geometry " + std::to_string(uniform) + " " + std::to_string(top) +
+                              " " + std::to_string(right) + " " + std::to_string(bottom) + " " +
+                              std::to_string(left);
+                doc.blocks.push_back(std::move(marker));
+                continue;
+            }
             if (line.empty() && node.tag == "h2" && !node.text.empty()) {
                 bibliography_heading = look;
             }
@@ -387,10 +485,22 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
             case Kind::blank:
                 break;
             case Kind::article:
-                chinese = line == "@article zh-CN";
+                chinese = line == "@article zh-CN" || locale == 3 || locale == 4;
+                if (chinese) {
+                    locale = 3;
+                }
                 doc.article = true;
                 break;
             case Kind::page:
+                if (!doc.blocks.empty()) {
+                    auto page = parse_page(line);
+                    Block marker{0, "geometry " + std::to_string(page.margin) + " -1 -1 -1 -1 " +
+                                        std::to_string(page.columns) + " " +
+                                        std::to_string(page.size)};
+                    marker.component.command = "geometry";
+                    doc.blocks.push_back(std::move(marker));
+                    break;
+                }
                 if (doc.profiles.size() >= 256) {
                     throw std::runtime_error("too many page profiles");
                 }
@@ -403,8 +513,9 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
             case Kind::image: {
                 const auto split = token.offset;
                 Block image{0,
-                            (chinese ? "图 " : "Figure ") + std::to_string(++figure) +
-                                (chinese ? "  " : ". ") + line.substr(2, split - 2),
+                            std::string(engine::caption_word(chinese ? 3 : locale, "figure")) + " " +
+                                std::to_string(++figure) + (chinese ? "  " : ". ") +
+                                line.substr(2, split - 2),
                             Role::figure};
                 image.appearance = look;
                 for (const auto& [name, value] : node.attributes) {
@@ -449,6 +560,9 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                         level ? std::string(trim(std::string_view(line).substr(level))) : line;
                     doc.blocks.push_back({static_cast<int>(level), std::move(text)});
                     doc.blocks.back().appearance = look;
+                    if (doc.blocks.back().text.starts_with("[margin]")) {
+                        engine::set_extra(doc.blocks.back().appearance, engine::marginPar, 48);
+                    }
                 }
                 paragraph = token.kind == Kind::paragraph;
                 break;
@@ -463,6 +577,11 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
     }
     if (doc.article) {
         prepare_article(doc, chinese, bibliography_heading);
+    }
+    if (locale > 1 && locale != 3) {
+        for (auto& block : doc.blocks) {
+            rewrite_caption(block.text, locale);
+        }
     }
     return doc;
 }

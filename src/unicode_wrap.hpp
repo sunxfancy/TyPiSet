@@ -85,7 +85,20 @@ double weight(unsigned a, unsigned b) {
 }
 
 bool hangs(unsigned cp) {
-    return cp == 0x3001 || cp == 0x3002 || cp == 0xff0c || cp == 0xff1a || cp == 0xff1b;
+    return cp == 0x3001 || cp == 0x3002 || cp == 0xff0c || cp == 0xff1a || cp == 0xff1b ||
+           cp == '.' || cp == ',' || cp == ';' || cp == ':' || cp == '-' || cp == '\'' ||
+           cp == '"' || cp == 0x2010 || cp == 0x2013 || cp == 0x2014 || cp == 0x2019 ||
+           cp == 0x201d;
+}
+
+int extra_rule(const Appearance& style, int property, int fallback = 0) {
+    int value = fallback;
+    for (const auto& rule : style.rules) {
+        if (static_cast<int>(rule.declaration.property) == property) {
+            value = rule.declaration.value;
+        }
+    }
+    return value;
 }
 
 const FontGlyph* lookup_glyph(const FontResource& font, unsigned cp) {
@@ -313,6 +326,28 @@ std::vector<Box> unicode_wrap(const Block& b,
                               const std::vector<FontResource>& fonts,
                               bool single_line = false) {
     bool rtl = false;
+    auto locale_of = [&] {
+        int id = 1;
+        for (const auto& rule : b.appearance.rules) {
+            if (static_cast<int>(rule.declaration.property) == 47) {
+                id = rule.declaration.value;
+            }
+        }
+        return id;
+    }();
+    int liga = 0;
+    for (const auto& rule : b.appearance.rules) {
+        if (static_cast<int>(rule.declaration.property) == 46) {
+            liga = rule.declaration.value;
+        }
+    }
+    const char* tag = locale_of == 5   ? "de"
+                      : locale_of == 6 ? "fr"
+                      : locale_of == 7 ? "es"
+                      : locale_of == 3 ? "zh-CN"
+                      : locale_of == 8 ? "ja"
+                                       : "en";
+    engine::set_shape_options(liga != 0, tag);
     auto units = cjk::shape(b, face, fonts, rtl);
     const bool code = b.component.style == NodeStyle::code;
     size_t count = units.size();
@@ -379,12 +414,30 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         const double limit = width - inset;
         const bool justify = !code && justify_text(b, centered, ref);
+        const int track = cjk::extra_rule(b.appearance, 41, cjk::extra_rule(b.appearance, 44, 0));
+        const int kern = cjk::extra_rule(b.appearance, 45, 0);
+        const int protrude = cjk::extra_rule(b.appearance, 42, 350);
+        const int expand = cjk::extra_rule(b.appearance, 43, 0);
+        const double bound = expand > 0 ? expand / 1000.0 : 0;
+        double glyph_scale = 1;
         auto tracking = [&](size_t i) {
-            return i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1 : 0.;
+            double extra = i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1
+                                                                                        : 0.;
+            if (!code && i > start && track) {
+                extra += size * track / 1000.;
+            }
+            if (!code && kern && i > start && units[i - 1].cp < 128 && units[i].cp < 128) {
+                const auto a = units[i - 1].cp, c = units[i].cp;
+                if ((a == 'A' && (c == 'V' || c == 'W' || c == 'Y')) ||
+                    (a == 'T' && (c == 'o' || c == 'e' || c == 'a')) || (a == 'V' && c == 'a')) {
+                    extra -= size * .04;
+                }
+            }
+            return extra;
         };
         auto measure = [&](size_t i) {
             const auto& u = units[i];
-            double w = u.advance * (size / 1000.);
+            double w = u.advance * (size / 1000.) * glyph_scale;
             return u.font < 0 ? std::min(limit, w) : w;
         };
         size_t scan = start;
@@ -420,7 +473,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             // Allow a fraction of a terminal punctuation's blank side bearing
             // outside the measure, without changing the ink position or advance.
             double hang = justify && width >= 8 * size && cjk::hangs(cp)
-                              ? std::min(size * .35, measure(scan) * .4)
+                              ? std::min(size * (protrude / 1000.), measure(scan) * .5)
                               : 0.;
             if (used > limit + hang + 1e-7) {
                 break;
@@ -482,10 +535,18 @@ std::vector<Box> unicode_wrap(const Block& b,
         // Keep the last line ragged. Limit automatic stretch in short columns,
         // and use actual glyph offsets instead of PDF word-space adjustments.
         double stretch = 0;
+        if (bound > 0 && used > 0) {
+            if (used > limit && track == 0) {
+                glyph_scale = std::max(1.0 - bound, limit / used);
+            } else if (justify && next < count && used < limit) {
+                glyph_scale = std::min(1.0 + bound, limit / used);
+            }
+            used *= glyph_scale;
+        }
         if (justify && next < count && elasticity > 0 && limit > used) {
             stretch = (limit - used) / elasticity;
             if (b.appearance.alignment != 4) {
-                stretch = std::min(size * .10, stretch);
+                stretch = std::min(size * (bound > 0 ? bound + 0.10 : .10), stretch);
             }
         }
         if (centered) {
@@ -552,9 +613,9 @@ std::vector<Box> unicode_wrap(const Block& b,
                                          u.font,
                                          g.gid,
                                          g.y * size / 1000.,
-                                         g.advance});
+                                         int(std::lround(g.advance * glyph_scale))});
                     first = false;
-                    pen += g.advance * size / 1000.;
+                    pen += g.advance * size / 1000. * glyph_scale;
                 }
             } else if (u.cp == 0xad) {
                 line.runs.push_back({x, 0, "-", int(u.face), u.font});
