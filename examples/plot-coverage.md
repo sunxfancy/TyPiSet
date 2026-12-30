@@ -9,7 +9,7 @@
 
 ## Axis environment, coordinates and files
 
-[#axis] is an axis environment with a coordinate list. [#file] reads the named sample table. [#expr] evaluates `y^2` on those rows. [#pts] reads the manuscript sidecar `pts.txt` beside this page. [#ptsraw] plots amplitude from that file without an expression.
+[#axis] is an axis environment with a coordinate list. [#file] reads the named sample table. [#expr] evaluates `y^2` on those rows. [#pts] reads the manuscript sidecar `pts.txt` beside this page. [#ptsraw] plots amplitude from that file without an expression. [#ptsExpr] reads `pts.txt` and applies `y^2`.
 
 @table #samples Oscillator samples
   Time | Amplitude | Current
@@ -129,6 +129,14 @@
 
 ## Plot families
 
+@plot #linear Explicit linear plot
+  linear
+  coordinates: (0,0.2) (1,0.9) (2,0.5) (3,1.1)
+  xlabel: x
+  ylabel: y
+  legend: linear
+  axis: box
+
 @plot #smooth Smooth samples
   smooth
   coordinates: (0,0) (1,1) (2,0.2) (3,0.8)
@@ -158,6 +166,7 @@
   xlabel: value
   ylabel: count
   legend: bins
+  axis: box
 
 @plot #box Quartiles
   boxplot
@@ -283,6 +292,7 @@
   xlabel: frequency
   ylabel: gain
   axis: box
+  ticks x: 10, 20, 50, 100
   legend: response
 
 @plot #err Error bars and fit
@@ -319,6 +329,22 @@
   mark: circle
   axis: box
   legend: load
+
+@plot #symY Symbolic y labels
+  symbolic y: low, mid, high, peak
+  coordinates: (0,low) (1,mid) (2,high) (3,peak)
+  xlabel: stage
+  ylabel: level
+  mark: square
+  axis: box
+  legend: track
+
+@plot #dots Dot treatment markers
+  treatment: dot
+  coordinates: (0,0.4) (1,1.0) (2,0.6) (3,0.9)
+  xlabel: x
+  ylabel: y
+  legend: dots
 
 @plot Pair Grouped panels
   group:
@@ -425,6 +451,7 @@
   xlabel: x
   ylabel: y
   legend: flow
+  axis: box
   0 0 1 0.5
   1 1 0.6 -0.4
   2 0.5 0.5 0.3
@@ -453,6 +480,7 @@
   xlabel: series
   ylabel: value
   legend: amplitude, current
+  axis: box
 
 @line #chartFit Fitted track
   from #samples: Time -> Amplitude
@@ -476,6 +504,7 @@
   xlabel: time
   ylabel: level
   legend: stairs
+  axis: box
 
 @area #chartArea Chart area
   treatment: hatch

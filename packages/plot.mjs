@@ -302,7 +302,7 @@ function parseCoordList(text) {
   while ((m = re.exec(source))) {
     const xs = (m[1] ?? m[4]).trim(), ys = (m[2] ?? m[5]).trim();
     const x = isNumberToken(xs) ? numeric(xs) : xs;
-    const y = /^nan$/i.test(ys) ? NaN : numeric(ys);
+    const y = /^nan$/i.test(ys) ? NaN : (isNumberToken(ys) ? numeric(ys) : ys.trim());
     const point = [x, y];
     if (m[3] && isNumberToken(m[3].trim())) point.push(numeric(m[3].trim()));
     points.push(point);
@@ -322,6 +322,19 @@ function symbolize(points, names) {
       index = cats.length - 1;
     }
     return [index, y, x];
+  });
+}
+
+function symbolizeY(points, names) {
+  const cats = names ? names.slice() : [];
+  return points.map(([x, y]) => {
+    if (typeof y === 'number') return [x, y];
+    let index = cats.indexOf(y);
+    if (index < 0) {
+      cats.push(y);
+      index = cats.length - 1;
+    }
+    return [x, index, y];
   });
 }
 
@@ -634,7 +647,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   const annotations = [], errors = [];
   let graphic = null, matrix = null, quiver = null, patches = [];
   let domainBreaks = [];
-  let expr = null, symbolic = null, colour = 'teal', colourMap = false, colourBar = false;
+  let expr = null, symbolic = null, symbolicY = null, colour = 'teal', colourMap = false, colourBar = false;
   let legendNames = [], scale = 1, namedStyle = '';
   const cycleInks = ['line', 'grid', 'fill', 'box'];
   const lines = text.trim().split(/\n+/);
@@ -688,7 +701,15 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       expr = m[1].trim();
       continue;
     }
-    if ((m = /^symbolic(?:\s+x)?\s*:\s*(.+)$/.exec(line))) {
+    if ((m = /^symbolic\s+y\s*:\s*(.+)$/i.exec(line))) {
+      symbolicY = m[1].split(',').map(s => s.trim()).filter(Boolean);
+      continue;
+    }
+    if ((m = /^symbolic\s+x\s*:\s*(.+)$/i.exec(line))) {
+      symbolic = m[1].split(',').map(s => s.trim()).filter(Boolean);
+      continue;
+    }
+    if ((m = /^symbolic\s*:\s*(.+)$/i.exec(line))) {
       symbolic = m[1].split(',').map(s => s.trim()).filter(Boolean);
       continue;
     }
@@ -841,6 +862,12 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     }
     const source = line.replace(/^(?:y|f\(x\))\s*=\s*/, '');
     series.push({name: source, source, fn: expression(source), breaks: null});
+  }
+  if (symbolicY) {
+    for (const item of series) {
+      if (item.points) item.points = symbolizeY(item.points, symbolicY);
+    }
+    if (!ranges.y) ranges.y = [0, Math.max(0, symbolicY.length - 1)];
   }
   if (graphic && !series.length && !matrix && !quiver && !patches.length) {
     const width = 400, height = 196;
@@ -1343,11 +1370,18 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     push(draw, ['text', 368, 106, 36, fmt(yMin + (yMax - yMin) / 2)]);
     if (kind === 'mesh') push(draw, ['text', 424, 106, 36, 'value']);
   }
-  const cats = curves[0]?.points?.map(p => p[2]).filter(name => typeof name === 'string' && name);
+  const cats = symbolicY ? null : curves[0]?.points?.map(p => p[2]).filter(name => typeof name === 'string' && name);
   if (cats?.length) cats.forEach((name, i) => {
     const x = X(curves[0].points[i][0]);
     if (Number.isFinite(x)) push(draw, ['text', Math.round(x), 196, 40, String(name)]);
   });
+  if (symbolicY) {
+    for (const p of curves[0].points) {
+      if (typeof p[2] !== 'string') continue;
+      const y = Y(p[1]);
+      if (Number.isFinite(y)) push(draw, ['text', 24, Math.round(y), 48, p[2]]);
+    }
+  }
 
   if (fit && curves[0]) {
     const {slope, intercept} = linearFit(curves[0].points);
