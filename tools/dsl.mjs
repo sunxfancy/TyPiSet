@@ -279,7 +279,11 @@ export function expandDocument(markdown,css) {
         }
         for(let r=1;r<rows.length;r++){
           const prev=rows[r-1];
-          rows[r]=Object.freeze(rows[r].map((value,c)=>value==='^'?prev[c]:value));
+          for(let c=0;c<rows[r].length;c++){
+            if(rows[r][c]==='^')rows[r][c]=prev[c];
+            else if(rows[r][c]==='>')rows[r][c]=rows[r][c-1];
+          }
+          Object.freeze(rows[r]);
         }
         tables.set(anchor,Object.freeze(rows));
       }
