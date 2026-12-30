@@ -42,16 +42,36 @@ class QueryView {
     void fonts() const&& = delete;
 };
 
+enum class TraceDepth { revision, block, line };
+
+// Empty node means revision only. A byte offset requires a node.
+struct ReadingPosition {
+    ContentRef ref;
+    std::optional<size_t> byte;
+};
+
+struct ReadingLocation {
+    size_t page, line; // Zero-based. Continuous flow uses page zero.
+    int top;
+};
+
 // One origin per placed line. Passage indexes QueryView::passages().
 struct ReadingOrigin {
     size_t row, passage;
     bool label;
     int top, bottom;
+    std::shared_ptr<const ContentRef> ref;
+    size_t begin, end; // Logical UTF-8 interval up to the next line start.
+
+    // Generated labels have no source position.
+    std::optional<ReadingPosition> capture(TraceDepth depth = TraceDepth::line) const;
 };
 
 struct ReadingPages {
     Layout layout;
     std::vector<std::vector<ReadingOrigin>> origins;
+
+    std::optional<ReadingLocation> restore(const ReadingPosition&) const;
 };
 
 struct ReadingFlow {
@@ -59,8 +79,11 @@ struct ReadingFlow {
     std::vector<Line> lines;
     std::vector<ReadingOrigin> origins;
     std::vector<FontResource> fonts;
+
+    std::optional<ReadingLocation> restore(const ReadingPosition&) const;
 };
 
+size_t reading_columns(const QueryView&, ReadingMode, ContinuousRequest);
 ReadingPages paginate(const QueryView&, ReadingMode, Target);
 ReadingFlow continuous(const QueryView&, ReadingMode, ContinuousRequest);
 } // namespace typiset

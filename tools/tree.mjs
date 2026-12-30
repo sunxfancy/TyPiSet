@@ -623,7 +623,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         row.prefix='@ref-skip-order '+row.prefix.slice(5);
     }
   }
-  let flow=rows.map((row,i)=>({row,line:emit[i]()}));
+  let flow=rows.map((row,i)=>({row,line:[...emit[i](), row.at || 0]}));
   if(works.size){
     flow=flow.filter(({row})=>{
       const key=row.n?.attrs?.ref;
@@ -654,6 +654,6 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
   const outLines=flow.map(item=>item.line);
   // A blank flow record binds the generated heading to its exact node.
   // User XML can have the same tag and class without becoming this title.
-  if(bibliographyTitle)outLines.push([bibliographyTitle.nodeId,'','']);
+  if(bibliographyTitle)outLines.push([bibliographyTitle.nodeId,'','',0]);
   return [nodes,outLines];
 }

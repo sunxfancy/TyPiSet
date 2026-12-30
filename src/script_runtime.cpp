@@ -430,6 +430,7 @@ DocumentIR read_ir(const Field& result) {
         auto row = flow[i];
         auto& line = ir.flow.emplace_back();
         line.node = static_cast<NodeId>(row[0].integer());
+        line.sourceLine = static_cast<unsigned>(row[3].integer());
         line.prefix = row[1].text(remaining);
         auto content = row[2].text(remaining);
         if (!line.node || ir.nodes.at(line.node).text != content) {

@@ -37,7 +37,29 @@ Run these commands on a v17 book or a merged library. Preview prints the lines i
 typiset read library.typs topic "research" --target 320x600 --top 0
 typiset read library.typs compare "research" --target 840x600 --pdf compare.pdf
 typiset read library.typs evidence "research" --target 595x842 --pdf evidence.pdf
+typiset read library.typs topic "research" --target 480x720 --html reader.html
 ~~~
+
+Open `reader.html` and click text to inspect its origin. The source menu controls what a click reveals. A separate progress menu controls what scrolling or clicking saves to browser localStorage. Reopen the same path to restore. Clearing keeps the preference, while turning tracking off also stops saving. Use a local HTTP server if the browser restricts file storage. HTML displays plain text wrapped at the target width.
+
+### Limit source tracing
+
+~~~sh
+typiset build paper.md paper.typs --trace source
+typiset read paper.typs topic "research" --target 480x720 --html reader.html --trace source
+~~~
+
+The export option `--trace` caps both the embedded location metadata and menu choices. Each level includes the preceding levels. Changing the menus only affects display or saved progress. Export again at the intended limit before sharing.
+
+| Export limit | Additional information |
+|---|---|
+| `revision` | Document and revision |
+| `section` | Nearest heading and section key, or document root |
+| `block` | Block key |
+| `line` (default) | UTF-8 byte interval of a rendered line within its block |
+| `source` | Markdown filename and one-based source line |
+
+Source tracing requires a single book compiled with `--trace source`. The IR root stores the filename and block byte ranges mapped to lines, without directory paths or another copy of the manuscript. A click distinguishes consecutive plain text lines joined into one paragraph. When inline markup or macro expansion prevents direct mapping, the inspector labels the block start instead. Script changes that cannot be verified have no exact mapping. Use lower levels for older books and merged libraries.
 
 Topic groups by source revision. Compare uses shared anchors or unanchored match order. Evidence shows source keys, byte ranges and link targets. See [query views](ARCHITECTURE.md#41-query-driven-reading-in-c) for scope.
 

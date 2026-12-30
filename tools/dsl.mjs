@@ -445,7 +445,9 @@ export function expandDocument(markdown,css) {
           fields.push(item.path,[item.width,item.top?1:0,p?p.index+1:0,p?p.count:0,...(item.crop||[0,0,0,0]),rotation].join(' '));
         }
         check(parts.length<200000,'too many expanded lines');
-        parts.push({at,text,sub:item.panel?.id||item.id,group:input,opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
+        const sourceLine = item.type === 'code' && Number.isInteger(item.bodyLine) &&
+          item.bodyLine > 0 && item.bodyLine <= body.length ? at + item.bodyLine : at;
+        parts.push({at:sourceLine,text,sub:item.panel?.id||item.id,group:input,opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
       }
     }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
   }

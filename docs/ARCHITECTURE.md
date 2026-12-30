@@ -168,6 +168,8 @@ A comparison view pairs metrics. A graph view connects nodes. Both preserve a li
 
 `continuous` and `paginate` reuse the typesetter’s wrapping, embedded fonts and inline formulas. Wide comparisons synchronize line bands across sources. Narrow layouts stack the same groups. Each line maps to a row and passage through `origins`. The returned passage retains the original block. Reading layouts use captions and table row text, omit images and source styling, and leave linked material at its source. Continuous layout currently materializes every line before viewport filtering. Views reject more than 100,000 hits, 8 MiB of selected text or 128 MiB of accounted assets.
 
+Call `capture` on a body line in `origins` to record a revision (`TraceDepth::revision`), block (`block`) or line start (default `line`, a UTF-8 byte offset within the block). Generated labels return no position. The caller keeps the resulting `ReadingPosition` and calls `restore` on a new layout after changing width or mode. Revision and block positions select the first matching body line in display order. Line positions select the line containing the saved offset. Page and line indexes start at zero, continuous flow uses page zero, and `top` gives the band top. Missing targets and revision mismatches return no location.
+
 ## 5. Free placement and automatic flow
 
 A layout request separates the placement algorithm from space boundaries. Flow and grid can extend continuously or fragment across discrete pages. Readers pan and zoom over a spatial layout. Page count, page numbers and spreads belong only to a paginated result. Continuous and spatial results expose bounds and visible fragments without inventing page numbers.

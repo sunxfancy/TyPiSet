@@ -282,6 +282,7 @@ struct Block {
     Component component;
     Appearance appearance;
     std::vector<LinkSpan> links;
+    unsigned sourceLine = 0; // Transient manuscript line, before inline lowering.
 };
 
 struct FontGlyph {
@@ -391,6 +392,7 @@ struct FlowLine {
     NodeId node = 0;
     std::string prefix;
     std::optional<std::string> payload;
+    unsigned sourceLine = 0; // Compiler only. Zero for generated rows.
 
     const std::string& content(const std::vector<XmlNode>& nodes) const {
         return payload ? *payload : nodes.at(node).text;
