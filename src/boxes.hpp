@@ -316,6 +316,18 @@ class VBox {
         return rows.size();
     }
 
+    // At a fresh column the first caption line loses its leading gap.
+    int caption_height(size_t first, int followingGap) const {
+        if (first >= rows.size()) {
+            return 0;
+        }
+        int height = std::max(followingGap, rows.back().after);
+        for (size_t i = first; i < rows.size(); ++i) {
+            height += rows[i].extent(i == first);
+        }
+        return height;
+    }
+
     bool page_start(size_t index) const {
         inspected = std::max(inspected, std::min(rows.size(), index + 1));
         return index < rows.size() && rows[index].breakBefore == 2;

@@ -736,7 +736,8 @@ std::vector<Box> panel_rows(const Document& doc,
                             int base,
                             int capacity,
                             Target target,
-                            const Block& first) {
+                            const Block& first,
+                            int captionHeight) {
     const int count = doc.blocks.at(start).component.panelCount;
     int columns = std::min(count, std::max(1, (width + base) / (15 * base)));
     const auto& style = first.appearance;
@@ -781,6 +782,7 @@ std::vector<Box> panel_rows(const Document& doc,
         cells.reserve(n);
         int baseline = 0;
         int below = 0;
+        const int rowCapacity = i == 0 ? capacity - captionHeight : capacity;
         Box row{{}, 0, base / 2, false};
         for (int col = 0; col < n; ++col) {
             Block scratch{};
@@ -792,6 +794,14 @@ std::vector<Box> panel_rows(const Document& doc,
                 throw std::runtime_error("panel weight leaves no room for image");
             }
             auto items = block_boxes(panel, cellWidth, base, capacity, true, doc.fonts);
+            // Only reduce the image when a full-height first row would
+            // strand its heading. Preserve the subcaption and aspect ratio.
+            const auto& full = items.front();
+            const auto& image =
+                panel.component.captionTop ? full.children.back() : full.children.front();
+            if (full.height > rowCapacity && full.height - image.drawHeight < rowCapacity) {
+                items = block_boxes(panel, cellWidth, base, rowCapacity, true, doc.fonts);
+            }
             auto& box = items.front();
             box.children.front().anchor = panel.component.anchor;
             row.height = std::max(row.height, box.height);
@@ -807,7 +817,7 @@ std::vector<Box> panel_rows(const Document& doc,
             cells.push_back({std::move(box), y});
         }
         // Never force a row taller than the available column.
-        const bool alignCaptions = style.panelAlign == 3 && baseline + below <= capacity;
+        const bool alignCaptions = style.panelAlign == 3 && baseline + below <= rowCapacity;
         if (alignCaptions) {
             row.height = baseline + below;
         }
@@ -1595,7 +1605,8 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                                    page.profile.size,
                                    page.available_height,
                                    page.profile.target,
-                                   block);
+                                   block,
+                                   body.caption_height(groupStart, page.profile.size / 2));
             for (auto& row : rows) {
                 body.append(std::move(row));
             }

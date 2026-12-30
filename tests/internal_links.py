@@ -940,3 +940,30 @@ markdown;
         style.write_text("panels > image#full {panel-weight:" + value + ";}", encoding="utf8")
         assert subprocess.run([cli, "build", grid, book, "--style", style],
                               capture_output=True).returncode != 0
+
+    # A tall first panel must reserve the wrapped group heading and its gap.
+    import shutil
+    shutil.copyfile(grid.with_name("profile.png"), root / "profile.png")
+    source.write_text("""@import figures
+@article
+# Profiles
+
+@panels #profiles A pair of narrow sampling windows for comparison across trials
+  profile.png | #left Left interval | crop=0,0,60,248
+  profile.png | #right Right interval | crop=400,0,60,248
+""", encoding="utf8")
+    for venue in ("ieee", "acm"):
+        subprocess.run([cli, "build", source, book, "--style", grid.with_name(venue+"-panels.scss")],
+                       check=True)
+        with export("280x540", "tall.pdf") as doc:
+            images = [(p.number, fitz.Rect(img["bbox"])) for p in doc for img in p.get_image_info()]
+            assert len(images) == 2
+            first, second = images
+            assert first[0] < second[0] and first[1].height < second[1].height
+            for i, (number, rect) in enumerate(images):
+                page = doc[number]
+                if not i:
+                    assert page.search_for("across trials")[0].y1 <= rect.y0
+                assert page.search_for(("(a)", "(b)")[i])[0].y0 >= rect.y1
+                with export("280x540", "tall-page.pdf", "--page", str(number+1)) as one:
+                    assert page.get_pixmap().digest == one[0].get_pixmap().digest
