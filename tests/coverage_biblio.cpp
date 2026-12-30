@@ -138,7 +138,8 @@ int main() try {
                         "@theorem #a One\n  Body.\n"
                         "@theorem #b Two\n  Body.\n"
                         "@theorem #c Three\n  Body.\n"
-                        "Range [#a:#c]. Page [#a page]. Name [#sec name]. Abbr [#a abbr].",
+                        "Range [#a:#c]. Page [#a page]. Name [#sec name]. Abbr [#a abbr]. "
+                        "Title [#a name].",
                         "",
                         {},
                         {},
@@ -209,6 +210,8 @@ int main() try {
            "French locale ignores English cref custom names");
     expect(contains(french_crefs, "Théorèmes 1-3") || contains(french_crefs, "Théorèmes 1\u20133"),
            "French cross-reference groups sort into numeric order");
+    expect(contains(french_crefs, "Théorème 1:") || contains(french_crefs, "First"),
+           "French named references keep catalog titles");
 
     auto split = compile("@article\n@cite-style author-year\n# Coverage\n"
                          "Local [@^rep].\n@bibset extras rep\n@printbibliography extras",

@@ -125,7 +125,7 @@ export function expandDocument(markdown,css) {
   check(typeof markdown==='string','Build script must yield a Markdown string');
   check(markdown.length <= 16 * 1024 * 1024, 'source exceeds size limit');
   check(!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(markdown),'Reserved input character');
-  const lines=markdown.split(/\r\n?|\n/, 200001), parts=[], labels=new Map(), counts=new Map();
+  const lines=markdown.split(/\r\n?|\n/, 200001), parts=[], labels=new Map(), titles=new Map(), counts=new Map();
   check(lines.length <= 200000, "too many input lines");
   let figureNumber=0, equationNumber=0, section=0, started=false, display='', openedAt=0;
   const settings = new Set(), tables = new Map();
@@ -355,7 +355,11 @@ export function expandDocument(markdown,css) {
         if(config.counter==='figure'&&config.scope==='document')number=String(++figureNumber);
       }
       const reference=[config.label,number].filter(Boolean).join(' ')||title;
-      if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
+      if(anchor){
+        check(reference,'Anchor requires a label or title');
+        labels.set(anchor,reference);
+        if(title?.trim())titles.set(anchor,title.trim());
+      }
       const input={equationStart:equationNumber+1,locale,readTable,readTableGroups:id=>tableGroups.get(id),form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
       let nodes=cmd.parse(Object.freeze(input),emit);
       check(Array.isArray(nodes)&&nodes.length>0&&nodes.length<=100000,'Parser must return a non-empty node array');
@@ -431,7 +435,7 @@ export function expandDocument(markdown,css) {
   }
   if(citeOptions.compress)css += '\np, li, td, th { typiset-citation-ranges: compact; }\n';
   return tree(parts,labels,css,citationStyle,bibliography,chinese,
-              {locale, names, aliases, citeOptions, bibStyle});
+              {locale, names, titles, aliases, citeOptions, bibStyle});
 }
 export function registerStyles(styles) {
   if (styles === undefined) return;

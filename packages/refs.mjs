@@ -102,14 +102,14 @@ export function pageReference(id, labels, render, locale, {plural = false} = {})
   return render(id, word + '\u2039' + id + '\u203a' + tail);
 }
 
-export function namedReference(id, labels, titles, render, locale = 'en') {
+export function namedReference(id, labels, titles, render, locale = 'en', names) {
   if (!labels.has(id)) throw Error('unknown anchor ' + id);
   const title = titles?.get(id) || '';
   const kind = labels.get(id) || '';
   const parsed = parseLabel(kind);
   let shown = title || kind;
   if (parsed) {
-    const name = displayName(parsed[1], locale, {sentence: true});
+    const name = displayName(parsed[1], locale, {sentence: true, names});
     shown = title ? name + ' ' + parsed[2] + ': ' + title : name + ' ' + parsed[2];
   } else if (title && kind && title !== kind) {
     shown = kind + ': ' + title;
@@ -135,7 +135,7 @@ export function expandInline(source, {labels, render, locale, literalTitles, tit
     /\[#([\w:.-]+)\s+page\]|\[#([\w:.-]+)\s+name\]|\[#([\w:.-]+)\s+abbr\]/g,
     (all, pageId, nameId, abbrId) => {
       if (pageId) return pageReference(pageId, labels, render, locale);
-      if (nameId) return namedReference(nameId, labels, titles, render, locale);
+      if (nameId) return namedReference(nameId, labels, titles, render, locale, names);
       return localizedReference(abbrId, labels, render, locale, names, {abbr: true, literalTitles});
     });
   source = source.replace(/\[#([\w:.-]+):#([\w:.-]+)\]/g, (all, from, to) =>
@@ -162,7 +162,7 @@ export function explicitRange(from, to, labels, render, locale, literalTitles, n
   }
   const shown = displayName(a[1], locale, {names, customOnlyLower: true});
   const plural = pluralize(locale, shown);
-  return render(from, plural + ' ' + a[2]) + '-' + render(to, b[2]);
+  return plural + ' ' + render(from, a[2]) + '-' + render(to, b[2]);
 }
 
 export function smartRefs(text, labels, render, locale='en', literalTitles, names, sentence = false) {
