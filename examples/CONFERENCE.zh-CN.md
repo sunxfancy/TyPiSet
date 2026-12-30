@@ -502,3 +502,13 @@ python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifIt
   year = 1984
 }
 ```
+
+### 复用会议出版信息
+
+同一文件中的 `@proceedings` 只提供共享信息，可以放在论文之前或之后。正文直接引用论文。每篇 `@inproceedings` 都可以覆盖会议名、年份、出版社、地址、卷、期、系列或月份。作者、页码、网址和 DOI 由单篇论文指定。不支持嵌套继承。
+
+```bibtex
+@proceedings{meeting, title={Annual Forum}, year=2023, publisher={Sample Press}}
+@inproceedings{one, author={Doe, Jane}, title={First}, pages={5--7}, crossref={meeting}}
+@inproceedings{two, author={Lee, Tao}, title={Second}, year=2024, crossref={meeting}}
+```

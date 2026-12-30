@@ -270,3 +270,26 @@ See [#trace].
         bib.write_text(prefix + "\n" + literal, encoding="utf8")
         bad = subprocess.run([cli, "build", md, book, "--bib", bib], capture_output=True)
         assert bad.returncode and error.encode() in bad.stderr, bad.stderr
+
+    md.write_text("@article\n# Proceedings\nSee [@one; @two].\n", encoding="utf8")
+    parent = """@proceedings{meeting, title={Annual Forum}, year=2023,
+      publisher={Sample Press}, doi={10.1234/parent}, pages={1--999}}"""
+    papers = """@inproceedings{one, author={Doe, Jane}, title={First}, pages={5--7}, crossref={meeting}}
+    @inproceedings{two, author={Lee, Tao}, title={Second}, year=2024,
+      booktitle={Workshop}, crossref={meeting}}"""
+    direct = papers.replace("crossref={meeting}", "publisher={Sample Press}")
+    direct = direct.replace("pages=", "year=2023, booktitle={Annual Forum}, pages=")
+    for venue in ("ieee", "acm"):
+        copies = []
+        for data in (direct, parent + papers, papers + parent):
+            bib.write_text(data, encoding="utf8")
+            subprocess.run([cli, "build", md, book, "--style", samples / (venue + ".scss"),
+                            "--bib", bib], check=True)
+            with export("shared.pdf") as doc:
+                copies.append(" ".join(" ".join(p.get_text() for p in doc).split()))
+        assert len(set(copies)) == 1 and "Annual Forum" in copies[0] and "2024" in copies[0], copies
+    for data in (papers, papers.replace("{meeting}", "{two}"),
+                 parent.replace("year=2023", "crossref={meeting}") + papers):
+        bib.write_text(data, encoding="utf8")
+        bad = subprocess.run([cli, "build", md, book, "--bib", bib], capture_output=True)
+        assert bad.returncode and b"BibTeX line" in bad.stderr, bad.stderr

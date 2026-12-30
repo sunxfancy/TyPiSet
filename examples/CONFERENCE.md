@@ -502,3 +502,13 @@ Define strings before use in the same file. Names ignore ASCII case. The month n
   year = 1984
 }
 ```
+
+### Share conference details
+
+Use `@proceedings` as a metadata record in the same file, before or after its papers. Cite the papers directly. Each `@inproceedings` can override the venue, year, publisher, address, volume, number, series or month. Authors, page ranges, URLs and DOIs stay local to each paper. Nested references are rejected.
+
+```bibtex
+@proceedings{meeting, title={Annual Forum}, year=2023, publisher={Sample Press}}
+@inproceedings{one, author={Doe, Jane}, title={First}, pages={5--7}, crossref={meeting}}
+@inproceedings{two, author={Lee, Tao}, title={Second}, year=2024, crossref={meeting}}
+```

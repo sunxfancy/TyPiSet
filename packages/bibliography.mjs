@@ -1,8 +1,8 @@
 // Plain-text BibTeX reader. Braces protect case and corporate author names.
-// No expansion of TeX commands, crossrefs or external files.
+// No expansion of TeX commands or external files.
 export function readBib(source) {
   if (typeof source !== 'string') throw Error('Expected BibTeX text');
-  const records = [], keys = new Set();
+  const records = [], entries = new Map();
   let pos = source.charCodeAt(0) === 0xfeff ? 1 : 0;
   function fail(message) {
     throw Error('BibTeX line ' + source.slice(0, pos).split('\n').length + ': ' + message);
@@ -135,7 +135,7 @@ export function readBib(source) {
   while (pos < source.length) {
     expect('@');
     const type = token(/[a-z]+/iy, 'entry type').toLowerCase();
-    if (type !== 'string' && !['article', 'book', 'inproceedings', 'misc', 'software', 'dataset', 'online', 'techreport', 'unpublished'].includes(type)) fail('Unsupported type ' + type);
+    if (type !== 'string' && !['article', 'book', 'inproceedings', 'proceedings', 'misc', 'software', 'dataset', 'online', 'techreport', 'unpublished'].includes(type)) fail('Unsupported type ' + type);
     const end = take('{') ? '}' : take('(') ? ')' : null;
     if (!end) fail('Expected { or (');
     if (type === 'string') {
@@ -151,8 +151,8 @@ export function readBib(source) {
     }
     const key = token(/[a-z0-9_.:-]+/iy, 'citation key');
     if (key.length > 92) fail('Citation key too long');
-    if (keys.has(key)) fail('Duplicate citation key ' + key);
-    keys.add(key);
+    if (entries.has(key)) fail('Duplicate citation key ' + key);
+    const location = pos;
     expect(',');
     const fields = Object.create(null);
     let authors = '';
@@ -168,6 +168,40 @@ export function readBib(source) {
         break;
       }
     }
+    entries.set(key, {type, fields, authors, location});
+    spaces();
+  }
+
+  const yearFromDate = date => /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(date || '')
+    ? date.slice(0, 4) : undefined;
+  // Proceedings supply shared metadata only. Resolve after parsing so the
+  // parent can follow its papers without reordering citations.
+  for (const [key, entry] of entries) {
+    const {type, fields} = entry;
+    let {authors} = entry;
+    pos = entry.location;
+    if (fields.crossref !== undefined) {
+      if (type !== 'inproceedings') fail('Unexpected crossref in ' + key);
+      const parent = entries.get(fields.crossref);
+      if (parent?.type !== 'proceedings')
+        fail('Expected proceedings ' + fields.crossref + ' for ' + key);
+      const shared = parent.fields;
+      const inherit = (field, value) => {
+        if (fields[field] !== undefined || !value) return;
+        remaining -= value.length;
+        if (remaining < 0) fail('Expanded bibliography too large');
+        fields[field] = value;
+      };
+      inherit('booktitle', shared.booktitle || shared.title);
+      if (!fields.date) inherit('year', shared.year || yearFromDate(shared.date));
+      for (const field of ['publisher', 'address', 'volume', 'number', 'series', 'month'])
+        inherit(field, shared[field]);
+    }
+    if (type === 'proceedings') {
+      if (!fields.title && !fields.booktitle) fail('Missing proceedings title in ' + key);
+      if (fields.year && !/^\d{4}$/.test(fields.year)) fail('Expected four-digit year in ' + key);
+      continue;
+    }
     if (!fields.author && fields.organization) {
       fields.author = fields.organization;
       authors = '{' + fields.organization + '}';
@@ -180,7 +214,6 @@ export function readBib(source) {
     const people=names(authors);
     const record = {...fields, type, key, people, familyNames:people.map(p=>p.family)};
     records.push(record);
-    spaces();
   }
   return records;
 }
