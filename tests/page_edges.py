@@ -205,13 +205,38 @@ with tempfile.TemporaryDirectory() as tmp:
         with export("indexed.pdf", "--page", "1") as single:
             assert single[0].get_pixmap().digest == page.get_pixmap().digest
 
-    # A later note group keeps its own footer. The first footer must not
-    # reduce usable space on subsequent physical pages.
-    md.write_text("@article\n# Study\nOpening[^n].\n\nWide material.\n\nClosing[^m].\n\n"
-                  "[^n]: First footer.\n[^m]: Second footer.", encoding="utf8")
-    subprocess.run([cli, "build", md, book, "--style", scss], check=True)
-    with export("two-footers.pdf") as doc:
-        assert len(doc) == 2
-        assert doc[0].search_for("Wide material") and doc[0].search_for("First footer")
-        assert doc[1].search_for("Closing") and doc[1].search_for("Second footer")
-        assert doc[0].search_for("First footer")[0].y0 == doc[1].search_for("Second footer")[0].y0
+    # Each width change contributes a footer band in citation order.
+    md.write_text("@article\n# Study\nOpening[^n].\n\nWide material[^w].\n\nClosing[^m].\n\n"
+                  "[^n]: First footer.\n[^w]: Wide footer.\n[^m]: Second footer.", encoding="utf8")
+    for forced in (False, True):
+        if forced:
+            scss.write_text(scss.read_text(encoding="utf8") +
+                            "p:nth-of-type(3){break-before:page;}", encoding="utf8")
+        subprocess.run([cli, "build", md, book, "--style", scss], check=True)
+        with export("footers.pdf") as doc:
+            assert len(doc) == 1 + int(forced)
+            first, last = doc[0], doc[-1]
+            a = first.search_for("First footer")[0]
+            b = first.search_for("Wide footer")[0]
+            c = last.search_for("Second footer")[0]
+            assert a.y1 < b.y0
+            assert last.search_for("Closing")[0].y1 < (c if forced else a).y0
+            if forced:
+                assert b.y0 == c.y0
+            else:
+                assert b.y1 < c.y0
+            for index, page in enumerate(doc):
+                links = [link for link in page.get_links() if link["kind"] == fitz.LINK_GOTO]
+                assert len(links) == (6 if not forced else (4 if index == 0 else 2)), links
+                assert all(link["page"] == index for link in links)
+                for call, note in (("Opening", "First footer"), ("Wide material", "Wide footer"),
+                                   ("Closing", "Second footer")):
+                    if not page.search_for(call):
+                        continue
+                    source, target = page.search_for(call)[0], page.search_for(note)[0]
+                    for origin, destination in ((source, target), (target, source)):
+                        hit, = [link for link in links if abs(link["from"].y0 - origin.y0) < 4]
+                        assert abs(hit["to"].y - destination.y0) < 4
+                with export("indexed.pdf", "--page", str(index+1)) as single:
+                    assert single[0].get_pixmap().digest == page.get_pixmap().digest
+                    assert len(single[0].get_links()) == len(links)

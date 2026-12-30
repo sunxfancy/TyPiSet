@@ -142,6 +142,24 @@ struct RowMetrics {
     bool operator==(const RowMetrics&) const = default;
 };
 
+// Width changes create separate bands of column notes on the same physical
+// page. Keep indices, since appending more text can reallocate the page.
+struct PageFooter {
+    int top;
+    std::vector<size_t> lines;
+
+    void stack(std::vector<Line>& page, size_t previous, int limit, int bottom) const {
+        if (!previous || previous == lines.size()) {
+            return;
+        }
+        // The fitter placed the new band above the old one. Swap their
+        // vertical positions without changing the total reserved height.
+        for (size_t i = 0; i < lines.size(); ++i) {
+            page[lines[i]].y += i < previous ? top - limit : bottom - limit;
+        }
+    }
+};
+
 class VBox {
     std::vector<Box> rows;
     std::vector<Box> headers;
@@ -371,11 +389,6 @@ class VBox {
         return height;
     }
 
-    bool has_notes() const {
-        return std::any_of(
-            rows.begin(), rows.end(), [](const Box& row) { return row.noteHeight != 0; });
-    }
-
     bool page_start(size_t index) const {
         inspected = std::max(inspected, std::min(rows.size(), index + 1));
         return index < rows.size() && rows[index].breakBefore == 2;
@@ -421,7 +434,7 @@ class VBox {
               int y,
               int bottom,
               int columnWidth,
-              int* footerTop = nullptr) const {
+              PageFooter* footer = nullptr) const {
         const int leading = first < end ? rows[first].continuationGap : 0;
         int height = leading;
         for (auto i = first; i < end; ++i) {
@@ -472,13 +485,14 @@ class VBox {
         if (top < y) {
             throw std::runtime_error("footnotes overlap column body");
         }
-        if (footerTop) {
-            *footerTop = std::min(*footerTop, top);
+        if (footer) {
+            footer->top = std::min(footer->top, top);
         }
         // One hairline per column, inside the reserved leading of its first note.
         const auto extent = std::to_string(std::min(64, columnWidth / 3) * 100);
         Line divider{x, top + 3, 1, "", Face::roman};
         divider.runs.push_back({0, .01, "0 0 m " + extent + " 0 l " + extent + " 40 l 0 40 l h f"});
+        const auto firstNote = page.size();
         page.push_back(std::move(divider));
         top += leading;
         for (auto i = first; i < end; ++i) {
@@ -489,7 +503,12 @@ class VBox {
             }
             top += rows[i].noteHeight;
         }
-        return footerTop ? y : bottom;
+        if (footer) {
+            for (auto i = firstNote; i < page.size(); ++i) {
+                footer->lines.push_back(i);
+            }
+        }
+        return footer ? y : bottom;
     }
 };
 

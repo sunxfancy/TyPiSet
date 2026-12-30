@@ -158,7 +158,7 @@ Definitions may follow each other on consecutive lines. Style one with `footnote
 
 Both templates use `footnote { text-indent: 12pt hanging; }` to offset continuation lines. Footnotes inherit proportional leading but reset the body’s fixed line height and indentation. Apply `footnote { line-height: 14pt; text-indent: 0; }` to set fixed leading and align all note lines.
 
-When switching between columns and a spanning block, the following content can use the space above existing footnotes. The highest footer sets the lower boundary across the page. If the new column group contains additional footnotes, it starts on a fresh page to preserve note order.
+When switching between columns and a spanning block, the following content can use the space above existing footnotes. The highest footer sets the lower boundary across the page. When space permits, notes from successive column groups share the same page. Each group keeps its column widths and appears below earlier groups. A forced page break resets the footer area.
 
 ## Floating figures and tables
 

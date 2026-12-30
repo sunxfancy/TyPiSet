@@ -929,12 +929,13 @@ int paginate(flow::VBox& body,
              const PageGeometry& page,
              Layout& result,
              int top,
-             int& footerTop,
+             flow::PageFooter& footer,
              flow::PaginationMemo* memo) {
     flow::PaginationPass pass(memo, body, page.profile.columns);
     size_t at = 0;
     while (at < body.size()) {
-        const int limit = footerTop;
+        const int limit = footer.top;
+        const auto previousNotes = footer.lines.size();
         int capacity = limit - top;
         body.begin_page(at);
         const auto* saved = body.stable_page() ? pass.lookup(at, capacity) : nullptr;
@@ -942,7 +943,7 @@ int paginate(flow::VBox& body,
             body.fit(at, capacity, false) == at) {
             result.pages.emplace_back();
             top = page.profile.margin;
-            footerTop = page.bottom;
+            footer = {page.bottom, {}};
             continue;
         }
         int bottom = top;
@@ -977,12 +978,13 @@ int paginate(flow::VBox& body,
                                          top,
                                          limit,
                                          page.column_width,
-                                         &footerTop));
+                                         &footer));
             at = end;
             if (body.page_start(at)) {
                 break;
             }
         }
+        footer.stack(result.pages.back(), previousNotes, limit, page.bottom);
         if (!saved) {
             plan.inspected = body.read_end() - start;
         }
@@ -992,7 +994,7 @@ int paginate(flow::VBox& body,
         }
         result.pages.emplace_back();
         top = page.profile.margin;
-        footerTop = page.bottom;
+        footer = {page.bottom, {}};
     }
     return top;
 }
@@ -1448,8 +1450,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     const PageGeometry wide(wide_profile, 0);
     bool spanning = false;
     // Spanning transitions can reuse the gap above an existing footer.
-    // Start a new page for a second note group to preserve note order.
-    int footerTop = page.bottom;
+    flow::PageFooter footer{page.bottom, {}};
     // Close and balance the preceding columns before changing the available
     // width. Consecutive spanning captions and figures stay in the same flow.
     auto flush = [&] {
@@ -1458,9 +1459,8 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         }
         const auto& geometry = spanning ? wide : page;
         body.resolve_groups(geometry.available_height);
-        if ((body.page_start(0) && !result.pages.back().empty()) ||
-            (footerTop < page.bottom && body.has_notes())) {
-            footerTop = page.bottom;
+        if (body.page_start(0) && !result.pages.back().empty()) {
+            footer = {page.bottom, {}};
             result.pages.emplace_back();
             top = profile.margin;
             bodyGap = after = 0;
@@ -1470,7 +1470,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             gap = 0;
         }
         top = paginate(
-            body, geometry, result, top + gap, footerTop, cache ? &cache->pagination : nullptr);
+            body, geometry, result, top + gap, footer, cache ? &cache->pagination : nullptr);
         body = flow::VBox{};
         after = 0;
         bodyGap = profile.size;
