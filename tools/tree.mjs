@@ -29,6 +29,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
   const names=options.names || new Map();
   const aliases=options.aliases || new Map();
   const seen=new Set();
+  const seenNarrative=new Set();
+  const seenShorten=new Set();
   const citeOptions=options.citeOptions || {};
   const bibStyle=options.bibStyle;
   for(const part of parts){
@@ -329,6 +331,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
           span = expandRefs(span, {labels, render, locale, literalTitles, titles, names});
           return expandCitations(span, {
             citationStyle, bibliography, locale, render, options: citeOptions, aliases, seen,
+            seenNarrative, seenShorten,
             check(ok, msg) { if (!ok) throw Error('line '+at+': '+msg); }
           });
         }).join('');

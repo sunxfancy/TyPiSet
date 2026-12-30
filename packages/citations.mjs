@@ -54,19 +54,26 @@ function capitaliseName(name, enabled) {
   return name.replace(/\b[a-z]/g, letter => letter.toUpperCase());
 }
 
+function peopleNames(record, locale, extra) {
+  const names = record.people.map(({given, family, suffix}) =>
+    (given ? given + ' ' : '') + family + (suffix ? ', ' + suffix : ''));
+  const text = names.length < 3 ? names.join(' and ')
+    : names.slice(0, -1).join(', ') + ', and ' + names.at(-1);
+  return capitaliseName(text, extra.capital);
+}
+
 function citeAuthors(record, key, locale, extra, narrative) {
   const alias = extra.alias || extra.aliases?.get(key);
   if (alias && !extra.skipAlias && !extra.bare && !extra.capital) return alias;
-  const full = extra.full || extra.fullFirst && !extra.seen?.has(key);
-  if (full && record.people?.length && (narrative || extra.fullFirst)) {
-    const names = record.people.map(({given, family, suffix}) =>
-      (given ? given + ' ' : '') + family + (suffix ? ', ' + suffix : ''));
-    const text = names.length < 3 ? names.join(' and ')
-      : names.slice(0, -1).join(', ') + ', and ' + names.at(-1);
-    return capitaliseName(text, extra.capital);
-  }
+  const narrativeFull = narrative && extra.fullFirst && !extra.seenNarrative?.has(key) &&
+    !extra.seenShorten?.has(key);
+  if (extra.givenNames && !narrative && record.people?.length)
+    return peopleNames(record, locale, extra);
+  if (narrativeFull && record.people?.length)
+    return peopleNames(record, locale, extra);
+  const listFull = extra.full || extra.fullFirst && !extra.seen?.has(key);
   const names = titled(familyNames(record, key), extra.capital);
-  return authorList(locale, names, {full});
+  return authorList(locale, names, {full: listFull});
 }
 
 function brackets(extra) {
@@ -99,7 +106,7 @@ export function cite(records, style, key, narrative = false, locale = 'en', part
 
 const citePattern = /\[((?:[^\[\]@]{1,40}?)\s+)?(\+@|@\^|!@|##@|@)([\w:.-]+)(\*)?(?:\s+(author|year|full|alt|cap|alias))?(?:\s*\|\s*([^\[\]]+))?\]/g;
 
-export function expandInline(source, {citationStyle, bibliography, locale, render, check, options = {}, aliases, seen}) {
+export function expandInline(source, {citationStyle, bibliography, locale, render, check, options = {}, aliases, seen, seenNarrative, seenShorten}) {
   return source.replace(citePattern, (all, prenote, sigil, id, star, part, post) => {
     const narrative = sigil === '+@' || sigil === '##@';
     const local = sigil === '@^';
@@ -115,8 +122,9 @@ export function expandInline(source, {citationStyle, bibliography, locale, rende
     const record = bibliography.get(id);
     check(record, 'missing BibTeX record ' + id);
     const extra = {
-      aliases, seen, full, fullFirst: options.fullFirst, capital, bare,
-      square: !!options.square, alias: aliases?.get(id), partAlias: part === 'alias'
+      aliases, seen, seenNarrative, seenShorten, full, fullFirst: options.fullFirst, capital, bare,
+      givenNames: part === 'full' && !mode, square: !!options.square, alias: aliases?.get(id),
+      partAlias: part === 'alias'
     };
     let value;
     if (mode) {
@@ -150,6 +158,8 @@ export function expandInline(source, {citationStyle, bibliography, locale, rende
       else value += ', ' + locator;
     }
     if (seen && (citationStyle === 'author-year' || local || options.fullFirst)) seen.add(id);
+    if (seenShorten && !(extra.givenNames && !narrative)) seenShorten.add(id);
+    if (narrative && seenNarrative && options.fullFirst) seenNarrative.add(id);
     const linked = render(id, value, 'ref', '', local ? id : 'bib:' + id);
     return prenote ? prenote + linked : linked;
   });

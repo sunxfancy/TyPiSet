@@ -97,13 +97,13 @@ int main() try {
     expect(contains(first, "Knuth, Lamport"), "first citation keeps the full author list");
 
     auto hopper_full = compile("@article\n@cite-style author-year\n@cite-options full-first\n# Coverage\n"
-                               "First [@hopper1952]. Later [+@hopper1952].",
+                               "First [@hopper1952 full]. Later [+@hopper1952].",
                                "",
                                {},
                                {},
                                {bib});
-    expect(contains(hopper_full, "Grace Murray Hopper") && contains(hopper_full, "Hopper (1952)"),
-           "full-first keeps the given name on the first parenthetical citation");
+    expect(contains(hopper_full, "Grace Murray Hopper (1952)"),
+           "full-first narrative keeps given names even after a parenthetical cite");
 
     auto alias = compile("@article\n@cite-style author-year\n@cite-alias knuth1984 LP\n# Coverage\n"
                          "See [@knuth1984]. Forced [!@knuth1984].",

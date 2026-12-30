@@ -15,7 +15,7 @@
 See the [project notes](https://example.org/notes), \url{https://example.org/guide}, and \href{https://example.org/manual}{manual page}.
 Jump to [the notes heading](#links) and return to [#links name] on [#links page].
 [@pair1999] opens with the full author list on first use. Later the narrative cites [+@pair1999] in shortened form.
-The first parenthetical name is [@hopper1952].
+The first parenthetical name is [@hopper1952 full].
 The historical account [+@hopper1952] keeps the full author name on the first narrative citation.
 A parenthetical alias follows [@knuth1984 alias]. Knuth (1984) is also available as [!@berg1999].
 See [cf. @knuth1984 | p. 12] and compare [@knuth1997*].
