@@ -392,3 +392,15 @@ A long method name & 3 \\
 \end{tabular}}
 \end{table}""", {}, None)
 assert "  fit: natural\n  width: 90%" in resized, resized
+
+formatted_envs = academic_environments(r"""
+\newtheorem{statement}{\hspace{0pt}\bf Theorem}
+\newtheorem{result}{\itshape Lemma}
+\newtheorem{local}{\bfseries Definition}[section]
+""")
+assert formatted_envs == {"statement": "theorem", "result": "lemma"}
+appendix_link = resolve_wide_refs(
+    "## Supplement {.appendix}\n### Details {#details}\nSee Appendix [#details].",
+    numbered_sections=True)
+assert "See [§details]." in appendix_link
+assert resolve_wide_refs("Appendix [#unknown]", numbered_sections=True) == "Appendix [#unknown]"

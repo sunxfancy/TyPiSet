@@ -74,6 +74,19 @@ Additional prose."""
             self.assertEqual([pos[3] for _, pos in lookup["tran"]], [130])
             self.assertEqual(locate(lookup, "Transport models are evaluated in Figure 3.")[3], 130)
 
+    def test_named_statement_body_origin(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "definition.pdf"
+            title = "Definition 2 (Continuity)."
+            x = 40 + pymupdf.get_text_length(title, fontname="hebo", fontsize=10)
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                page.insert_text((40, 100), title, fontname="hebo", fontsize=10)
+                page.insert_text((x, 100), " A map is continuous.", fontsize=10)
+                doc.save(path)
+            found = locate(index(path), "A map is continuous.")
+            self.assertAlmostEqual(found[2], x + pymupdf.get_text_length(" ", fontsize=10), places=3)
+
     def test_run_in_heading(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "heading.pdf"

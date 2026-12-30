@@ -417,6 +417,11 @@ class VBox {
         }
         Box group{};
         group.gap = std::max(3, rows[first].gap);
+        // Top floats paint their separation below the object. Include the
+        // trailing caption margin when collapsing the group into one box.
+        if (placement == 1) {
+            group.gap = std::max(group.gap, rows.back().after);
+        }
         group.breakBefore = rows[first].breakBefore;
         group.placement = placement;
         group.avoidAfter = rows.back().avoidAfter;

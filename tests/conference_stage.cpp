@@ -1541,3 +1541,25 @@ See [@a].
     CHECK(equations.size() == 2);
     CHECK(equations.at(1) - equations.at(0) == 24);
 }
+
+TEST_CASE("conference: top panels retain separation below the final caption") {
+    using namespace typiset;
+    auto baseline = [](int gap) {
+        Stylesheet sheet;
+        sheet.pages.push_back({{612, 792}, 45, 1, 10});
+        sheet.css = "panels {float:top;panel-columns:2;} panels > heading {margin-bottom:" +
+                    std::to_string(gap) + "pt;}";
+        auto doc = compile("@import figures\n@panels #pair Pair\n"
+                           "  profile.png | #left Left\n  profile.png | #right Right\n\n"
+                           "Following paragraph.",
+                           "", sheet, TYPISET_EXAMPLES);
+        const auto pages = layout(decode(encode(doc)), {612, 792});
+        for (const auto& line : pages.pages.front()) {
+            if (line.text == "Following paragraph.") return line.y;
+        }
+        return -1;
+    };
+    const auto first = baseline(16);
+    CHECK(first > 0);
+    CHECK(baseline(24) == first + 8);
+}

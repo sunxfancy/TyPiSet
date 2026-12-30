@@ -1000,7 +1000,7 @@ def resolve_wide_refs(text: str, *, numbered_sections: bool = False) -> str:
 
     if numbered_sections:
         sections = set(re.findall(r"^#{2,3} .+? \{#([\w.-]+)\}", text, re.M))
-        text = re.sub(r"(?:\bSection[ \t~]+)?\[#([\w.-]+)\]",
+        text = re.sub(r"(?:\b(?:Section|Appendix)[ \t~]+)?\[#([\w.-]+)\]",
                       lambda m: "[§" + m[1] + "]" if m[1] in sections else m[0], text)
 
     return re.sub(r"\b(Figure|Fig\.|Table)[ \t~]+(\[#([\w.-]+)\])", link, text)
@@ -1168,7 +1168,9 @@ def convert_algorithmic(block: str, macros: dict[str, str]) -> str:
 def academic_environments(preamble: str) -> dict[str, str]:
     """Independent document counters declared with standard academic titles."""
     declarations = re.findall(
-        r"\\new(?:theorem|definition)\s*\{(\w+)\}\s*\{([A-Za-z]+)\}(?!\s*\[)",
+        r"\\new(?:theorem|definition)\s*\{(\w+)\}\s*\{\s*"
+        r"(?:(?:\\hspace\*?\{[^{}]*\}|\\(?:bf|it|bfseries|itshape)\b)\s*)*"
+        r"([A-Za-z]+)\s*\}(?!\s*\[)",
         strip_comments(preamble))
     supported = {"theorem", "definition", "lemma", "example", "proposition",
                  "corollary", "assumption"}

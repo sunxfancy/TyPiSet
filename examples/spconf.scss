@@ -1,17 +1,40 @@
 @use "conference" with ($body: 9pt, $gap: 18pt, $inset: 54pt, $title: 12pt, $indent: 9pt);
 @include conference.paper(72pt 54pt 58pt);
-h1 { text-transform: uppercase; margin-top: 19pt; margin-bottom: 13pt; typiset-folio: none; }
+h1 { text-transform: uppercase; margin-top: 19pt; margin-bottom: 13pt; typiset-folio: none; typiset-appendix-position: after-references; }
 author { letter-spacing: 0.95pt; font-size: 11pt; font-style: italic; margin-bottom: 9pt; }
 affiliation { font-size: 10pt; font-style: normal; line-height: 11pt; margin-top: 0; margin-bottom: 0; }
 abstract, keywords { font-size: 9pt; line-height: 1.156; column-span: none; }
-h2 { font-size: 10pt; text-align: center; text-transform: uppercase; }
-h3 { font-size: 9pt; }
+h2 { margin-top: 10pt; font-size: 10pt; text-align: center; text-transform: uppercase; }
+h3 { margin-top: 11pt; font-size: 9pt; }
 p, section > p, subsection > p { line-height: 1.156; margin-top: 0; margin-bottom: 0; }
-reference { margin-top: 1pt; font-size: 8pt; line-height: 9pt; typiset-bib-style: ieee; typiset-bib-names: initials; }
+reference { margin-top: 4pt; font-size: 9pt; line-height: 10pt; typiset-bib-style: ieee; typiset-bib-names: initials; }
 
 abstract { typiset-label-display: block; margin-top: 0; }
-abstract > field-label { font-size: 10pt; font-weight: bold; text-align: center; margin-top: 47pt; margin-bottom: 6pt; }
+abstract > field-label { font-size: 10pt; font-weight: bold; text-align: center; margin-top: 39pt; margin-bottom: 6pt; }
 abstract > field-label { text-transform: uppercase; }
 keywords { typiset-label: "Index Terms—"; }
 h2, h3 { typiset-number-suffix: period; }
 h4, h5, h6 { typiset-run-in: auto; font-style: italic; }
+
+section.appendix > h2 { typiset-numbering: appendix; margin-top: 18pt; }
+section.appendix h3 { margin-bottom: 7pt; }
+section.appendix subsection > p { widows: 1; orphans: 1; }
+
+panels { panel-columns: 2; float: top; }
+panels > image { caption-gap: 10pt; font-size: 9pt; line-height: 11pt; }
+panels > heading { font-size: 9pt; line-height: 11pt; margin-top: 10pt; margin-bottom: 22pt; }
+table { float: none; column-span: none; }
+
+theorem > heading, proof > heading, lemma > heading, definition > heading {
+  typiset-run-in: auto;
+  margin-top: 4pt;
+}
+theorem > heading, definition > heading, lemma > heading {
+  font-weight: bold;
+  font-style: normal;
+}
+theorem > heading { margin-top: 8pt; }
+lemma > heading { margin-top: 9pt; }
+proof > heading { margin-top: 6pt; }
+definition > heading { margin-top: 2pt; }
+section.appendix proof > heading { margin-top: 9pt; }

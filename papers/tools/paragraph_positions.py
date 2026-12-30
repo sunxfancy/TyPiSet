@@ -79,7 +79,7 @@ def index(path, headings=(), titles=()):
                         if prev['font'] == span['font']:
                             continue
                         prefix = ''.join(c['c'] for c in chars[:offset]).strip()
-                        numbered = re.fullmatch(r'(?i)(?:Proof of )?(?:Lemma|Definition|Example|Theorem|Corollary|Proposition|Assumption) \d+(?:\.\d+)*\.', prefix)
+                        numbered = re.fullmatch(r'(?i)(?:Proof of )?(?:Lemma|Definition|Example|Theorem|Corollary|Proposition|Assumption) \d+(?:\.\d+)*(?: \([^()]+\))?\.', prefix)
                         if letters(prefix) in headings or numbered:
                             chars = chars[offset:]
                             spans = spans[i:]
@@ -146,6 +146,8 @@ def compare(source, original, rendered, writer):
     body = source.read_text()
     headings = {letters(h) for h in re.findall(
         r'\\(?:subsubsection|paragraph|subparagraph)\*?\{([^{}]+)\}', body) if letters(h)}
+    if r"\begin{proof}" in body:
+        headings.add("proof")
     titles = {letters(h) for h in re.findall(
         r'\\(?:section|subsection|subsubsection)\*?\{([^{}]+)\}', body) if letters(h)}
     indexes = [index(folder / (source.stem + '.pdf'), headings, titles)
