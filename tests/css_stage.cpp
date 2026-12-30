@@ -487,6 +487,30 @@ TEST_CASE("css: alignment numbering styles the entire display and stops at prose
     CHECK(margins == expected);
 }
 
+TEST_CASE("css: left alignment requires empty left sides throughout a display") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "aligned { margin-top:2pt; } aligned.left-aligned { margin-top:11pt; }";
+    const auto doc = decode(encode(compile(R"(@import align
+@article
+# Paper
+@align
+  &a = b
+  &c = d
+
+@align
+  x &= y
+  &= z
+)", "", sheet)));
+    std::vector<int> margins;
+    for (const auto& block : doc.blocks) {
+        if (!block.formulas.empty())
+            margins.push_back(block.appearance.marginTop);
+    }
+    const std::vector<int> expected{11, 11, 2, 2};
+    CHECK(margins == expected);
+}
+
 TEST_CASE("css: explicit display padding replaces only the corresponding default clearance") {
     using namespace typiset;
     auto render = [](const std::string& padding) {

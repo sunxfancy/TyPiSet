@@ -1296,6 +1296,10 @@ def braced_algorithm(block: str, macros: dict[str, str], preamble: str = "") -> 
              "  comments: inline"]
     fields = {**algorithm_fields(preamble), **algorithm_fields(block)}
     comments = set(re.findall(r"\\SetCommentSty\s*\{(\w+)\}", strip_comments(preamble + "\n" + block)))
+    options = {option.strip() for group in re.findall(
+        r"\\usepackage\s*\[([^]]+)\]\s*\{algorithm2e\}", strip_comments(preamble))
+        for option in group.split(",")}
+    implicit_end = bool(options & {"vlined", "noend"})
     stack = []
     for raw in block[pos:].splitlines():
         raw = raw.strip().rstrip("\\").strip()
@@ -1304,6 +1308,8 @@ def braced_algorithm(block: str, macros: dict[str, str], preamble: str = "") -> 
             continue
         if raw == "}" and stack:
             raw = "end" + stack.pop()
+            if implicit_end:
+                continue
         call = re.match(r"\\(\w+)(?:\[[^]]*\])?\s*\{", raw)
         keyword = ""
         if call:

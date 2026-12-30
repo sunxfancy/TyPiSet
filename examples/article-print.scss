@@ -43,7 +43,8 @@ example > p + p { break-after: avoid; }
 example > equation { margin-top: 2pt; margin-bottom: 2pt; }
 lemma { break-inside: avoid; break-after: avoid; }
 remark > equation, remark > aligned { margin-top: 10pt; margin-bottom: 10pt; }
-algorithm > step { line-height: 14pt; margin-top: 0; margin-bottom: 0; }
+algorithm > heading { margin-top: 22pt; margin-bottom: 14pt; }
+algorithm > step { font-size: 9pt; line-height: 11pt; margin-top: 0; margin-bottom: 0; }
 proof > heading { font-style: italic; font-weight: normal; }
 proof > heading + p + equation { margin-top: 3pt; margin-bottom: 3pt; }
 proof > p + aligned + p { margin-top: 10pt; }
@@ -67,5 +68,6 @@ theorem > heading { font-weight: normal; margin-top: 6pt; }
 proof > aligned + aligned { line-height: 14pt; }
 align > aligned, proof > aligned.numbered-display { margin-top: 15pt; margin-bottom: 15pt; }
 align > aligned.numbered-display { margin-top: 3pt; margin-bottom: 0; }
+align > aligned.left-aligned { line-height: 22pt; }
 remark > aligned + p + equation { margin-top: 11pt; margin-bottom: 12pt; }
 equation + equation { margin-top: 10pt; margin-bottom: 10pt; }

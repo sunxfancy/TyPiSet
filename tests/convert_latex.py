@@ -590,6 +590,22 @@ See Algorithm~\ref{alg:update}.
 assert "See [#alg-update]" in configured, configured
 assert r"in: $x, \text{weight}_{i}$" in configured and "out: $y$" in configured
 assert "// Initialize" in configured and "    If $x$ converges, break" in configured
+assert "  endfor" in configured
+for option in ("vlined", "noend"):
+    nested = convert_body(r"""
+\begin{algorithm}
+\caption{Nested}
+\For{outer}{
+\While{inner}{
+work
+}
+next
+}
+done
+\end{algorithm}
+""", {}, None, preamble=r"\usepackage[ruled, " + option + r"]{algorithm2e}\SetKwInput{Args}{Input}")
+    assert "      work\n    next\n  done" in nested, nested
+    assert "endwhile" not in nested and "endfor" not in nested
 mapping = convert_body(r"\begin{align}r \mapsto T(r).\end{align}", {}, None)
 assert r"r &\mapsto T(r)." in mapping, mapping
 with tempfile.TemporaryDirectory() as tmp:

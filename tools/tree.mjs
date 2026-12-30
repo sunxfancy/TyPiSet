@@ -114,6 +114,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       const attrs=part.sub?{id:part.sub,ref:part.sub}:{};
       if(part.highlight)attrs.class='highlight';
       if(part.numberedDisplay)attrs.class='numbered-display';
+      if(part.leftAligned)attrs.class=[attrs.class,'left-aligned'].filter(Boolean).join(' ');
       const n=add(env,part.kind==='text'||part.kind==='emphasis'?'p':part.kind,attrs,text);
       // A parenthesized item after a display starts a new paragraph.
       if(n.tag==='p' && /^\([a-z]\)\s+/i.test(text))
