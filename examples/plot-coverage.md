@@ -90,6 +90,7 @@
 @plot #smooth Smooth samples
   smooth
   coordinates: (0,0) (1,1) (2,0.2) (3,0.8)
+  mark: circle
   legend: smooth
 
 @plot #stairs Constant stairs
@@ -106,6 +107,9 @@
 @plot #hist Sample histogram
   hist
   coordinates: (0,1) (1,2) (2,2) (3,4) (4,3) (5,5) (6,2) (7,4)
+  xlabel: value
+  ylabel: count
+  legend: bins
 
 @plot #box Quartiles
   boxplot
@@ -135,6 +139,9 @@
 @plot #closed Closed filled path
   closed
   coordinates: (0,0) (1,1) (2,0.2) (1,-0.4)
+  xlabel: x
+  ylabel: y
+  legend: region
 
 @plot #mesh One-dimensional mesh
   mesh
@@ -245,6 +252,17 @@
   C: 2
 
 @scatter #scatter Scatter marks
+  xlabel: index
+  ylabel: value
+  legend: samples
+  mark: circle
   0 0.1
   1 0.3
   2 0.3
+
+@line #chartLine Chart line
+  from #samples: Time -> Amplitude
+  xlabel: time
+  ylabel: amplitude
+  legend: track
+  style: report

@@ -487,10 +487,10 @@ function hatchFillBand(draw, points, baseline, clipL, clipR) {
   }
 }
 
-function hatchClosedRegion(draw, points) {
+function hatchClosedRegion(draw, points, clipL = -Infinity, clipR = Infinity, clipT = -Infinity, clipB = Infinity) {
   if (points.length < 3) return;
   const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
-  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minX = Math.max(clipL, Math.min(...xs)), maxX = Math.min(clipR, Math.max(...xs));
   for (let x = minX; x <= maxX && draw.length < 500; x += 9) {
     const seg = [];
     for (let k = 0; k < points.length; k++) {
@@ -502,21 +502,25 @@ function hatchClosedRegion(draw, points) {
     }
     seg.sort((a, b) => a - b);
     for (let h = 0; h + 1 < seg.length; h += 2) {
-      const top = Math.round(Math.min(seg[h], seg[h + 1]));
-      const bot = Math.round(Math.max(seg[h], seg[h + 1]));
+      let top = Math.round(Math.min(seg[h], seg[h + 1]));
+      let bot = Math.round(Math.max(seg[h], seg[h + 1]));
+      top = Math.max(clipT, top);
+      bot = Math.min(clipB, bot);
       if (bot > top) {
         const dx = Math.min(18, bot - top);
-        push(draw, ['grid', Math.round(x), bot, Math.round(x) + dx, top]);
+        const endX = Math.min(maxX, Math.round(x) + dx);
+        push(draw, ['line', Math.round(x), bot, endX, top]);
       }
     }
   }
 }
 
-function polyFillClosed(draw, points) {
+function polyFillClosed(draw, points, clipL = -Infinity, clipR = Infinity) {
   if (points.length < 3) return;
   const ring = points.concat([points[0]]);
   const xs = ring.map(p => p[0]);
-  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minX = Math.max(clipL, Math.min(...xs)), maxX = Math.min(clipR, Math.max(...xs));
+  if (minX >= maxX) return;
   const steps = Math.min(56, Math.max(10, Math.round(maxX - minX)));
   for (let i = 0; i < steps && draw.length < 500; i++) {
     const x = minX + (maxX - minX) * (i + 0.5) / steps;
@@ -1195,8 +1199,8 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
         const vis = mapped.filter(Boolean);
         if (vis.length) {
           const ring = vis.map(p => [p[0], p[1]]);
-          polyFillClosed(draw, ring);
-          hatchClosedRegion(draw, ring);
+          polyFillClosed(draw, ring, left, right);
+          hatchClosedRegion(draw, ring, left, right, top, bottom);
         }
       }
       if (kind === 'comb') {
