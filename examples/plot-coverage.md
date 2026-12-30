@@ -36,6 +36,8 @@
   ylabel: amplitude
   from #samples: Time -> Amplitude
   mark: circle
+  style: scientific
+  axis: box
   legend: Amplitude
 
 @plot #expr Expression on table data
@@ -197,6 +199,9 @@
   x: 0..6
   break: 2..3
   exp(-x)
+  xlabel: time
+  ylabel: decay
+  legend: break
 
 @plot #patch Triangular patch
   patch: (0,0) (1.4,1.1) (2.2,0.1)
@@ -216,11 +221,16 @@
   polar
   x: 0..6.28
   1+cos(x)
+  xlabel: theta
+  ylabel: radius
+  legend: cardioid
 
 @plot #tie Tied series
   tieline
   coordinates: (0,0.2) (1,0.8) (2,1.0)
   coordinates: (0,1.1) (1,0.5) (2,0.3)
+  xlabel: time
+  ylabel: level
   legend: left, right
 
 @plot #smith Impedance
@@ -250,6 +260,7 @@
   log10(x)
   xlabel: frequency
   ylabel: gain
+  legend: response
 
 @plot #err Error bars and fit
   coordinates: (0,1) (1,2) (2,2.1) (3,3)
@@ -263,6 +274,9 @@
 @plot #clip Unclipped range
   clip: off
   coordinates: (0,0.2) (1,1.4) (2,0.6)
+  xlabel: x
+  ylabel: y
+  legend: clip off
 
 @plot #sym Symbolic categories
   coordinates: (Mon,1) (Tue,3) (Wed,2)
@@ -352,3 +366,41 @@
   xlabel: series
   ylabel: value
   legend: amplitude, current
+
+@line #chartFit Fitted track
+  from #samples: Time -> Amplitude
+  fit
+  xlabel: time
+  ylabel: amplitude
+  legend: fit
+
+@bars #chartErr Bars with error
+  xlabel: batch
+  ylabel: ms
+  legend: runtime
+  error B 3 0.4
+  A: 1
+  B: 3
+  C: 2
+
+@stairs #chartStairs Chart stairs
+  from #samples: Time -> Amplitude
+  xlabel: time
+  ylabel: level
+  legend: stairs
+
+@area #chartArea Chart area
+  from #samples: Time -> Amplitude
+  xlabel: time
+  ylabel: amplitude
+  legend: area
+
+@scatter #chartLog Log-y scatter
+  scale: log-y
+  xlabel: slot
+  ylabel: magnitude
+  legend: decades
+  mark: circle
+  0 1
+  1 10
+  2 100
