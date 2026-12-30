@@ -3,8 +3,9 @@ import {grammar} from './syntax-api.mjs';
 // A registry belongs to one build and never survives into the reader.
 import {loadPackage} from 'typiset:native';
 import {builtins, preloaded} from '../packages/index.mjs';
-import {formatBib, readBib, readRef} from '../packages/bibliography.mjs';
-import {readCiteStyle} from '../packages/citations.mjs';
+import {bibStyles, formatBib, readBib, readRef} from '../packages/bibliography.mjs';
+import {readCiteOptions, readCiteStyle} from '../packages/citations.mjs';
+import {resolveLocale} from '../packages/i18n.mjs';
 import {label} from '../packages/i18n.mjs';
 import {expandSpans} from '../packages/tables.mjs';
 import {math} from './math-api.mjs';
@@ -133,6 +134,9 @@ export function expandDocument(markdown,css) {
     return tables.get(id);
   }
   let first=0, citationStyle='numeric';
+  const citeOptions=readCiteOptions('');
+  const names=new Map(), aliases=new Map(), bibSets=new Map();
+  let localeOverride='', bibStyle;
   while(first<lines.length){
     const {text:line}=readHeader(lines[first],first+1);
     if(!line.trim()){first++;continue;}
@@ -144,7 +148,7 @@ export function expandDocument(markdown,css) {
   }
   const initial=readHeader(lines[first] || '',first+1).text;
   const chinese=initial==='@article zh-CN';
-  const locale=chinese?'zh-CN':'en';
+  let locale=chinese?'zh-CN':'en';
   const article=chinese||initial==='@article';
   let displayStart=0;
   function finishDisplay(){
@@ -190,7 +194,67 @@ export function expandDocument(markdown,css) {
       check(i===styleLine&&article,'line '+at+': place @cite-style immediately after @article');
       try{citationStyle=readCiteStyle(header.args);}
       catch(e){throw Error('line '+at+': '+e.message);}
+      if(/compact|compress/.test(header.args))citeOptions.compress=true;
       if(citationStyle==='author-year')parts.push({at,text:'@cite-style author-year'});
+      continue;
+    }
+    if(['locale','bibstyle','cite-options','crefname','crefabbr','cite-alias','bibset',
+        'printbibliography','bookmark','backref','textfield'].includes(header.name)){
+      check(article,'line '+at+': @'+header.name+' requires @article');
+      try{
+        if(header.name==='locale'){
+          localeOverride=resolveLocale(header.args.trim());
+          check(localeOverride===header.args.trim() || header.args.trim()==='en',
+                'Unknown locale '+header.args.trim());
+          locale=localeOverride;
+        }else if(header.name==='bibstyle'){
+          const style=bibStyles[header.args.trim()];
+          check(style!==undefined,'Unknown bibliography style '+header.args.trim());
+          bibStyle=style;
+        }else if(header.name==='cite-options'){
+          Object.assign(citeOptions,readCiteOptions(header.args));
+        }else if(header.name==='crefname'||header.name==='crefabbr'){
+          const m=/^(\S+)\s+(.+?)(?:\s+\/\s+(.+))?$/.exec(header.args.trim());
+          check(m,'Expected name singular [ / plural]');
+          const current=names.get(m[1])||{};
+          if(header.name==='crefname')current.name=m[2];
+          else current.abbr=m[2];
+          names.set(m[1],current);
+          names.set(m[1].toLowerCase(),current);
+        }else if(header.name==='cite-alias'){
+          const m=/^([\w:.-]+)\s+(.+)$/.exec(header.args.trim());
+          check(m,'Expected citation key and alias');
+          aliases.set(m[1],m[2].trim());
+        }else if(header.name==='bibset'){
+          const m=/^([A-Za-z][\w-]{0,31})\s+(.+)$/.exec(header.args.trim());
+          check(m,'Expected bibliography set name and keys');
+          bibSets.set(m[1],m[2].trim().split(/[\s,]+/).filter(Boolean));
+        }else if(header.name==='bookmark'){
+          const m=/^([1-6])\s+(.+?)(?:\s+\{#([\w:.-]{1,80})\})?$/.exec(header.args.trim());
+          check(m,'Expected bookmark level and title');
+          const id=m[3]||('bm'+m[1]+'-'+m[2].toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''));
+          check(id,'Invalid bookmark id');
+          parts.push({at,text:m[2],bookmark:'bm'+m[1]+':'+id});
+        }else if(header.name==='printbibliography'){
+          const set=header.args.trim();
+          const keys=set ? bibSets.get(set) : [...bibliography.keys()];
+          check(keys,'Unknown bibliography set '+set);
+          const title=set ? set[0].toUpperCase()+set.slice(1) : (chinese?'参考文献':'References');
+          parts.push({at,text:'## '+title+' {#bib-'+ (set||'main') +'}'});
+          for(const key of keys){
+            const record=bibliography.get(key);
+            check(record,'missing BibTeX record '+key);
+            const entry=formatBib(record,chinese,0,bibStyle||0);
+            parts.push({at,text:entry,bibPrint:key});
+          }
+        }else if(header.name==='backref'){
+          citeOptions.backref=header.args.trim()!=='false';
+        }else if(header.name==='textfield'){
+          const m=/^([A-Za-z][\w-]{0,31})(?:\s+(.+))?$/.exec(header.args.trim());
+          check(m,'Expected text field name');
+          parts.push({at,text:(m[2]||m[1]),bookmark:'tf:'+m[1]});
+        }
+      }catch(e){throw Error('line '+at+': '+e.message);}
       continue;
     }
     if(line.startsWith('![')){
@@ -335,12 +399,14 @@ export function expandDocument(markdown,css) {
   if(bibliography.size){
     check(article,'--bib requires @article');
     for(const record of bibliography.values()) {
-      const entry=formatBib(record,chinese);
+      const entry=formatBib(record,chinese,0,bibStyle||0);
       check(plain(entry),'Invalid bibliography text for '+record.key);
       parts.push({text:'@ref '+record.key+' '+entry,at:lines.length+1});
     }
   }
-  return tree(parts,labels,css,citationStyle,bibliography,chinese);
+  if(citeOptions.compress)css += '\np, li, td, th { typiset-citation-ranges: compact; }\n';
+  return tree(parts,labels,css,citationStyle,bibliography,chinese,
+              {locale, names, aliases, citeOptions, bibStyle});
 }
 export function registerStyles(styles) {
   if (styles === undefined) return;

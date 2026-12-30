@@ -10,6 +10,26 @@ export function readRef(args) {
 export function readBib(source) {
   if (typeof source !== 'string') throw Error('Expected BibTeX text');
   const thesisTypes = new Set(['phdthesis', 'mastersthesis', 'thesis']);
+  const knownTypes = new Set([
+    'article', 'book', 'mvbook', 'inbook', 'bookinbook', 'suppbook', 'booklet',
+    'collection', 'mvcollection', 'incollection', 'suppcollection', 'dataset',
+    'manual', 'misc', 'online', 'patent', 'periodical', 'suppperiodical',
+    'proceedings', 'mvproceedings', 'inproceedings', 'reference', 'mvreference',
+    'inreference', 'report', 'techreport', 'set', 'software', 'thesis',
+    'phdthesis', 'mastersthesis', 'unpublished'
+  ]);
+  const parentTypes = {
+    inbook: ['book', 'mvbook'],
+    bookinbook: ['book', 'mvbook'],
+    suppbook: ['book', 'mvbook'],
+    incollection: ['book', 'collection', 'mvcollection', 'mvbook'],
+    suppcollection: ['collection', 'mvcollection', 'book'],
+    inproceedings: ['proceedings', 'mvproceedings'],
+    inreference: ['reference', 'mvreference', 'collection'],
+    article: ['periodical'],
+    suppperiodical: ['periodical'],
+    review: ['article', 'book']
+  };
   const records = [], entries = new Map();
   let pos = source.charCodeAt(0) === 0xfeff ? 1 : 0;
   function fail(message) {
@@ -143,9 +163,7 @@ export function readBib(source) {
   while (pos < source.length) {
     expect('@');
     const type = token(/[a-z]+/iy, 'entry type').toLowerCase();
-    if (type !== 'string' && !thesisTypes.has(type) &&
-        !['article', 'book', 'incollection', 'inproceedings', 'proceedings',
-          'misc', 'software', 'dataset', 'online', 'techreport', 'unpublished'].includes(type)) fail('Unsupported type ' + type);
+    if (type !== 'string' && !knownTypes.has(type)) fail('Unsupported type ' + type);
     const end = take('{') ? '}' : take('(') ? ')' : null;
     if (!end) fail('Expected { or (');
     if (type === 'string') {
@@ -183,46 +201,73 @@ export function readBib(source) {
     spaces();
   }
 
-  const yearFromDate = date => /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(date || '')
-    ? date.slice(0, 4) : undefined;
-  // Proceedings supply shared metadata only. Resolve after parsing so the
-  // parent can follow its papers without reordering citations.
+  const yearFromDate = date => {
+    const match = /^(\d{4})(?:-\d{2}(?:-\d{2})?)?(?:\/\d{4}(?:-\d{2}(?:-\d{2})?)?)?$/.exec(date || '');
+    return match ? match[1] : undefined;
+  };
+  const seasons = {spring:'Spring', summer:'Summer', fall:'Fall', autumn:'Autumn', winter:'Winter',
+                   '13':'Spring', '14':'Summer', '15':'Fall', '16':'Winter',
+                   '21':'Spring', '22':'Summer', '23':'Fall', '24':'Winter'};
+  function normalizeDate(fields) {
+    if (!fields.date && fields.year && /[-/]/.test(fields.year)) {
+      fields.date = fields.year;
+      fields.year = yearFromDate(fields.year) || fields.year;
+    }
+    if (!fields.year && yearFromDate(fields.date)) fields.year = yearFromDate(fields.date);
+    if (!fields.year && /^(?:n\.?\s*d\.?|forthcoming|inpress|in press)$/i.test(fields.date || fields.year || ''))
+      fields.year = 'n.d.';
+    if (fields.month && seasons[String(fields.month).toLowerCase()])
+      fields.season = seasons[String(fields.month).toLowerCase()];
+    if (fields.date && fields.date.includes('/')) fields.enddate = fields.date.split('/')[1];
+  }
+  // Parent records supply shared metadata only. Resolve after parsing so the
+  // parent can follow its children without reordering citations.
   for (const [key, entry] of entries) {
     const {type, fields} = entry;
     let {authors, editors} = entry;
     pos = entry.location;
-    if (fields.crossref !== undefined) {
-      const expected = type === 'incollection' ? 'book' : 'proceedings';
-      if (type !== 'inproceedings' && type !== 'incollection') fail('Unexpected crossref in ' + key);
-      const parent = entries.get(fields.crossref);
-      if (parent?.type !== expected)
-        fail('Expected ' + expected + ' ' + fields.crossref + ' for ' + key);
-      const shared = parent.fields;
-      const inherit = (field, value, cost = value?.length) => {
-        if (fields[field] !== undefined || !value) return;
-        remaining -= cost;
-        if (remaining < 0) fail('Expanded bibliography too large');
-        fields[field] = value;
-      };
-      inherit('booktitle', shared.booktitle || shared.title);
-      if (type === 'incollection') {
+    normalizeDate(fields);
+    if (fields.crossref !== undefined || fields.xdata !== undefined) {
+      const parents = parentTypes[type];
+      if (!parents && fields.crossref !== undefined) fail('Unexpected crossref in ' + key);
+      const parentKey = fields.crossref || fields.xdata;
+      const parent = entries.get(parentKey);
+      if (fields.crossref !== undefined && !parents.includes(parent?.type))
+        fail('Expected ' + parents.join(' or ') + ' ' + fields.crossref + ' for ' + key);
+      if (parent) {
+        const shared = parent.fields;
+        const inherit = (field, value, cost = value?.length) => {
+          if (fields[field] !== undefined || !value) return;
+          remaining -= cost;
+          if (remaining < 0) fail('Expanded bibliography too large');
+          fields[field] = value;
+        };
+        inherit('booktitle', shared.booktitle || shared.title);
+        inherit('journaltitle', shared.journaltitle || shared.journal || shared.title);
+        inherit('journal', shared.journal || shared.journaltitle);
+        inherit('maintitle', shared.maintitle || (parent.type.startsWith('mv') ? shared.title : ''));
         inherit('edition', shared.edition);
         if (fields.editor === undefined && shared.editor) {
           inherit('editor', shared.editor, parent.editors.length);
           editors = parent.editors;
         }
+        if (!fields.date) inherit('year', shared.year || yearFromDate(shared.date));
+        inherit('date', shared.date);
+        for (const field of ['publisher', 'address', 'location', 'volume', 'number', 'series',
+                             'month', 'isbn', 'issn', 'volumes', 'pagetotal'])
+          inherit(field, shared[field]);
       }
-      if (!fields.date) inherit('year', shared.year || yearFromDate(shared.date));
-      for (const field of ['publisher', 'address', 'volume', 'number', 'series', 'month'])
-        inherit(field, shared[field]);
     }
-    if (type === 'proceedings') {
+    if (type === 'proceedings' || type === 'mvproceedings') {
       if (!fields.title && !fields.booktitle) fail('Missing proceedings title in ' + key);
-      if (fields.year && !/^\d{4}$/.test(fields.year)) fail('Expected four-digit year in ' + key);
+      if (fields.year && fields.year !== 'n.d.' && !/^\d{4}$/.test(fields.year))
+        fail('Expected four-digit year in ' + key);
       continue;
     }
     if (type === 'incollection' && !fields.booktitle) fail('Missing booktitle in ' + key);
-    const editedBook = type === 'book' && !fields.author && !!fields.editor;
+    const editedBook = ['book', 'mvbook', 'collection', 'mvcollection', 'reference',
+                        'mvreference', 'proceedings', 'periodical'].includes(type) &&
+                       !fields.author && !!fields.editor;
     if (editedBook) {
       fields.author = fields.editor;
       authors = editors;
@@ -231,19 +276,36 @@ export function readBib(source) {
       fields.author = fields.organization;
       authors = '{' + fields.organization + '}';
     }
-    if (!fields.year && /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(fields.date || ''))
-      fields.year = fields.date.slice(0, 4);
+    if (!fields.author && fields.holder) {
+      fields.author = fields.holder;
+      authors = '{' + fields.holder + '}';
+    }
+    if (!fields.journal && fields.journaltitle) fields.journal = fields.journaltitle;
+    if (!fields.address && fields.location) fields.address = fields.location;
+    if (!fields.year && yearFromDate(fields.date)) fields.year = yearFromDate(fields.date);
+    if (type === 'set') {
+      fields.author ||= fields.editor || 'Set';
+      authors ||= '{' + fields.author + '}';
+      fields.title ||= fields.entryset || key;
+      fields.year ||= 'n.d.';
+    }
+    if (type === 'online' || type === 'manual' || type === 'patent' || type === 'booklet')
+      fields.author ||= fields.organization || fields.holder || fields.editor || fields.title;
+    authors ||= fields.author ? '{' + fields.author + '}' : '';
     for (const required of ['author', 'title', 'year'])
       if (!fields[required]) fail('Missing ' + required + ' in ' + key);
-    if (!/^\d{4}$/.test(fields.year)) fail('Expected four-digit year in ' + key);
-    if (thesisTypes.has(type)) {
+    if (fields.year !== 'n.d.' && !/^\d{4}$/.test(fields.year)) fail('Expected four-digit year in ' + key);
+    if (thesisTypes.has(type) || type === 'report' || type === 'techreport') {
       fields.school ||= fields.institution;
-      if (!fields.school) fail('Missing school or institution in ' + key);
+      if (thesisTypes.has(type) && !fields.school) fail('Missing school or institution in ' + key);
       fields.address ||= fields.location;
       fields.degree = fields.type;
+      if (type === 'report') fields.institution ||= fields.school;
     }
-    const people=names(authors);
-    const editorNames = type === 'incollection' && fields.editor ? names(editors) : [];
+    const people=authors ? names(authors) : [];
+    const editorNames = (type === 'incollection' || type === 'suppcollection' ||
+                         type === 'inbook' || type === 'bookinbook' || type === 'inreference') &&
+                        fields.editor ? names(editors) : [];
     const record = {...fields, type, key, people, editorNames, editedBook,
                     familyNames:people.map(p=>p.family)};
     records.push(record);
@@ -324,6 +386,25 @@ function publication(r, author, style, sentence, degree, editor) {
   return [...start, sentence(title), sentence(proceedings), sentence(join([imprint, pages]))];
 }
 
+function dateText(r) {
+  if (r.season && r.year) return r.season + ' ' + r.year;
+  if (r.enddate && r.year) return r.year + '/' + String(r.enddate).slice(0, 4);
+  if (r.datedisplay && r.date) return r.date;
+  return r.year;
+}
+
+function extraFields(r, chinese) {
+  const bits = [];
+  if (r.volumes) bits.push((chinese ? '共' : '') + r.volumes + (chinese ? '卷' : ' vols.'));
+  if (r.pagetotal) bits.push(r.pagetotal + (chinese ? '页' : ' pp.'));
+  if (r.isbn) bits.push('ISBN ' + r.isbn);
+  if (r.issn) bits.push('ISSN ' + r.issn);
+  if (r.isan) bits.push('ISAN ' + r.isan);
+  if (r.isrn) bits.push('ISRN ' + r.isrn);
+  if (r.iswc) bits.push('ISWC ' + r.iswc);
+  return bits;
+}
+
 export function formatBib(r, chinese = false, mode = 0, style = 0) {
   const journal = [r.journal, r.volume && r.volume + (r.number ? '(' + r.number + ')' : '')]
     .filter(Boolean).join(' ');
@@ -331,15 +412,21 @@ export function formatBib(r, chinese = false, mode = 0, style = 0) {
   const editor = r.editorNames?.length
     ? authorText({author:r.editor, people:r.editorNames}, chinese, mode) +
       (chinese ? '' : ', ') + role(r.editorNames.length) : '';
-  const degree = thesisLabel(r, chinese, style);
+  const degree = thesisLabel(r, chinese, style > 2 ? 0 : style);
+  const bookish = ['book', 'mvbook', 'collection', 'mvcollection', 'reference', 'mvreference',
+                   'booklet', 'manual', 'periodical'];
+  const inbookish = ['incollection', 'inbook', 'bookinbook', 'suppbook', 'suppcollection',
+                     'inreference'];
   const venue = degree ? [degree, r.school, r.address].filter(Boolean).join(chinese ? '，' : ', ') :
-    r.type === 'article' ? journal :
-    r.type === 'book' ? r.publisher :
-    r.type === 'incollection' ? [r.booktitle, editor, r.publisher, r.address,
+    r.type === 'article' || r.type === 'suppperiodical' ? journal :
+    bookish.includes(r.type) ? r.publisher :
+    inbookish.includes(r.type) ? [r.booktitle || r.maintitle, editor, r.publisher, r.address,
       r.chapter && (chinese ? '第' + r.chapter + '章' : 'Chapter ' + r.chapter)]
       .filter(Boolean).join(chinese ? '，' : ', ') :
     r.type === 'inproceedings' ? r.booktitle :
-    r.type === 'techreport' ? [r.institution, r.number].filter(Boolean).join(', ') :
+    r.type === 'techreport' || r.type === 'report' ? [r.institution, r.number || r.type].filter(Boolean).join(', ') :
+    r.type === 'patent' ? [r.holder, r.number, r.address].filter(Boolean).join(', ') :
+    r.type === 'set' ? r.entryset :
     r.howpublished || r.publisher;
   const words = chinese
     ? {software:'软件', dataset:'数据集', version:'版本 ', accessed:'访问日期 ', separator:'，', stop:'。'}
@@ -361,9 +448,31 @@ export function formatBib(r, chinese = false, mode = 0, style = 0) {
     links.push(r.url);
   const author = authorText(r,chinese,mode) +
     (r.editedBook ? (chinese ? '' : ', ') + role(r.people.length) : '');
-  const head = style && !chinese && (degree || ['article','inproceedings','incollection','book'].includes(r.type))
-    ? publication(r, author, style, sentence, degree, editor)
-    : [author + ' (' + r.year + ')' + words.stop, sentence(r.title), sentence(details)];
-  return [...head, sentence(r.note), ...links, r.urldate && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
+  const when = dateText(r);
+  const stamped = when && when !== r.year ? when : r.year;
+  let head;
+  if (style === 3 && !chinese) {
+    head = [sentence(author), sentence(r.title), sentence([details, stamped].filter(Boolean).join(words.separator))];
+  } else if (style === 4 && !chinese) {
+    head = [author + '. ' + (r.title || '') + '.', sentence([venue, stamped].filter(Boolean).join(', '))];
+  } else if (style === 5 && !chinese) {
+    head = [sentence(author), stamped + '.', sentence(r.title), sentence(details)];
+  } else if (style && style < 3 && !chinese && (degree || ['article','inproceedings','incollection','book'].includes(r.type))) {
+    head = publication(r, author, style, sentence, degree, editor);
+  } else {
+    head = [author + ' (' + stamped + ')' + words.stop, sentence(r.title), sentence(details)];
+  }
+  const extras = extraFields(r, chinese);
+  const related = r.related
+    ? (chinese ? '相关文献 ' : 'Related ') + r.related + (r.relatedtype ? ' (' + r.relatedtype + ')' : '')
+    : '';
+  const set = r.entryset && r.type !== 'set' ? (chinese ? ' belongs to ' : 'In set ') + r.entryset : '';
+  return [...head, sentence(r.note), sentence(r.addendum), sentence(r.annotation),
+          extras.length ? sentence(extras.join(words.separator)) : '', sentence(related), sentence(set),
+          ...links, r.urldate && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
     .filter(Boolean).join(' ');
 }
+
+export const bibStyles = {
+  default: 0, ieee: 1, acm: 2, alphabetic: 3, numeric: 4, authoryear: 5, verbose: 3
+};

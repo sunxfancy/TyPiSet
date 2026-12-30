@@ -13,8 +13,45 @@
 #include <typiset/typiset.hpp>
 
 namespace typiset {
-std::string pdf(const Layout& doc) {
+std::string pdf(const Layout& incoming) {
     using std::to_string;
+    Layout resolved = incoming;
+    std::map<std::string, int> page_of;
+    for (size_t page = 0; page < resolved.pages.size(); ++page) {
+        for (const auto& line : resolved.pages[page]) {
+            if (!line.anchor.empty()) {
+                page_of.try_emplace(line.anchor, int(page) + 1);
+            }
+        }
+    }
+    auto fill_pages = [&](std::string& text) {
+        for (size_t at = 0; (at = text.find("\xe2\x80\xb9", at)) != std::string::npos;) {
+            const auto end = text.find("\xe2\x80\xba", at + 3);
+            if (end == std::string::npos) {
+                break;
+            }
+            const auto id = text.substr(at + 3, end - at - 3);
+            const auto found = page_of.find(id);
+            const auto label = found == page_of.end() ? std::string("?") : std::to_string(found->second);
+            text.replace(at, end + 3 - at, label);
+            at += label.size();
+        }
+    };
+    for (auto& page : resolved.pages) {
+        for (auto& line : page) {
+            const bool page_ref = line.text.find("\xe2\x80\xb9") != std::string::npos;
+            fill_pages(line.text);
+            if (page_ref) {
+                // Placeholders are often split across shaped glyphs.
+                line.runs.clear();
+            } else {
+                for (auto& run : line.runs) {
+                    fill_pages(run.content);
+                }
+            }
+        }
+    }
+    const Layout& doc = resolved;
     if (!page_units::valid(doc.target.width, doc.media.width) ||
         !page_units::valid(doc.target.height, doc.media.height)) {
         throw std::runtime_error("invalid PDF page dimensions");
@@ -128,7 +165,9 @@ std::string pdf(const Layout& doc) {
             };
             // Repeated references share the return address of the first callout.
             for (const auto& area : line.links) {
-                if (area.target.starts_with("fn:") || area.target.starts_with("bib:")) {
+                if (area.target.starts_with("fn:") || area.target.starts_with("bib:") ||
+                    (!area.target.empty() && area.target[0] != '@' &&
+                     !reference_url(area.target))) {
                     destinations.try_emplace("@" + area.target,
                                              position(line.x + int(std::floor(area.left))));
                 }
@@ -139,6 +178,9 @@ std::string pdf(const Layout& doc) {
             auto destination = position(line.x);
             if (line.headingLevel) {
                 outlines.add(line.headingLevel, line.headingText, destination);
+            } else if (line.anchor.size() > 3 && line.anchor.starts_with("bm") &&
+                       line.anchor[2] >= '1' && line.anchor[2] <= '6') {
+                outlines.add(unsigned(line.anchor[2] - '0'), line.text, destination);
             }
             if (!line.anchor.empty() &&
                 !destinations.emplace(line.anchor, std::move(destination)).second) {
@@ -148,6 +190,7 @@ std::string pdf(const Layout& doc) {
         page_id += 2 + images;
     }
     std::string kids;
+    size_t first_page = 0;
     static constexpr const char* names[] = {"F", "R", "B", "I", "BI"};
     bool used[5]{};
     for (auto& page : doc.pages) {
@@ -186,6 +229,9 @@ std::string pdf(const Layout& doc) {
                     action += "> >>";
                 } else if (dest != destinations.end()) {
                     action = " /Dest " + dest->second;
+                } else if (area.target.starts_with("@") &&
+                           destinations.contains(area.target.substr(1))) {
+                    action = " /Dest " + destinations.at(area.target.substr(1));
                 } else {
                     throw std::runtime_error("unresolved PDF link");
                 }
@@ -202,15 +248,20 @@ std::string pdf(const Layout& doc) {
                 if (x1 >= x2 || y1 >= y2) {
                     continue;
                 }
-                annotations += "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [" +
-                               decimal(x1) + " " + decimal(y1) + " " + decimal(x2) + " " +
-                               decimal(y2) + "]" + action + " >> ";
+                const bool external = reference_url(area.target);
+                annotations += "<< /Type /Annot /Subtype /Link /Border [0 0 0] /C " +
+                               std::string(external ? "[0.0 0.45 0.2]" : "[0.05 0.25 0.75]") +
+                               " /Rect [" + decimal(x1) + " " + decimal(y1) + " " + decimal(x2) +
+                               " " + decimal(y2) + "]" + action + " >> ";
             }
         }
         if (!annotations.empty()) {
             annotations = " /Annots [" + annotations + "]";
         }
         auto page_slot = objects.size();
+        if (!first_page) {
+            first_page = page_slot;
+        }
         objects.emplace_back();
         bool local[5]{};
         std::string stream;
@@ -441,6 +492,41 @@ std::string pdf(const Layout& doc) {
         }
     }
     outlines.emit(objects);
+    if (!doc.pages.empty()) {
+        objects.front().insert(objects.front().rfind(">>"),
+                               " /PageLabels << /Nums [0 << /S /D /St 1 >>] >> ");
+    }
+    std::string fields;
+    size_t field_page = objects.size() + 1;
+    // Page objects are not contiguous with a fixed stride after images, so
+    // locate the first page dictionary by scanning emitted kids later.
+    (void)field_page;
+    for (const auto& page : doc.pages) {
+        for (const auto& line : page) {
+            if (line.anchor.starts_with("tf:") && line.anchor.size() > 3) {
+                const auto name = line.anchor.substr(3);
+                objects.push_back("<< /Type /Annot /Subtype /Widget /FT /Tx /T (" + name +
+                                  ") /Ff 0 /Rect [36 36 240 56] /F 4 /P " +
+                                  to_string(first_page + 1) + " 0 R >>");
+                if (!fields.empty()) {
+                    fields += ' ';
+                }
+                fields += to_string(objects.size()) + " 0 R";
+            }
+        }
+    }
+    if (!fields.empty() && first_page < objects.size()) {
+        objects.front().insert(objects.front().rfind(">>"),
+                               " /AcroForm << /Fields [" + fields +
+                                   "] /NeedAppearances true >> ");
+        auto& page = objects[first_page];
+        const auto annots = page.find("/Annots [");
+        if (annots == std::string::npos) {
+            page.insert(page.rfind(">>"), " /Annots [" + fields + "] ");
+        } else {
+            page.insert(page.find(']', annots), " " + fields);
+        }
+    }
     const auto info = pdf_detail::emit_metadata(objects, doc.paper);
     objects[1] =
         "<< /Type /Pages /Kids [" + kids + "] /Count " + to_string(doc.pages.size()) + " >>";

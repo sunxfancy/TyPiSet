@@ -155,7 +155,7 @@ void link_reference(Block& block) {
             continue;
         }
         auto url = short_form ? "https://doi.org/" + std::string(token) : std::string(token);
-        if (reference_url(url)) {
+        if (bibliography_url(url)) {
             block.links.push_back({int(offset), int(offset + token.size()), std::move(url)});
         }
     }
