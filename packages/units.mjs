@@ -103,6 +103,16 @@ function unit(input) {
       sign = 1;
       return '^{\\circ}\\mathrm{C}';
     }
+    if (name === 'angstrom') {
+      const power = Number(m[2] || 1);
+      const [factor, ...powers] = units.angstrom;
+      scale *= (factor * prefix) ** (power * sign);
+      powers.forEach((p, i) => { if (i < 7) dims[i] += p * power * sign; });
+      const reciprocal = sign < 0 && print.perMode === 'power';
+      sign = 1;
+      const shown = reciprocal ? -power : power;
+      return '\\mathrm{\\AA}' + (shown === 1 ? '' : '^{' + shown + '}');
+    }
     if (!Object.hasOwn(units,name)) {
       if (name.startsWith('da') && Object.hasOwn(units, name.slice(2))) {
         prefix=prefixes.da; prefixName='da'; name=name.slice(2);

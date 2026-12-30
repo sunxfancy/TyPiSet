@@ -89,10 +89,12 @@ int main() {
         check_contains("@proposition\n  A claim.", "Proposition");
         check_contains("@assumption\n  Bounded.", "Assumption");
         check_contains("@definitionstar [Note]\n  Text.", "Notation");
-        check_contains("@import units\n@unit angstrom", "mathrm");
+        check_contains("@import units\n@unit angstrom", "\\AA");
         check_contains("@import units\n@qty 0.5(1) nm", "0.5");
         check_contains("@import chemistry\n@ce e-", "mathrm{e}");
         check_contains("@import align\n@operatorname det A", "\\det");
+        check_contains("@algorithm #boxed Search\n  #gate if ready\n    go\n  endif\n\nSee line [#gate] in [#boxed].",
+                         "line 1");
         check_contains("@import chemistry\n@ce ^{235}U", "235");
         check_contains("@import units\n@measure\n  4.2 V (rms)", "rms");
         check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");
