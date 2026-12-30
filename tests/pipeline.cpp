@@ -363,6 +363,21 @@ TEST_CASE("module imports are explicit, local and alias aware") {
     CHECK(rejects([] { compile("@import statistics\n@summary 1"); }));
 }
 
+#ifdef TYPISET_TEST_FONT
+TEST_CASE("package strings follow the document locale") {
+    auto d = compile("@import statistics\n@import algorithms\n@article zh-CN\n# 标题\n"
+                     "@summary #a 2,4,6\n@algorithm Scan\n  in: items\n  #visit inspect(item)\n"
+                     "See [#visit].",
+                     "", {}, {}, {}, {TYPISET_TEST_FONT});
+    CHECK(d.blocks.at(1).text == "样本 1");
+    CHECK(d.blocks.at(2).text == "n = 3    均值 = 4    样本标准差 = 2");
+    CHECK(d.blocks.at(3).text == "中位数 = 4    范围 = 2 至 6");
+    CHECK(d.blocks.at(4).text == "算法 1  Scan");
+    CHECK(d.blocks.at(5).text == "输入：items");
+    CHECK(d.blocks.at(7).text.find("算法 1 第 1 行") != std::string::npos);
+}
+#endif
+
 TEST_CASE("packages load on import") {
     std::vector<PackageSource> broken = {{"broken.mjs", "throw Error('unused')"}};
     CHECK(compile("Text", "", {}, {}, broken).blocks.at(0).text == "Text");

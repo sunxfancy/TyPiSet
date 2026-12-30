@@ -1,3 +1,5 @@
+import {heading} from './i18n.mjs';
+
 import {grammar} from '../tools/syntax-api.mjs';
 
 // At odd multiples of pi/2, floating-point tan can return a huge finite
@@ -27,7 +29,7 @@ function bounds(s){
   return [a,b];
 }
 export default {plot:{label:'Plot',counter:'plot',document:true,
-  parse({form,title,body,reference},n){
+  parse({form,title,body,reference,locale},n){
     const ranges={},curves=[];
     for(const s of (form==='line'?title:body).split(/\n+/)){
       const line=s.trim();
@@ -132,6 +134,6 @@ export default {plot:{label:'Plot',counter:'plot',document:true,
       flush();
       if(!drawn)throw Error('No visible curve in this range');
     }
-    return [n.heading(reference+(form!=='line'&&title?'. '+title:'')),n.drawing(400,208,d)];
+    return [n.heading(heading(locale,reference,form!=='line'?title:'')),n.drawing(400,208,d)];
   }
 }};

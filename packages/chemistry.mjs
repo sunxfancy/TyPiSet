@@ -1,3 +1,5 @@
+import {heading} from './i18n.mjs';
+
 // Count atoms and net charge independently. A charge follows the formula before its phase.
 const elements = new Set(('H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og').split(' '));
 
@@ -94,9 +96,9 @@ export default {
   reaction: {
     label:'Reaction', counter:'reaction',
     document:true,
-    parse({title,body,reference,form},node) {
+    parse({title,body,reference,form,locale},node) {
       const rows = form==='line' ? [title] : body.trim().split(/\n+/);
-      const out = [node.heading(reference + (body && title ? '. '+title : ''))];
+      const out = [node.heading(heading(locale, reference, body ? title : ''))];
       for (const row of rows) {
         if (row.length>2048) throw Error('Reaction too long');
         const sides = row.split(/(<->|->)/);

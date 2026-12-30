@@ -1,3 +1,5 @@
+import {academicHeading} from './i18n.mjs';
+
 // Shared academic counters are local to the package.
 // A display can follow a paragraph immediately. Keep the ending mark
 // inside the last node, including when the proof ends with a display.
@@ -35,9 +37,7 @@ function paragraphs(body, style) {
 
 function parse({title,body,reference,config,locale}, node, proof=false) {
   if (!body.trim()) throw Error('Expected an indented body');
-  const head = locale==='zh-CN'
-    ? reference + (title ? '（' + title + '）' : '') + (proof ? '：' : '')
-    : reference + (title ? ' (' + title + ')' : '') + '.';
+  const head = academicHeading(locale, reference, title, proof);
   const parts = paragraphs(body, config.style);
   if (proof) {
     const last = parts.at(-1);

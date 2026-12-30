@@ -35,6 +35,8 @@ TEST_CASE("grammar: layout syntax is insensitive to horizontal whitespace and li
     CHECK(fails("@page 595 842 10 1 2147483648\nTitle", "out of range"));
     CHECK(fails("Text\n@article\n# T", "line 2"));
     CHECK(fails("@article bogus\n# T", "line 1"));
+    CHECK(encode(compile("  :::  theorem\n  Fine.\n  :::")) ==
+          encode(compile(":::theorem\nFine.\n:::")));
 }
 
 TEST_CASE("grammar: settings, fences and package bodies are distinct scopes") {
@@ -86,6 +88,37 @@ TEST_CASE("grammar: validate every table cell, truncation and input limits") {
     CHECK(fails(std::string("ok\nbad\0text", 11), "line 2"));
     CHECK(fails(std::string(200000, '\n'), "too many input lines"));
     CHECK(fails(std::string(16 * 1024 * 1024 + 1, 'x'), "16 MiB"));
+}
+
+TEST_CASE("grammar: host headers stay generic and package syntax stays in packages") {
+    using namespace typiset;
+    CHECK(fails("@article bogus\n# T", "expected @article"));
+    CHECK(fails("@page 595 842 10 1\nTitle", "line 1"));
+    CHECK(fails("@article\n@cite-style chicago\n# T", "numeric or author-year"));
+    CHECK(fails("@article\n# T\n@cite-style author-year\nSee [@a]", "immediately after @article"));
+    CHECK(fails("@article\n# T\n@ref onlykey", "expected @ref key text"));
+    CHECK(fails("See [#missing]", "unknown anchor"));
+    CHECK(fails("[#a, #b]\n@lemma #a\n  Text", "unknown anchor"));
+
+    auto refs = compile("## Bound {#bound}\nSee [#bound] and [#bound, #bound].");
+    CHECK(refs.blocks.back().text.find("Bound") != std::string::npos);
+    const std::string math = "Keep $[#missing]$ and $[@key]$.";
+    CHECK(compile_ir(math).nodes.back().text == math);
+    CHECK(compile("Keep $[#missing]$ and $x$.").blocks.at(0).formulas.size() == 2);
+
+    auto article = compile("@article\n# Title\nSee [@work].\n@ref  work   A paper.");
+    CHECK(article.blocks.at(1).text == "See [1].");
+    CHECK(article.blocks.back().text.find("A paper.") != std::string::npos);
+
+    const std::vector<PackageSource> pkg = {{"demo.mjs", R"(export default {raw:{
+      parse:({body},n)=>[n.text(body)]
+    }})"}};
+    auto raw = compile("@import demo\n:::raw\nSee [#missing] and [@key].\n:::", "", {}, {}, pkg);
+    CHECK(raw.blocks.at(0).text == "See [#missing] and [@key].");
+
+    auto chart = compile("@import tables\n@import charts\n@table #t Values\n  "
+                         "Size|Score\n  A|1\n  ^|2\n@bars Data\n  from #t: Size -> Score");
+    CHECK(chart.blocks.at(chart.blocks.size() - 2).text.find("Chart") != std::string::npos);
 }
 
 TEST_CASE("grammar: malformed nested structures fail before layout") {

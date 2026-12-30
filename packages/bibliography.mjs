@@ -1,5 +1,12 @@
 // Plain-text BibTeX reader. Braces protect case and corporate author names.
 // No expansion of TeX commands or external files.
+export function readRef(args) {
+  const match = /^(\S+)(?:[ \t]+(.+))?$/.exec(String(args).trim());
+  if (!match || !match[2]) throw Error('expected @ref key text');
+  const key = match[1], entry = match[2].trimEnd();
+  return {key, entry, text: '@ref ' + key + ' ' + entry};
+}
+
 export function readBib(source) {
   if (typeof source !== 'string') throw Error('Expected BibTeX text');
   const thesisTypes = new Set(['phdthesis', 'mastersthesis', 'thesis']);

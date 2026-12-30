@@ -1,3 +1,5 @@
+import {heading} from './i18n.mjs';
+
 // Select physical source lines before expanding tabs or wrapping for a target.
 function excerpt(title, length) {
   const options = title.match(/^\[((?:lines|start|highlight)=[^\]]*)\](?:\s+|$)/);
@@ -53,7 +55,7 @@ export default {
       title = selection.title;
       const {first, last, start} = selection;
       const width = String(start + last - 1).length;
-      const out=[n.heading(reference+(title?'. '+title:''))];
+      const out=[n.heading(heading(locale,reference,title))];
       for (let i = first - 1; i < last; ++i) {
         const line = lines[i], number = start + i;
         const expanded=line.replaceAll('\t','    ');

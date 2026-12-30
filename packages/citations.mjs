@@ -1,6 +1,16 @@
+import {authorList} from './i18n.mjs';
+
+// Citation syntax belongs to this package: @cite-style, [@key] and [+@key].
+export function readCiteStyle(args) {
+  const style = args.trim();
+  if (style !== 'numeric' && style !== 'author-year')
+    throw Error('Expected numeric or author-year');
+  return style;
+}
+
 // The caller owns citation links and bibliography ordering. Numeric citations
 // still use the article compiler's first-use numbering.
-export function cite(records, style, key, narrative = false) {
+export function cite(records, style, key, narrative = false, locale = 'en') {
   if (style !== 'author-year') throw Error('Unsupported citation style ' + style);
   const record = records.find(item => item.key === key);
   if (!record) throw Error('Undefined citation ' + key);
@@ -12,8 +22,23 @@ export function cite(records, style, key, narrative = false) {
   });
   if (!names.length || names.some(name => !name)) throw Error('Missing family name for ' + key);
 
-  const label = names.length === 1 ? names[0] :
-    names.length === 2 ? names.join(' and ') : names[0] + ' et al.';
+  const label = authorList(locale, names);
   return narrative ? label + ' (' + record.year + ')' :
     '(' + label + ', ' + record.year + ')';
+}
+
+export function expandInline(source, {citationStyle, bibliography, locale, render, check}) {
+  return source.replace(/\[(\+?@)([\w:.-]+)\]/g, (all, sigil, id) => {
+    const narrative = sigil === '+@';
+    let value;
+    if (citationStyle === 'author-year') {
+      const record = bibliography.get(id);
+      check(record, 'missing BibTeX record ' + id);
+      value = '[@' + id + ']' + cite([record], citationStyle, id, narrative, locale);
+    } else {
+      check(!narrative, 'Narrative citations require @cite-style author-year');
+      value = all;
+    }
+    return render(id, value, 'ref', '', 'bib:' + id);
+  });
 }

@@ -1,16 +1,6 @@
-// A group is an inline list of existing anchors, not a second counter system.
-function join(items, chinese) {
-  if (chinese) return items.join('、');
-  if (items.length < 2) return items.join('');
-  if (items.length === 2) return items.join(' and ');
-  return items.slice(0, -1).join(', ') + ', and ' + items.at(-1);
-}
+import {joinList, pluralize} from './i18n.mjs';
 
-function plural(name) {
-  if (/sis$/.test(name)) return name.slice(0, -2) + 'es';
-  if (/[^aeiou]y$/i.test(name)) return name.slice(0, -1) + 'ies';
-  return name + (/(s|x|z|ch|sh)$/i.test(name) ? 'es' : 's');
-}
+// A group is an inline list of existing anchors, not a second counter system.
 
 function compare(a, b) {
   for (let i = 0; i < Math.min(a.parts.length, b.parts.length); i++) {
@@ -20,7 +10,7 @@ function compare(a, b) {
   return a.parts.length - b.parts.length;
 }
 
-function formatGroup(group, render, chinese) {
+function formatGroup(group, render, locale) {
   const {name, items} = group;
   if (items.length === 1) return render(items[0].id, items[0].label);
   items.sort(compare);
@@ -30,7 +20,7 @@ function formatGroup(group, render, chinese) {
     let last = i;
     while (last + 1 < items.length && items[last + 1].prefix === start.prefix &&
            items[last + 1].ordinal === items[last].ordinal + 1) last++;
-    const prefix = i === 0 ? (chinese ? name : plural(name)) + ' ' : '';
+    const prefix = i === 0 ? pluralize(locale, name) + ' ' : '';
     let fragment = render(start.id, prefix + start.number);
     // Each visible endpoint has its own target. Two numbers stay explicit.
     if (last - i >= 2) {
@@ -40,10 +30,20 @@ function formatGroup(group, render, chinese) {
     fragments.push(fragment);
     i++;
   }
-  return join(fragments, chinese);
+  return joinList(locale, fragments);
 }
 
-export function smartRefs(text, labels, render, chinese=false, literalTitles) {
+export function expandInline(source, {labels, render, locale, literalTitles}) {
+  return source.replace(
+    /\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]|\[#([\w:.-]+)\]/g,
+    (all, id) => {
+      if (!id) return smartRefs(all, labels, render, locale, literalTitles);
+      if (!labels.has(id)) throw Error('unknown anchor ' + id);
+      return render(id, labels.get(id));
+    });
+}
+
+export function smartRefs(text, labels, render, locale='en', literalTitles) {
   if (!/^\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]$/.test(text))
     throw Error('Invalid reference group ' + text);
   const ids = new Set(text.slice(2, -1).split(/\s*,\s*#/));
@@ -63,5 +63,5 @@ export function smartRefs(text, labels, render, chinese=false, literalTitles) {
     const prefix = number.slice(0, number.lastIndexOf('.') + 1);
     groups.get(name).items.push({id,label,number,parts,prefix,ordinal:parts.at(-1)});
   }
-  return join(Array.from(groups.values(), group => formatGroup(group, render, chinese)), chinese);
+  return joinList(locale, Array.from(groups.values(), group => formatGroup(group, render, locale)));
 }

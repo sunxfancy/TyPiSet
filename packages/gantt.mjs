@@ -1,7 +1,9 @@
+import {heading} from './i18n.mjs';
+
 export default {
   gantt:{
     label:'Schedule',counter:'schedule',document:true,
-    parse({title,body,reference},n){
+    parse({title,body,reference,locale},n){
       const tasks=[], names=new Map(), day=86400000;
       const date=s=>{
         const ms=Date.parse(s+'T00:00:00Z');
@@ -75,7 +77,7 @@ export default {
         if(milestone)d.push(['diamond',cx-7,cy-7,cx+7,cy+7]);
         else d.push(['fill',cx,cy-7,Math.max(cx+1,x(end)),cy+7]);
       }
-      return [n.heading(reference+(title?'. '+title:'')),n.drawing(400,bottom+2,d)];
+      return [n.heading(heading(locale,reference,title)),n.drawing(400,bottom+2,d)];
     }
   }
 };

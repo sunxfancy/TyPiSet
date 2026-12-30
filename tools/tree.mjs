@@ -2,14 +2,16 @@ import {formatBib} from '../packages/bibliography.mjs';
 import {cite as citationLabel} from '../packages/citations.mjs';
 import {readImage, readTag, scanInline, pinyinKey} from 'typiset:native';
 // Build-time element tree. Text and executable callbacks never share a parser.
-import {cite} from '../packages/citations.mjs';
-import {smartRefs} from '../packages/refs.mjs';
+import {readRef} from '../packages/bibliography.mjs';
+import {expandInline as expandCitations} from '../packages/citations.mjs';
+import {expandInline as expandRefs} from '../packages/refs.mjs';
 
 import {compute, rules, styleFields} from './cascade.mjs';
 export {style} from './cascade.mjs';
 
 function check(ok,msg){if(!ok)throw Error(msg);}
 export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
+  const locale=chinese?'zh-CN':'en';
   for(const part of parts){
     if(!part.equationId)continue;
     const id=part.equationId;
@@ -65,7 +67,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       const attrs=part.sub?{id:part.sub,ref:part.sub}:{};
       if(part.highlight)attrs.class='highlight';
       const n=add(env,part.kind==='text'||part.kind==='emphasis'?'p':part.kind,attrs,text);
-      rows.push({n,prefix:part.prefix,at,packageNode:true});continue;
+      rows.push({n,prefix:part.prefix,at,opaque:part.opaque,packageNode:true});continue;
     }
     if(!text.startsWith('|'))table=false;
     if(text.startsWith('|')&&text.endsWith('|')){
@@ -85,16 +87,16 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       const n=add(parent,'figure',attrs,caption);
       rows.push({n,at,imagePath});para=null;continue;
     }
-    const bib=/^@ref (\S+) (.+)$/.exec(text);
-    if(bib){
+    if(text.startsWith('@ref ')){
+      const bib=readRef(text.slice(4));
       if(article&&!bibliographyTitle){
         // This node owns styles only. Citation resolution decides whether
         // the heading and its entries belong in the final reading order.
         bibliographyTitle=add(root,'h2',{class:'bibliography'},chinese?'\u53c2\u8003\u6587\u732e':'References');
       }
-      if(article&&/^[\w:.-]{1,92}$/.test(bib[1]))destinations.add('bib:'+bib[1]);
-      const n=add(root,'reference',{ref:bib[1],id:bib[1]},bib[2]);
-      rows.push({n,at,prefix:'@ref '+bib[1]+' '});para=null;continue;
+      if(article&&/^[\w:.-]{1,92}$/.test(bib.key))destinations.add('bib:'+bib.key);
+      const n=add(root,'reference',{ref:bib.key,id:bib.key},bib.entry);
+      rows.push({n,at,prefix:'@ref '+bib.key+' '});para=null;continue;
     }
     if(!text.trim()||/^@(article|page|ref|cite-style)\b/.test(text)){
       rows.push({raw:text});para=null;continue;
@@ -221,7 +223,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     works.get(id).uses.push({child,end});
   }
-  const emit = rows.map(({raw,n,imagePath,rowText,prefix='',at,packageNode})=>{
+  const emit = rows.map(({raw,n,imagePath,rowText,prefix='',at,opaque,packageNode})=>{
     if(raw!==undefined)return ()=>[0,'',raw];
     const spans=[];
     let groupedYear=false, locator='';
@@ -275,30 +277,22 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       check(labels.has(id),'line '+at+': unknown anchor '+id);
       return render(id,labels.get(id),'ref');
     }
-    const prose = source => source.replace(
-      /\$[^$]*\$|\\\(.*?\\\)|\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]|\[\u00a7[^\[\]]*\]|\[(#|\+?@)([\w:.-]+)\]/g,
-      (all,sigil,id)=>{
-        if(all.startsWith('[\u00a7'))return sectionNumbers(all);
-        if(!id){
-          if(!all.startsWith('[#'))return all;
-          try{return smartRefs(all,labels,render,chinese,literalTitles);}
-          catch(error){throw Error('line '+at+': '+error.message);}
-        }
-        let value;
-          if(sigil==='@'||sigil==='+@'){
-            const narrative=sigil==='+@';
-            if(citationStyle==='author-year'){
-              const record=bibliography.get(id);
-              check(record,'line '+at+': missing BibTeX record '+id);
-              value='[@'+id+']'+cite([record],citationStyle,id,narrative);
-            }else{
-              check(!narrative,'Narrative citations require @cite-style author-year');
-              value=all;
-            }
-            return render(id,value,'ref','','bib:'+id);
-          }
-        return reference(id);
-      });
+    const prose = source => {
+      try {
+        return scanInline(source,at,false).map(({text:span,math}) => {
+          if(math)return span;
+          span=span.replace(/\[\u00a7[^\[\]]*\]/g,sectionNumbers);
+          span = expandRefs(span, {labels, render, locale, literalTitles});
+          return expandCitations(span, {
+            citationStyle, bibliography, locale, render,
+            check(ok, msg) { if (!ok) throw Error('line '+at+': '+msg); }
+          });
+        }).join('');
+      } catch (error) {
+        if (String(error.message).startsWith('line ')) throw error;
+        throw Error('line '+at+': '+error.message);
+      }
+    };
     // Delegate each item to the ordinary citation renderer. This preserves
     // first-use numbering, locale, CSS targets and one link per cited work.
     function groupedProse(source) {
@@ -380,7 +374,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     // contain references and links, but is not a second XML document.
     const content=rowText??n.text;
     const plainRow=(rowText!==undefined||n.tag==='thead'||n.tag==='tr')&&!content.includes('[');
-    const text=rawText||plainRow ? content : (packageNode||rowText!==undefined) ?
+    const text=rawText || opaque||plainRow ? content : (packageNode||rowText!==undefined) ?
       scanInline(content,at,false).map(p=>p.math?p.text:linkedProse(p.text)).join('') :
       scanInline(n.text,at,true).map(part => {
         if(part.math)return part.text;

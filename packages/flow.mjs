@@ -1,8 +1,10 @@
+import {heading} from './i18n.mjs';
+
 // Layered graphs. Repeating a label reuses the same vertex.
 export default {
   flow:{
     label:'Flow',counter:'flow',document:true,
-    parse({title,body,reference},n){
+    parse({title,body,reference,locale},n){
       const nodes=new Map(),edges=[];
       function vertex(text){
         const name=text.trim();
@@ -47,7 +49,7 @@ export default {
         draw.push([decision?'diamond':'box',v.x-v.w,v.y-17,v.x+v.w,v.y+17],
                   ['text',v.x,v.y,decision?v.w:2*v.w-8,v.name]);
       }
-      return [n.heading(reference+(title?'. '+title:'')),n.drawing(400,44+76*(layers.length-1),draw)];
+      return [n.heading(heading(locale,reference,title)),n.drawing(400,44+76*(layers.length-1),draw)];
     }
   }
 };

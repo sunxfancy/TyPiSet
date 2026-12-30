@@ -1,7 +1,9 @@
+import {heading} from './i18n.mjs';
+
 export default {
   circuit:{
     label:'Circuit',counter:'circuit',document:true,
-    parse({title,body,reference,form},n){
+    parse({title,body,reference,form,locale},n){
       if(form==='line'){body=title;title='';}
       const rows=body.trim().split(/\n+/).map(s=>s.split('--').map(x=>x.trim()));
       const main=rows.shift(), nets=new Map(), parts=new Set(), d=[];
@@ -85,7 +87,7 @@ export default {
         });
         if(!net.branches.length)d.push(['fill',start-2,y-2,start+2,y+2]);
       });
-      return [n.heading(reference+(title?'. '+title:'')),n.drawing(400,rows.length?148:64,d)];
+      return [n.heading(heading(locale,reference,title)),n.drawing(400,rows.length?148:64,d)];
     }
   }
 };

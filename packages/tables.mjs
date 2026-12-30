@@ -1,8 +1,23 @@
+import {heading} from './i18n.mjs';
+
+// A '^' cell repeats the value above it. Charts read the expanded table.
+export function expandSpans(rows) {
+  const out = rows.map(row => [...row]);
+  for (let r = 1; r < out.length; r++) {
+    const prev = out[r - 1];
+    for (let c = 0; c < out[r].length; c++) {
+      if (out[r][c] === '^') out[r][c] = prev[c];
+      else if (out[r][c] === '>') out[r][c] = out[r][c-1];
+    }
+  }
+  return Object.freeze(out.map(row => Object.freeze(row)));
+}
+
 // Paste spreadsheet cells, pipe-separated rows, or simple comma-separated values.
 export default {
   table: {
     label: 'Table', counter: 'table', document: true,
-    parse({body, title, reference}, n) {
+    parse({body, title, reference, locale}, n) {
       const lines = body.trim().split(/\n+/);
       const continued = /^continued:\s*(.*)$/.exec(lines[0]);
       if (continued) lines.shift();
@@ -23,7 +38,7 @@ export default {
       const sep = ['\t', '|', ','].find(s => lines[0]?.includes(s));
       if (!sep || lines.length < 2)
         throw Error('Expected a header and at least one data row');
-      const out = [n.heading(reference + (title ? '. ' + title : ''))];
+      const out = [n.heading(heading(locale, reference, title))];
       let cols = 0, rule = false, joined = [];
       for (let [i, line] of lines.entries()) {
         if (line.trim() === '---') {

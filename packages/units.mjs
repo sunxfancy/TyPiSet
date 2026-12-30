@@ -1,3 +1,5 @@
+import {heading} from './i18n.mjs';
+
 // Dimensions: length, mass, time, current, temperature, amount, luminous intensity.
 const units = {
   m:[1,1], g:[1e-3,0,1], s:[1,0,0,1], A:[1,0,0,0,1],
@@ -69,8 +71,8 @@ function measurement(source) {
 export default {
   measure:{
     label:'Measurement', counter:'measurement', document:true,
-    parse({title,body,reference,form},node) {
-      const out = [node.heading(reference+(form!=='line' && title ? '. '+title : ''))];
+    parse({title,body,reference,form,locale},node) {
+      const out = [node.heading(heading(locale, reference, form!=='line' ? title : ''))];
       const lines = (form==='line' ? title : body).trim().split('\n');
       for (const [i,line] of lines.entries()) {
         if (!line.trim()) continue;
@@ -87,8 +89,8 @@ export default {
   convert:{
     label:'Conversion', counter:'conversion',
     document:true,
-    parse({title,body,reference,form},node) {
-      const out=[node.heading(reference+(body&&title?'. '+title:''))];
+    parse({title,body,reference,form,locale},node) {
+      const out=[node.heading(heading(locale, reference, body ? title : ''))];
       for (const line of (form==='line'?title:body.trim()).split(/\n+/)) {
         const m=/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(.+?)\s*->\s*(.+)$/.exec(line.trim());
         if(!m)throw Error('Expected value unit -> unit');

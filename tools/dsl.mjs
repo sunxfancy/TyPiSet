@@ -3,7 +3,10 @@ import {grammar} from './syntax-api.mjs';
 // A registry belongs to one build and never survives into the reader.
 import {loadPackage} from 'typiset:native';
 import {builtins, preloaded} from '../packages/index.mjs';
-import {formatBib, readBib} from '../packages/bibliography.mjs';
+import {formatBib, readBib, readRef} from '../packages/bibliography.mjs';
+import {readCiteStyle} from '../packages/citations.mjs';
+import {label} from '../packages/i18n.mjs';
+import {expandSpans} from '../packages/tables.mjs';
 import {math} from './math-api.mjs';
 import {style, tree} from './tree.mjs';
 
@@ -80,10 +83,10 @@ function load(name, alias) {
   check(!imported.has(name),'Duplicate import '+name);
   const ns=alias||name;
   check(!packages.has(ns),'Namespace already used: '+ns);
-  register(ns,readPackage(name,sources.get(name)),!alias);
+  register(ns,readPackage(name,sources.get(name)),!alias,!builtins.includes(name));
   imported.add(name);
 }
-function register(pkg, definitions, expose=true) {
+function register(pkg, definitions, expose=true, opaque=false) {
   check(namePattern.test(pkg) && !packages.has(pkg),'Invalid or duplicate package '+pkg);
   const entries = Object.entries(definitions);
   check(entries.length,'Empty package '+pkg);
@@ -93,7 +96,7 @@ function register(pkg, definitions, expose=true) {
     check(typeof document==='boolean','Invalid document flag');
     check(typeof parse==='function','Missing parser for '+pkg+'.'+name);
     const id=pkg+'.'+name;
-    commands.set(id,{id,parse,document,config:options(config)});
+    commands.set(id,{id,parse,document,opaque,config:options(config)});
     if(expose)aliases.set(name,aliases.has(name)?null:id);
   }
   packages.add(pkg);
@@ -109,13 +112,6 @@ function configure(name, config) {
   Object.assign(cmd.config,options(config));
   if(Object.hasOwn(config,'label'))cmd.explicitLabel=true;
 }
-const zhLabels = new Map(Object.entries({
-  Theorem:'定理',Lemma:'引理',Corollary:'推论',Proposition:'命题',Assumption:'假设',
-  Definition:'定义',Example:'例',Remark:'注',Proof:'证明',Algorithm:'算法',Table:'表',
-  Figure:'图',System:'方程组',Chart:'图表',Plot:'函数图',Measurement:'测量',
-  Conversion:'换算',Reaction:'反应式',Flow:'流程图',Listing:'代码清单',Schedule:'进度表',
-  Timing:'时序图',Sequence:'序列图',Circuit:'电路图',Sample:'样本'
-}));
 const bibliography=new Map();
 export function addBibliography(text) {
   for(const item of readBib(text)){
@@ -148,6 +144,7 @@ export function expandDocument(markdown,css) {
   }
   const initial=readHeader(lines[first] || '',first+1).text;
   const chinese=initial==='@article zh-CN';
+  const locale=chinese?'zh-CN':'en';
   const article=chinese||initial==='@article';
   let displayStart=0;
   function finishDisplay(){
@@ -173,7 +170,13 @@ export function expandDocument(markdown,css) {
     }
     const header=readHeader(line,at);
     line=header.text;
-    if(header.name==='article' && i!==first) throw Error('line '+at+': misplaced @article');
+    if(header.name==='article'){
+      if(i!==first) throw Error('line '+at+': misplaced @article');
+    }
+    if(header.name==='ref'){
+      try{line=readRef(header.args).text;}
+      catch(e){throw Error('line '+at+': '+e.message);}
+    }
     if(line.startsWith('$$')||line.startsWith('\\[')){
       if(line.includes("%"))line=math.stripComment(line).trimEnd();
       displayStart=parts.length;
@@ -183,11 +186,10 @@ export function expandDocument(markdown,css) {
       if(!display)finishDisplay();
       continue;
     }
-    if(/^@cite-style\b/.test(line)){
+    if(header.name==='cite-style'){
       check(i===styleLine&&article,'line '+at+': place @cite-style immediately after @article');
-      const style=/^@cite-style\s+(numeric|author-year)\s*$/.exec(line);
-      check(style,'Expected numeric or author-year');
-      citationStyle=style[1];
+      try{citationStyle=readCiteStyle(header.args);}
+      catch(e){throw Error('line '+at+': '+e.message);}
       if(citationStyle==='author-year')parts.push({at,text:'@cite-style author-year'});
       continue;
     }
@@ -222,7 +224,7 @@ export function expandDocument(markdown,css) {
       started=true;
       const cmd=lookup(name);
       const config={scope:'document',style:'text',...cmd.config};
-      if(chinese&&!cmd.explicitLabel&&zhLabels.has(config.label))config.label=zhLabels.get(config.label);
+      if(!cmd.explicitLabel&&config.label)config.label=label(locale,config.label);
       Object.freeze(config);
       let title=args.trim(),anchor='';
       if(title.startsWith('#')){
@@ -265,28 +267,19 @@ export function expandDocument(markdown,css) {
       }
       const reference=[config.label,number].filter(Boolean).join(' ')||title;
       if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
-      const input={equationStart:equationNumber+1,locale:chinese?'zh-CN':'en',readTable,readTableGroups:id=>tableGroups.get(id),form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
+      const input={equationStart:equationNumber+1,locale,readTable,readTableGroups:id=>tableGroups.get(id),form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
       let nodes=cmd.parse(Object.freeze(input),emit);
       check(Array.isArray(nodes)&&nodes.length>0&&nodes.length<=100000,'Parser must return a non-empty node array');
-      if(nodes[0]?.panel)nodes=[emit.heading(nodes[0].panel.caption),...nodes];
       if(anchor&&nodes.some(item=>item?.type==='thead')){
         const rows=nodes.filter(item=>['thead','tr'].includes(item?.type))
-          .map(item=>Object.freeze(item.text.slice(1,-1).split('|').map(v=>v.trim())));
+          .map(item=>item.text.slice(1,-1).split('|').map(v=>v.trim()));
+        // A spanning header decorates the column names, not the table data.
         if(nodes.some(item=>item?.type==='thead'&&item.grid==='labels')){
           let current='';
           const groups=rows.shift().map(name=>name==='>'?current:(current=name));
           tableGroups.set(anchor,Object.freeze(groups));
         }
-        for(let r=1;r<rows.length;r++){
-          const prev=rows[r-1];
-          rows[r]=[...rows[r]];
-          for(let c=0;c<rows[r].length;c++){
-            if(rows[r][c]==='^')rows[r][c]=prev[c];
-            else if(rows[r][c]==='>')rows[r][c]=rows[r][c-1];
-          }
-          Object.freeze(rows[r]);
-        }
-        tables.set(anchor,Object.freeze(rows));
+        tables.set(anchor,expandSpans(rows));
       }
       let firstAligned=true;
       for(const [index,item] of nodes.entries()){
@@ -334,7 +327,7 @@ export function expandDocument(markdown,css) {
           fields.push(item.path,[item.width,item.top?1:0,p?p.index+1:0,p?p.count:0,...(item.crop||[0,0,0,0]),rotation].join(' '));
         }
         check(parts.length<200000,'too many expanded lines');
-        parts.push({at,text,sub:item.panel?.id||item.id,group:input,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
+        parts.push({at,text,sub:item.panel?.id||item.id,group:input,opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
       }
     }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
   }

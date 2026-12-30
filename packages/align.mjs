@@ -1,10 +1,12 @@
+import {heading, t} from './i18n.mjs';
+
 export default {
   align: {
     label: 'System', counter: 'system', document: true,
     parse({title, anchor, body, reference, locale, equationStart}, node) {
       let next = equationStart;
       const out = [], ids = new Set([anchor]);
-      if (anchor || title) out.push(node.heading(reference + (title ? '. ' + title : '')));
+      if (anchor || title) out.push(node.heading(heading(locale, reference, title)));
       if (!body.trim()) throw Error('Expected one equation per line');
       for (const [index, raw] of body.split('\n').entries()) {
         let tex = typiset.math.stripComment(raw).trim(), id = '';
@@ -25,7 +27,7 @@ export default {
           if (id) ids.add(id);
           if (!numbered && id) throw Error('An unnumbered row cannot have an #id');
           const number = numbered ? next++ : 0;
-          out.push(node.aligned(left, right, {id, number, reference: (locale==='zh-CN'?'公式 ':'Equation ') + number}));
+          out.push(node.aligned(left, right, {id, number, reference: numbered ? t(locale,'Equation') + number : ''}));
         } catch (error) {
           throw Error('row ' + (index + 1) + ': ' + error.message);
         }

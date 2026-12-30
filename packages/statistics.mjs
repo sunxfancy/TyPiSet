@@ -1,8 +1,10 @@
+import {heading, t} from './i18n.mjs';
+
 // Input is a series of observations, separated by spaces, commas or newlines.
 export default {
   summary: {
     label:'Sample', counter:'sample', document:true,
-    parse({title,body,reference,form},node) {
+    parse({title,body,reference,form,locale},node) {
       const data = (form==='line'?title:body).trim();
       if (!data || /(^,|,\s*,|,$)/.test(data)) throw Error('Missing observation');
       const values = data.split(/[\s,]+/);
@@ -26,9 +28,9 @@ export default {
       };
       if(m2===0 && sorted[0]!==sorted[n-1])throw Error('Variance underflow');
       return [
-        node.heading(reference+(form!=='line'&&title?'. '+title:'')),
-        node.text('n = '+n+'    Mean = '+fmt(mean)+'    Sample SD = '+fmt(Math.sqrt(m2/(n-1)))),
-        node.text('Median = '+fmt(median)+'    Range = '+fmt(sorted[0])+' to '+fmt(sorted[n-1]))
+        node.heading(heading(locale,reference,form!=='line'?title:'')),
+        node.text('n = '+n+'    '+t(locale,'Mean')+' = '+fmt(mean)+'    '+t(locale,'SampleSD')+' = '+fmt(Math.sqrt(m2/(n-1)))),
+        node.text(t(locale,'Median')+' = '+fmt(median)+'    '+t(locale,'Range')+' = '+fmt(sorted[0])+t(locale,'to')+fmt(sorted[n-1]))
       ];
     }
   }

@@ -1,11 +1,13 @@
+import {heading} from './i18n.mjs';
+
 function diagram(label, draw) {
   return { label, counter:label.toLowerCase(), document:true,
-    parse({title,body,reference},n) {
+    parse({title,body,reference,locale},n) {
       const rows=body.trim().split(/\n+/).map(s=>s.trim());
       if(!body.trim() || rows.length>14)throw Error('Expected 1-14 lines');
       const ink=[];
       const height=draw(rows,ink);
-      return [n.heading(reference+(title?'. '+title:'')),n.drawing(400,height,ink)];
+      return [n.heading(heading(locale,reference,title)),n.drawing(400,height,ink)];
     }
   };
 }

@@ -1,16 +1,17 @@
+import {heading, stepReference, t} from './i18n.mjs';
+
 // Legacy bullets remain valid. Indentation alone defines nesting.
 export default {
   algorithm:{
     label:'Algorithm',counter:'algorithm',document:true,
     parse({title,body,reference,locale},n){
-      const zh=locale==='zh-CN';
-      const out=[n.heading(reference+(title?'. '+title:''))];
+      const out=[n.heading(heading(locale,reference,title))];
       let step=0,depth=-1;
       for(const [i,line] of body.split('\n').entries()){
         if(!line.trim())continue;
         const field=/^(in|out|input|output):\s*(.+)$/i.exec(line);
         if(field){
-          out.push(n.text((/^in/i.test(field[1])?(zh?'输入：':'Input: '):(zh?'输出：':'Output: '))+field[2]));
+          out.push(n.text(t(locale,/^in/i.test(field[1])?'Input':'Output')+field[2]));
           continue;
         }
         const [,space,code]=/^( *)(?:- )?(.+)$/.exec(line);
@@ -27,7 +28,7 @@ export default {
         if(code.startsWith('#')&&(!tag||tag[2].startsWith('//')))
           throw Error('Expected #id followed by a step at body line '+(i+1));
         const row=n.step(++step+'.  '+(tag?tag[2]:code),d+1);
-        out.push(tag?{...row,id:tag[1],reference:zh?reference+' 第 '+step+' 行':reference+', line '+step}:row);
+        out.push(tag?{...row,id:tag[1],reference:stepReference(locale,reference,step)}:row);
       }
       if(!step)throw Error('Expected at least one step');
       return out;

@@ -1,8 +1,6 @@
-const numbering = {label:'Figure', counter:'figure'};
+import {heading} from './i18n.mjs';
 
-function caption(reference, title) {
-  return title ? reference + '. ' + title : reference;
-}
+const numbering = {label:'Figure', counter:'figure'};
 
 function fields(line) {
   const values = line.split('|').map(s => s.trim());
@@ -45,24 +43,24 @@ function settings(options) {
 
 const figure = {
   ...numbering,
-  parse({title, body, reference}, node) {
+  parse({title, body, reference, locale}, node) {
     const line = body.trim();
     if (line.includes('\n')) throw Error('Expected one image line');
     const [path, ...options] = fields(line);
     const {width,crop,top,rotate}=settings(options);
-    return [node.image(path, caption(reference,title), {width,crop,top,rotate})];
+    return [node.image(path, heading(locale, reference, title), {width,crop,top,rotate})];
   }
 };
 
 const panels = {
   ...numbering,
-  parse({title, body, reference, anchor}, node) {
+  parse({title, body, reference, anchor, locale}, node) {
     const rows = body.trim().split(/\n+/);
     const count = rows.length;
     if (count < 2 || count > 4) throw Error('Expected two to four panels');
     const ids = new Set([anchor]);
-    const group = caption(reference,title);
-    return rows.map((row,index) => {
+    const group = heading(locale, reference, title);
+    return [node.heading(group), ...rows.map((row,index) => {
       const [path, info, ...extra] = fields(row);
       const match = /^#([\w:.-]{1,96})\s+(.+)$/.exec(info || '');
       if (!match)
@@ -74,7 +72,7 @@ const panels = {
       return node.panel(path, '(' + suffix + ') ' + text, {
         ...settings(extra), id, reference:reference + suffix, index, count, caption:group
       });
-    });
+    })];
   }
 };
 

@@ -1,3 +1,5 @@
+import {heading} from './i18n.mjs';
+
 // Bound the tick count even when the data are nearly constant at a large offset.
 function numericAxis(values, start, end) {
   let min = Math.min(...values), max = Math.max(...values);
@@ -84,7 +86,7 @@ function scatter(points, comparison, n, scale) {
 // Coordinates are in a local viewport. Only geometry and labels reach the reader.
 function series(kind){
   return {label:'Chart',counter:'chart',document:true,
-    parse({body,title,reference,readTable,readTableGroups},n){
+    parse({body,title,reference,readTable,readTableGroups,locale},n){
       let scale = 'linear';
       if (kind === 'scatter' && /^scale\s*:/i.test(body.trim())) {
         const lines = body.trim().split('\n');
@@ -131,7 +133,7 @@ function series(kind){
       });
       if(kind==='scatter'){
         if(!points.length || points.length>200) throw Error('Expected 1 to 200 scatter points');
-        return [n.heading(reference+(title?'. '+title:'')),scatter(points,comparison,n,scale)];
+        return [n.heading(heading(locale,reference,title)),scatter(points,comparison,n,scale)];
       }
       if(points.length<(kind==='line'?2:1)||points.length>12)throw Error('Expected up to 12 categories and at least two points for a line');
       const values=points.map(p=>p[1]);
@@ -188,7 +190,7 @@ function series(kind){
                     ['text',mid,161,Math.floor(pitch)-3,name]);
         });
       }
-      return [n.heading(reference+(title?'. '+title:'')),n.drawing(400,comparison?198:174,draw)];
+      return [n.heading(heading(locale,reference,title)),n.drawing(400,comparison?198:174,draw)];
     }
   };
 }

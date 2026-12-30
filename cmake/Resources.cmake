@@ -8,6 +8,7 @@ function(typiset_embed_scripts)
     tools/tree.mjs
     tools/dsl.mjs
     packages/index.mjs
+    packages/i18n.mjs
     packages/academic.mjs
     packages/algorithms.mjs
     packages/chemistry.mjs
