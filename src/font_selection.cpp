@@ -43,7 +43,7 @@ void embed_fonts(Document& doc,
             if (property == CssDeclaration::face) {
                 possible.insert(value);
             }
-            if (static_cast<int>(property) == 61 && value == 5) {
+            if (static_cast<int>(property) == 73 && value == 5) {
                 wants_sans = true;
                 possible.insert(5);
             }

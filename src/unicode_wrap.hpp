@@ -508,9 +508,14 @@ std::vector<Box> unicode_wrap(const Block& b,
             used += tracking(scan) + measure(scan);
             // Allow a fraction of a terminal punctuation's blank side bearing
             // outside the measure, without changing the ink position or advance.
-            double hang = protrude > 0 && width >= 8 * size && (cjk::hangs(cp) || scan + 1 == planned)
-                              ? std::min(size * (protrude / 1000.), measure(scan) * .5)
-                              : 0.;
+            double hang = 0.;
+            if (width >= 8 * size) {
+                if (protrude > 0 && (cjk::hangs(cp) || scan + 1 == planned)) {
+                    hang = std::min(size * (protrude / 1000.), measure(scan) * .5);
+                } else if (justify && cjk::hangs(cp)) {
+                    hang = std::min(size * .35, measure(scan) * .4);
+                }
+            }
             if (!b.appearance.whiteSpace && used > limit + hang + 1e-7) {
                 break;
             }
@@ -622,8 +627,8 @@ std::vector<Box> unicode_wrap(const Block& b,
         size_t active = b.links.size();
         for (size_t i = start; i < end; ++i) {
             if (!hidden(i)) {
-                if (units[i].font < 0) {
-                    line.text += '$' + b.formulas.at(-1 - units[i].font).tex + '$';
+                if (line.bidi && units[i].font < 0) {
+                    line.text += b.formulas.at(-1 - units[i].font).tex;
                 } else if (units[i].cp == 0xad) {
                     line.text += '-';
                 } else {

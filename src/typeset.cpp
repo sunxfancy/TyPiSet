@@ -2216,7 +2216,7 @@ static void embed_labels(Layout& layout) {
             return;
         }
         const auto face = run.face ? static_cast<Face>(run.face) : base;
-        if (face != Face::mono) {
+        if (face < Face::mono || face > Face::boldItalic) {
             return;
         }
         // Listing keywords and comments paint styled spans on a mono line.
