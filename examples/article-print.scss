@@ -6,6 +6,7 @@ affiliation { font-size: 12pt; font-style: normal; margin-bottom: 21pt; }
 abstract { font-size: 9pt; margin-left: 36pt; margin-right: 36pt; line-height: 11pt; }
 h2 { font-size: 14pt; margin-top: 17pt; margin-bottom: 6pt; }
 h3 { font-size: 12pt; }
+subsection + subsection > h3 { margin-top: 13pt; margin-bottom: 6pt; }
 p { text-wrap: pretty; hyphens: auto; text-align: justify; line-height: 12pt; margin-top: 0; margin-bottom: 0; text-indent: 15pt; }
 h2 + p, h3 + p, h4 + p { text-indent: 0; }
 reference { margin-top: 1pt; font-size: 9pt; line-height: 10pt; text-indent: 12pt hanging; }
