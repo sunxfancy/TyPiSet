@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <span>
 #include <typiset/typiset.hpp>
 #include <vector>
 
@@ -83,6 +84,8 @@ struct Box {
     int breakBefore = 0; // 1 starts a column, 2 starts a page.
     int after = 0;       // Fold into the next gap, never into the final line's height.
 
+    bool keepNextInGroup = false;
+
     bool in_flow() const {
         return !continuationGap && (placement == 0 || (placement == 3 && !deferred));
     }
@@ -108,6 +111,18 @@ struct Box {
         }
     }
 };
+
+inline bool fits_fresh_column(std::span<const Box> rows, int available) {
+    bool prose = false;
+    for (const auto& row : rows) {
+        available -= row.extent(!prose && row.in_flow()) + row.noteHeight;
+        if (available < 0) {
+            return false;
+        }
+        prose |= row.in_flow();
+    }
+    return true;
+}
 
 // Only mark interior boundaries. A heading or break-after keep already
 // attached to the final row must survive this pass. The column fitter relaxes
@@ -168,14 +183,40 @@ class VBox {
         pendingBreak = std::max(pendingBreak, kind);
     }
 
-    void avoid_breaks(size_t first, bool inside, bool after) {
+    void group_breaks(size_t first, bool inside, bool after, bool avoidAfter) {
+        if (first >= rows.size()) {
+            return;
+        }
         if (inside) {
             for (size_t i = first; i + 1 < rows.size(); ++i) {
-                rows[i].avoidAfter = true;
+                rows[i].keepNextInGroup = true;
             }
         }
-        if (after && first < rows.size()) {
-            rows.back().avoidAfter = true;
+        rows.back().keepNextInGroup = after;
+        rows.back().avoidAfter |= avoidAfter;
+    }
+
+    // Resolve environment keeps after packing, before pagination memoization.
+    // Forced boundaries split the group. Leave local heading and paragraph
+    // constraints intact if the group cannot fit even in a fresh column.
+    void resolve_groups(int capacity) {
+        for (size_t first = 0; first < rows.size();) {
+            size_t end = first + 1;
+            while (end < rows.size() && rows[end - 1].keepNextInGroup && !rows[end].breakBefore) {
+                ++end;
+            }
+            if (end > first + 1) {
+                int left = capacity - rows[first].continuationGap;
+                if (rows[first].repeat) {
+                    left -= headers[rows[first].repeat - 1].height;
+                }
+                if (fits_fresh_column(std::span(rows).subspan(first, end - first), left)) {
+                    for (auto i = first; i + 1 < end; ++i) {
+                        rows[i].avoidAfter = true;
+                    }
+                }
+            }
+            first = end;
         }
     }
 

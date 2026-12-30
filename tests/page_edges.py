@@ -142,3 +142,21 @@ with tempfile.TemporaryDirectory() as tmp:
         assert len(doc) == 2
         assert not doc[0].search_for("Result") and doc[1].search_for("Result")
         assert not doc[1].search_for("Lead")
+
+    # A proof too large for a column may break between paragraphs. Its heading
+    # still travels with the opening and explicit page boundaries still win.
+    proof = "@article\n# Study\n@proof\n  Opening.\n\n" + "\n\n".join(
+        f"  Argument{i}." for i in range(80))
+    md.write_text(proof, encoding="utf8")
+    for columns in (1, 2):
+        copies = []
+        for rule in ("auto", "avoid"):
+            scss.write_text("@page paper {size:420pt 360pt; margin:24pt; font-size:10pt;"
+                            f"column-count:{columns};}} proof {{break-inside:{rule};}}",
+                            encoding="utf8")
+            subprocess.run([cli, "build", md, book, "--style", scss], check=True)
+            with export("proof.pdf") as doc:
+                assert doc[0].search_for("Proof") and doc[0].search_for("Opening"), rule
+                assert doc[-1].search_for("Argument79")
+                copies.append([p.get_pixmap().digest for p in doc])
+        assert copies[0] == copies[1]

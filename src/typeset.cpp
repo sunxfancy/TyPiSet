@@ -906,20 +906,6 @@ int balanced_height(const flow::VBox& body, size_t at, int capacity, int columns
     return capacity;
 }
 
-// A paragraph taller than a fresh column must split somewhere. Keep the
-// original widow/orphan boundaries instead of forcing a break after the title.
-bool fits_fresh_column(const std::vector<Box>& rows, int available) {
-    bool prose = false;
-    for (const auto& row : rows) {
-        available -= row.extent(!prose && row.in_flow()) + row.noteHeight;
-        if (available < 0) {
-            return false;
-        }
-        prose |= row.in_flow();
-    }
-    return true;
-}
-
 void place_front_matter(
     const std::vector<Box>& rows, const PageGeometry& page, Layout& result, int& top, int& after) {
     for (auto& row : rows) {
@@ -1462,6 +1448,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             return;
         }
         const auto& geometry = spanning ? wide : page;
+        body.resolve_groups(geometry.available_height);
         if (body.page_start(0) && !result.pages.back().empty()) {
             result.pages.emplace_back();
             top = profile.margin;
@@ -1555,7 +1542,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                 resolve_style(doc.blocks[last], profile.target, tailScratch).appearance;
             const int policy = std::max({afterPolicy, tail.breakAfter, tail.groupAfter});
             previousBreak = std::max(0, policy - 1);
-            body.avoid_breaks(groupStart, style.groupKeep != 0, policy == 1 || tail.groupKeep == 2);
+            body.group_breaks(groupStart, style.groupKeep != 0, tail.groupKeep == 2, policy == 1);
             index = last;
         };
         const int trackWidth = spanning ? page.content_width : page.column_width;
@@ -1691,13 +1678,13 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             if (!rows.empty()) {
                 const bool keepInside =
                     block.appearance.breakInside &&
-                    (!is_paragraph(block) || fits_fresh_column(rows, page.available_height));
-                if (keepInside || block.appearance.groupKeep) {
+                    (!is_paragraph(block) || flow::fits_fresh_column(rows, page.available_height));
+                if (keepInside) {
                     for (size_t r = 1; r < rows.size(); ++r) {
                         rows[r - 1].avoidAfter = true;
                     }
                 }
-                if (afterPolicy == 1 || block.appearance.groupKeep == 2) {
+                if (afterPolicy == 1) {
                     rows.back().avoidAfter = true;
                 }
             }
@@ -1709,6 +1696,9 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             }
             if (block.role == Role::figure || block.component.style == NodeStyle::drawing) {
                 body.float_group(groupStart, block.appearance.floating, page.available_height);
+            }
+            if (style.groupKeep) {
+                body.group_breaks(groupStart, true, style.groupKeep == 2, false);
             }
             continue;
         }
