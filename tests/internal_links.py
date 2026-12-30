@@ -900,9 +900,9 @@ markdown;
             with export(target, "rules.pdf") as doc:
                 rows = {w[4]: w[1] for page in doc for w in page.get_text("words")}
                 pitch = rows["A2"] - rows["A1"]
-                # Column balancing may move A3 to the next column with a repeated header.
-                if target == "280x540":
-                    assert abs(rows["A3"] - rows["A2"] - pitch - 2*gap) < .1, rows
+                assert "(continued)" not in rows
+                assert rows["A1"] < 300, rows
+                assert abs(rows["A3"] - rows["A2"] - pitch - 2*gap) < .1, rows
                 assert abs(rows["A4"] - rows["A3"] - pitch) < .1
                 assert abs(rows["B2"] - rows["B1"] - pitch - 2*gap) < .1
                 # A wrapped table reference may have two rectangles for one destination.
