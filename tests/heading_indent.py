@@ -97,3 +97,32 @@ with tempfile.TemporaryDirectory() as tmp:
     with fitz.open(output) as sample:
         label = next(w for w in sample[0].get_text("words") if w[4].startswith("Label"))
         assert abs(label[0] - 40) < .1, label
+
+# Dedented prose must not consume an equation number in a nested alignment.
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / "nested.md"
+    book = source.with_suffix(".typs")
+    output = source.with_suffix(".pdf")
+    source.write_text(r"""@import align
+@article
+# Nested displays
+
+@example
+  Examples follow.
+
+  @align
+    x &= 1
+    - y &= 2
+  - Next item
+  - Final item
+
+@align
+  z &= 3
+""")
+    subprocess.run([cli, "build", source, book], check=True)
+    subprocess.run([cli, "export", book, output, "--target", "595x842", "--format", "pdf"], check=True)
+    with fitz.open(output) as sample:
+        text = sample[0].get_text()
+        assert "(3)" in text and "(4)" not in text, text
+        words = {w[4]: w for w in sample[0].get_text("words")}
+        assert words["Next"][1] < words["Final"][1], text

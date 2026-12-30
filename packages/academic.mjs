@@ -44,14 +44,18 @@ function paragraphs(body, style) {
   }
   for (const line of body.split('\n')) {
     let text = line.trim();
+    const indent = line.length - line.trimStart().length;
     if (align) {
       if (!text) {
         flushAlign();
         continue;
       }
-      if (text.startsWith('@') || text.startsWith('$$') || text.startsWith('\\[')) {
+      // A dedent closes an indented alignment even without a blank line.
+      // Preserve legacy flat blocks and indented rows starting with minus.
+      if ((align.indented && indent <= align.indent) || text.startsWith('@') || text.startsWith('$$') || text.startsWith('\\[')) {
         flushAlign();
       } else {
+        if (!align.rows.length) align.indented = indent > align.indent;
         align.rows.push(text);
         continue;
       }
@@ -60,7 +64,7 @@ function paragraphs(body, style) {
       flush();
       const spec = text.slice(6).trim();
       const named = /^#([\w:.-]{1,96})(?:\s+(.*))?$/.exec(spec);
-      align = {anchor: named ? named[1] : '', rows: []};
+      align = {anchor: named ? named[1] : '', rows: [], indent, indented:false};
       continue;
     }
     if (!closing && (text.startsWith('$$') || text.startsWith('\\['))) {
@@ -78,7 +82,10 @@ function paragraphs(body, style) {
         equation = [];
         closing = '';
       }
-    } else if (text) prose.push(text);
+    } else if (text) {
+      if (/^(?:[-+*]|\d+[.)])\s+/.test(text)) flush();
+      prose.push(text);
+    }
     else flush();
   }
   if (closing) throw Error('Expected closing ' + closing);

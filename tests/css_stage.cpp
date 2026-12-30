@@ -422,3 +422,20 @@ TEST_CASE("css: unsupported paint and relative values still fail closed") {
         CHECK(failed);
     }
 }
+
+TEST_CASE("css: aligned bottom spacing applies once after the last row") {
+    using namespace typiset;
+    auto measure = [](int margin) {
+        Stylesheet sheet;
+        sheet.pages.push_back({{360, 640}, 24, 1, 12});
+        sheet.css = "aligned { padding-bottom: 3pt; margin-bottom: " +
+                    std::to_string(margin) + "pt; } p { margin-top: 0; }";
+        const auto sample = layout(
+            compile("@import align\n\n@align\n  a &= b\n  c &= d\n\nFollowing\n", "", sheet),
+            {360, 640});
+        for (const auto& line : sample.pages.front())
+            if (line.text == "Following") return line.y;
+        throw std::runtime_error("missing following paragraph");
+    };
+    CHECK(measure(17) - measure(2) == 15);
+}

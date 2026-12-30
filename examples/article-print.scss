@@ -20,8 +20,10 @@ ul > li, ol > li {
     margin-bottom: 6pt;
     line-height: 12pt;
 }
-p + p { margin-top: 6pt; }
-equation + p { margin-top: 12pt; }
+ul + p + p, ol + p + p { margin-top: 6pt; }
+equation + p { margin-top: 5pt; }
+p + ul > li:first-child, p + ol > li:first-child { margin-top: 12pt; }
+example > aligned { margin-top: 8pt; margin-bottom: 6pt; }
 example > heading, remark > heading, lemma > heading, proof > heading,
 theorem > heading, proposition > heading, definition > heading, corollary > heading {
     typiset-run-in: auto;

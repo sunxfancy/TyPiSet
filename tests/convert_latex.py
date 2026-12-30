@@ -458,3 +458,5 @@ assert set(settings.splitlines()) == {
 }, settings
 assert "@question #one" in convert_body(
     r"\begin{ask}\label{one}Why?\end{ask}", {}, None, environments=shared)
+assert "In [§methods]" in resolve_wide_refs(
+    "## Methods {#methods}\n\nIn section [#methods]", numbered_sections=True)

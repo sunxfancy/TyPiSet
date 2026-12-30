@@ -1016,7 +1016,7 @@ def resolve_wide_refs(text: str, *, numbered_sections: bool = False) -> str:
 
     if numbered_sections:
         sections = set(re.findall(r"^#{2,3} .+? \{#([\w.-]+)\}", text, re.M))
-        text = re.sub(r"(?:\b(?:Section|Appendix)[ \t~]+)?\[#([\w.-]+)\]",
+        text = re.sub(r"(?:\b(?i:Section|Appendix)[ \t~]+)?\[#([\w.-]+)\]",
                       lambda m: "[§" + m[1] + "]" if m[1] in sections else m[0], text)
 
     return re.sub(r"\b(Figure|Fig\.|Table)[ \t~]+(\[#([\w.-]+)\])", link, text)

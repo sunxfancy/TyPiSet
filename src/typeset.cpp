@@ -1628,6 +1628,10 @@ void aligned_boxes(flow::VBox& body,
                     row.gap += pad_top;
                 }
             }
+            if (last && i + 1 == end) {
+                row.after = std::max(0, block.appearance.marginBottom) +
+                            padding_or_zero(block.appearance.paddingBottom);
+            }
             body.append(std::move(row));
         }
     }
