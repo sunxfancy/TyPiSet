@@ -120,4 +120,14 @@ French keywords and a custom halt word are bold. Step text can include math.
     return $n$
   endif
 
+@algorithm Nested dispatch
+  foreach item in items
+    switch kind
+      case urgent
+        send(item)
+      otherwise
+        queue(item)
+    endswitch
+  endfor
+
 @listofalgorithms

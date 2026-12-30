@@ -14,6 +14,8 @@ A balanced ionic equation, a formula, a charge, a mass number and aggregation st
 @ce CrO4^2-
 @ce MnO4^-
 @ce ^{235}U
+@ce ^{18}O
+@ce H2O2
 @ce e-
 @ce 2e-
 @reaction #decay Labelled methane

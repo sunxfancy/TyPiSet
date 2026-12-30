@@ -150,6 +150,14 @@ $$
 \binom{n}{k} = \frac{n!}{k!(n-k)!}
 $$
 
+$$
+\sum_{i=1}^{n} i = \frac{n(n+1)}{2}
+$$
+
+$$
+\sum_{\substack{i \in S \\ j < n}} a_{ij}
+$$
+
 ## Commutative diagrams
 A labelled square uses horizontal arrows and dashed vertical arrows.
 

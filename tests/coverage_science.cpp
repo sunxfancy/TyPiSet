@@ -106,6 +106,13 @@ int main() {
         check_contains("@example #x\n  Step.", "Example");
         check_contains("@remarkstar [Note]\n  Hint.", "Remark");
         check_contains("@import align\n$$\n\\binom{n}{k}\n$$", "binom");
+        check_contains("@import align\n$$\n\\sum_{i=1}^{n} i\n$$", "sum");
+        check_contains("@import units\n@qty 3.3 MHz", "mathrm");
+        check_contains("@import units\n@unit \\joule", "mathrm");
+        check_contains("@import chemistry\n@ce H2O2", "mathrm{H}");
+        check_contains("@import chemistry\n@ce ^{18}O", "18");
+        check_contains("@lemmastar [Aux]\n  L.", "Lemma");
+        check_contains("@propositionstar [H]\n  P.", "Proposition");
         check_contains("@import chemistry\n@ce ^{235}U", "235");
         check_contains("@import units\n@measure\n  4.2 V (rms)", "rms");
         check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");

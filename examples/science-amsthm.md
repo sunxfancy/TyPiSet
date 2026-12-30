@@ -64,6 +64,12 @@ Lemmas use an independent counter. Theorems keep the shared theorem counter. Num
 @remarkstar [Hint]
   A starred remark has no number.
 
+@lemmastar [Auxiliary]
+  A starred lemma has no number.
+
+@propositionstar [Heuristic]
+  A starred proposition has no number.
+
 ## Styles
 Plain style uses an emphasised body. Definition style uses upright text. Remark style uses an italic heading and upright body.
 
