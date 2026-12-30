@@ -1,0 +1,48 @@
+# Article structure, fields and cross references.
+
+<<<
+@article
+# Paper
+@author Ada
+@affiliation Lab
+@abstract Summary text.
+@keywords type, layout
+
+## Results {#results}
+See [#results] and the next section.
+
+## Next
+Done.
+>>>
+<document>
+  <h1>Paper</h1>
+  <author>Ada</author>
+  <affiliation>Lab</affiliation>
+  <abstract>Summary text.</abstract>
+  <keywords>type, layout</keywords>
+  <section id="results" ref="results">
+    <h2>Results</h2>
+    <p>
+      See [#results] and the next section.
+      <ref target="results" ref="results">Results</ref>
+    </p>
+  </section>
+  <section>
+    <h2>Next</h2>
+    <p>Done.</p>
+  </section>
+</document>
+---
+document @article
+h1 [# ] Paper
+author [@author ] Ada
+affiliation [@affiliation ] Lab
+abstract [@abstract ] Summary text.
+keywords [@keywords ] type, layout
+document
+h2 [## \x07results\x08] Results
+p See \x04results\x05Results\x06 and the next section.
+document
+h2 [## ] Next
+p Done.
+document

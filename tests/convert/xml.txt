@@ -1,0 +1,141 @@
+# Markdown to XML. Inline nodes stay attached to their parent text.
+
+<<<
+# Title
+
+Hello world.
+>>>
+<document>
+  <h1>Title</h1>
+  <p>Hello world.</p>
+</document>
+---
+h1 [# ] Title
+document
+p Hello world.
+document
+
+<<<
+## Introduction {#intro}
+
+First paragraph.
+
+Second paragraph.
+>>>
+<document>
+  <section id="intro" ref="intro">
+    <h2>Introduction</h2>
+    <p>First paragraph.</p>
+    <p>Second paragraph.</p>
+  </section>
+</document>
+---
+h2 [## \x07intro\x08] Introduction
+document
+p First paragraph.
+document
+p Second paragraph.
+document
+
+<<<
+See <term class="gl">cascade</term> and [#intro].
+
+## Introduction {#intro}
+Body.
+>>>
+<document>
+  <p>
+    See &lt;term class="gl"&gt;cascade&lt;/term&gt; and [#intro].
+    <term class="gl">cascade</term>
+    <ref target="intro" ref="intro">Introduction</ref>
+  </p>
+  <section id="intro" ref="intro">
+    <h2>Introduction</h2>
+    <p>Body.</p>
+  </section>
+</document>
+---
+p See cascade and \x04intro\x05Introduction\x06.
+document
+h2 [## \x07intro\x08] Introduction
+p Body.
+document
+
+<<<
+- Alpha
+- Beta
+
+1. First
+2. Second
+>>>
+<document>
+  <ul>
+    <li>- Alpha</li>
+    <li>- Beta</li>
+  </ul>
+  <ol start="1">
+    <li>1. First</li>
+    <li>2. Second</li>
+  </ol>
+</document>
+---
+document
+li - Alpha
+document
+li - Beta
+document
+document
+li 1. First
+document
+li 2. Second
+document
+
+<<<
+| Name | Value |
+| --- | --- |
+| A | 1 |
+>>>
+<document>
+  <table/>
+</document>
+---
+table | Name | Value |
+table | --- | --- |
+table | A | 1 |
+document
+
+<<<
+$$
+E = mc^2
+$$
+>>>
+<document>
+  <equation>$$</equation>
+</document>
+---
+equation $$
+document E = mc^2
+document $$
+document
+
+<<<
+<note>
+Inside the note.
+</note>
+>>>
+<document>
+  <note>
+    <p>Inside the note.</p>
+  </note>
+</document>
+---
+document
+document
+p Inside the note.
+document
+document
+
+<<<
+A <term>word</note>.
+>>>
+! document: SyntaxError: line 1, column 20: mismatched XML close note

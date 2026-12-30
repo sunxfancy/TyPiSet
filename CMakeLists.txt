@@ -29,6 +29,7 @@ add_library(typiset_engine STATIC
   src/pdf.cpp
   src/shaping.cpp
   src/typeset.cpp
+  src/xml.cpp
 )
 target_include_directories(typiset_engine PUBLIC include)
 target_link_libraries(typiset_engine PRIVATE harfbuzz harfbuzz-subset typiset_bidi libzstd_static)

@@ -1,0 +1,22 @@
+# Layout snapshot used as the PDF conversion golden.
+
+<<<
+@page 595 842 42 2 10
+# Title
+
+A printed paper can place two columns side by side. A narrow reader needs a single column.
+>>>
+page 1 595x842
+42 59 17 mono Title
+42 79 10 mono A printed paper can place two columns
+42 92 10 mono side by side. A narrow reader needs a
+42 105 10 mono single column.
+
+<<<
+# Title
+
+Hello world.
+>>>
+page 1 595x842
+36 57 21 mono Title
+36 82 12 mono Hello world.

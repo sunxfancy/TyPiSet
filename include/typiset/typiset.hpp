@@ -377,6 +377,10 @@ Document lower_ir(const DocumentIR& ir,
                   const std::vector<std::filesystem::path>& italic_fonts = {},
                   const std::vector<std::filesystem::path>& bold_italic_fonts = {});
 
+// Pretty-print the ordered element tree used by cascade matching.
+std::string dump_xml(const DocumentIR& ir);
+// Expand Sass or SCSS to CSS, including @page rules, without parsing profiles.
+std::string compile_css(const std::filesystem::path& path);
 Stylesheet compile_styles(const std::filesystem::path& path);
 Document compile(std::string markdown,
                  const std::string& script = {},

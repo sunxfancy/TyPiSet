@@ -330,7 +330,7 @@ Stylesheet parse(std::string css) {
 }
 } // namespace
 
-Stylesheet compile_styles(const fs::path& file) {
+std::string compile_css(const fs::path& file) {
     std::set<fs::path> chain;
     auto src = expand(file, chain);
     if (src.find_first_not_of(" \t\r\n") == std::string::npos) {
@@ -352,6 +352,14 @@ Stylesheet compile_styles(const fs::path& file) {
     if (!css) {
         throw std::runtime_error("empty stylesheet");
     }
-    return parse(css);
+    return css;
+}
+
+Stylesheet compile_styles(const fs::path& file) {
+    auto css = compile_css(file);
+    if (css.empty()) {
+        return {};
+    }
+    return parse(std::move(css));
 }
 } // namespace typiset
