@@ -236,7 +236,7 @@ export function expandDocument(markdown,css) {
           check(m,'Expected bookmark level and title');
           const id=m[3]||('bm'+m[1]+'-'+m[2].toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''));
           check(id,'Invalid bookmark id');
-          parts.push({at,text:m[2],bookmark:'bm'+m[1]+':'+id});
+          parts.push({at,text:m[2],bookmark:'bm'+m[1]+':'+id,bookmarkPublicId:m[3]||''});
         }else if(header.name==='printbibliography'){
           const args=header.args.trim().split(/\s+/);
           const set=args[0] || '';

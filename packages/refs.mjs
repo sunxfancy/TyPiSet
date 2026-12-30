@@ -29,8 +29,8 @@ function displayName(name, locale, {abbr = false, names, sentence = false, custo
     shown = custom?.abbr && !preferLocalized ? custom.abbr
       : abbreviateName(label(locale, key), locale, key);
   }
-  const shouldLower = !sentence && !preferLocalized && !abbr && (
-    (!english(locale) && shown) ||
+  const shouldLower = !sentence && !abbr && shown && (
+    !english(locale) ||
     (customOnlyLower && custom && english(locale))
   );
   if (shouldLower && shown && shown[0] === shown[0].toUpperCase() && shown[0] !== shown[0].toLowerCase())

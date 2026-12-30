@@ -70,6 +70,18 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     if(text)titles.set(a.id,text);
     a.ref=a.id;
   }
+  const bookmarkAliases=new Map();
+  for(const part of parts){
+    if(!part.bookmarkPublicId) continue;
+    const alias=part.bookmarkPublicId;
+    bookmarkAliases.set(alias,part.bookmark);
+    if(ids.has(alias)) continue;
+    check(/^[-\w:.]{1,96}$/.test(alias),'Invalid bookmark alias '+alias);
+    ids.add(alias);
+    labels.set(alias,part.text||alias);
+    titles.set(alias,part.text||'');
+    destinations.add(alias);
+  }
   for(const part of parts){
     let {text,at}=part;
     if(display){
@@ -387,9 +399,10 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       check(label.trim()&&typeof href==='string','line '+at+': invalid link');
       if(href.startsWith('#')){
         const id=href.slice(1);
+        const ref=bookmarkAliases.get(id)||id;
         check(/^[\w:.-]{1,96}$/.test(id)&&(destinations.has(id)||labels.has(id)),
               'line '+at+': unknown internal link '+href);
-        return render('',label,'a',attrs,id);
+        return render('',label,'a',{...attrs,target:ref,ref},ref);
       }
       check(safeHttps(href),'line '+at+': invalid external link');
       return render('',label,'a',attrs,href);
