@@ -178,8 +178,36 @@ function parseDuration(token, unit) {
   return {milestone: false, span: n * scale / unitMs(unit)};
 }
 
+function addMonths(ms, count) {
+  const date = new Date(ms);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + count);
+  const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, last));
+  return date.getTime();
+}
+
 function slotOf(ms, origin, unit) {
-  return (ms - origin) / unitMs(unit);
+  if (unit !== 'month') return (ms - origin) / unitMs(unit);
+  const start = new Date(origin), at = new Date(ms);
+  let months = (at.getUTCFullYear() - start.getUTCFullYear()) * 12 + (at.getUTCMonth() - start.getUTCMonth());
+  const anchor = addMonths(origin, months);
+  if (ms < anchor) {
+    months -= 1;
+  }
+  const from = addMonths(origin, months);
+  const to = addMonths(origin, months + 1);
+  return months + (ms - from) / Math.max(1, to - from);
+}
+
+function timeAt(origin, slot, unit) {
+  if (unit !== 'month') return origin + slot * unitMs(unit);
+  const whole = Math.floor(slot + 1e-9);
+  const frac = slot - whole;
+  const from = addMonths(origin, whole);
+  const to = addMonths(origin, whole + 1);
+  return from + frac * (to - from);
 }
 
 function formatTitle(ms, row) {
@@ -322,8 +350,8 @@ function parseExtended({title, body, reference, locale}, n) {
     unit === 'hour' ? ['day', 'hour'] : unit === 'month' ? ['year', 'month'] :
     unit === 'week' ? ['month', 'week'] : ['month', 'day']);
   const noteBand = extras.some(item => item.kind === 'note') ? 14 : 0;
-  const header = 16 + titleRows.length * 14 + noteBand;
-  const rowH = 22;
+  const header = 18 + titleRows.length * 16 + noteBand;
+  const rowH = 24;
   const rows = [];
   const opened = new Set();
   for (const task of tasks) {
@@ -339,19 +367,41 @@ function parseExtended({title, body, reference, locale}, n) {
   const leftPad = 128;
   const bottom = header + 10 + rows.length * rowH;
   const x = t => Math.round(leftPad + 250 * t / Math.max(1e-6, end));
-  const yLine = row => header + 12 + row * rowH;
+  const yLine = row => header + 18 + row * rowH;
   const y = row => yLine(rows.findIndex(line => line.kind === 'task' && line.task.row === row));
-  const ticks = Math.min(6, Math.max(1, Math.ceil(end)));
+  const slotCount = Math.max(1, Math.ceil(end - 1e-9));
+  const columns = (unit === 'hour' && slotCount <= 24) || (unit === 'month' && slotCount <= 12)
+    ? slotCount : Math.min(8, slotCount);
   const showRules = vrules === null ? true : vrules !== 'off';
-  for (let i = 0; i <= ticks; i++) {
-    const t = ticks ? i * end / ticks : 0;
-    const ms = origin === null ? null : origin + t * unitMs(unit);
-    titleRows.forEach((row, idx) => {
-      const label = origin === null
-        ? (row === 'hour' ? String(Math.round(t)) : 'D' + (Math.round(t) + 1))
-        : formatTitle(ms, row);
-      emit(d, ['text', x(t), 12 + idx * 14, 44, label]);
-    });
+  const titleAt = (t, row) => {
+    if (origin === null) return row === 'hour' ? String(Math.round(t)) : 'D' + (Math.round(t) + 1);
+    return formatTitle(timeAt(origin, t, unit), row);
+  };
+  titleRows.forEach((row, idx) => {
+    if (row === 'hour') {
+      for (let i = 0; i < columns; i++) {
+        const t = (i + 0.5) * end / columns;
+        emit(d, ['text', x(t), 12 + idx * 16, 36, titleAt(i * end / columns, 'hour')]);
+      }
+      return;
+    }
+    let start = 0, prev = titleAt(0, row);
+    for (let i = 1; i <= columns; i++) {
+      const edge = i === columns ? end : i * end / columns;
+      const label = i === columns ? prev : titleAt(edge, row);
+      if (label !== prev || i === columns) {
+        const span = edge - start;
+        const slot = end / columns;
+        const wide = span > slot * 1.2;
+        const cx = wide ? x(start) + 22 : Math.round((x(start) + x(edge)) / 2);
+        emit(d, ['text', cx, 12 + idx * 16, Math.max(28, Math.min(80, x(edge) - x(start) - 2)), prev]);
+        start = edge;
+        prev = label;
+      }
+    }
+  });
+  for (let i = 0; i <= columns; i++) {
+    const t = i === columns ? end : i * end / columns;
     if (showRules) emit(d, ['grid', x(t), header, x(t), bottom]);
   }
   const resolveAt = token => {
@@ -360,7 +410,9 @@ function parseExtended({title, body, reference, locale}, n) {
     return slotOf(parseAnyDate(token), origin, unit);
   };
   if (vrules && vrules !== 'on' && vrules !== 'off' && origin !== null) {
-    const step = vrules === 'week' ? 7 * day / unitMs(unit) : vrules === 'month' ? 30 * day / unitMs(unit) : day / unitMs(unit);
+    const step = unit === 'month'
+      ? (vrules === 'month' ? 1 : vrules === 'week' ? 0.25 : 1 / 30)
+      : vrules === 'week' ? 7 * day / unitMs(unit) : vrules === 'month' ? 30 * day / unitMs(unit) : day / unitMs(unit);
     for (let t = 0; t <= end + 1e-9 && d.length < 500; t += step)
       emit(d, ['line', x(t), header, x(t), bottom]);
   }
@@ -371,6 +423,15 @@ function parseExtended({title, body, reference, locale}, n) {
     if (t < 0 || t > end) throw Error('Mark outside the schedule');
     if (extra.kind === 'vline') emit(d, ['line', x(t), header, x(t), bottom]);
     else emit(d, ['text', x(t), header - 6, 70, extra.text]);
+  }
+  for (const band of groups) {
+    const members = tasks.slice(band.from, band.to);
+    const left = x(Math.min(...members.map(task => task.start)));
+    const right = x(Math.max(...members.map(task => task.end)));
+    const top = y(members[0].row) - 10 - band.depth * 2;
+    const base = y(members.at(-1).row) + 10 + band.depth * 2;
+    emit(d, ['box', Math.max(leftPad - 8, left - band.depth * 2), Math.max(header, top),
+             Math.max(left + 1, right + band.depth * 2), Math.min(bottom, base)]);
   }
   for (const task of tasks) {
     if (!task.dependencies.length) continue;
@@ -389,15 +450,10 @@ function parseExtended({title, body, reference, locale}, n) {
     const tip = Math.min(bottom, y(task.row) - 6);
     if (tip > join) emit(d, ['arrow', target, join, target, tip]);
     else emit(d, ['line', target, join, target, y(task.row) - 6]);
-  }
-  for (const band of groups) {
-    const members = tasks.slice(band.from, band.to);
-    const left = x(Math.min(...members.map(task => task.start)));
-    const right = x(Math.max(...members.map(task => task.end)));
-    const top = y(members[0].row) - 10 - band.depth * 2;
-    const base = y(members.at(-1).row) + 10 + band.depth * 2;
-    emit(d, ['box', Math.max(leftPad - 8, left - band.depth * 2), Math.max(header, top),
-             Math.max(left + 1, right + band.depth * 2), Math.min(bottom, base)]);
+    if (task.link && task.link !== 'fs') {
+      const clear = task.milestone ? target : Math.max(target, x(task.end));
+      emit(d, ['text', Math.min(384, clear + 16), y(task.row) - 9, 22, task.link]);
+    }
   }
   rows.forEach((line, idx) => {
     if (line.kind === 'group')
