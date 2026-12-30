@@ -456,3 +456,7 @@ Import `circuit` and write `IN -- D1 Si -- OUT` under `@circuit`. A diode's cath
 ### Linking to titles that end in numbers
 
 Write `[#third, #first, #second]` to link to headings such as `## Trial 3 {#third}` in reading order. Each distinct heading keeps its complete title and link. Repeated IDs appear once. The same applies to XML anchors whose text supplies the label. Automatically numbered objects such as theorems still support range compression. See [three trials](title-links.md).
+
+### Continuation captions
+
+Start the body of `@table` with `continued: More trials` before `widths:` or `groups:`. The plain text (up to 256 UTF-8 bytes) wraps above the repeated header at each column or page break. Omit it to retain `(continued)`. The original caption keeps its anchor. Older readers can open existing files but need an update to read tables that use this field. See [paired measurements](continued-table.md).

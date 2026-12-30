@@ -187,18 +187,31 @@ class VBox {
         rows.push_back(std::move(box));
     }
 
-    void append_table(std::vector<Box> table, int size, int capacity) {
+    void
+    append_table(std::vector<Box> table, int size, int capacity, std::vector<Box> caption = {}) {
         if (table.size() < 2) {
             throw std::runtime_error("table needs a data row");
         }
         Box header = table.front();
         int first_height = header.height;
+        int extra = 0;
+        std::vector<Line> label;
+        if (caption.empty()) {
+            label.push_back({0, size, size, "(continued)", Face::italic});
+            extra = size + 4;
+        } else {
+            for (const auto& line : caption) {
+                line.place(label, 0, extra);
+                extra += line.height;
+            }
+            extra += 4;
+        }
         for (auto& item : header.children) {
             item.anchor.clear();
-            item.y += size + 4;
+            item.y += extra;
         }
-        header.height += size + 4;
-        header.children.push_back({0, size, size, "(continued)", Face::italic});
+        header.height += extra;
+        header.children.insert(header.children.end(), label.begin(), label.end());
         headers.push_back(std::move(header));
         for (size_t i = 0; i < table.size(); ++i) {
             if (i > 0) {

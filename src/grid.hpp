@@ -220,9 +220,9 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
                                           const std::vector<RowStyle>& styles,
                                           const Fonts& fonts) {
     std::vector<ColumnMetrics> info(cols);
-    const bool automatic = blocks[first].component.grid.find("auto") != std::string::npos;
+    const bool automatic = blocks[first].component.tracks().find("auto") != std::string::npos;
     if (automatic) {
-        std::string_view spec = blocks[first].component.grid;
+        std::string_view spec = blocks[first].component.tracks();
         for (auto& column : info) {
             auto comma = spec.find(',');
             column.automatic = spec.substr(0, comma) == "auto";
@@ -277,7 +277,7 @@ boundaries(const Block& header, int width, int minimum, const std::vector<Column
     std::vector<int> floors(cols, minimum);
     int fixed = 0;
     int weights = 0;
-    const auto& spec = header.component.grid;
+    const auto spec = std::string(header.component.tracks());
     size_t begin = 0;
     for (int i = 0; i < cols; ++i) {
         if (!spec.empty()) {

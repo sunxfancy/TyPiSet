@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -91,6 +92,17 @@ struct Component {
     int indent = 0;
     // TYPS v9 element constraints, independent of the target page.
     std::string grid;
+
+    // The table head stores tracks followed by an optional plain caption.
+    std::string_view tracks() const {
+        return std::string_view(grid).substr(0, grid.find(';'));
+    }
+
+    std::string_view continuation() const {
+        auto split = grid.find(';');
+        return split == grid.npos ? std::string_view{} : std::string_view(grid).substr(split + 1);
+    }
+
     int widthPercent = 100, captionTop = 0, panelIndex = 0, panelCount = 0;
 };
 

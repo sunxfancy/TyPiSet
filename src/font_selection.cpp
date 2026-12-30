@@ -23,7 +23,7 @@ void embed_fonts(Document& doc,
     std::set<std::vector<unsigned>> groups[5];
     bool required = !paths.empty() || !bold_fonts.empty() || !italic_fonts.empty() ||
                     !bold_italic_fonts.empty();
-    for (auto& b : doc.blocks) {
+    auto collect = [&](const Block& b) {
         required = required || non_ascii(b.text);
         // Match the typesetter's block defaults, then apply inline byte ranges.
         const auto base =
@@ -103,6 +103,15 @@ void embed_fonts(Document& doc,
                     }
                 }
             }
+        }
+    };
+    for (const auto& b : doc.blocks) {
+        collect(b);
+        if (!b.component.continuation().empty()) {
+            Block label{};
+            label.text = b.component.continuation();
+            label.component.style = NodeStyle::emphasis;
+            collect(label);
         }
     }
     if (!required || points.empty()) {

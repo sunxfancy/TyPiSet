@@ -1551,8 +1551,16 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             if (!block.component.anchor.empty()) {
                 table.front().children.front().anchor = block.component.anchor;
             }
+            const int captionSize = std::max(6, page.profile.size - 2);
+            std::vector<Box> caption;
+            if (!block.component.continuation().empty()) {
+                Block label{};
+                label.text = block.component.continuation();
+                label.component.style = NodeStyle::emphasis;
+                caption = wrap(label, trackWidth, captionSize, doc.fonts);
+            }
             body.append_table(
-                std::move(table), std::max(6, page.profile.size - 2), page.available_height);
+                std::move(table), captionSize, page.available_height, std::move(caption));
             body.float_group(groupStart, block.appearance.floating, page.available_height);
             finish_group(end - 1);
             continue;

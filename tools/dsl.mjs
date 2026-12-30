@@ -307,7 +307,13 @@ export function expandDocument(markdown,css) {
         if(item.type==='thead'||item.type==='tr'){
           check(!item.grid || item.grid==='rule' || (item.type==='thead'&&item.grid==='labels') ||
             item.grid.split(',').every(track=>/^(?:auto|\*|[1-9]\d{0,3}\*?)$/.test(track)),'Invalid grid');
-          fields.push(item.grid||'');
+          let grid=item.grid||'';
+          if(item.continued!==undefined){
+            check(item.type==='thead' && grid!=='labels' && plain(item.continued) &&
+              !/[\[\]|$\\]/.test(item.continued),'Expected a plain continuation caption');
+            grid+=';'+item.continued;
+          }
+          fields.push(grid);
         }
         if(item.type==='image'){
           check(plain(item.path),'Expected image path');

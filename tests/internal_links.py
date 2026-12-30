@@ -863,3 +863,16 @@ markdown;
                 for i, page in enumerate(doc):
                     with export(target, "title-page.pdf", "--page", str(i+1)) as one:
                         assert page.get_pixmap().digest == one[0].get_pixmap().digest
+
+    for venue in ("ieee", "acm"):
+        subprocess.run([cli, "build", mixed.with_name("continued-table.md"), book,
+                        "--style", mixed.with_name(venue + ".scss")], check=True)
+        for target in ("612x792", "280x540"):
+            with export(target, "continued.pdf") as doc:
+                words = [w[4] for page in doc for w in page.get_text("words")]
+                assert words.count("remaining") == words.count("Control") - 1 > 0
+                assert all(words.count(f"R{i:03}") == 1 for i in range(1, 91))
+                assert len(destinations(doc[0])) == 1
+                for i, page in enumerate(doc):
+                    with export(target, "continued-page.pdf", "--page", str(i+1)) as one:
+                        assert page.get_pixmap().digest == one[0].get_pixmap().digest

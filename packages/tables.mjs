@@ -4,6 +4,8 @@ export default {
     label: 'Table', counter: 'table', document: true,
     parse({body, title, reference}, n) {
       const lines = body.trim().split(/\n+/);
+      const continued = /^continued:\s*(.*)$/.exec(lines[0]);
+      if (continued) lines.shift();
       const spec = /^widths:\s*(.*)$/.exec(lines[0]);
       const widths = spec ? spec[1].split(',').map(item => item.trim()) : [];
       if (spec) {
@@ -57,6 +59,7 @@ export default {
         out[1] = {...out[1], grid:'labels'};
         out.splice(1, 0, n.row(labels, true, grid));
       }
+      if (continued) out[1] = {...out[1], continued:continued[1].trim()};
       return out;
     }
   }

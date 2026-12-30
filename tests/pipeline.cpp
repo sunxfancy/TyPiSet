@@ -450,6 +450,29 @@ TEST_CASE("algorithm indentation and branching flow") {
     CHECK(rejects([] { compile("@import flow\n@flow\n  A -> "); }));
 }
 
+TEST_CASE("custom continuation labels survive grouped table pagination") {
+    std::string src = "@import tables\n@table #runs Runs\n  continued: More trials\n"
+                      "  widths: auto,*\n  groups: Results|>\n  Run|Score\n";
+    for (int i = 0; i < 60; ++i) {
+        src += "  R" + std::to_string(i) + "|10\n";
+    }
+    auto bytes = encode(compile(src));
+    auto doc = decode(bytes);
+    CHECK(encode(doc) == bytes);
+    auto pages = layout(doc, {280, 260});
+    CHECK(pages.pages.size() > 2);
+    for (size_t i = 0; i < pages.pages.size(); ++i) {
+        int labels = 0;
+        for (const auto& line : pages.pages[i]) {
+            labels += line.text == "More trials";
+            CHECK(line.text != "(continued)");
+        }
+        CHECK(labels == int(i > 0));
+    }
+    CHECK(rejects([] { compile("@import tables\n@table\n  continued:\n  A|B\n  a|b"); }));
+    CHECK(rejects([] { compile("@import tables\n@table\n  continued: [#x]\n  A|B\n  a|b"); }));
+}
+
 TEST_CASE("directed circuit components use node order and unique junction marks") {
     auto circuit = [](const std::string& rows) {
         return compile("@import circuit\n@circuit\n  " + rows);

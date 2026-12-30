@@ -378,13 +378,14 @@ void validate(const Document& d) {
             c.panelIndex < 0 || c.panelCount < 0 || c.panelCount > 4 ||
             ((c.widthPercent != 100 || c.panelIndex || c.panelCount || c.captionTop) &&
              (b.role != Role::figure || c.command.empty())) ||
-            c.grid.size() > 97 ||
+            c.tracks().size() > 97 || c.continuation().size() > 256 ||
+            (c.grid.ends_with(';') && c.continuation().empty()) ||
             (!c.grid.empty() &&
              (c.command.empty()
                   ? (!pipeTable || c.grid.size() > 16 ||
                      c.grid.find_first_not_of("dlcr") != c.grid.npos ||
                      pipe_count(b.text) != c.grid.size() + 1)
-                  : !(b.role == Role::tableHead ? valid_tracks(c.grid)
+                  : !(b.role == Role::tableHead ? (c.tracks().empty() || valid_tracks(c.tracks()))
                                                 : b.role == Role::tableRow &&
                                                       (c.grid == "rule" || c.grid == "labels"))))) {
             throw std::runtime_error("invalid layout constraints");
@@ -493,16 +494,20 @@ void validate(const Document& d) {
             }
             validate_formula(f);
         }
-        for (size_t i = 0; i < b.text.size();) {
-            auto cp = next_utf8(b.text, i);
-            if (cp != 1 && ((cp < 32) || (cp >= 127 && cp <= 159))) {
-                throw std::runtime_error("unsupported control character");
+        const auto validate_text = [&](std::string_view text, bool math) {
+            for (size_t i = 0; i < text.size();) {
+                auto cp = next_utf8(text, i);
+                if ((!math || cp != 1) && ((cp < 32) || (cp >= 127 && cp <= 159))) {
+                    throw std::runtime_error("unsupported control character");
+                }
+                if (cp >= 128 && cp != 0x200b && cp != 0xad && !format_control(cp) &&
+                    !coverage.contains(cp)) {
+                    throw std::runtime_error("missing embedded glyph for Unicode text");
+                }
             }
-            if (cp >= 128 && cp != 0x200b && cp != 0xad && !format_control(cp) &&
-                !coverage.contains(cp)) {
-                throw std::runtime_error("missing embedded glyph for Unicode text");
-            }
-        }
+        };
+        validate_text(b.text, true);
+        validate_text(c.continuation(), false);
         auto boundary = [&](int i) {
             return size_t(i) == b.text.size() ||
                    (static_cast<unsigned char>(b.text[i]) & 0xc0) != 0x80;
@@ -845,7 +850,7 @@ class DocumentReader {
         }
         if (version >= 9) {
             auto& c = b.component;
-            c.grid = field();
+            c.grid = field(97 + 1 + 256);
             c.widthPercent = get();
             c.captionTop = get();
             c.panelIndex = get();
