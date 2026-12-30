@@ -49,6 +49,26 @@ function titled(names, capital) {
   return names.map(name => name ? name[0].toUpperCase() + name.slice(1) : name);
 }
 
+function capitaliseName(name, enabled) {
+  if (!enabled || !name) return name;
+  return name.replace(/\b[a-z]/g, letter => letter.toUpperCase());
+}
+
+function citeAuthors(record, key, locale, extra, narrative) {
+  const alias = extra.alias || extra.aliases?.get(key);
+  if (alias) return alias;
+  const full = extra.full || extra.fullFirst && !extra.seen?.has(key);
+  if (full && narrative && record.people?.length) {
+    const names = record.people.map(({given, family, suffix}) =>
+      (given ? given + ' ' : '') + family + (suffix ? ', ' + suffix : ''));
+    const text = names.length < 3 ? names.join(' and ')
+      : names.slice(0, -1).join(', ') + ', and ' + names.at(-1);
+    return capitaliseName(text, extra.capital);
+  }
+  const names = titled(familyNames(record, key), extra.capital);
+  return authorList(locale, names, {full});
+}
+
 function brackets(extra) {
   return extra.square ? ['[', ']'] : ['(', ')'];
 }
@@ -56,10 +76,8 @@ function brackets(extra) {
 export function cite(records, style, key, narrative = false, locale = 'en', part = '', extra = {}) {
   const record = records.find(item => item.key === key);
   if (!record) throw Error('Undefined citation ' + key);
-  const alias = extra.alias || extra.aliases?.get(key);
-  const names = titled(familyNames(record, key), extra.capital);
   const full = extra.full || extra.fullFirst && !extra.seen?.has(key);
-  const authors = alias || authorList(locale, names, {full});
+  const authors = citeAuthors(record, key, locale, extra, narrative);
   const shown = authors;
   const [open, close] = brackets(extra);
   if (part === 'author' || part === 'year') {
@@ -67,6 +85,7 @@ export function cite(records, style, key, narrative = false, locale = 'en', part
     return part === 'year' ? open + record.year + close : shown;
   }
   if (part === 'alias') {
+    const alias = extra.alias || extra.aliases?.get(key);
     if (!alias) throw Error('Missing citation alias for ' + key);
     return extra.bare ? alias + ', ' + record.year : open + alias + ', ' + record.year + close;
   }

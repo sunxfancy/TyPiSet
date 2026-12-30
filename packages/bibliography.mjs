@@ -215,8 +215,8 @@ export function readBib(source) {
       if (field.endsWith('+an')) {
         const base = field.slice(0, -3);
         if (!base) fail('Empty annotation field in ' + key);
-        if (Object.hasOwn(annotations, base)) fail('Duplicate annotation ' + base + ' in ' + key);
-        annotations[base] = plain(raw);
+        if (Object.hasOwn(annotations, field)) fail('Duplicate annotation ' + field + ' in ' + key);
+        annotations[field] = plain(raw);
       } else {
         if (Object.hasOwn(fields, field)) fail('Duplicate field ' + field + ' in ' + key);
         if (field === 'author') authors = raw.replace(/\s+/g, ' ').trim();
@@ -359,7 +359,7 @@ export function readBib(source) {
   return records;
 }
 
-function authorText(r, chinese, mode) {
+export function authorText(r, chinese, mode) {
   if(!mode)return r.author;
   const names=r.people.map(({given,family,suffix})=>{
     if(mode===1 && given) {
@@ -590,8 +590,12 @@ function identifying(r, chinese, editor, degree, words) {
       return [r.howpublished, r.note, r.organization].filter(Boolean).join(words.separator);
     case 'set':
       return '';
-    default:
-      return [r.howpublished || r.publisher, pages].filter(Boolean).join(words.separator);
+    default: {
+      const lead = {booklet:'Booklet', misc:'Miscellaneous', online:'Online resource',
+        collection:'Collection', reference:'Reference', proceedings:'Proceedings'}[r.type] || '';
+      return [lead, r.howpublished || r.publisher, r.organization, pages].filter(Boolean)
+        .join(words.separator);
+    }
   }
 }
 
@@ -614,7 +618,7 @@ function annotationText(r, words) {
   if (r.annotation) bits.push(r.annotation);
   if (r.annotations) {
     for (const [field, value] of Object.entries(r.annotations))
-      if (value) bits.push(field + ' ' + value);
+      if (value) bits.push(field + '=' + value);
   }
   return bits.length ? words.annotation + bits.join('; ') : '';
 }
