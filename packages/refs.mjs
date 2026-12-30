@@ -1,4 +1,4 @@
-import {abbreviateName, catalogKey, hasCatalogLabel, joinList, label, pageWord, pluralize, resolveLocale, t} from './i18n.mjs';
+import {abbreviateName, catalogKey, hasCatalogLabel, joinList, label, formatPageReference, pluralize, t} from './i18n.mjs';
 
 // A group is an inline list of existing anchors, not a second counter system.
 
@@ -96,10 +96,7 @@ function parseLabel(labelText, literal) {
 
 export function pageReference(id, labels, render, locale, {plural = false} = {}) {
   if (!labels.has(id)) throw Error('unknown anchor ' + id);
-  const lang = resolveLocale(locale);
-  const word = lang === 'zh-CN' || lang === 'zh-TW' ? '' : pageWord(locale, plural);
-  const tail = lang === 'zh-CN' ? ' 页' : lang === 'zh-TW' ? ' 頁' : '';
-  return render(id, word + '\u2039' + id + '\u203a' + tail);
+  return render(id, formatPageReference(locale, '\u2039' + id + '\u203a', plural));
 }
 
 export function namedReference(id, labels, titles, render, locale, {kinds} = {}) {

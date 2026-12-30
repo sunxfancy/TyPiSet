@@ -1,3 +1,17 @@
+import {findLocale} from '../packages/i18n.mjs';
+// Fixed IDs in the native layout format, independent of package registration order.
+const layoutLocales = new Map([
+  'en','en-GB','zh-CN','zh-TW','de','fr','es','ja','it','pt','nl','ru','ar','pl',
+  'sv','ca','cs','da','fi','hu','tr','ro','nb','uk','el','he','sk','hr','bg','sl',
+  'lt','lv','et','is','id','vi','ga','cy','eu','gl','af','sr'
+].map((tag, index) => [tag, index + 1]));
+
+export function layoutLanguage(tag) {
+  if (layoutLocales.has(tag)) return tag;
+  const base = findLocale(tag.split('-')[0]);
+  return layoutLocales.has(base) ? base : 'en';
+}
+
 const hooks = new Map();
 function check(ok,msg){if(!ok)throw Error(msg);}
 export function style(name,fn){
@@ -721,9 +735,8 @@ function declaration(k,v) {
     if (value >= 0) return {key:'ligatures',value: value ? 1 : 2};
   }
   if (k === 'typiset-locale' || k === 'lang') {
-    const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,'it-it':9,italian:9,pt:10,'pt-br':10,'pt-pt':10,portuguese:10,nl:11,'nl-nl':11,dutch:11,ru:12,'ru-ru':12,russian:12,ar:13,'ar-sa':13,arabic:13,pl:14,'pl-pl':14,polish:14,sv:15,'sv-se':15,swedish:15,ca:16,'ca-es':16,catalan:16,cs:17,'cs-cz':17,czech:17,da:18,'da-dk':18,danish:18,fi:19,'fi-fi':19,finnish:19,hu:20,'hu-hu':20,hungarian:20,magyar:20,tr:21,'tr-tr':21,turkish:21,ro:22,'ro-ro':22,romanian:22,nb:23,no:23,'nb-no':23,norwegian:23,norsk:23,uk:24,'uk-ua':24,ukrainian:24,el:25,'el-gr':25,greek:25,he:26,'he-il':26,hebrew:26,sk:27,'sk-sk':27,slovak:27,hr:28,'hr-hr':28,croatian:28,bg:29,'bg-bg':29,bulgarian:29,sl:30,'sl-si':30,slovenian:30,lt:31,'lt-lt':31,lithuanian:31,lv:32,'lv-lv':32,latvian:32,et:33,'et-ee':33,estonian:33,is:34,'is-is':34,icelandic:34,id:35,'id-id':35,indonesian:35,vi:36,'vi-vn':36,vietnamese:36,ga:37,'ga-ie':37,irish:37,cy:38,'cy-gb':38,welsh:38,eu:39,'eu-es':39,basque:39,gl:40,'gl-es':40,galician:40,af:41,'af-za':41,afrikaans:41,sr:42,'sr-rs':42,serbian:42};
-    const id = map[v.toLowerCase()];
-    if (id) return {key:'locale',value:id};
+    const tag = findLocale(v);
+    if (tag) return {key:'locale',value:layoutLocales.get(layoutLanguage(tag))};
   }
   if (k === 'typiset-nomarginpar') {
     const value = ['false','true','0','1'].indexOf(v);
