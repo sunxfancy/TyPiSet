@@ -343,6 +343,20 @@ function scolumn(spec, cell) {
   return text;
 }
 
+function alignNumericDecimals(values) {
+  const parsed = values.map(value => {
+    const m = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(String(value).trim().replace(',', '.'));
+    return m ? {sign: m[1], int: m[2], frac: m[3] || ''} : null;
+  });
+  if (parsed.some(item => !item)) return values;
+  const right = Math.max(...parsed.map(item => item.frac.length));
+  if (!right) return values;
+  return parsed.map(item => {
+    const frac = item.frac.padEnd(right, '0');
+    return item.sign + item.int + '.' + frac;
+  });
+}
+
 export default {
   measure:{
     label:'Measurement', counter:'measurement', document:true,
@@ -478,7 +492,13 @@ export default {
       if (rows.length < 2 || columns.length !== rows[0].length)
         throw Error('Expected a header and S specifications for every column');
       const formattedRows = rows.map((cells, i) => cells.map((cell, c) =>
-        i === 0 || columns[c] === 'l' ? cell : scolumn(columns[c], cell)));
+        i === 0 || columns[c].startsWith('l') ? cell : scolumn(columns[c], cell)));
+      for (let c = 0; c < columns.length; c++) {
+        if (!columns[c].startsWith('N')) continue;
+        const column = formattedRows.slice(1).map(row => row[c]);
+        const aligned = alignNumericDecimals(column);
+        aligned.forEach((value, i) => { formattedRows[i + 1][c] = value; });
+      }
       const types = columns.map(c => (c.startsWith('l') ? 'l' : 'N')).join('');
       const track = columns.map(c => (c.startsWith('l') ? '*' : 'auto')).join(',');
       const meta = '\u200bct=' + types + '\u200b';
