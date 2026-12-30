@@ -153,7 +153,11 @@ export default {
       const named = /^(plain|definition|remark)$/i.exec(spec);
       if (named) {
         styles.current = named[1].toLowerCase();
-        return [{type:'text', text:'\u200b', indent:0}];
+        return [{
+          type: 'text',
+          text: 'Theorem style ' + styles.current + '.',
+          indent: 0
+        }];
       }
       const custom = /^([A-Za-z][A-Za-z0-9-]{0,31})(?:\s+body=(text|emphasis))?(?:\s+head=(heading|emphasis))?(?:\s+punct=(\S{1,3}))?$/.exec(spec);
       if (!custom || !custom[2]) throw Error('Expected plain, definition, remark, or Name body=text|emphasis');

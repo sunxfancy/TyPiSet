@@ -42,7 +42,8 @@ function molecule(input, totals) {
   }
   input = input.replace(/\\\{/g, '{').replace(/\\\}/g, '}');
   const phase = /\((aq|l|s|g)\)$/.exec(input);
-  const species = phase ? input.slice(0, phase.index) : input;
+  let species = phase ? input.slice(0, phase.index) : input;
+  species = species.replace(/^([A-Z][a-z]?)\s+([IVX]{1,6})\s*$/, '$1^{$2}');
   const oxidation = /\^(?:\{([IVX]{1,6})\}|([IVX]{1,6}))$/.exec(species);
   const oxidized = oxidation ? species.slice(0, oxidation.index) : species;
   const radical = /\^(?:\{([^}]*\.[^}]*)\}|\.)$/.exec(oxidized);

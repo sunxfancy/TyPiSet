@@ -153,7 +153,7 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
       continue;
     }
     if (inSwitch && switchBranch.has(kw)) {
-      boxPush(n.text(styled, d + 2));
+      boxPush(n.emphasis(styled, d + 2));
       if (remark) boxPush(remarkLine(remark, d + 3, n));
       continue;
     }

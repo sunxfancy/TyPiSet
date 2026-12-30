@@ -161,11 +161,14 @@ function normalizeNumber(source) {
 }
 
 function formatNumber(source) {
-  const text = normalizeNumber(source);
+  const raw = source.trim();
+  const text = normalizeNumber(raw);
   const match = /^([+-]?)(?:(\d+\.?\d*|\.\d+)|)(?:e([+-]?\d+))?$/i.exec(text);
   if (!match || (!match[2] && match[3] === undefined)) throw Error('Invalid number '+source);
   const mantissa = match[2] || '1';
-  const body = localize((match[1] || '') + mantissa);
+  let sign = match[1] || '';
+  if (print.retain && /^\+/.test(raw) && !sign) sign = '+';
+  const body = localize(sign + mantissa);
   if (match[3] === undefined) return body;
   return body + '\\times10^{' + Number(match[3]) + '}';
 }

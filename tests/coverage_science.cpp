@@ -94,6 +94,10 @@ int main() {
         check_contains("@import align\n@cases dcases\n  x & x > 0", "array");
 
         check_contains("@import chemistry\n@ce Fe^{III}", "III");
+        check_contains("@import chemistry\n@ce Fe III", "mathrm{III}");
+        check_contains("@theoremstyle definition\n@definition\n  Upright.", "Theorem style definition");
+        check_contains("@algorithm Walk\n  switch kind\n    case ready\n      go\n  endswitch", "mathbf{case}");
+        check_contains("@import units\n@sisetup retain-explicit-plus=true\n@num +1.5", "+1");
         check_contains("@import chemistry\n@ce 1/2 O2", "frac{1}{2}");
         check_contains("@import chemistry\n@ce [Cu(NH3)4]^2+", "[");
         check_contains("@import chemistry\n@ce NO^.", "bullet");
