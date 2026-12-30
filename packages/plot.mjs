@@ -1417,8 +1417,11 @@ function parse3d(input, n) {
   }
   if (labels.xlabel) push(draw, ['text', 206, 198, 80, labels.xlabel]);
   if (labels.ylabel) {
-    const yTip = project(xr[0], yr[1], z0);
-    push(draw, ['text', Math.round(yTip[0]) + 18, Math.round(yTip[1]) - 22, 36, labels.ylabel]);
+    const ya = project(xr[0], yr[0], z0);
+    const yb = project(xr[0], yr[1], z0);
+    const mx = Math.round((ya[0] + yb[0]) / 2);
+    const my = Math.round((ya[1] + yb[1]) / 2);
+    push(draw, ['text', mx - 44, my + 36, 36, labels.ylabel]);
   }
   if (labels.zlabel) push(draw, ['text', 6, 78, 36, labels.zlabel]);
   return [n.heading(heading(input.locale, input.reference, input.form !== 'line' ? input.title : '')),
