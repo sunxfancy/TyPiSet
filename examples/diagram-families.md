@@ -1106,3 +1106,106 @@ Each figure places one catalogue family so the symbol can be checked on its own.
 @circuit #surge2 European and American surge arresters
   IN -- eusurge EU1 -- OUT
   A -- amsurge AM1 -- B
+
+@circuit #mw2 Double and triple multiwire
+  IN -- bmultiwire BM1 -- OUT
+  A -- tmultiwire TM2 -- B
+
+@circuit #conn6 Left socket and right plug
+  IN -- iecsocketl SL2 -- OUT
+  A -- iecplugr PR1 -- B
+
+@circuit #sw11 Opening normally open and open push button
+  IN -- onos ON2 -- MID -- cnos CN2 -- OUT
+  A -- ncpbo PB3 -- B
+
+@circuit #sw12 Cute closed switch
+  IN -- ccsw CS3 -- OUT
+
+@circuit #sw13 Cute SPDT positions
+  place cutespdtup SU1 at 70 110 l=SU1
+  place cutespdtmid SM1 at 200 110 l=SM1
+  place cutespdtdown SD1 at 330 110 l=SD1
+  SU1.in -- IN
+  SU1.o1 -- A
+  SM1.in -- MID
+  SM1.o2 -- B
+  SD1.in -- P
+  SD1.o2 -- GND
+
+@circuit #sw14 Node SPDT
+  place spdtnode SN1 at 200 110 l=SN1
+  SN1.in -- IN
+  SN1.o1 -- OUT
+  SN1.o2 -- GND
+
+@circuit #gate12 IEEE inverting Schmitt and double transmission gate
+  place ieeeinvschmitt G35 at 120 100 l=G35
+  place ieeedtgate G36 at 280 100 l=G36
+  G35.in -- IN
+  G35.out -- OUT
+  G36.in -- A
+  G36.out -- B
+  G36.ctl -- SEL
+  G36.ctl2 -- MID
+
+@circuit #amp7 Mono transconductance amplifier
+  place gmmono U33 at 200 110 l=U33
+  U33.in -- IN
+  U33.out -- OUT
+
+@circuit #tube8 Vacuum fluorescent display
+  place vfd V5 at 160 140 l=V5
+  V5.a1 -- IN
+  V5.a2 -- A
+  V5.a3 -- A3
+  V5.f1 -- GND
+  V5.f2 -- B
+
+@circuit #meter3 Round meter
+  IN -- rmeter RM2 -- OUT
+
+@circuit #source12 Controlled sine sources and empty controlled source
+  IN -- cvsourcesin CS2 -- MID -- cisourcesin CI2 -- OUT
+  A -- ecsource EC1 -- B
+
+@circuit #filt5 Ideal highpass and bandpass
+  IN -- highpassi HI1 -- OUT
+  A -- bandpassi BI1 -- B
+
+@circuit #arr2 Input arrow
+  IN -- inputarrow IA2 -- OUT
+
+@circuit #seg3 Seven segment with decimal dot
+  place dotseg DS4 at 200 110 l=DS4
+  DS4.in -- IN
+  DS4.out -- OUT
+
+@circuit #gate13 European blank ports
+  place blankport G37 at 120 100 l=G37
+  place blanknot G38 at 280 100 l=G38
+  G37.a -- IN
+  G37.b -- A
+  G37.y -- MID
+  G38.a -- MID
+  G38.y -- OUT
+
+@circuit #add1 One-bit adder
+  place onebit OA1 at 200 110 l=OA1
+  OA1.a -- IN
+  OA1.b -- A
+  OA1.cin -- GND
+  OA1.y -- OUT
+  OA1.cout -- B
+
+@circuit #sw15 Cute open, closing and opening switches
+  IN -- cosw CO1 -- MID -- ccgsw CG1 -- OUT
+  A -- cogsw OG1 -- B
+
+@circuit #source13 Cute european and American controlled sources
+  IN -- vsourcec VC2 -- MID -- isourcec IC2 -- OUT
+  P -- cvsourceam VA2 -- Q
+  A -- cisourceam IA2 -- B
+
+@circuit #misc12 Gas-filled spark gap
+  IN -- sparksgas SG2 -- OUT

@@ -123,7 +123,21 @@ const ALIAS = {
   pigfete:'pigfete', circnpn:'circnpn', filamenttube:'filamenttube',
   fdinstamp:'fdinstamp', plainmono:'plainmono', instampra:'instampra',
   ieeenot:'ieeenot', ieeebuffer:'ieeebuffer', ieeexnor:'ieeexnor',
-  ieeeschmitt:'ieeeschmitt', ieeetgate:'ieeetgate', alu:'alu'
+  ieeeschmitt:'ieeeschmitt', ieeetgate:'ieeetgate', alu:'alu',
+  bmultiwire:'bmultiwire', tmultiwire:'tmultiwire',
+  iecsocketl:'iecsocketl', iecplugr:'iecplugr',
+  onos:'onos', cnos:'cnos', ncpbo:'ncpbo', ccsw:'ccsw',
+  rmeter:'rmeter', cvsourcesin:'cvsourcesin', cisourcesin:'cisourcesin',
+  ecsource:'ecsource', highpassi:'highpassi', bandpassi:'bandpassi',
+  inputarrow:'inputarrow',
+  cutespdtup:'cutespdtup', cutespdtmid:'cutespdtmid', cutespdtdown:'cutespdtdown',
+  ieeeinvschmitt:'ieeeinvschmitt', ieeedtgate:'ieeedtgate',
+  gmmono:'gmmono', vfd:'vfd', onebit:'onebit', spdtnode:'spdtnode',
+  dotseg:'dotseg', blankport:'blankport', blanknot:'blanknot',
+  cosw:'cosw', ccgsw:'ccgsw', cogsw:'cogsw',
+  vsourcec:'vsourcec', isourcec:'isourcec',
+  cvsourceam:'cvsourceam', cisourceam:'cisourceam',
+  sparksgas:'sparksgas'
 };
 
 const MULTI = new Set(['npn','pnp','nmos','pmos','njfet','pjfet','nigbt','pigbt','triode','tetrode','pentode',
@@ -139,7 +153,9 @@ const MULTI = new Set(['npn','pnp','nmos','pmos','njfet','pjfet','nigbt','pigbt'
   'schottkypnp','bjtnpn','bjtpnp','nigfete','nigfetd','pigfetd',
   'muxdemux','pentodesc','fdsoi','bodydiode','bare7seg','tjumper',
   'pigfete','circnpn','filamenttube','fdinstamp','plainmono','instampra',
-  'ieeenot','ieeebuffer','ieeexnor','ieeeschmitt','ieeetgate','alu']);
+  'ieeenot','ieeebuffer','ieeexnor','ieeeschmitt','ieeetgate','alu',
+  'cutespdtup','cutespdtmid','cutespdtdown','ieeeinvschmitt','ieeedtgate',
+  'gmmono','vfd','onebit','spdtnode','dotseg','blankport','blanknot']);
 
 const GROUND = /^(GND|SGND|PGND|CGND|NGND|TGND|TLGND|RGND|EGND|EGND2)$/i;
 const SUPPLY = /^(VCC|VDD|VEE|VSS)$/i;
@@ -223,6 +239,7 @@ function looksExtended(body){
   if(/\b(oosourcetrans|ooosource|oosourceatrans|tlmic|iecplug|iecsocket|sdcac|sacac|tacdc|piattenuator|tattenuator|vpiattenuator|biast|register|bgenerator|qgenerator|cgenerator|sinetable|allornothing|vphaseshifter|vamp|barerxantenna|baretxantenna|clockwedge|photocatode|genericsplitter|nfet|pfet|nfetd|pfetd|pgfet|tnmosd|circleinv|ieeenand|ieeenor|ieeexor|matube|sqv|cogsw)\b/i.test(body)) return true;
   if(/\b(twoport|twoportsplit|highpass2|lowpass2|vallpass|ngenerator|vtattenuator|tdcac|tacac|lowpassp|highpassp|bandpassp|bandstopp|resonantp|notchp|trx|swr|power|gridnode|dcvsource|diodetube|nullor|odsjumper|cdsjumper|ldsjumper|rdsjumper|tjumper|nos|ncs|spst|cspst|oncs|trarrow|tdax|notcirc|wedgeinv|elmech|schottkypnp|bjtnpn|bjtpnp|nigfete|nigfetd|pigfetd|muxdemux|pentodesc|fdsoi|bodydiode|bare7seg|rotaryswitch|flipflop)\b/i.test(body)) return true;
   if(/\b(singeneric|sresistor|sr|scapacitor|sc|sinductor|sl|choke|cutechoke|zzener|shockley|bidiode|gtobar|agtobar|igct|baertty|vsourceam|isourceam|dcisource|rmeterwa|iloop2|neonlampac|rbuzzer|multiwire|vcobox|lowpassi|baretline|ncpb|nopbc|cncs|squarepole|odiamondpole|osquarepole|iecplugl|iecsocketr|nullatorw|noratorw|eusurge|amsurge|pigfete|circnpn|filamenttube|fdinstamp|plainmono|instampra|ieeenot|ieeebuffer|ieeexnor|ieeeschmitt|ieeetgate|alu)\b/i.test(body)) return true;
+  if(/\b(bmultiwire|tmultiwire|iecsocketl|iecplugr|onos|cnos|ncpbo|ccsw|rmeter|cvsourcesin|cisourcesin|ecsource|highpassi|bandpassi|inputarrow|cutespdtup|cutespdtmid|cutespdtdown|ieeeinvschmitt|ieeedtgate|gmmono|vfd|onebit|spdtnode|dotseg|blankport|blanknot|cosw|ccgsw|cogsw|vsourcec|isourcec|cvsourceam|cisourceam|sparksgas)\b/i.test(body)) return true;
   if(/\bS\d*\s+(push|spdt|toggle|opening|closing)\b/.test(body)) return true;
     if(/\b[A-Za-z][A-Za-z0-9]*\.[A-Za-z+-]+\b/.test(body)) return true;
   return false;
@@ -457,6 +474,15 @@ function extendedParse({title,body,reference,form,locale}, n){
     if(kind==='ieeexnor') return {a:[-24,-14], b:[-24,14], y:[22,0]};
     if(kind==='ieeetgate') return {in:[-22,0], out:[22,0], ctl:[0,22]};
     if(kind==='alu') return {a:[-22,-10], b:[-22,10], s:[0,24], y:[22,0]};
+    if(kind==='cutespdtup'||kind==='cutespdtmid'||kind==='cutespdtdown'||kind==='spdtnode')
+      return {in:[-22,0], o1:[22,-12], o2:[22,12]};
+    if(kind==='ieeeinvschmitt') return {in:[-22,0], out:[22,0]};
+    if(kind==='ieeedtgate') return {in:[-22,0], out:[22,0], ctl:[0,-22], ctl2:[0,22]};
+    if(kind==='gmmono') return {in:[-22,0], out:[22,0]};
+    if(kind==='vfd') return {a1:[-12,-22], a2:[0,-22], a3:[12,-22], f1:[-10,22], f2:[10,22]};
+    if(kind==='onebit') return {a:[-22,-10], b:[-22,10], cin:[0,22], y:[22,-8], cout:[22,8]};
+    if(kind==='dotseg') return {in:[-22,0], out:[22,0]};
+    if(kind==='blankport'||kind==='blanknot') return {a:[-22,-8], b:[-22,8], y:[22,0]};
     if(kind==='dgmos') return {g:[-22,-8], g2:[-22,8], d:[12,-20], s:[12,20]};
     if(kind==='nmos'||kind==='pmos'||kind==='nmosd'||kind==='pmosd'||kind==='njfet'||kind==='pjfet'||kind==='hemt'||kind==='ganhemt'||kind==='isfet'||kind==='ngfet'||kind==='nfet'||kind==='pfet'||kind==='nfetd'||kind==='pfetd'||kind==='pgfet'||kind==='tnmosd') return {g:[-22,0], d:[12,-20], s:[12,20]};
     if(kind==='nigfetebulk'||kind==='pigfetebulk') return {g:[-22,0], d:[12,-20], s:[12,20], bulk:[24,0]};
@@ -786,6 +812,50 @@ function extendedParse({title,body,reference,form,locale}, n){
       S(-16,-18,-16,18); S(-16,-18,14,-10); S(-16,18,14,10); S(14,-10,14,10);
       text(x-1,y,22,'ALU');
       S(0,18,0,24); S(-22,-10,-16,-10); S(-22,10,-16,10); S(14,0,22,0);
+    }else if(k==='cutespdtup'||k==='cutespdtmid'||k==='cutespdtdown'||k==='spdtnode'){
+      S(-22,0,-10,0);
+      if(k==='spdtnode'){
+        S(-10,-4,-10,4); S(10,-12,22,-12); S(10,12,22,12);
+        S(-10,0,10,-12);
+      }else{
+        const diamond=(cx,cy)=>{ S(cx-4,cy,cx,cy-4); S(cx,cy-4,cx+4,cy); S(cx+4,cy,cx,cy+4); S(cx,cy+4,cx-4,cy); };
+        diamond(-8,0); diamond(8,-12); diamond(8,12);
+        S(8,-12,22,-12); S(8,12,22,12);
+        if(k==='cutespdtup') S(-4,0,6,-10);
+        else if(k==='cutespdtdown') S(-4,0,6,10);
+        else S(-4,0,8,0);
+      }
+    }else if(k==='ieeeinvschmitt'){
+      S(-16,-14,16,-14); S(16,-14,16,14); S(16,14,-16,14); S(-16,14,-16,-14);
+      S(-6,6,-2,6); S(-2,6,-2,-2); S(-2,-2,4,-2); S(4,-2,4,6); S(4,6,8,6);
+      fill(...P(17,-3), ...P(23,3));
+    }else if(k==='ieeedtgate'){
+      S(-16,-14,16,-14); S(16,-14,16,14); S(16,14,-16,14); S(-16,14,-16,-14);
+      text(x, y, 28, 'TG');
+      S(0,-14,0,-22); S(0,14,0,22);
+    }else if(k==='gmmono'){
+      S(-16,-14,-16,14); S(-16,-14,16,0); S(-16,14,16,0);
+      S(-4,-5,0,0); S(0,0,-4,5); S(-4,5,-8,0); S(-8,0,-4,-5);
+      S(-22,0,-16,0);
+    }else if(k==='vfd'){
+      for(let i=0;i<16;i++) line(x+ring[i][0], y+ring[i][1], x+ring[(i+1)%16][0], y+ring[(i+1)%16][1]);
+      S(-12,-22,-12,-10); S(0,-22,0,-10); S(12,-22,12,-10);
+      S(-12,-10,12,-10);
+      S(-8,12,-4,16); S(-4,16,0,12); S(0,12,4,16); S(4,16,8,12);
+      S(-10,22,-8,12); S(10,22,8,12);
+    }else if(k==='onebit'){
+      box(x-16,y-18,x+16,y+18);
+      S(-7,0,7,0); S(0,-7,0,7);
+      S(0,18,0,22); S(16,-8,22,-8); S(16,8,22,8);
+      S(-22,-10,-16,-10); S(-22,10,-16,10);
+    }else if(k==='dotseg'){
+      box(x-14,y-22,x+16,y+22);
+      S(-8,-16,8,-16); S(8,-15,8,-1); S(8,1,8,15); S(-8,16,8,16);
+      S(-8,1,-8,15); S(-8,-15,-8,-1); S(-8,0,8,0);
+      fill(x+10,y+16,x+13,y+19);
+    }else if(k==='blankport'||k==='blanknot'){
+      S(-16,-14,16,-14); S(16,-14,16,14); S(16,14,-16,14); S(-16,14,-16,-14);
+      if(k==='blanknot') fill(...P(17,-3), ...P(23,3));
     }else if(k==='sevenseg'){
       const digit=String(part.value||'8');
       const on={
@@ -818,7 +888,9 @@ function extendedParse({title,body,reference,form,locale}, n){
     else if(k==='circulator'||k==='coupler'||k==='coupler2'||k==='gyrator'||k==='rotary'||k==='tgate'||k==='wilkinson'||k==='splitter'||k==='mzm'||k==='genericsplitter'||k==='matube') text(x, Math.max(12, y-36), 48, part.label);
     else if(k==='instamp'||k==='fdopamp'||k==='plainamp'||k==='enamp'||k==='fdinstamp'||k==='plainmono'||k==='instampra') text(x, Math.max(12, y-40), 48, part.label);
     else if(k==='filamenttube') text(x+42, Math.max(12, y-30), 36, part.label);
-    else if(k==='alu'||k==='ieeetgate') text(x, Math.max(12, y-40), 48, part.label);
+    else if(k==='alu'||k==='ieeetgate'||k==='ieeedtgate'||k==='onebit'||k==='cutespdtup'||k==='cutespdtmid'||k==='cutespdtdown'||k==='spdtnode') text(x, Math.max(12, y-40), 48, part.label);
+    else if(k==='vfd') text(x+48, y+8, 36, part.label);
+    else if(k==='gmmono'||k==='ieeeinvschmitt'||k==='blankport'||k==='blanknot') text(x, Math.max(12, y-40), 48, part.label);
     else if(below) text(x, Math.max(12, y-36), 52, part.label);
     else text(x, y+(k==='sevenseg'?36:34), 52, part.label);
     bodies.push({x1:x-26, y1:y-26, x2:x+26, y2:y+26, lx:x, ly:k==='mux'||k==='demux'?y-44:y+34, lw:40});
@@ -863,6 +935,17 @@ function extendedParse({title,body,reference,form,locale}, n){
       if(dy>0) return [0, 18*r];
       return [sx*16*m, dy*r];
     }
+    if(kind==='cutespdtup'||kind==='cutespdtmid'||kind==='cutespdtdown'||kind==='spdtnode')
+      return dx<0 ? [-10*m, 0] : [10*m, dy*r];
+    if(kind==='ieeeinvschmitt'||kind==='blankport'||kind==='blanknot') return [sx*16*m, dy*r];
+    if(kind==='ieeedtgate') return dy ? [0, sy*14*r] : [sx*16*m, 0];
+    if(kind==='gmmono') return [sx*16*m, 0];
+    if(kind==='vfd') return dy<0 ? [dx*m, -14*r] : [dx*m, 14*r];
+    if(kind==='onebit'){
+      if(dy>0 && Math.abs(dx)<2) return [0, 18*r];
+      return [sx*16*m, dy*r];
+    }
+    if(kind==='dotseg') return [sx*16*m, 0];
     if(kind==='instampra' && Math.abs(dy)>Math.abs(dx)) return [0, sy*18*r];
     if(kind==='wilkinson'||kind==='splitter'||kind==='genericsplitter') return dx<0 ? [-14*m, 0] : [14*m, dy*r];
     if(kind==='circleinv') return [sx*16*m, 0];
@@ -946,7 +1029,13 @@ function extendedParse({title,body,reference,form,locale}, n){
     else if(k==='sresistor'||k==='scapacitor'||k==='sinductor'||k==='choke'||k==='multiwire'){ leadL=16; leadR=16; }
     else if(k==='zzener'||k==='shockley'||k==='bidiode'||k==='gtobar'||k==='agtobar'||k==='igct'||k==='ncpb'||k==='nopbc'||k==='cncs'){ leadL=12; leadR=12; }
     else if(k==='baertty'||k==='vsourceam'||k==='isourceam'||k==='dcisource'||k==='rmeterwa'||k==='iloop2'||k==='neonlampac'||k==='rbuzzer'||k==='nullatorw'||k==='noratorw'||k==='eusurge'||k==='amsurge'){ leadL=14; leadR=14; }
-    else if(k==='squarepole'||k==='odiamondpole'||k==='osquarepole'||k==='iecplugl'||k==='iecsocketr'){ leadL=8; leadR=8; }
+    else if(k==='squarepole'||k==='odiamondpole'||k==='osquarepole'||k==='iecplugl'||k==='iecsocketr'||k==='iecsocketl'||k==='iecplugr'){ leadL=8; leadR=8; }
+    else if(k==='bmultiwire'||k==='tmultiwire'||k==='highpassi'||k==='bandpassi'){ leadL=16; leadR=16; }
+    else if(k==='onos'||k==='cnos'||k==='ncpbo'||k==='ccsw'){ leadL=12; leadR=12; }
+    else if(k==='rmeter'||k==='cvsourcesin'||k==='cisourcesin'||k==='ecsource'){ leadL=14; leadR=14; }
+    else if(k==='inputarrow'){ leadL=16; leadR=4; }
+    else if(k==='cosw'||k==='ccgsw'||k==='cogsw'){ leadL=12; leadR=12; }
+    else if(k==='vsourcec'||k==='isourcec'||k==='cvsourceam'||k==='cisourceam'||k==='sparksgas'){ leadL=14; leadR=14; }
     else if(k==='currarrow'||k==='voltarrow'){ leadL=16; leadR=16; }
     line(a,b,...point(-leadL,0)); line(...point(leadR,0),c,e);
     if(k==='C'||k==='cvar'||k==='cpol'||k==='ccute'||k==='piezo'||k==='cpe'||k==='fec'){
@@ -1596,6 +1685,74 @@ function extendedParse({title,body,reference,form,locale}, n){
     }else if(k==='amsurge'){
       ringStroke();
       stroke(-8,-6,-2,0); stroke(-8,6,-2,0); stroke(8,-6,2,0); stroke(8,6,2,0);
+    }else if(k==='bmultiwire'||k==='tmultiwire'){
+      stroke(-16,-4,16,-4); stroke(-16,4,16,4);
+      if(k==='tmultiwire') stroke(-16,0,16,0);
+      stroke(-3,-8,3,8); stroke(1,-8,7,8);
+      if(k==='tmultiwire') stroke(-7,-8,-1,8);
+    }else if(k==='iecsocketl'){
+      stroke(-8,-9,-8,9); stroke(-8,-9,6,-9); stroke(-8,9,6,9);
+      stroke(6,-9,6,-4); stroke(6,4,6,9);
+      stroke(6,-4,10,-4); stroke(6,4,10,4);
+    }else if(k==='iecplugr'){
+      stroke(-8,-6,4,-6); stroke(-8,6,4,6); stroke(4,-6,10,0); stroke(4,6,10,0);
+      stroke(-8,-6,-8,6);
+    }else if(k==='onos'||k==='cnos'||k==='ncpbo'){
+      stroke(-12,0,-5,0); stroke(5,0,12,0);
+      const [x0,y0]=point(-5,0), [x1,y1]=point(5,0);
+      ringAt(x0,y0,2); ringAt(x1,y1,2);
+      if(k==='cnos'){ stroke(-5,0,5,0); stroke(9,-12,9,-4); stroke(9,-4,6,-7); stroke(9,-4,12,-7); }
+      else stroke(-5,0,6,-8);
+      if(k==='onos'){ stroke(9,-12,9,-4); stroke(9,-4,6,-7); stroke(9,-4,12,-7); }
+      if(k==='ncpbo'){ stroke(0,-9,0,-4); stroke(-5,-9,5,-9); stroke(-5,-2,-5,2); }
+    }else if(k==='ccsw'){
+      stroke(-12,0,-7,0); stroke(7,0,12,0);
+      const diamond=(cx,cy)=>{ stroke(cx-3,cy,cx,cy-3); stroke(cx,cy-3,cx+3,cy); stroke(cx+3,cy,cx,cy+3); stroke(cx,cy+3,cx-3,cy); };
+      diamond(-5,0); diamond(5,0);
+      stroke(-2,0,2,0);
+    }else if(k==='rmeter'){
+      ringStroke();
+      text(...point(0,1), 14, 'M');
+    }else if(k==='cvsourcesin'||k==='cisourcesin'){
+      ringStroke();
+      stroke(-8,0,-4,-5); stroke(-4,-5,0,0); stroke(0,0,4,5); stroke(4,5,8,0);
+      stroke(-11,-11,11,11);
+      if(k==='cisourcesin'){ stroke(2,-8,8,-8); stroke(8,-8,4,-10); stroke(8,-8,4,-6); }
+    }else if(k==='ecsource'){
+      stroke(0,-14,14,0); stroke(14,0,0,14); stroke(0,14,-14,0); stroke(-14,0,0,-14);
+    }else if(k==='highpassi'||k==='bandpassi'){
+      stroke(-16,-12,16,-12); stroke(16,-12,16,12); stroke(16,12,-16,12); stroke(-16,12,-16,-12);
+      if(k==='highpassi'){ stroke(-12,6,-2,6); stroke(-2,6,-2,-6); stroke(-2,-6,12,-6); }
+      else { stroke(-12,6,-6,6); stroke(-6,6,-6,-6); stroke(-6,-6,6,-6); stroke(6,-6,6,6); stroke(6,6,12,6); }
+      stroke(-12,8,12,-8);
+    }else if(k==='inputarrow'){
+      stroke(-16,0,4,0); stroke(4,0,-2,-6); stroke(4,0,-2,6);
+    }else if(k==='cosw'||k==='ccgsw'||k==='cogsw'){
+      stroke(-12,0,-7,0); stroke(7,0,12,0);
+      const diamond=(cx,cy)=>{ stroke(cx-3,cy,cx,cy-3); stroke(cx,cy-3,cx+3,cy); stroke(cx+3,cy,cx,cy+3); stroke(cx,cy+3,cx-3,cy); };
+      diamond(-5,0); diamond(5,0);
+      if(k==='ccgsw'){ stroke(-5,0,5,0); stroke(10,-12,10,-4); stroke(10,-4,7,-7); stroke(10,-4,13,-7); }
+      else stroke(-5,0,6,-8);
+      if(k==='cogsw'){ stroke(10,-12,10,-4); stroke(10,-4,7,-7); stroke(10,-4,13,-7); }
+    }else if(k==='vsourcec'||k==='isourcec'){
+      ringStroke();
+      if(k==='vsourcec'){
+        text(...point(-4,1), 12, '+');
+        text(...point(5,1), 12, '-');
+      }else{
+        stroke(-8,0,6,0); stroke(6,0,1,-4); stroke(6,0,1,4);
+      }
+    }else if(k==='cvsourceam'||k==='cisourceam'){
+      stroke(0,-14,14,0); stroke(14,0,0,14); stroke(0,14,-14,0); stroke(-14,0,0,-14);
+      stroke(-11,-11,11,11);
+      if(k==='cvsourceam'){ stroke(-5,-2,-5,2); stroke(-7,0,-3,0); stroke(4,-3,4,3); }
+      else { stroke(-6,0,5,0); stroke(5,0,1,-3); stroke(5,0,1,3); }
+    }else if(k==='sparksgas'){
+      ringStroke();
+      stroke(-10,0,-4,0); stroke(10,0,4,0);
+      stroke(-4,-7,-4,7); stroke(4,-7,4,7);
+      const [dx,dy]=point(0,-9);
+      fill(dx-2,dy-2,dx+2,dy+2);
     }else{
       for(const q of [-6,6]) stroke(-16,q,16,q);
       for(const p of [-16,16]) stroke(p,-6,p,6);
