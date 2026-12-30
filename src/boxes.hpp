@@ -525,12 +525,15 @@ class VBox {
             r.place(page, x, y - r.height);
             prose = true;
         }
-        if (foot_slot && end < rows.size() && rows[end].foot == foot_slot) {
+        if (foot_slot) {
             const auto& foot = feet[foot_slot - 1];
-            // Keep the continuation foot immediately under the last body row
-            // so it cannot cover that row or sit on a later empty page.
-            foot.place(page, x, y);
-            y += foot.height;
+            const bool continues = end < rows.size() && rows[end].foot == foot_slot;
+            const bool ends = first < end && rows[end - 1].foot == foot_slot;
+            if (continues || ends) {
+                // Keep the foot under the last body row on continuation and final pages.
+                foot.place(page, x, y);
+                y += foot.height;
+            }
         }
         if (floats) {
             int cursor = bottom - height - floats;

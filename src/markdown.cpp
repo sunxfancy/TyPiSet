@@ -600,10 +600,22 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 }
                 doc.profiles.push_back(parse_page(line));
                 break;
-            case Kind::component:
-                doc.blocks.push_back(parse_component(line, look, root, remaining, figure));
+            case Kind::component: {
+                auto component_look = look;
+                for (auto cur = node.parent; cur;) {
+                    const auto& anc = ir.nodes.at(cur);
+                    const int cap_align =
+                        engine::extra(anc.css, engine::captionAlign, 0);
+                    if (cap_align) {
+                        engine::set_extra(component_look, engine::captionAlign, cap_align);
+                        break;
+                    }
+                    cur = anc.parent;
+                }
+                doc.blocks.push_back(parse_component(line, component_look, root, remaining, figure));
                 apply_environment_breaks(doc.blocks.back(), ir, ir.flow[lines.number - 1].node);
                 break;
+            }
             case Kind::image: {
                 const auto split = token.offset;
                 Block image{0,
@@ -612,6 +624,16 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                                 line.substr(2, split - 2),
                             Role::figure};
                 image.appearance = look;
+                if (node.parent) {
+                    const auto& parent = ir.nodes.at(node.parent);
+                    if (parent.tag == "figure") {
+                        const int cap_align =
+                            engine::extra(parent.css, engine::captionAlign, 0);
+                        if (cap_align) {
+                            engine::set_extra(image.appearance, engine::captionAlign, cap_align);
+                        }
+                    }
+                }
                 for (const auto& [name, value] : node.attributes) {
                     if (name == "id") {
                         image.component.anchor = value;

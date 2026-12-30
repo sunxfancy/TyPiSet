@@ -110,7 +110,9 @@ export function pageReference(id, labels, render, locale, {plural = false} = {})
 
 export function namedReference(id, labels, titles, render, locale, {kinds} = {}) {
   if (!labels.has(id)) throw Error('unknown anchor ' + id);
-  const name = titles?.get(id) || labels.get(id);
+  const title = titles?.get(id);
+  if (title) return render(id, title);
+  const name = labels.get(id);
   const kind = kinds?.get(id);
   const prefix = kind ? t(locale, kind) + ' ' : '';
   return render(id, prefix + name);

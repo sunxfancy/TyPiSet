@@ -1310,6 +1310,47 @@ Voir [#t page].
     CHECK(text.find("p.") != std::string::npos);
 }
 
+TEST_CASE("named reference prefers section title") {
+    auto doc = compile("@article\n# T\n## Links and names {#links}\nReturn [#links name].");
+    std::string text;
+    for (const auto& block : doc.blocks) {
+        text += block.text;
+    }
+    CHECK(text.find("Links and names") != std::string::npos);
+    CHECK(text.find("section Links") == std::string::npos);
+}
+
+TEST_CASE("caption-align justified from stylesheet") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    Stylesheet sheet;
+    sheet.css = "figure { caption-align: justified; }";
+    auto doc = compile(R"(@import figures
+@article
+# T
+@figure W Long justified caption text for stylesheet probe
+  profile.png | width=50%
+)",
+                       "",
+                       sheet,
+                       root);
+    const Block* figure = nullptr;
+    for (const auto& block : doc.blocks) {
+        if (block.role == Role::figure) {
+            figure = &block;
+            break;
+        }
+    }
+    REQUIRE(figure != nullptr);
+    int align = 0;
+    for (const auto& rule : figure->appearance.rules) {
+        if (int(rule.declaration.property) == 60) {
+            align = rule.declaration.value;
+        }
+    }
+    CHECK(align == 4);
+}
+
 TEST_CASE("graphicx scale and width percent differ") {
     const std::filesystem::path root =
         std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
