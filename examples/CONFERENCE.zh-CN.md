@@ -221,7 +221,7 @@ auto updated = preview.reflow({612, 792});
 
 对于 `proof { break-inside: avoid; }` 这类多段环境，显式分页或分栏会将环境分成独立的组。每组能放进空栏时尽量保持完整，超高时允许拆分，保留标题与正文的局部约束。
 
-强制分页会结束当前栏组。排版引擎会先平衡分页前的各栏，再让附录从下一页开始。单独设置分栏仍会让内容进入下一栏。scss
+默认情况下，排版引擎会平衡每组末尾各栏的高度，强制分页前也会平衡。设置 `h1 { column-fill: auto; }` 可按顺序排满每栏。设置 `column-fill: balance` 可恢复默认行为。显式分栏仍会直接进入下一栏。
 @media (min-width: 540pt) {
   h1 { typiset-running-head: section; }
 }

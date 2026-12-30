@@ -137,6 +137,22 @@ def locate(lookup, paragraph, length=60):
     return scores[0][1]
 
 
+def repeated_start(lookup, text, following):
+    """Disambiguate exact short starts using the next source paragraph."""
+    key, context = letters(text), letters(following)[:24]
+    if not 8 <= len(key) < 40 or len(context) < 24:
+        return None
+    candidates = [(prefix, pos) for prefix, pos in lookup.get(key[:4], ())
+                  if prefix.startswith(key)]
+    if len(candidates) < 2:
+        return None
+    # Allow an intervening heading or reference label. Never use the other
+    # PDF's position to break a tie or assign repeated text by proximity.
+    matches = [pos for prefix, pos in candidates
+               if context in prefix[len(key):len(key) + 80]]
+    return matches[0] if len(matches) == 1 else None
+
+
 def agrees(a, b):
     return bool(a and b and a[:2] == b[:2] and
                 abs(a[2] - b[2]) <= 12 and abs(a[3] - b[3]) <= 12)
@@ -154,11 +170,14 @@ def compare(source, original, rendered, writer):
                for folder in (original, rendered)]
     used = [set(), set()]
     total = matched = passed = 0
-    for text in paragraphs(body):
+    parts = list(paragraphs(body))
+    for text in parts:
         total += 1
         pair = []
         for lookup, seen in zip(indexes, used):
             pos = locate(lookup, text)
+            if pos is None and total < len(parts):
+                pos = repeated_start(lookup, text, parts[total])
             pair.append(None if pos in seen else pos)
             seen.add(pos)
         matched += all(pair)

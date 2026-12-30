@@ -4,10 +4,20 @@ import tempfile
 from pathlib import Path
 
 import pymupdf
-from paragraph_positions import agrees, index, locate, paragraphs
+from paragraph_positions import agrees, index, locate, paragraphs, repeated_start
 
 
 class PositionTests(unittest.TestCase):
+    def test_repeated_start_requires_unique_context(self):
+        text = "Refer to the details."
+        following = "The following argument establishes uniqueness."
+        entry = "refertothedetailsathefollowingargumentestablishesuniqueness"
+        lookup = {"refe": [(entry, 1), ("refertothedetailsbanothersection", 2)]}
+        self.assertEqual(repeated_start(lookup, text, following), 1)
+        self.assertIsNone(repeated_start(lookup, text, "Too short."))
+        lookup["refe"].append((entry, 3))
+        self.assertIsNone(repeated_start(lookup, text, following))
+
     def test_command_definition_is_not_a_paragraph(self):
         source = r"""Before.
 

@@ -210,6 +210,7 @@ class VBox {
     // Zero leaves the top float count constrained only by available space.
     int topFloatLimit = 0;
     bool justifyColumns = false;
+    bool sequentialColumns = false;
 
     std::vector<RowMetrics> metrics() const {
         std::vector<RowMetrics> result;

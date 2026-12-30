@@ -526,7 +526,8 @@ const properties = [
   {key:'affiliationNotes', inherit:false},
   {key:'appendixAfterReferences', inherit:false},
   {key:'topFloatLimit', inherit:false},
-  {key:'justifyColumns', inherit:false}
+  {key:'justifyColumns', inherit:false},
+  {key:'sequentialColumns', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -606,7 +607,8 @@ const choices = new Map([
   ['typiset-number-suffix', ['numberPeriod','none','period']],
   ['typiset-affiliations', ['affiliationNotes','inline','footnotes']],
   ['typiset-appendix-position', ['appendixAfterReferences','source','after-references']],
-  ['typiset-column-align', ['justifyColumns','top','justify']]
+  ['typiset-column-align', ['justifyColumns','top','justify']],
+  ['column-fill', ['sequentialColumns','balance','auto']]
 ]);
 
 function declaration(k,v) {

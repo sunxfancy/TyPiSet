@@ -328,7 +328,7 @@ Stylesheet parse(std::string css) {
                 "typiset-author-min-width", "typiset-rule-above", "typiset-rule-below",
                 "typiset-rule-above-gap", "typiset-rule-below-gap", "font-variant-caps",
                 "typiset-run-in", "typiset-number-suffix", "typiset-affiliations",
-                "typiset-appendix-position", "typiset-top-float-limit", "typiset-column-align",
+                "typiset-appendix-position", "typiset-top-float-limit", "typiset-column-align", "column-fill",
                 "typiset-expansion"};
             while (std::regex_search(fields, m, decl)) {
                 std::string name = m[1];

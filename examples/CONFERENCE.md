@@ -221,7 +221,7 @@ A paragraph with `break-inside: avoid` moves intact when it fits an empty column
 
 For a multi-paragraph environment such as `proof { break-inside: avoid; }`, an explicit page or column break divides the keep into separate groups. Each group stays together if it fits a fresh column. Taller groups may split while retaining local heading and paragraph rules.
 
-A forced page break closes the current column group. The engine balances the remaining text above the break, then starts the appendix on the next page. A column break alone still advances to the next column.scss
+By default, the engine balances the final columns in a group, including before a forced page break. Set `h1 { column-fill: auto; }` to fill each column in sequence up to the available height. Use `column-fill: balance` to restore balancing. An explicit column break still advances to the next column.
 @media (min-width: 540pt) {
   h1 { typiset-running-head: section; }
 }

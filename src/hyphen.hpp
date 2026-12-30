@@ -257,7 +257,7 @@ enum Extra : int {
     figureOriginAlign = 83,
     captionFont = 84,
     authorColumns, authorMinWidth, ruleAbove, ruleBelow, ruleAboveGap, ruleBelowGap,
-    smallCaps, runIn, numberPeriod, affiliationNotes, appendixAfterReferences, topFloatLimit, justifyColumns
+    smallCaps, runIn, numberPeriod, affiliationNotes, appendixAfterReferences, topFloatLimit, justifyColumns, sequentialColumns
 };
 
 inline int extra(const Appearance& style, int property, int fallback) {

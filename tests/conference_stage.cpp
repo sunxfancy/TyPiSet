@@ -1563,3 +1563,24 @@ TEST_CASE("conference: top panels retain separation below the final caption") {
     CHECK(first > 0);
     CHECK(baseline(24) == first + 8);
 }
+
+TEST_CASE("conference: column-fill auto keeps short final text in the first column") {
+    using namespace typiset;
+    auto last_x = [](const std::string& css) {
+        Stylesheet sheet;
+        sheet.pages.push_back({{612, 792}, 45, 2, 10});
+        sheet.css = css;
+        auto doc = compile("@article\n# Study\n\nFirst.\n\nSecond.\n\nThird.\n\nLast.", "", sheet);
+        const auto pages = layout(decode(encode(doc)), {612, 792});
+        for (const auto& line : pages.pages.front()) {
+            if (line.text == "Last.") return line.x;
+        }
+        return -1;
+    };
+    const auto balanced = last_x("");
+    CHECK(balanced > 306);
+    CHECK(last_x("h1 {column-fill:balance;}") == balanced);
+    const auto sequential = last_x("h1 {column-fill:auto;}");
+    CHECK(sequential > 0);
+    CHECK(sequential < 306);
+}

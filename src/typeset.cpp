@@ -1801,7 +1801,7 @@ int balanced_height(const flow::VBox& body, size_t at, int capacity, int columns
         return pos == body.size();
     };
     // Minimize the height of the closing columns without relaxing keeps.
-    if (columns > 1 && fits(capacity)) {
+    if (!body.sequentialColumns && columns > 1 && fits(capacity)) {
         int low = 0;
         while (low < capacity) {
             int mid = (low + capacity) / 2;
@@ -2695,6 +2695,7 @@ static Layout compose_article(const Document& doc,
         }
         const auto& geometry = spanning ? wide : page;
         body.justifyColumns = engine::extra(title, engine::justifyColumns, 0);
+        body.sequentialColumns = engine::extra(title, engine::sequentialColumns, 0);
         body.topFloatLimit = engine::extra(title, engine::topFloatLimit, 0);
         body.resolve_groups(geometry.available_height);
         if (body.page_start(0) && !result.pages.back().empty()) {
