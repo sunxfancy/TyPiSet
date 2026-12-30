@@ -121,6 +121,12 @@ A proof can keep the default heading or replace it. The end mark can sit on the 
   qed: here
   A note in brackets replaces the default Proof heading.
 
+@theoremname proof Argument
+@proof
+  A declared name prints Argument instead of Proof.
+
+@theoremname proof Proof
+
 @proof !Proof of the Main Theorem
   qed: here
   The custom heading replaces Proof, and the end mark sits on this line.

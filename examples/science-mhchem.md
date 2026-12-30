@@ -32,6 +32,8 @@ A balanced ionic equation, a formula, a charge, a mass number and aggregation st
 @ce CH3COOH
 @ce SO2
 @ce NO2
+@ce Cl2
+@ce Mg(OH)2
 
 ## Oxidation, stoichiometry and brackets
 Roman oxidation states, a fractional coefficient, a decimal coefficient, parentheses, brackets and braces.
@@ -78,6 +80,8 @@ A hydrate with a centred dot, and single, double and triple bonds.
 ## Arrows, conditions, precipitates and gases
 Forward, reverse, equilibrium and harpoon arrows, conditions above the arrow, and precipitate or gas marks.
 
+@reaction Combustion
+  CH4 + 2O2 -> CO2 + 2H2O
 @reaction Forward
   2H2 + O2 -> 2H2O
 @reaction Reverse

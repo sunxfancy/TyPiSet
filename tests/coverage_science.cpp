@@ -137,6 +137,8 @@ int main() {
         check_contains("@import chemistry\n@reaction N2 + O2 <--> 2 NO", "longleftrightarrow");
         check_contains("@theoremname proposition Claim\n@proposition\n  P.", "Claim");
         check_contains("@theoremname corollary Note\n@corollary\n  C.", "Note");
+        check_contains("@theoremname proof Argument\n@proof\n  Body.", "Argument");
+        check_contains("@import align\nSee \\eqref{v}.\n@align Move\n  #v x &= 1", "eqref");
         check_contains("@import align\n@mathfont Font\n  mathbb R", "mathbb");
         check_contains("@import units\n@unit \\gram", "mathrm");
         check_contains("@import units\n@qty 500 g", "500");
@@ -154,6 +156,9 @@ int main() {
         check_contains("@import align\nSee \\eqref{e}.\n@gather Pair\n  #e E = m c^2\n  p = m v", "eqref");
         check_contains("@import chemistry\n@ce SO2", "mathrm");
         check_contains("@algorithm Quiet\n  /* note */\n  #s if x\n    y\n  endif", "Remark. note");
+        check_contains("@algorithm Box\n  input: data\n  output: path\n  step", "Input");
+        check_contains("@import chemistry\n@ce Mg(OH)2", "Mg");
+        check_contains("@import chemistry\n@reaction CH4 + 2O2 -> CO2 + 2H2O", "CO2");
         check_contains("@import units\n@measure 12.340(15) V", "12.340");
         check_contains("@import units\n@num 1.2, 1.4 and 1.5 V", "1.5");
         check_contains("@import units\n@num 10 to 20 mA", "20");

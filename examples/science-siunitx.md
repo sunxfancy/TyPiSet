@@ -121,6 +121,12 @@ A numeric column aligns on the decimal. An S column rounds and lines up the mark
   Micro   | 0.00123 | limit
   Kilo    | 12345   | scale
 
+@scol #format Table format
+  columns: l S[table-format=2.1] N
+  Step | Value | Count
+  Low  | 1.23  | 2.0
+  High | 12    | 12.5
+
 ## Formal table rules
 A wide table uses horizontal rules, a partial rule under two columns, and a cell footnote.
 

@@ -65,6 +65,8 @@ Algorithm 1 uses a ruled layout with horizontal rules. A boxed layout draws a fr
 
 @algorithm #boxed Boxed search
   layout: boxed
+  input: graph
+  output: path
   #gate if ready
     go
   endif

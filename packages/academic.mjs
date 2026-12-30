@@ -140,7 +140,7 @@ export default {
     label:'Theorem name', counter:false,
     parse({title, body}) {
       const spec = (title || body).trim();
-      const m = /^(theorem|lemma|corollary|proposition|definition|example|remark|assumption)\s+(.{1,48})$/i.exec(spec);
+      const m = /^(theorem|lemma|corollary|proposition|definition|example|remark|assumption|proof)\s+(.{1,48})$/i.exec(spec);
       if (!m) throw Error('Expected environment name and heading text');
       applyName(m[1].toLowerCase(), m[2].trim());
       return [{type:'text', text:'\u200b', indent:0}];
