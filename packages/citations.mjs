@@ -1,15 +1,11 @@
-import {authorList} from './i18n.mjs';
-import {cite as citeNative, readCiteStyle as readNativeStyle} from 'typiset:native';
+import {cite as citeNative, readCiteStyle} from 'typiset:native';
 
 // Citation syntax belongs to this package: @cite-style, [@key] and [+@key].
-export function readCiteStyle(args) {
-  return readNativeStyle(args);
-}
+export {readCiteStyle};
 
 // The caller owns citation links and bibliography ordering. Numeric citations
 // still use the article compiler's first-use numbering.
 export function cite(records, style, key, narrative = false, locale = 'en') {
-  if (style !== 'author-year') throw Error('Unsupported citation style ' + style);
   const record = records.find(item => item.key === key);
   if (!record) throw Error('Undefined citation ' + key);
   return citeNative(record, style, key, narrative, locale);

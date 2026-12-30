@@ -53,6 +53,23 @@ bool boolean(JSContext* c, JSValueConst v) {
     return JS_ToBool(c, v) == 1;
 }
 
+std::string optional_string(JSContext* c,
+                            int argc,
+                            JSValueConst* argv,
+                            int index,
+                            std::string fallback = {},
+                            size_t limit = 16 * 1024 * 1024) {
+    if (index >= argc || JS_IsUndefined(argv[index]) || JS_IsNull(argv[index])) {
+        return fallback;
+    }
+    return string_arg(c, argv[index], limit);
+}
+
+bool optional_bool(JSContext* c, int argc, JSValueConst* argv, int index) {
+    return index < argc && !JS_IsUndefined(argv[index]) && !JS_IsNull(argv[index]) &&
+           boolean(c, argv[index]);
+}
+
 JSValue protect(JSContext* c, auto fn) {
     try {
         return fn();
@@ -273,49 +290,52 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
         };
         switch (method) {
         case ResolveLocale:
-            need(1);
-            return string_value(c, i18n::resolve_locale(string_arg(c, argv[0], 32)));
+            return string_value(c, i18n::resolve_locale(optional_string(c, argc, argv, 0, {}, 32)));
         case Translate:
             need(2);
-            return string_value(
-                c, i18n::translate(string_arg(c, argv[0], 32), string_arg(c, argv[1], 64)));
+            return string_value(c,
+                                i18n::translate(optional_string(c, argc, argv, 0, {}, 32),
+                                                string_arg(c, argv[1], 64)));
         case Label:
             need(2);
-            return string_value(c,
-                                i18n::label(string_arg(c, argv[0], 32),
-                                            string_arg(c, argv[1], 64)));
+            return string_value(
+                c,
+                i18n::label(optional_string(c, argc, argv, 0, {}, 32),
+                            string_arg(c, argv[1], 64)));
         case Heading:
-            need(3);
+            need(2);
             return string_value(c,
-                                i18n::heading(string_arg(c, argv[0], 32),
+                                i18n::heading(optional_string(c, argc, argv, 0, {}, 32),
                                               string_arg(c, argv[1], 256),
-                                              string_arg(c, argv[2], 4096)));
+                                              optional_string(c, argc, argv, 2, {}, 4096)));
         case AcademicHeading:
-            need(4);
+            need(2);
             return string_value(c,
-                                i18n::academic_heading(string_arg(c, argv[0], 32),
+                                i18n::academic_heading(optional_string(c, argc, argv, 0, {}, 32),
                                                        string_arg(c, argv[1], 256),
-                                                       string_arg(c, argv[2], 4096),
-                                                       boolean(c, argv[3])));
+                                                       optional_string(c, argc, argv, 2, {}, 4096),
+                                                       optional_bool(c, argc, argv, 3)));
         case StepReference:
             need(3);
             return string_value(c,
-                                i18n::step_reference(string_arg(c, argv[0], 32),
+                                i18n::step_reference(optional_string(c, argc, argv, 0, {}, 32),
                                                      string_arg(c, argv[1], 256),
                                                      integer(c, argv[2])));
         case JoinList:
             need(2);
             return string_value(
-                c, i18n::join_list(string_arg(c, argv[0], 32), string_list(c, argv[1])));
+                c,
+                i18n::join_list(optional_string(c, argc, argv, 0, {}, 32),
+                                string_list(c, argv[1])));
         case Pluralize:
             need(2);
             return string_value(c,
-                                i18n::pluralize(string_arg(c, argv[0], 32),
+                                i18n::pluralize(optional_string(c, argc, argv, 0, {}, 32),
                                                 string_arg(c, argv[1], 128)));
         case AuthorList:
             need(2);
             return string_value(c,
-                                i18n::author_list(string_arg(c, argv[0], 32),
+                                i18n::author_list(optional_string(c, argc, argv, 0, {}, 32),
                                                   string_list(c, argv[1])));
         case ParseNumber:
             need(1);
@@ -527,8 +547,8 @@ struct Entry {
 constexpr Entry methods[] = {{"resolveLocale", 1, ResolveLocale},
                              {"translate", 2, Translate},
                              {"label", 2, Label},
-                             {"heading", 3, Heading},
-                             {"academicHeading", 4, AcademicHeading},
+                             {"heading", 2, Heading},
+                             {"academicHeading", 2, AcademicHeading},
                              {"stepReference", 3, StepReference},
                              {"joinList", 2, JoinList},
                              {"pluralize", 2, Pluralize},

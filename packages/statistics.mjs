@@ -8,10 +8,7 @@ export default {
     parse({title,body,reference,form,locale},node) {
       const data = (form==='line'?title:body).trim();
       const sample = summarize(data);
-      const fmt=x=>{
-        if(!Number.isFinite(x))throw Error('Statistics out of range');
-        return String(Number(x.toPrecision(6)));
-      };
+      const fmt=x=>String(Number(x.toPrecision(6)));
       return [
         node.heading(heading(locale,reference,form!=='line'?title:'')),
         node.text('n = '+sample.n+'    '+t(locale,'Mean')+' = '+fmt(sample.mean)+'    '+t(locale,'SampleSD')+' = '+fmt(sample.deviation)),
