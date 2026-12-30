@@ -88,8 +88,8 @@ function drawSequence(rows,d){
     const start=/^(opt|alt|loop)\s+(.{1,40})$/.exec(row);
     const other=/^else(?:\s+(.{1,40}))?$/.exec(row);
     if(start){
-      open.push({kind:start[1],label:start[2],top:y-8,split:0,depth:open.length});
-      y+=16;
+      open.push({kind:start[1],label:start[2],top:y-4,split:0,depth:open.length});
+      y+=22;
       continue;
     }
     if(other){
@@ -104,9 +104,9 @@ function drawSequence(rows,d){
       const cur=open.pop();
       if(!cur)throw Error('end without an open fragment');
       if(cur.kind==='alt' && !cur.split)throw Error('alt needs an else branch');
-      cur.bottom=y-18;
+      cur.bottom=y-10;
       frames.push(cur);
-      y+=18;
+      y+=16;
       continue;
     }
     const tm=/^time\s+(.{1,24})$/.exec(row);
@@ -153,10 +153,12 @@ function drawSequence(rows,d){
   if(open.length)throw Error('Missing end for '+open.at(-1).kind);
   if(stack.length)throw Error('Missing return for call to '+names[stack[stack.length-1].b]);
   if(names.length>6)throw Error('At most six participants');
-  if(names.length>5 && !spacing) spacing=64;
+  const w=names.length>=5?35:40;
+  if(spacing) spacing=Math.max(spacing, 2*w+18);
+  if(names.length>5 && !spacing) spacing=2*w+18;
   const x=i=>{
     const base=names.length===1?200:
-      spacing? Math.round(36+i*spacing) :
+      spacing? Math.round(28+w+i*spacing) :
       Math.round(42+i*316/(names.length-1));
     const half=names.length>=5?35:40;
     let v=base+(bias[i]||0);
@@ -167,7 +169,7 @@ function drawSequence(rows,d){
   const inward=id=>x(id)>200?-1:1;
   const center=(id,depth)=>x(id)+inward(id)*Math.max(0,depth-1)*5;
   const edge=(id,depth,dir)=>center(id,depth)+(depth?5*dir:0);
-  const w=names.length>=5?35:40, height=Math.min(2000, y-21);
+  const height=Math.min(2000, y-21);
   for(const frame of frames){
     frame.top=Math.max(34, frame.top);
     frame.bottom=Math.min(height-2, Math.max(frame.top+16, frame.bottom));
@@ -176,22 +178,20 @@ function drawSequence(rows,d){
   names.forEach((name,i)=>{
     const kind=kinds[i]||'instance';
     d.push(['grid',x(i),31,x(i),height-2]);
-    if(style==='plain' || kind==='thread' && style==='open'){
-      d.push(['text',x(i),17,2*w-6,name]);
-      if(kind==='instance') d.push(['line',x(i)-w+4,24,x(i)+w-4,24]);
-    }else if(kind==='thread'){
-      d.push(['box',x(i)-w,3,x(i)+w,31],['line',x(i)-w,31,x(i)+w,31],
-             ['text',x(i),17,2*w-6,name]);
-    }else{
+    if(!declared.size){
       d.push(['box',x(i)-w,3,x(i)+w,31],['text',x(i),17,2*w-6,name]);
-      if(declared.size && kind==='instance')
-        d.push(['line',x(i)-w+6,26,x(i)+w-6,26]);
+    }else if(kind==='thread'){
+      d.push(['box',x(i)-w,3,x(i)+w,31],['box',x(i)-w+3,6,x(i)+w-3,28],
+             ['text',x(i),17,2*w-10,name]);
+    }else{
+      d.push(['text',x(i),16,2*w-6,name],
+             ['line',x(i)-w+6,26,x(i)+w-6,26]);
     }
   });
   for(const frame of frames){
     const inset=8+frame.depth*6;
     d.push(['box',inset,frame.top,400-inset,frame.bottom],
-           ['text',48,frame.top+12,72,frame.kind+' '+frame.label]);
+           ['text',inset+40,frame.top+11,76,frame.kind+' '+frame.label]);
     if(frame.split){
       d.push(['line',inset,frame.split,400-inset,frame.split],
              ['text',48,frame.split+12,72,frame.other]);
@@ -213,7 +213,7 @@ function drawSequence(rows,d){
     }
     const self=a===b, dir=self?inward(a):Math.sign(b-a);
     const start=edge(a,from,dir), end=edge(b,to,self?dir:-dir);
-    const tip=self?y+18:delay?y+16:y, arrow=self?-dir:dir;
+    const tip=self?y+18:delay?y+22:y, arrow=self?-dir:dir;
     if(self){
       const bend=x(a)+60*dir;
       stroke(start,y,bend,y);
@@ -222,7 +222,7 @@ function drawSequence(rows,d){
       d.push(['text',x(a)+40*dir,y-11,66,text]);
     }else if(delay){
       stroke(start,y,end,tip);
-      d.push(['text',Math.round((start+end)/2),y-4,Math.abs(end-start)-8,text]);
+      d.push(['text',Math.round((start+end)/2),Math.min(y,tip)-12,Math.abs(end-start)-8,text]);
     }else{
       stroke(start,y,end,y);
       d.push(['text',Math.round((start+end)/2),y-11,Math.abs(end-start)-8,text]);
@@ -408,7 +408,7 @@ function drawTiming(rows,d){
       }
       if(bit.kind==='D'||bit.kind==='U'){
         d.push(['line',left,high,right,high],['line',left,low,right,low]);
-        const lab=bit.kind==='U'?'?':(bit.label||'D');
+        const lab=bit.kind==='U'?'U':(bit.label||'D');
         d.push(['text',Math.round((left+right)/2),y+10,Math.max(12,right-left-4),lab]);
         // crossing transitions at cell edges
         d.push(['line',left,high,left+Math.min(6,right-left),low],

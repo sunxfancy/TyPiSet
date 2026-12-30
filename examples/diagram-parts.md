@@ -14,13 +14,15 @@
   Vin -- battery B1 9V -- GND
 
 ## Placed devices
-[#devices] uses node-style parts. Each symbol can be labelled without a full wire list.
+[#devices] places a transistor and wires its pins through resistors. The AND gate and seven-segment digit sit beside that stage.
 
 @circuit #devices Mixed symbols
-  place npn Q1 at 90 80 l=Q1
-  place and G1 at 190 80 l=G1
-  place opamp U1 at 290 80 l=U1
-  place sevenseg DS1 at 360 80 8
+  place npn Q1 at 150 110 l=Q1
+  Q1.b -- R1 10k -- IN
+  Q1.c -- R2 1k -- VCC
+  Q1.e -- GND
+  place and G1 at 280 70 l=G1
+  place sevenseg DS1 at 350 110 8
 
 ## Nested request
 [#call] declares a thread and an instance, then draws a delayed reply inside nested fragments.
@@ -28,7 +30,7 @@
 @sequence #call Cached refresh
   instance Client
   thread Cache
-  spacing 90
+  spacing 120
   Client => Cache: fetch
   time t0
   opt hit
