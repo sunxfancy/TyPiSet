@@ -99,45 +99,38 @@ function languageOf(name, extra) {
 }
 
 function highlightLine(line, lang, emph) {
-  if (!lang && !emph.size) return line;
-  let out = '', i = 0;
-  const pushCode = text => { out += text; };
-  const mark = (text, kind) => {
-    if (!text) return;
-    if (kind === 'kw') out += '$\\textbf{' + text.replaceAll('\\', '\\backslash ') + '}$';
-    else if (kind === 'em') out += '$\\textit{' + text.replaceAll('\\', '\\backslash ') + '}$';
-    else if (kind === 'cm') out += '$\\textit{' + text.replace(/[${}\\]/g, '') + '}$';
-    else pushCode(text);
-  };
+  // Keep the source letters. Package nodes cannot carry inline faces, and math
+  // highlighting leaks TeX into extracted text.
+  if (!lang && !emph.size) return {text: line, marked: false};
+  let marked = false, i = 0;
   while (i < line.length) {
     if (lang?.comment && line.startsWith(lang.comment, i)) {
-      mark(line.slice(i), 'cm');
+      marked = true;
       break;
     }
-    const ch = line[i];
-    if (/[A-Za-z_]/.test(ch)) {
+    if (/[A-Za-z_]/.test(line[i])) {
       let j = i + 1;
       while (j < line.length && /[A-Za-z0-9_]/.test(line[j])) j++;
       const word = line.slice(i, j);
-      if (emph.has(word)) mark(word, 'em');
-      else if (lang?.keywords.has(word)) mark(word, 'kw');
-      else pushCode(word);
+      if (emph.has(word) || lang?.keywords.has(word)) marked = true;
       i = j;
       continue;
     }
-    if (ch === '$') pushCode('\\$');
-    else pushCode(ch);
     i++;
   }
-  return out || ' ';
+  return {text: line || ' ', marked};
 }
 
-function frameNodes(node, kind) {
-  if (!kind) return [];
-  const draw = kind === 'ruled'
-    ? [['line', 0, 2, 400, 2]]
-    : [['box', 0, 0, 400, 12]];
-  return [node.drawing(400, 14, draw)];
+function frameRule(width, kind) {
+  if (kind === 'ruled') return '-'.repeat(width);
+  return '+' + '-'.repeat(Math.max(2, width - 2)) + '+';
+}
+
+function frameLine(text, width, kind) {
+  if (kind === 'ruled') return text;
+  const inner = Math.max(0, width - 4);
+  const body = text.length > inner ? text.slice(0, inner) : text + ' '.repeat(inner - text.length);
+  return '| ' + body + ' |';
 }
 
 function renderListing({anchor, title, body, reference, locale, opts}, n) {
@@ -164,9 +157,10 @@ function renderListing({anchor, title, body, reference, locale, opts}, n) {
   const caption = opts.caption ? opts.caption.replaceAll('_', ' ') : title;
   if (opts.caption && (!caption || /[\[\]|#]/.test(caption))) fail('Invalid listing caption');
   collected.push({reference, title: caption, anchor});
+  const frame = opts.frame === 'none' ? false : (opts.frame || style.frame);
   const out = [n.heading(heading(locale, reference, caption))];
-  out.push(...frameNodes(n, opts.frame === 'none' ? false : (opts.frame || style.frame)));
   const rows = [];
+  const pending = [];
   for (let i = first - 1; i < last; ++i) {
     const number = start + i;
     let expanded = expandTabs(lines[i], tabsize, columns);
@@ -186,33 +180,38 @@ function renderListing({anchor, title, body, reference, locale, opts}, n) {
         expanded = (expanded.slice(0, a) + expanded.slice(b + escape.length)).trim();
       }
     }
-    const shown = highlightLine(expanded, lang, emph);
+    const source = escaped && !expanded ? escaped : expanded;
+    const shown = highlightLine(source, escaped ? null : lang, emph);
     const prefix = numbers ? String(number).padStart(width) + '  ' : '';
-    const useText = Boolean(lang || emph.size || escaped);
-    const row = useText ? n.text((prefix + shown).trim() ? prefix + shown : prefix + ' ') : n.code(prefix + expanded);
-    if (!useText && selection.marked?.has(number)) row.highlight = true;
+    pending.push({number, prefix, text: prefix + shown.text, marked: shown.marked || selection.marked?.has(number), escaped: Boolean(escaped)});
+  }
+  const inner = Math.max(8, ...pending.map(item => item.text.length));
+  const ruleWidth = frame === true ? inner + 4 : inner;
+  if (frame) out.push(n.code(frameRule(ruleWidth, frame === true ? 'boxed' : frame)));
+  for (const item of pending) {
+    const text = frame === true ? frameLine(item.text, ruleWidth, 'boxed') : item.text;
+    const row = n.code(text);
+    if (item.marked) row.highlight = true;
     if (anchor) {
-      const id = anchor + ':' + number;
+      const id = anchor + ':' + item.number;
       if (id.length > 96) fail('Listing anchor too long for line references');
       row.id = id;
-      row.reference = locale === 'zh-CN' ? '第' + number + '行' : 'line ' + number;
+      row.reference = locale === 'zh-CN' ? '第' + item.number + '行' : 'line ' + item.number;
     }
-    if (escaped) out.push(n.text(escaped));
-    if (!expanded && escaped) continue;
     rows.push(row);
   }
   if (multi > 1) {
-    if (rows.some(r => (r.text || '').includes('|'))) fail('Multicolumn listings cannot contain |');
+    if (pending.some(item => item.text.includes('|'))) fail('Multicolumn listings cannot contain |');
     const cols = multi;
-    for (let i = 0; i < rows.length; i += cols) {
+    for (let i = 0; i < pending.length; i += cols) {
       const cells = [];
-      for (let c = 0; c < cols; c++) cells.push(rows[i + c]?.text || ' ');
+      for (let c = 0; c < cols; c++) cells.push(pending[i + c]?.text || ' ');
       out.push(n.row(cells, i === 0, i === 0 ? Array(cols).fill('*').join(',') : ''));
     }
   } else {
     out.push(...rows);
   }
-  out.push(...frameNodes(n, opts.frame === 'none' ? false : (opts.frame || style.frame)));
+  if (frame) out.push(n.code(frameRule(ruleWidth, frame === true ? 'boxed' : frame)));
   return out;
 }
 
@@ -260,7 +259,7 @@ const language = {
     if (!words.length || words.some(w => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(w)))
       fail('Invalid custom keywords');
     languages[m[1].toLowerCase()] = {keywords: words.join(' '), comment: '//', block: ['/*','*/']};
-    return [n.text('Listing language ' + m[1])];
+    return [n.code(m[1] + ' keywords')];
   }
 };
 

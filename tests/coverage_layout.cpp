@@ -32,7 +32,6 @@ int main() {
     auto listings = compile(R"(@import listings
 @article
 # Listings
-@language demo keywords=alpha
 :::code #sample [language=cpp style=ruled emph=add] Add
 int add(int a, int b) { return a + b; }
 :::

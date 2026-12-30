@@ -555,7 +555,7 @@ Row measure(const Block& b,
                 num.before + num.after <= pitch && cell.lines.size() == 1) {
                 const auto number = reading(content.text, size, fonts);
                 shift = pitch - pad - num.after - (number.left + 500) / 1000;
-            } else if (!wide && !groups && b.component.grid != "labels" && col > 0 &&
+            } else if (types.empty() && !wide && !groups && b.component.grid != "labels" && col > 0 &&
                        line.line.runs.empty()) {
                 int measure = 0;
                 for (char c : line.line.text) {

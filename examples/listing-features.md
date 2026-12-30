@@ -4,8 +4,6 @@
 
 # Listing features
 
-@language demo keywords=alpha,beta
-
 The highlighted listing below keeps the source readable.
 
 @inline add
