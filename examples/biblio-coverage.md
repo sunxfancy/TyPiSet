@@ -53,6 +53,7 @@ Jump to the \href{#claims}{claims section} or read [#claims name].
 
 ## Types
 [@datedvol] shows data annotation and related-update lines in the bibliography.
+[@aprilday] prints an ISO calendar date beside the year in the bibliography.
 Each catalogue type is cited so the bibliography prints identifying fields:
 [@knuthmv; @knuthvol; @reprintfa; @knuthsupp; @workshopbk; @essays; @essaymv; @essayone; @essayextra; @signals; @texbookman; @oddnote; @typohelp; @clockpat; @quarterly; @qinsert; @acmproc; @acmseries; @handbook; @handseries; @handentry; @labreport; @coreset; @sampler; @clockthesis; @draftnote; @datedvol; @aprilday; @hopper1952; @knuth1997].
 
@@ -66,10 +67,16 @@ The main References section keeps citation order. The author-ordered list below 
 @printbibliography authororder
 
 @locale fr
-Chaînes biblatex en français pour manuel, thèse et logiciel : [@texbookman; @clockthesis; @sampler].
+Chaînes biblatex en français pour manuel, thèse et logiciel : [@texbookman; @clockthesis; @sampler; @typohelp].
 
-@bibset frbib texbookman clockthesis sampler
+@bibset frbib texbookman clockthesis sampler typohelp
 @printbibliography frbib
+
+@locale de
+Deutsche Biblatex-Bezeichnungen für Software und Bericht: [@sampler; @labreport].
+
+@bibset debib sampler labreport
+@printbibliography debib
 
 @locale en
 
