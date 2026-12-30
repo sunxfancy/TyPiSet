@@ -7,6 +7,9 @@ struct Cell {
     bool covered = false; // owned by the cell to the left
     size_t span = 1;      // zero denotes a continuation owned by an earlier row
     int height = 0;
+    char valign = 'c';
+    int color = -1;
+    int delim = 0;
 };
 
 struct Row {
@@ -14,16 +17,58 @@ struct Row {
     int height = 0;
     bool rule = false, joins = false;
     int ruleGap = 0;
+    int ruleFrom = 0, ruleTo = -1, ruleWidth = 0;
+    bool strut = false;
 };
 
+constexpr std::string_view mark_bytes = "\u200b";
+
+std::string strip_marks(std::string_view text) {
+    std::string out(text);
+    while (out.starts_with(mark_bytes)) {
+        auto end = out.find(mark_bytes, mark_bytes.size());
+        if (end == std::string::npos) {
+            break;
+        }
+        out.erase(0, end + mark_bytes.size());
+    }
+    return out;
+}
+
+std::string mark_payload(std::string_view text) {
+    if (!text.starts_with(mark_bytes)) {
+        return {};
+    }
+    auto end = text.find(mark_bytes, mark_bytes.size());
+    if (end == std::string_view::npos) {
+        return {};
+    }
+    return std::string(text.substr(mark_bytes.size(), end - mark_bytes.size()));
+}
+
+std::string meta_value(std::string_view payload, std::string_view key) {
+    while (!payload.empty()) {
+        auto sep = payload.find(';');
+        auto item = payload.substr(0, sep);
+        if (item.starts_with(key) && item.size() > key.size() && item[key.size()] == '=') {
+            return std::string(item.substr(key.size() + 1));
+        }
+        if (sep == payload.npos) {
+            break;
+        }
+        payload.remove_prefix(sep + 1);
+    }
+    return {};
+}
+
 // The outer rules are heavier than the header and group separators.
-void rule(Box& box, int left, int right, int y, bool heavy) {
+void rule(Box& box, int left, int right, int y, bool heavy, int width = 0) {
     if (left >= right) {
         return;
     }
     Line line{left, y, 1, "", Face::roman};
     auto length = std::to_string((right - left) * 100);
-    auto thickness = heavy ? "85" : "45";
+    auto thickness = std::to_string(width > 0 ? width : (heavy ? 85 : 45));
     line.runs.push_back(
         {0,
          .01,
@@ -246,7 +291,12 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
             if (stop == b.text.npos) {
                 throw std::runtime_error("missing column");
             }
-            auto value = b.text.substr(start, stop - start);
+            auto raw = std::string(b.text.substr(start, stop - start));
+            while (!raw.empty() && raw.front() == ' ') {
+                raw.erase(raw.begin());
+            }
+            auto cleaned = strip_marks(raw);
+            auto value = std::string_view(cleaned);
             auto lo = value.find_first_not_of(' ');
             const bool merged =
                 (b.component.grid == "span" || b.component.grid == "span-rule") &&
@@ -388,7 +438,8 @@ Row measure(const Block& b,
             const RowStyle& style,
             const std::vector<ColumnMetrics>& numbers,
             const Fonts& fonts,
-            bool groups) {
+            bool groups,
+            std::string_view types = {}) {
     const bool header = b.role == Role::tableHead || b.component.grid == "labels";
     const int size = style.size;
     const int pad = std::max(2, size / 3);
@@ -400,6 +451,30 @@ Row measure(const Block& b,
     row.rule = b.component.grid == "span-rule" || b.component.grid == "rule" ||
                b.component.grid == "labels";
     row.ruleGap = row.rule ? style.ruleGap : 0;
+    std::string row_payload;
+    {
+        auto first_end = b.text.find('|', 1);
+        size_t probe = 0;
+        if (first_end != b.text.npos) {
+            row_payload = mark_payload(table_cell(b, 1, first_end, probe).text);
+        }
+    }
+    if (auto cm = meta_value(row_payload, "cm"); !cm.empty()) {
+        auto dash = cm.find('-');
+        if (dash == std::string::npos) {
+            throw std::runtime_error("invalid partial rule");
+        }
+        row.ruleFrom = std::stoi(cm.substr(0, dash)) - 1;
+        row.ruleTo = std::stoi(cm.substr(dash + 1));
+    }
+    if (auto rw = meta_value(row_payload, "rw"); !rw.empty()) {
+        row.ruleWidth = std::stoi(rw);
+    }
+    row.strut = !meta_value(row_payload, "strut").empty() ||
+                row_payload.find("strut") != std::string::npos;
+    if (row.strut) {
+        row.height += std::max(2, size / 2);
+    }
     size_t cursor = 1;
     size_t link_index = 0;
     size_t formula = 0;
@@ -413,6 +488,8 @@ Row measure(const Block& b,
             throw std::runtime_error("missing table cell");
         }
         auto content = table_cell(b, cursor, end, link_index);
+        const auto payload = mark_payload(content.text);
+        content.text = strip_marks(content.text);
         size_t stop = col + 1;
         if (groups || spans) {
             if (content.text == ">") {
@@ -456,6 +533,19 @@ Row measure(const Block& b,
                 content.formulas.push_back(b.formulas.at(formula++));
             }
         }
+        if (auto colour = meta_value(row_payload, "fg" + std::to_string(col)); colour.size() == 6) {
+            cell.color = int(std::stoul(colour, nullptr, 16));
+        }
+        if (auto valign = meta_value(row_payload, "va" + std::to_string(col)); !valign.empty()) {
+            cell.valign = valign[0];
+        }
+        if (auto delim = meta_value(row_payload, "bd" + std::to_string(col)); !delim.empty()) {
+            cell.delim = std::stoi(delim);
+        }
+        auto align = types.empty() ? meta_value(row_payload, "ct") : std::string(types);
+        if (align.size() > col) {
+            content.appearance.alignment = align[col] == 'c' ? 2 : align[col] == 'r' ? 3 : 1;
+        }
         cell.lines = wrap(content, room, size, fonts, header, true);
         cell.height = 2 * vertical;
         for (auto& line : cell.lines) {
@@ -473,7 +563,7 @@ Row measure(const Block& b,
                 }
                 shift = std::max(0, room - (measure + 999) / 1000);
             }
-            line.line.color = style.color;
+            line.line.color = cell.color >= 0 ? cell.color : style.color;
             line.line.x += edges[col] + pad + shift;
             cell.height += line.height;
         }
@@ -493,6 +583,11 @@ void place(Box& box, const Cell& cell, int top, int height) {
         content += line.height;
     }
     int y = top + (height - content) / 2;
+    if (cell.valign == 't') {
+        y = top;
+    } else if (cell.valign == 'b') {
+        y = top + std::max(0, height - content);
+    }
     for (auto& line : cell.lines) {
         line.place(box.children, 0, y);
         y += line.height;
@@ -532,6 +627,9 @@ Box group(std::vector<Row>& rows,
                     throw std::runtime_error("no body cell above ^");
                 }
                 ++cell.span;
+                if (row.cells[c].valign != 'c') {
+                    cell.valign = row.cells[c].valign;
+                }
             }
             // Impose the full cell height only at the bottom of the span.
             if (i + 1 == rows.size() || rows[i + 1].cells[c].span) {
@@ -553,14 +651,24 @@ Box group(std::vector<Row>& rows,
         }
         // Draw only the portions of a group rule that do not cross merged cells.
         if (row.rule) {
-            size_t start = 0;
-            for (size_t c = 0; c < cols; ++c) {
+            const int from = row.ruleTo < 0 ? 0 : std::max(0, row.ruleFrom);
+            const int to = row.ruleTo < 0 ? int(cols) : std::min(int(cols), row.ruleTo);
+            size_t start = size_t(from);
+            for (size_t c = size_t(from); c < size_t(to); ++c) {
                 if (!row.cells[c].span) {
-                    rule(box, edges[start], edges[c], offsets[i] + row.ruleGap + 1, false);
+                    rule(box, edges[start], edges[c], offsets[i] + row.ruleGap + 1, false, row.ruleWidth);
                     start = c + 1;
                 }
             }
-            rule(box, edges[start], edges.back(), offsets[i] + row.ruleGap + 1, false);
+            if (start < size_t(to)) {
+                rule(box, edges[start], edges[size_t(to)], offsets[i] + row.ruleGap + 1, false,
+                     row.ruleWidth);
+            }
+        }
+        for (size_t c = 0; c < cols; ++c) {
+            if (row.cells[c].delim > 0) {
+                rule(box, edges[c + 1] - 2, edges[c + 1], content_top(i), false, 70);
+            }
         }
     }
     if (header) {
@@ -602,13 +710,43 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
     }
     const bool grouped = first + 1 < end && blocks[first + 1].component.grid == "labels";
     auto numbers = grid::column_metrics(blocks, first, end, cols, styles, fonts);
-    auto edges = grid::boundaries(blocks[first], width, minimum, numbers);
+    int table_width = width;
+    {
+        auto head_end = blocks[first].text.find('|', 1);
+        if (head_end != std::string::npos) {
+            auto payload = grid::mark_payload(blocks[first].text.substr(1, head_end - 1));
+            auto tw = grid::meta_value(payload, "tw");
+            if (!tw.empty()) {
+                if (tw.ends_with('%')) {
+                    table_width = std::max(minimum * int(cols), width * std::stoi(tw) / 100);
+                } else if (tw.ends_with("pt")) {
+                    table_width = std::stoi(tw);
+                    if (table_width > width) {
+                        throw std::runtime_error("table width exceeds target");
+                    }
+                }
+            }
+        }
+    }
+    auto edges = grid::boundaries(blocks[first], table_width, minimum, numbers);
+    std::string types;
+    std::string cont_head, foot, last_foot;
+    {
+        auto head_end = blocks[first].text.find('|', 1);
+        if (head_end != std::string::npos) {
+            auto payload = grid::mark_payload(blocks[first].text.substr(1, head_end - 1));
+            types = grid::meta_value(payload, "ct");
+            cont_head = grid::meta_value(payload, "ch");
+            foot = grid::meta_value(payload, "ft");
+            last_foot = grid::meta_value(payload, "lf");
+        }
+    }
     std::vector<Box> result;
     std::vector<grid::Row> rows;
     int min_height = 0;
     for (size_t i = first; i < end; ++i) {
         auto row = grid::measure(
-            blocks[i], edges, styles[i - first], numbers, fonts, grouped && i == first);
+            blocks[i], edges, styles[i - first], numbers, fonts, grouped && i == first, types);
         if (row.joins && i == first + 1 + grouped) {
             throw std::runtime_error("cannot extend a header into the table body");
         }
@@ -623,6 +761,52 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
         }
         rows.push_back(std::move(row));
     }
-    result.push_back(grid::group(rows, edges, result.empty(), true, base, capacity));
+    result.push_back(grid::group(rows, edges, result.empty(), last_foot.empty(), base, capacity));
+    auto emit_row = [&](const std::string& spec, bool header, bool last) {
+        Block extra = blocks[first];
+        extra.role = header ? Role::tableHead : Role::tableRow;
+        extra.component.grid = header ? blocks[first].component.tracks() : "";
+        std::string text = "|";
+        std::string_view rest = spec;
+        for (;;) {
+            auto sep = rest.find("\u200c");
+            auto cell = rest.substr(0, sep);
+            while (!cell.empty() && cell.front() == ' ') {
+                cell.remove_prefix(1);
+            }
+            while (!cell.empty() && cell.back() == ' ') {
+                cell.remove_suffix(1);
+            }
+            text += std::string(cell);
+            text += '|';
+            if (sep == rest.npos) {
+                break;
+            }
+            rest.remove_prefix(sep + 3);
+        }
+        extra.text = text;
+        extra.links.clear();
+        extra.formulas.clear();
+        auto row = grid::measure(extra, edges, styles.front(), numbers, fonts, false, types);
+        std::vector<grid::Row> one{std::move(row)};
+        return grid::group(one, edges, header, last, base, capacity);
+    };
+    if (!cont_head.empty()) {
+        auto head = emit_row(cont_head, true, false);
+        head.repeat = 0;
+        result.front().gap = result.front().gap; 
+        // Continuation head travels in the first box's unused rise field? Store
+        // it as a following box marked by avoidAfter and a negative gap sentinel.
+        head.continuationGap = -1;
+        result.insert(result.begin() + 1, std::move(head));
+    }
+    if (!last_foot.empty()) {
+        result.push_back(emit_row(last_foot, false, true));
+    }
+    if (!foot.empty()) {
+        auto box = emit_row(foot, false, false);
+        box.continuationGap = -2;
+        result.push_back(std::move(box));
+    }
     return result;
 }
