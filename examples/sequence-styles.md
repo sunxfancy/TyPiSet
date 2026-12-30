@@ -148,3 +148,10 @@ U is the unknown data cell, with crossing ends and the letter U. T is a toggle t
 The strobe sits in the surrounding sentence.
 
 @timing The controller samples [01XZ] before the next cycle.
+
+## Notes
+
+@sequence #note Lifeline note
+  Client -> Cache: ping
+  note Cache: hit
+  Cache --> Client: pong

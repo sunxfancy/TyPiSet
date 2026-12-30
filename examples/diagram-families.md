@@ -876,3 +876,117 @@ Each figure places one catalogue family so the symbol can be checked on its own.
 
 @circuit #misc7 Square source alias and cogged cute switch
   IN -- sqv VS3 -- MID -- cogsw CS2 -- OUT
+
+@circuit #block16 Two-port blocks
+  IN -- twoport TP1 -- MID -- twoportsplit TS1 -- OUT
+  A -- ngenerator NG1 FM -- B
+
+@circuit #filt2 Simplified and plot filters
+  IN -- lowpass2 LP2 -- MID -- highpass2 HP2 -- OUT
+  A -- lowpassp LP3 -- B
+
+@circuit #filt3 More plot filters
+  IN -- highpassp HP3 -- MID -- bandpassp BP3 -- OUT
+  A -- notchp NP3 -- B
+
+@circuit #filt4 Bandstop, resonant and variable allpass
+  IN -- bandstopp BS3 -- MID -- resonantp RS3 -- OUT
+  A -- vallpass VA1 -- B
+
+@circuit #conv2 Three-phase converters and T attenuator
+  IN -- tdcac CV5 -- MID -- tacac CV6 -- OUT
+  A -- vtattenuator AT5 -- B
+
+@circuit #rf17 Transceiver, SWR meter and power supply
+  IN -- trx TR1 -- MID -- swr SW1 -- OUT
+  A -- power PS1 -- B
+
+@circuit #misc8 Grid node, DC source and diode tube
+  IN -- gridnode GN1 -- MID -- dcvsource DV1 -- OUT
+  A -- diodetube DT1 -- B
+
+@circuit #misc9 Nullor, transmission arrow and delay line
+  IN -- nullor NU1 -- MID -- trarrow TA1 -- OUT
+  A -- tdax TD1 -- B
+
+@circuit #sw6 Normally open and closed switches
+  IN -- nos NS1 -- MID -- ncs NC1 -- OUT
+  OUT -- spst SP1 -- GND
+
+@circuit #sw7 Closed SPST, on-off-on and solder jumpers
+  IN -- cspst SP2 -- MID -- oncs ON1 -- OUT
+  A -- cdsjumper CJ1 -- B
+
+@circuit #sw8 Open and sided double solder jumpers
+  IN -- odsjumper OJ1 -- MID -- ldsjumper LJ1 -- OUT
+  A -- rdsjumper RJ1 -- B
+
+@circuit #sw9 Three-pin jumper
+  place tjumper TJ1 at 200 100 l=TJ1
+  TJ1.a -- IN
+  TJ1.b -- OUT
+  TJ1.c -- GND
+
+@circuit #gate9 Circled inverter and wedge inverter
+  IN -- notcirc NI1 -- MID -- wedgeinv WI1 -- OUT
+
+@circuit #tran14 Schottky PNP and multi-collector BJT
+  place schottkypnp Q21 at 110 110 l=Q21
+  place bjtnpn Q22 at 270 110 l=Q22
+  Q21.b -- IN
+  Q21.e -- VCC
+  Q21.c -- GND
+  Q22.b -- A
+  Q22.c -- VCC
+  Q22.e -- GND
+
+@circuit #tran15 Multi-emitter PNP and body diode
+  place bjtpnp Q23 at 110 110 l=Q23
+  place bodydiode Q24 at 270 110 l=Q24
+  Q23.b -- IN
+  Q23.e -- VCC
+  Q23.c -- GND
+  Q24.b -- A
+  Q24.c -- VCC
+  Q24.e -- GND
+
+@circuit #fet8 Enhancement and depletion IGFETs
+  place nigfete M21 at 110 110 l=M21
+  place nigfetd M22 at 270 110 l=M22
+  M21.g -- IN
+  M21.d -- VCC
+  M21.s -- GND
+  M22.g -- A
+  M22.d -- VCC
+  M22.s -- GND
+
+@circuit #fet9 P-channel depletion and FDSOI back gate
+  place pigfetd M23 at 110 110 l=M23
+  place fdsoi M24 at 270 110 l=M24
+  M23.g -- IN
+  M23.d -- VCC
+  M23.s -- GND
+  M24.g -- A
+  M24.d -- VCC
+  M24.s -- GND
+
+@circuit #tube6 Pentode with suppressor tied to cathode
+  place pentodesc V3 at 200 120 l=V3
+  V3.g -- IN
+  V3.a -- VCC
+  V3.k -- GND
+
+@circuit #mux2 Multiplexer-demultiplexer
+  place muxdemux MD1 at 200 100 l=MD1
+  MD1.a -- IN
+  MD1.b -- A
+  MD1.s -- SEL
+  MD1.y -- OUT
+
+@circuit #seg2 Bare seven-segment outline
+  place bare7seg DS3 at 200 110 l=DS3
+  DS3.in -- IN
+  DS3.out -- OUT
+
+@circuit #misc10 Electromechanical block
+  IN -- elmech EM1 -- OUT

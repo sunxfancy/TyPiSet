@@ -52,7 +52,7 @@ function diagram(label, draw, limit=14) {
 }
 
 function drawSequence(rows,d){
-  const names=[], kinds=[], bias=[], stack=[], bars=[], messages=[], frames=[];
+  const names=[], kinds=[], bias=[], stack=[], bars=[], messages=[], frames=[], notes=[];
   let spacing=0, style='boxed', styleSet=false, y=61, steps=0, extra=0;
   const declared=new Set();
   function actor(name){
@@ -128,6 +128,13 @@ function drawSequence(rows,d){
       cur.bottom=y-10;
       frames.push(cur);
       y+=16;
+      continue;
+    }
+    const nt=/^note\s+(\S+)\s*:\s*(.{1,40})$/.exec(row);
+    if(nt){
+      const id=actor(nt[1]);
+      notes.push({id, text:clean(nt[2],'note'), y});
+      y+=28;
       continue;
     }
     const tm=/^time\s+(.{1,24})$/.exec(row);
@@ -258,6 +265,13 @@ function drawSequence(rows,d){
       d.push(['text',Math.round((start+end)/2),y-11,Math.abs(end-start)-8,text]);
     }
     d.push(['line',end-7*arrow,tip-4,end,tip],['line',end-7*arrow,tip+4,end,tip]);
+  }
+  for(const note of notes){
+    const side=inward(note.id);
+    const left=side<0?x(note.id)-78:x(note.id)+12;
+    const right=left+66;
+    d.push(['box',left,note.y-10,right,note.y+10],
+           ['text',Math.round((left+right)/2),note.y,60,note.text]);
   }
   for(const t of d._times||[]){
     d.push(['text',28,t.y,40,t.text],['line',40,t.y,52,t.y]);

@@ -116,7 +116,11 @@ CHECK(circuit("IN -- thyristor TH1 -- OUT\n  OUT -- EGND").blocks.at(1).text.fin
     CHECK(circuit("place nfet Q15 at 120 110 l=Q15\n  Q15.g -- IN\n  Q15.d -- VCC\n  Q15.s -- GND").blocks.at(1).text.find("Q15") != std::string::npos);
     CHECK(circuit("place ieeenand G17 at 160 90 l=G17\n  G17.a -- IN\n  G17.y -- OUT").blocks.at(1).text.find("G17") != std::string::npos);
     CHECK(circuit("place matube V2 at 140 110 l=V2\n  V2.a1 -- IN\n  V2.k -- GND").blocks.at(1).text.find("V2") != std::string::npos);
+    CHECK(circuit("IN -- twoport TP1 -- OUT\n  OUT -- lowpassp LP3 -- GND").blocks.at(1).text.find("TP1") != std::string::npos);
+    CHECK(circuit("place nigfete M21 at 120 110 l=M21\n  M21.g -- IN\n  M21.d -- VCC\n  M21.s -- GND").blocks.at(1).text.find("M21") != std::string::npos);
+    CHECK(circuit("place bjtnpn Q22 at 120 110 l=Q22\n  Q22.b -- IN\n  Q22.c -- VCC\n  Q22.e -- GND").blocks.at(1).text.find("Q22") != std::string::npos);
     CHECK(sequence("instance Cache\n  bias Cache 8\n  Client -> Cache: ping").blocks.at(1).text.find("Cache +8") != std::string::npos);
+    CHECK(sequence("Client -> Cache: ping\n  note Cache: hit\n  Cache --> Client: pong").blocks.at(1).text.find("hit") != std::string::npos);
 }
 
 TEST_CASE("circuit rejects unknown parts, bad switches and stray subcircuit ends") {
