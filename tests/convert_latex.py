@@ -352,3 +352,33 @@ separate = convert_body("Before.\n" + inline_table + "\n\nAfter.", {}, None)
 assert separate.index("Before.") < separate.index("@table") < separate.index("After.")
 hidden = convert_body("Before.\n\\iffalse\nHidden.\n\\fi\nAfter.", {}, None)
 assert "Before. After." in hidden
+
+assert raster_width(r"\includegraphics[width=.85\linewidth, keepaspectratio]{f}", None) == "85%"
+assert convert_inline(r"\begingroup Example\endgroup", {}) == "Example"
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=500, height=100)
+        page.set_cropbox(pymupdf.Rect(200, 0, 300, 100))
+        doc.save(root / "cropped.pdf")
+    crop = Figures(root, root / "plots").raster("cropped.pdf")
+    assert crop.width == crop.height
+
+braced = convert_body(r"""
+\begin{algorithm}[t]
+\SetKwInOut{Input}{Input}
+\caption{Scan}
+\label{alg:scan}
+\Input{Items}
+\For{$i=1$ to $n$}{
+  \tcp{visit each item}
+  \textit{Visit} $i$
+}
+\end{algorithm}
+""", {}, None)
+assert "@algorithm #alg-scan Scan" in braced and "  in: Items" in braced
+assert "  for $i=1$ to $n$\n    // visit each item" in braced and "  endfor" in braced
+assert "[§methods]" in resolve_wide_refs("## Methods {#methods}\n([#methods])", numbered_sections=True)
+
+heading_note = convert_body(r"\section{A title\footnote{Explanation.}}\label{main}", {}, None)
+assert "## A title[^fn1] {#main}" in heading_note and "[^fn1]: Explanation." in heading_note

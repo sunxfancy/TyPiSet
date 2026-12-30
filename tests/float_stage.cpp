@@ -281,3 +281,19 @@ TEST_CASE("later column float waits behind a pending spanning float") {
     CHECK(lines.back().text == "Following");
     CHECK(body.fit_column(2, 100) == 3);
 }
+
+TEST_CASE("section footnotes stay on the heading page after decoding") {
+    using namespace typiset;
+    auto doc = decode(encode(compile("@article\n# Title\n\n## Methods[^n] {#method}\n\n"
+                                     "First.\n\n[^n]: Heading note.")));
+    auto out = layout(doc, Target{420, 600});
+    CHECK(out.pages.size() == 1);
+    bool call = false;
+    bool note = false;
+    for (const auto& line : out.pages.front()) {
+        call |= line.text.find("Methods[1]") != line.text.npos;
+        note |= line.text.find("Heading note.") != line.text.npos;
+    }
+    CHECK(call);
+    CHECK(note);
+}

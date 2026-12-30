@@ -242,3 +242,22 @@ line or inserted an explicit break. Counter definitions, standalone part
 titles and displayed arrays are not body starts. Keep old reports when these
 boundaries change and rescore both PDF versions against the same expanded
 source. Unlocated paragraphs still count as failures.
+
+### Compact two-column proceedings
+
+`examples/compact-proceedings.scss` imports the conference layout with
+grouped numeric citations, author-sorted references and compact algorithm
+steps. Load all four faces of the same text family when comparing line breaks.
+The `typiset-expansion` value is in thousandths of the nominal width (0–40).
+Justified text can use this allowance during line breaking. The default is zero.
+
+PDF figures use the first page's CropBox. The converter accepts
+`keepaspectratio` with a relative width and preserves heading footnotes on
+section and subsection titles. For line-oriented braced algorithms with
+`SetKwInOut`, include `@import algorithms`. Basic input, output, loop and
+comment lines are supported. Arbitrary package macros still require review.
+
+For paragraph comparisons, adjacent inline math expressions can share a
+boundary such as `$x$$_i$`. Do not scan from that boundary to the next pair
+of dollars as a display. Rerun the baseline with the corrected parser before
+comparing scores.

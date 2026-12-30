@@ -298,7 +298,7 @@ class Figures:
         if path.suffix.lower() == ".pdf":
             tmp = self.dest / ("_r_" + sanitize_id(path.stem))
             subprocess.run(
-                ["pdftoppm", "-png", "-r", "140", "-f", "1", "-l", "1", str(path), str(tmp)],
+                ["pdftoppm", "-cropbox", "-png", "-r", "140", "-f", "1", "-l", "1", str(path), str(tmp)],
                 check=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
@@ -482,7 +482,7 @@ def convert_inline(text: str, macros: dict[str, str]) -> str:
     text = text.replace("\\degree", " deg")
     text = text.replace("\\copyright", "(c)")
     text = text.replace("\\textbackslash", "\\")
-    text = re.sub(r"\\(?:noindent|centering|hfill|hfil|raggedright|small|footnotesize|large|Large|LARGE|bfseries|itshape|ttfamily|sffamily|protect|xspace)\b", "", text)
+    text = re.sub(r"\\(?:begingroup|endgroup|noindent|centering|hfill|hfil|raggedright|small|footnotesize|large|Large|LARGE|bfseries|itshape|ttfamily|sffamily|protect|xspace)\b", "", text)
     text = re.sub(r"\\(?:vspace|hspace|vskip)\*?\{[^}]*\}", "", text)
     text = re.sub(r"\\\\(?:\[[^\]]*\])?", " ", text)
     text = text.replace("\\&", "&")
@@ -849,6 +849,7 @@ def raster_width(block: str, path: Path | None, *, wide: bool = False,
     if not graphic:
         return "100%"
     options = (graphic[1] or "").strip()
+    options = ",".join(opt.strip() for opt in options.split(",") if opt.strip() != "keepaspectratio")
     relative = re.fullmatch(r"width\s*=\s*(\d*\.?\d+)?\s*\\(columnwidth|textwidth|linewidth)", options)
     if relative:
         factor = float(relative[1] or 1)
@@ -989,7 +990,7 @@ def resolve_wide_refs(text: str, *, numbered_sections: bool = False) -> str:
 
     if numbered_sections:
         sections = set(re.findall(r"^#{2,3} .+? \{#([\w.-]+)\}", text, re.M))
-        text = re.sub(r"\bSection[ \t~]+\[#([\w.-]+)\]",
+        text = re.sub(r"(?:\bSection[ \t~]+)?\[#([\w.-]+)\]",
                       lambda m: "[§" + m[1] + "]" if m[1] in sections else m[0], text)
 
     return re.sub(r"\b(Figure|Fig\.|Table)[ \t~]+(\[#([\w.-]+)\])", link, text)
@@ -1066,11 +1067,54 @@ def extract_references(text: str) -> tuple[str, list[str]]:
     return body, refs
 
 
+def braced_algorithm(block: str, macros: dict[str, str]) -> str:
+    """Convert line-oriented algorithm2e input/output and braced loops."""
+    header = re.search(r"\\caption\s*\{", block)
+    if not header:
+        return ""
+    title, pos = take_group(block, header.end() - 1)
+    label = re.search(r"\\label\{([^{}]+)\}", block)
+    anchor = " #" + sanitize_id(label[1]) if label else ""
+    lines = [f"@algorithm{anchor} {convert_inline(' '.join(title.split()), macros)}",
+             "  comments: inline"]
+    fields = {key: name.lower() for key, name in
+              re.findall(r"\\SetKwInOut\{(\w+)\}\{(\w+)\}", block)}
+    stack = []
+    for raw in block[pos:].splitlines():
+        raw = raw.strip().rstrip("\\").strip()
+        if not raw or raw.startswith((r"\label", r"\end{algorithm", r"\SetKwInOut")):
+            continue
+        if raw == "}" and stack:
+            raw = "end" + stack.pop()
+        call = re.match(r"\\(\w+)(?:\[[^]]*\])?\s*\{", raw)
+        keyword = ""
+        if call:
+            name = call[1]
+            arg, end = take_group(raw, call.end() - 1)
+            if name in fields:
+                keyword = {"input": "in:", "output": "out:"}.get(fields[name], fields[name] + ":")
+                raw = arg
+            elif name in ("For", "While", "If", "ForEach") and raw[end:].strip() == "{":
+                keyword, raw = name.lower(), arg
+            elif name in ("tcp", "tcc") or name.lower().endswith("comment"):
+                keyword, raw = "//", arg
+        text = convert_inline(raw, macros)
+        if text:
+            lines.append("  " * (1 + len(stack)) + (keyword + " " + text).strip())
+        if keyword in ("for", "while", "if", "foreach"):
+            stack.append(keyword)
+    return "\n".join(lines) + "\n" if not stack and len(lines) > 2 else ""
+
+
 def convert_algorithmic(block: str, macros: dict[str, str]) -> str:
     """Lower a line-oriented algorithmic float to the algorithms package."""
     body = re.search(r"\\begin\{algorithmic\}(?:\[\d+\])?(.*?)\\end\{algorithmic\}",
                      block, re.S)
     if not body:
+        if r"\SetKwInOut" in block:
+            converted = braced_algorithm(block, macros)
+            if converted:
+                return converted
         return convert_prose(block, macros)
     caption = re.search(r"\\caption\s*(?:\[[^]]*\])?\s*\{", block)
     title = take_group(block, caption.end() - 1)[0] if caption else "Algorithm"
@@ -1290,9 +1334,7 @@ def convert_prose(text: str, macros: dict[str, str], in_appendix: bool = False) 
         anchor = " {#" + sanitize_id(match[4]) + "}" if match[4] else ""
         if (in_appendix or (appendix and match.start() >= appendix.start())) and level == "##" and not match[2]:
             anchor = " {.appendix}" + anchor
-        notes = " ".join(re.findall(r"\[\^fn\d+\]", title))
-        title = re.sub(r"\[\^fn\d+\]", "", title)
-        return f"\n\n{level} {title}{anchor}\n\n" + (notes + "\n\n" if notes else "")
+        return f"\n\n{level} {title}{anchor}\n\n"
 
     text = re.sub(
         r"\\(section|subsection|subsubsection|paragraph)(\*)?(?:\[[^\]]*\])?\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}"

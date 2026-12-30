@@ -19,6 +19,13 @@ def letters(text):
 
 
 def paragraphs(body):
+    body = re.sub(r'\\textcolor\{[^{}]+\}', '', body)
+    # Command declarations may contain nested formatting and parameters.
+    group = r'[^{}]'
+    for _ in range(4):
+        group = r'(?:[^{}]|\{' + group + r'*\})'
+    body = re.sub(r'\\(?:newcommand|providecommand|setlength)\*?\s*\{\\\w+\}(?:\s*\[[^]]*\])*\s*'
+                  r'\{' + group + r'*\}', ' ', body)
     # Counter definitions and a standalone spanning title are not prose.
     body = re.sub(r"\\setcounter\{[^{}]+\}\{[^{}]*\}|\\renewcommand\{\\\w+\}(?:\[\d+\])?\{(?:[^{}]|\{[^{}]*\})*\}", " ", body)
     body = re.sub(r"\\onecolumngrid\s*\\begin\{center\}\s*\{\\large\s*\\bf\s+[^{}]+\}\s*\\end\{center\}", "\n\n", body)
@@ -41,11 +48,13 @@ def paragraphs(body):
                   r'(?:\[[^]]*\])?\{(?:[^{}]|\{[^{}]*\})*\}', '\n\n', body)
     body = re.sub(r'\\(?:begin|end)\{subequations\}', ' ', body)
     body = re.sub(r'\\begin\{(eqnarray\*?|equation\*?|align\*?|gather\*?|multline\*?|displaymath)'
-                  r'\}.*?\\end\{\1\}|\\\[.*?\\\]|\$\$.*?\$\$', ' ', body, flags=re.S)
+                  r'\}.*?\\end\{\1\}|\\\[.*?\\\]', ' ', body, flags=re.S)
     body = re.sub(r'\\(?:begin|end)\{[^{}]*\}(?:\[[^]]*\])?|\\(?:par|item)\b',
                   '\n\n', body)
-    for part in re.split(r'\n\s*\n', body):
-        part = re.sub(r'\$[^$]*\$|\\\(.*?\\\)', ' ', part, flags=re.S)
+    # Match adjacent inline formulas before treating a pair of dollars as a display.
+    body = re.sub(r"\\\$|\$\$.*?\$\$|\$(?:\\\$|[^$\n])*?\$", " ", body, flags=re.S)
+    for part in re.split(r"\n\s*\n", body):
+        part = re.sub(r'\\\(.*?\\\)', ' ', part, flags=re.S)
         part = re.sub(r'\\[a-zA-Z]+\*?|[{}]', '', part)
         if re.search('[a-zA-Z]{2}', part):
             yield ' '.join(part.split())

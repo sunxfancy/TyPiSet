@@ -265,6 +265,8 @@ Use `[@knuth1984, p. 97]` for one page and `[@hopper1952; @knuth1984, pp. 97-99]
 
 The IEEE example sets `p { typiset-citation-ranges: compact; }`. Three or more consecutive ascending numeric citations separated by a comma and space become a range such as `[1]-[4]`. Both endpoints remain clickable and all four entries appear in the bibliography. A page locator interrupts the range. Author-year citations keep their labels. Use `none` (the default) to keep every link visible. Set this property before pagination, outside target conditions.
 
+Use `p { typiset-citation-ranges: grouped; }` to render a numeric citation group as `[1, 2, 3]`. Each number retains its own link. Citations with locators keep separate brackets.
+
 ### Unnumbered sections and appendices
 
 Use `## Acknowledgments {#acknowledgments}` or `## Data availability {#data-availability}` for an unnumbered section. Its subheadings remain unnumbered. Give each appendix a unique ID starting with `app-`, for example `## Reproduction {#app-reproduce}`. Cite it with `[#app-reproduce]`. The templates select these headings with `section[id^="app-"] > h2` and apply `typiset-numbering: appendix`. The appendix sequence runs from A through Z, then AA, independently of the main text. Use `typiset-numbering: none` for other unnumbered headings. Both kinds remain in the PDF outline.

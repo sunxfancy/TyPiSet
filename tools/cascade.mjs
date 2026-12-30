@@ -665,7 +665,7 @@ function declaration(k,v) {
     if (value >= 0) return {key:'lineNumbers',value};
   }
   if (k === 'typiset-citation-ranges') {
-    const value = ['none', 'compact'].indexOf(v);
+    const value = ['none', 'compact', 'grouped'].indexOf(v);
     if (value >= 0) return {key:'citationRanges',value};
   }
   if (k === 'typiset-bib-order') {

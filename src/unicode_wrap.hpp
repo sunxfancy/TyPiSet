@@ -16,7 +16,7 @@ struct Unit {
 // Plan justified Latin paragraphs over shaped clusters. Spaces may shrink by
 // at most one third. A discretionary hyphen costs ink only at a chosen break.
 inline std::vector<size_t> justified_breaks(const std::vector<Unit>& units,
-                                             int first, int rest, int size) {
+                                             int first, int rest, int size, int expansion) {
     struct Stop {
         size_t end;
         long long width;
@@ -59,14 +59,18 @@ inline std::vector<size_t> justified_breaks(const std::vector<Unit>& units,
             const auto slack = measure - (ink - prev.width);
             const int gaps = spaces - prev.spaces - (u.cp == ' ');
             const double glue = double(gaps) * space;
-            if (slack < -glue / 3) {
-                if (j && ink - prev.width > std::max(first, rest) * 1000LL + glue / 3)
+            // Estimate the same horizontal compression used when placing
+            // shaped runs. Word glue can shrink after glyph compression.
+            const double compression = (ink - prev.width) * (expansion / 1000.);
+            const double shrink = glue / 3 + compression;
+            if (slack < -shrink) {
+                if (j && ink - prev.width > std::max(first, rest) * 1000LL + shrink)
                     break;
                 continue;
             }
             if (prev.cost == infinity || ink <= prev.width)
                 continue;
-            double ratio = slack / std::max(1., slack < 0 ? glue / 3 : glue / 2);
+            double ratio = slack / std::max(1., slack < 0 ? shrink : glue / 2);
             if (last && slack >= 0)
                 ratio = 0;
             const auto badness = std::min(10000., 100 * std::pow(std::abs(ratio), 3));
@@ -531,7 +535,8 @@ std::vector<Box> unicode_wrap(const Block& b,
     }
     if (pretty) {
         const int indent = std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
-        breaks = cjk::justified_breaks(units, width - indent, width - hanging, size);
+        breaks = cjk::justified_breaks(units, width - indent, width - hanging, size,
+                                       cjk::extra_rule(b.appearance, 55, 0));
     }
     const bool elastic = pretty && !breaks.empty();
     std::vector<Box> rows;
@@ -573,6 +578,8 @@ std::vector<Box> unicode_wrap(const Block& b,
         const int expand = cjk::extra_rule(b.appearance, 55, micro ? 20 : 0);
         const int spacing = b.appearance.wordSpacing ? b.appearance.wordSpacing / 100 : (micro ? 40 : 0);
         const double bound = expand > 0 ? expand / 1000.0 : 0;
+        const double fit_limit = justify && !tracking_mpt && !micro && bound > 0 && bound <= .04
+                                     ? limit / (1 - bound) : limit;
         double glyph_scale = 1;
         auto tracking = [&](size_t i) {
             double extra = i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1
@@ -617,7 +624,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             if (visible > start) {
                 const auto prev = units[visible - 1].cp;
                 const bool fits_hyphen =
-                    units[scan - 1].cp != 0xad || used + measure(scan - 1) <= limit + 1e-7;
+                    units[scan - 1].cp != 0xad || used + measure(scan - 1) <= fit_limit + 1e-7;
                 if (fits_hyphen && (code || !cjk::prohibited(prev, cp))) {
                     fallback = scan;
                     if (!code && visible == scan && separator_break(prev, cp)) {
@@ -638,7 +645,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                     hang = std::min(size * .35, measure(scan) * .4);
                 }
             }
-            if (!elastic && !b.appearance.whiteSpace && used > limit + hang + 1e-7) {
+            if (!elastic && !b.appearance.whiteSpace && used > fit_limit + hang + 1e-7) {
                 break;
             }
             visible = scan + 1;

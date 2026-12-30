@@ -283,6 +283,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         size_t run = 0;
         size_t first_end = 0;
         size_t prior_end = 0;
+        size_t closing_bracket = 0;
         size_t cursor = 0;
         for (;;) {
             auto start = b.text.find("[@", cursor);
@@ -301,6 +302,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
             resolved.append(b.text, cursor, start - cursor);
             if (!author_year) {
                 const int number = ids.at(key);
+                bool join_group = false;
                 if (b.appearance.citationRanges && locator.empty()) {
                     const auto prefix = "\x04"
                                         "bib:" +
@@ -313,8 +315,13 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                         b.text.compare(start - length, prefix.size(), prefix) == 0 &&
                         tail < b.text.size() && b.text[tail] == '\x06') {
                         const auto begin = start - length;
-                        if (run && number - previous == 1 && begin == prior_end + 2 &&
-                            b.text.compare(prior_end, 2, ", ") == 0) {
+                        const bool adjacent = run && begin == prior_end + 2 &&
+                                              b.text.compare(prior_end, 2, ", ") == 0;
+                        if (adjacent && b.appearance.citationRanges == 2) {
+                            // Keep each link and separator, sharing only the outer brackets.
+                            resolved.erase(closing_bracket, 1);
+                            join_group = true;
+                        } else if (adjacent && number - previous == 1) {
                             ++run;
                             if (run >= 3) {
                                 resolved.resize(first_end);
@@ -332,7 +339,9 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                 } else {
                     run = 0;
                 }
-                resolved += "[" + std::to_string(number) + locator + "]";
+                if (!join_group) resolved += '[';
+                resolved += std::to_string(number) + locator + "]";
+                closing_bracket = resolved.size() - 1;
                 if (run == 1) {
                     first_end = resolved.size() + prior_end - (end + 1);
                 }

@@ -148,7 +148,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::slant, &Appearance::slant, 0, 1, -1},
     {CssDeclaration::orphans, &Appearance::orphans, 1, 255, 2},
     {CssDeclaration::widows, &Appearance::widows, 1, 255, 2},
-    {CssDeclaration::citationRanges, &Appearance::citationRanges, 0, 1, 0},
+    {CssDeclaration::citationRanges, &Appearance::citationRanges, 0, 2, 0},
     {CssDeclaration::lineNumbers, &Appearance::lineNumbers, 0, 2, 0},
     {CssDeclaration::hangingIndent, &Appearance::hangingIndent, 0, 100, -1},
     {CssDeclaration::bibNames, &Appearance::bibNames, 0, 2, 0},
@@ -664,6 +664,7 @@ static void validate_impl(const Document& d, bool detached) {
         for (const auto& link : b.links) {
             if (((b.role == Role::normal || b.role == Role::author || b.role == Role::abstract) && !b.level &&
                  b.component.command.empty()) ||
+                (b.role == Role::normal && b.level >= 2 && b.component.command.empty()) ||
                 (b.role == Role::figure && !b.component.panelCount)) {
                 footnotes.erase(link.target);
             }

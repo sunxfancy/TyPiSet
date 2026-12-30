@@ -3160,7 +3160,8 @@ static Layout compose_article(const Document& doc,
             return rows;
         };
         auto rows = measure();
-        if (is_paragraph(block) || block.role == Role::author || block.role == Role::abstract) {
+        if (is_paragraph(block) || block.role == Role::author || block.role == Role::abstract ||
+            (block.role == Role::normal && block.level >= 2)) {
             if (title.lineNumbers && is_paragraph(block) &&
                 (block.formulas.empty() || !block.formulas.front().display)) {
                 for (auto& row : rows) {

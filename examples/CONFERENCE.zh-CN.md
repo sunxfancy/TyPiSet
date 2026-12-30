@@ -265,6 +265,8 @@ ACM 阅读版采用 `margin: 48pt 54pt 60pt`。等边距配置沿用原有编码
 
 IEEE 示例使用 `p { typiset-citation-ranges: compact; }`。以逗号和空格分隔的三个或更多连续递增编号会合并成 `[1]-[4]` 这样的范围。两个端点均可点击，参考文献表保留全部四条记录。带页码的引用会中断范围，作者年份制保持原样。若希望逐项显示链接，使用默认值 `none`。该属性在分页前生效，请写在目标条件之外。
 
+使用 `p { typiset-citation-ranges: grouped; }` 可将多条数字引文排成 `[1, 2, 3]`，每个数字保留独立链接。含页码等定位信息的引文保留独立方括号。
+
 ### 无编号章节和附录
 
 使用 `## 致谢 {#acknowledgments}` 或 `## 数据可用性 {#data-availability}`，该节及其子标题均不编号。每个附录使用以 `app-` 开头的唯一标识，例如 `## 复现步骤 {#app-reproduce}`，正文用 `[#app-reproduce]` 引用。模板通过 `section[id^="app-"] > h2` 选中标题，再应用 `typiset-numbering: appendix`。附录从 A 独立编号，到 Z 后接 AA。其他标题可用 `typiset-numbering: none` 取消编号。两类标题都会保留在 PDF 书签中。

@@ -56,10 +56,12 @@ def locations(doc, numeric=True):
 
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
-    for style, compact in (("numeric", False), ("numeric", True), ("author-year", True)):
+    for style, compact in (("numeric", False), ("numeric", True), ("numeric", "grouped"), ("author-year", True)):
         css = root / "ranges.scss"
-        css.write_text("p { typiset-citation-ranges: compact; }" if compact else "", encoding="utf8")
-        compressed = compact and style == "numeric"
+        grouped = compact == "grouped"
+        mode = "grouped" if grouped else "compact" if compact else "none"
+        css.write_text(f"p {{ typiset-citation-ranges: {mode}; }}", encoding="utf8")
+        compressed = compact is True and style == "numeric"
         expected = order[:-2] + [2] if compressed else order
         md = root / "groups.md"
         md.write_text(source.replace("@cite-style numeric", "@cite-style " + style), encoding="utf8")
@@ -74,7 +76,7 @@ with tempfile.TemporaryDirectory() as temp:
 
             with export("full.pdf") as doc:
                 text = " ".join(" ".join(p.get_text() for p in doc).split())
-                assert ("[1]-[3]" if compressed else "[1], [2], [3]" if style == "numeric" else
+                assert ("[1, 2, 3]" if grouped else "[1]-[3]" if compressed else "[1], [2], [3]" if style == "numeric" else
                         "(Hopper, 1952; Knuth, 1984; Knuth, 1997)") in text, text
                 assert ("[2, pp. 97-99]" if style == "numeric" else
                         "Knuth, 1984, pp. 97-99") in text, text

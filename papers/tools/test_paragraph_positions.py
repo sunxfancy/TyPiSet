@@ -8,6 +8,25 @@ from paragraph_positions import agrees, index, locate, paragraphs
 
 
 class PositionTests(unittest.TestCase):
+    def test_command_definition_is_not_a_paragraph(self):
+        source = r"""Before.
+
+\newcommand{\aside}[2][black]{\textcolor{#1}{\emph{\# \textbf{#2}}}}
+\setlength{\textfloatsep}{0pt}
+
+After."""
+        self.assertEqual(list(paragraphs(source)), ["Before.", "After."])
+
+    def test_adjacent_math_preserves_intervening_paragraphs(self):
+        source = r"""First $b$$_{k}$ sentence.
+
+Middle paragraph with \$5.
+
+$$x + y$$
+
+Final $a$$b$ sentence."""
+        self.assertEqual(list(paragraphs(source)), ["First sentence.", "Middle paragraph with 5.", "Final sentence."])
+
     def test_float_inside_paragraph(self):
         source = r"""Before.
 \begin{figure}Image\end{figure}
