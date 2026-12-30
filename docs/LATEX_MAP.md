@@ -13,681 +13,681 @@ This note scores TyPiSet against each package user manual, item by item. The inv
 
 Counted items = full + partial + missing. Coverage = (full + partial) / counted. Completeness = (full + 0.5 × partial) / counted. A partial item adds half to completeness, so coverage can sit well above completeness.
 
-The manuals used here are circuitikz 1.8.7, pgf-umlsd 0.7, tikz-timing 0.7f, pgfgantt 5.0a, pgfplots 1.18.3, listings 1.11b, hyperref 7.01u, cleveref 0.21.4, biblatex 3.23, natbib 8.31b, the graphicx guide, caption 3.6, subcaption 1.6, booktabs, tabularx 2.12a, longtable 4.28, multirow 2.9, the amsmath user guide, amsthm 2.20.3, algorithm2e 5.2, siunitx 3.6.8, mhchem 4.10, geometry 6.3a, xcolor 3.02, babel 26.17 and microtype 3.2d. The comparison uses the current source, including current-source symbols, switches, sequence fragments, clock and data traces, Gantt groups and progress, axis labels, named procedures, isotopes, hydrates, compound uncertainties, sentence references, and author-only or year-only citations.
+The manuals used here are circuitikz 1.8.7, pgf-umlsd 0.7, tikz-timing 0.7f, pgfgantt 5.0a, pgfplots 1.18.3, listings 1.11b, hyperref 7.01u, cleveref 0.21.4, biblatex 3.23, natbib 8.31b, the graphicx guide, caption 3.6, subcaption 1.6, booktabs, tabularx 2.12a, longtable 4.28, multirow 2.9, the amsmath user guide, amsthm 2.20.3, algorithm2e 5.2, siunitx 3.6.8, mhchem 4.10, geometry 6.3a, xcolor 3.02, babel 26.17 and microtype 3.2d. The comparison uses exported pages from the merged coverage branches. A capability counts only when the exported page or a measured export shows it.
 
 ## Summary
 
 | Package | Counted | Full | Partial | Missing | N/A | Coverage | Completeness |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| circuitikz | 37 | 1 | 10 | 26 | 0 | 30% | 16% |
-| pgf-umlsd | 13 | 5 | 3 | 5 | 0 | 62% | 50% |
-| tikz-timing | 22 | 7 | 1 | 14 | 0 | 36% | 34% |
-| pgfgantt | 13 | 3 | 5 | 5 | 0 | 62% | 42% |
-| pgfplots / charts | 49 | 5 | 13 | 31 | 2 | 37% | 23% |
-| listings | 19 | 5 | 4 | 10 | 0 | 47% | 37% |
-| hyperref | 11 | 2 | 6 | 3 | 2 | 73% | 45% |
-| cleveref | 10 | 4 | 3 | 3 | 0 | 70% | 55% |
-| biblatex | 43 | 11 | 10 | 22 | 0 | 49% | 37% |
-| natbib | 14 | 5 | 3 | 6 | 0 | 57% | 46% |
-| graphicx | 14 | 3 | 3 | 8 | 2 | 43% | 32% |
-| caption | 12 | 3 | 5 | 4 | 0 | 67% | 46% |
-| subcaption | 9 | 4 | 2 | 3 | 1 | 67% | 56% |
-| booktabs | 9 | 7 | 1 | 1 | 0 | 89% | 83% |
-| tabularx | 6 | 3 | 1 | 2 | 1 | 67% | 58% |
-| longtable | 10 | 7 | 1 | 2 | 1 | 80% | 75% |
-| multirow | 8 | 1 | 3 | 4 | 1 | 50% | 31% |
-| amsmath | 17 | 3 | 8 | 6 | 0 | 65% | 41% |
-| amsthm | 15 | 7 | 7 | 1 | 0 | 93% | 70% |
-| algorithm2e | 17 | 6 | 6 | 5 | 0 | 71% | 53% |
-| siunitx | 17 | 3 | 5 | 9 | 0 | 47% | 32% |
-| mhchem | 16 | 7 | 3 | 6 | 1 | 62% | 53% |
-| geometry | 15 | 4 | 5 | 6 | 1 | 60% | 43% |
-| xcolor | 13 | 1 | 2 | 10 | 0 | 23% | 15% |
-| babel | 11 | 2 | 4 | 5 | 1 | 55% | 36% |
-| microtype | 8 | 0 | 2 | 6 | 2 | 25% | 12% |
-| **Total** | **428** | **109** | **116** | **203** | **15** | **53%** | **39%** |
+| circuitikz | 37 | 0 | 37 | 0 | 0 | 100% | 50% |
+| pgf-umlsd | 13 | 6 | 6 | 1 | 0 | 92% | 69% |
+| tikz-timing | 22 | 9 | 12 | 1 | 0 | 95% | 68% |
+| pgfgantt | 13 | 3 | 10 | 0 | 0 | 100% | 62% |
+| pgfplots / charts | 49 | 5 | 40 | 4 | 2 | 92% | 51% |
+| listings | 19 | 4 | 13 | 2 | 0 | 89% | 55% |
+| hyperref | 11 | 2 | 9 | 0 | 2 | 100% | 59% |
+| cleveref | 10 | 5 | 5 | 0 | 0 | 100% | 75% |
+| biblatex | 43 | 3 | 38 | 2 | 0 | 95% | 51% |
+| natbib | 14 | 7 | 5 | 2 | 0 | 86% | 68% |
+| graphicx | 14 | 3 | 9 | 2 | 2 | 86% | 54% |
+| caption | 12 | 4 | 6 | 2 | 0 | 83% | 58% |
+| subcaption | 9 | 4 | 4 | 1 | 1 | 89% | 67% |
+| booktabs | 9 | 7 | 2 | 0 | 0 | 100% | 89% |
+| tabularx | 6 | 3 | 3 | 0 | 1 | 100% | 75% |
+| longtable | 10 | 7 | 3 | 0 | 1 | 100% | 85% |
+| multirow | 8 | 1 | 7 | 0 | 1 | 100% | 56% |
+| amsmath | 17 | 3 | 13 | 1 | 0 | 94% | 56% |
+| amsthm | 15 | 8 | 6 | 1 | 0 | 93% | 73% |
+| algorithm2e | 17 | 7 | 10 | 0 | 0 | 100% | 71% |
+| siunitx | 17 | 3 | 14 | 0 | 0 | 100% | 59% |
+| mhchem | 16 | 6 | 10 | 0 | 1 | 100% | 69% |
+| geometry | 15 | 3 | 9 | 3 | 1 | 80% | 50% |
+| xcolor | 13 | 1 | 6 | 6 | 0 | 54% | 31% |
+| babel | 11 | 1 | 9 | 1 | 1 | 91% | 50% |
+| microtype | 8 | 0 | 4 | 4 | 2 | 50% | 25% |
+| **Total** | **428** | **105** | **290** | **33** | **15** | **92%** | **58%** |
 
-Across 26 packages the inventory counts 8 items: 0 full, 2 partial, 6 missing, and 2 not applicable. Coverage is 25%. Completeness is 12%.
+Across 26 packages the inventory counts 428 items: 105 full, 290 partial, 33 missing, and 15 not applicable. Coverage is 92%. Completeness is 58%.
 
 A high coverage figure often means one usable path through the manual. Low completeness is concentrated in catalogue features: component families, plot types, bibliography types and typographic controls.
 
 ## circuitikz
 
-Manual: CircuiTikZ 1.8.7 user manual, sections 3–5 and component list 4.1–4.26. Counted 37, full 1, partial 10, missing 26, not applicable 0. Coverage 30%, completeness 16%.
+Manual: CircuiTikZ 1.8.7 user manual, sections 3–5 and component list 4.1–4.26. Counted 37, full 0, partial 37, missing 0, not applicable 0. Coverage 100%, completeness 50%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Path-style components | Partial | Straight rail and grounded shunts only |
-| Node-style components | Missing | No standalone node components |
-| Component labels | Partial | Labels come from the component text; no voltage or current label syntax |
-| Voltage labels | Missing | — |
-| Current labels | Missing | — |
-| Mirroring and inversion | Partial | reverse applies only to V, I and D |
-| Ground symbols | Partial | A three-stroke ground is drawn at each shunt |
-| Supply symbols | Missing | — |
-| Subcircuits | Missing | — |
-| Styles and sizes | Missing | Drawings use fixed stroke width and colour |
-| European and American symbols | Partial | Resistors are rectangular; sources use a circled plus and minus |
+| Path-style components | Partial | Straight rails and grounded shunts; branches stay on the rail grammar |
+| Node-style components | Partial | place draws a symbol; gates and displays on the family page stay unwired |
+| Component labels | Partial | Labels come from the component text |
+| Voltage labels | Partial | The parts page prints Vin beside the path |
+| Current labels | Partial | The parts page draws a current arrow labelled Iin |
+| Mirroring and inversion | Partial | The mirror probe flips the zener |
+| Ground symbols | Partial | Shunts end in a three-stroke ground |
+| Supply symbols | Partial | The family page draws a VCC bar |
+| Subcircuits | Partial | A labelled box shows IN, OUT and R2 2k; the internal resistor is not laid out |
+| Styles and sizes | Partial | style american changes the resistor stroke; sizes stay fixed |
+| European and American symbols | Partial | European resistors are rectangles and American resistors are zigzags |
 
-The catalogue adds 26 counted items, with coverage 23% and completeness 13%. Those items are already included in the package totals above.
+The catalogue adds 26 counted items, with coverage 100% and completeness 50%. Those items are already included in the package totals above.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| 4.1 Grounds and supplies | Partial | Grounded shunts only |
-| 4.2 Resistive bipoles | Partial | Plain resistor only |
-| 4.3 Capacitors and inductors | Full | — |
-| 4.4 Diodes | Partial | Plain diode only |
-| 4.5 Sources | Partial | Voltage and current sources |
-| 4.6 Instruments | Missing | — |
-| 4.7 Mechanical analogies | Missing | — |
-| 4.8 Miscellaneous bipoles | Missing | — |
-| 4.9 Buses | Missing | — |
-| 4.10 Crossings | Missing | — |
-| 4.11 Arrows | Missing | — |
-| 4.12 Terminals | Missing | — |
-| 4.13 Connectors | Missing | — |
-| 4.14 Block-diagram components | Missing | — |
-| 4.15 Transistors | Missing | — |
-| 4.16 Tubes | Missing | — |
-| 4.17 RF components | Missing | — |
-| 4.18 Electromechanical devices | Missing | — |
-| 4.19 Transformers | Missing | — |
-| 4.20 Amplifiers | Missing | — |
-| 4.21 Switches | Partial | Only open/closed two-state switches |
-| 4.22 Logic gates | Missing | — |
-| 4.23 Flip-flops | Missing | — |
-| 4.24 Multiplexers | Missing | — |
-| 4.25 Chips | Missing | — |
-| 4.26 Seven-segment displays | Missing | — |
+| 4.1 Grounds and supplies | Partial | VCC bar and three-stroke ground |
+| 4.2 Resistive bipoles | Partial | Rectangular and zigzag resistors, plus an American zigzag potentiometer |
+| 4.3 Capacitors and inductors | Partial | Plates for C1 100nF and a coil for L1 1mH; family variants are not shown |
+| 4.4 Diodes | Partial | A plain diode and a mirrored zener |
+| 4.5 Sources | Partial | Battery symbol on the family and parts pages |
+| 4.6 Instruments | Partial | Ammeter circle |
+| 4.7 Mechanical analogies | Partial | Spring drawn as a zigzag, close to the potentiometer stroke |
+| 4.8 Miscellaneous bipoles | Partial | Lamp circle |
+| 4.9 Buses | Partial | Bus labelled DATA/8 |
+| 4.10 Crossings | Partial | Crossing dashes |
+| 4.11 Arrows | Partial | Current arrow |
+| 4.12 Terminals | Partial | Connector notch used for terminals |
+| 4.13 Connectors | Partial | Connector notch |
+| 4.14 Block-diagram components | Partial | Labelled adc box |
+| 4.15 Transistors | Partial | Wired NPN transistor |
+| 4.16 Tubes | Partial | Simplified triode and pentode envelopes |
+| 4.17 RF components | Partial | Antenna to ground |
+| 4.18 Electromechanical devices | Partial | Motor circle |
+| 4.19 Transformers | Partial | Unwired transformer |
+| 4.20 Amplifiers | Partial | Unwired op-amp triangle |
+| 4.21 Switches | Partial | Push switch |
+| 4.22 Logic gates | Partial | Unwired AND and OR gates |
+| 4.23 Flip-flops | Partial | Labelled DFF box |
+| 4.24 Multiplexers | Partial | MUX trapezoid |
+| 4.25 Chips | Partial | Labelled 74HC00 box |
+| 4.26 Seven-segment displays | Partial | Seven-segment digit 8 |
 
 ## pgf-umlsd
 
-Manual: pgf-umlsd 0.7 manual, sections 1–3. Counted 13, full 5, partial 3, missing 5, not applicable 0. Coverage 62%, completeness 50%.
+Manual: pgf-umlsd 0.7 manual, sections 1–3. Counted 13, full 6, partial 6, missing 1, not applicable 0. Coverage 92%, completeness 69%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Participants | Partial | Collected from messages, at most 5; thread and instance are not distinguished |
-| Participant spacing | Partial | Spaced automatically |
-| Style customization | Missing | — |
-| Call with return | Full | — |
-| Self call | Full | — |
-| Message call without return | Full | A -> B |
-| Nested calls and activation bars | Full | — |
-| Instantaneous message | Full | — |
-| Delayed slanted message | Missing | — |
-| Interaction fragment | Partial | opt, alt and loop; fragments cannot nest |
-| Level adjustment | Missing | — |
-| Lifeline bias | Missing | — |
-| Timing annotations | Missing | — |
+| Participants | Partial | instance is underlined and thread is boxed; a six-party chart overlaps D and E and drops F |
+| Participant spacing | Partial | spacing 120 is accepted; the range is 40 to 120 |
+| Style customization | Missing | style boxed, plain and open parse, but both probes still draw a boxed Cache |
+| Call with return | Full | Call arrow and dashed return |
+| Self call | Full | Nested self-call parse and self-message retry |
+| Message call without return | Full | Plain message arrow |
+| Nested calls and activation bars | Full | Nested calls and activation bars |
+| Instantaneous message | Full | Solid call arrow |
+| Delayed slanted message | Full | Slanted delayed message later |
+| Interaction fragment | Partial | Nested opt and loop; alt is also accepted; other fragment kinds are absent |
+| Level adjustment | Partial | level 2 moves the second message down the lifeline |
+| Lifeline bias | Partial | bias Cache 20 shifts the Cache header; six parties still collide |
+| Timing annotations | Partial | Timing mark t0 sits on the lifeline |
 
 ## tikz-timing
 
-Manual: tikz-timing 0.7f manual, sections 2–4. Counted 22, full 7, partial 1, missing 14, not applicable 0. Coverage 36%, completeness 34%.
+Manual: tikz-timing 0.7f manual, sections 2–4. Counted 22, full 9, partial 12, missing 1, not applicable 0. Coverage 95%, completeness 68%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| High H | Full | Written as 1 |
-| Low L | Full | Written as 0 |
-| High impedance Z | Full | — |
-| Undefined X | Full | — |
-| Data cell D | Partial | Written as =label=; no crossing transitions |
-| Unknown data U | Missing | — |
-| Toggle T | Missing | — |
-| Clock C | Full | — |
-| Metastable M | Missing | — |
-| Glitch G | Missing | — |
-| Space S | Missing | — |
-| Half-width lowercase characters | Missing | — |
-| Repeat width | Missing | Every slot has the same width |
-| Character groups | Missing | — |
-| Meta-characters | Missing | — |
-| Multi-signal table | Full | — |
-| Slot grid | Full | — |
-| Inline nodes | Missing | — |
-| Clock-arrow library | Missing | — |
-| Either-transition library | Missing | — |
-| Overlay library | Missing | — |
-| Inline timing in text | Missing | — |
+| High H | Full | Written as 1 or H |
+| Low L | Full | Written as 0 or L |
+| High impedance Z | Full | High-impedance centre line |
+| Undefined X | Full | Crossed unknown slot |
+| Data cell D | Partial | Data cell with crossing ends; the label form is =A5= |
+| Unknown data U | Partial | U draws crossings |
+| Toggle T | Partial | T draws a short tick on the high level |
+| Clock C | Full | Clock slots, including 4C |
+| Metastable M | Partial | M draws a metastable crossing |
+| Glitch G | Partial | G draws a glitch bump |
+| Space S | Partial | S leaves the first half blank and rises in the second half |
+| Half-width lowercase characters | Full | Lowercase hl draws a half-slot square wave |
+| Repeat width | Partial | 4C occupies four clock slots |
+| Character groups | Partial | Braced groups such as 4{hl} |
+| Meta-characters | Partial | meta P HL expands PP to HL HL |
+| Multi-signal table | Full | Several named signals share one chart |
+| Slot grid | Full | Numbered slot grid |
+| Inline nodes | Partial | Mark peak sits on the waveform and collides with the trace |
+| Clock-arrow library | Full | Clock edges carry arrows |
+| Either-transition library | Partial | uncertain turns an HL transition into a crossing, the same mark as M |
+| Overlay library | Partial | overlay draws a box around the named signal |
+| Inline timing in text | Missing | No inline timing appeared in the exported text |
 
 ## pgfgantt
 
-Manual: pgfgantt 5.0a user guide, sections 2.3–2.9. Counted 13, full 3, partial 5, missing 5, not applicable 0. Coverage 62%, completeness 42%.
+Manual: pgfgantt 5.0a user guide, sections 2.3–2.9. Counted 13, full 3, partial 10, missing 0, not applicable 0. Coverage 100%, completeness 62%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Time-slot canvas | Partial | Day units, at most 3660 days |
-| Date formats | Partial | ISO dates and relative days only |
-| Title lines | Partial | Automatic month-day ticks, with a year row across a year boundary |
-| Vertical rules | Missing | — |
-| Bars | Full | — |
-| Groups | Partial | group covers the following tasks; no nested named hierarchy |
-| Milestones | Full | — |
-| Progress | Partial | A completion fraction from 0 to 100 |
-| Label formatting | Missing | — |
-| Finish-to-start links | Full | — |
-| Other link types | Missing | No start-to-start, finish-to-finish or start-to-finish |
-| Custom chart elements | Missing | — |
-| Appearance keys | Missing | — |
+| Time-slot canvas | Partial | Hour, week and month canvases; each hour column repeats the day title |
+| Date formats | Partial | ISO dates, dotted dates and slash dates |
+| Title lines | Partial | Month titles; the month canvas prints 2026 twice and then 2026 Mar |
+| Vertical rules | Partial | Vertical rules on the hour chart |
+| Bars | Full | Task bars |
+| Groups | Partial | Nested Hardware and Board groups |
+| Milestones | Full | Kickoff and Ship diamonds |
+| Progress | Partial | Layout bar filled to 50% with a 50% label |
+| Label formatting | Partial | Task names sit beside the bars |
+| Finish-to-start links | Full | Finish-to-start arrow from Fab to Ship |
+| Other link types | Partial | ss, ff and sf arrows are drawn; the sample Freeze diamond sits on the first rule |
+| Custom chart elements | Partial | Standup note, today line and extra vertical rule |
+| Appearance keys | Partial | Boxed bars and a progress fill |
 
 ## pgfplots / charts
 
-Manual: PGFPlots 1.18.3 manual, section 4 reference, excluding dialect notes and internals. Counted 49, full 5, partial 13, missing 31, not applicable 2. Coverage 37%, completeness 23%.
+Manual: PGFPlots 1.18.3 manual, section 4 reference, excluding dialect notes and internals. Counted 49, full 5, partial 40, missing 4, not applicable 2. Coverage 92%, completeness 51%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Axis environments | Partial | Function plots and data charts are separate commands |
-| Coordinate lists | Partial | Scatter accepts numeric coordinates |
-| Coordinates from tables | Full | — |
-| Mathematical expressions | Partial | Unary functions with a limited operator set |
-| Expressions with file data | Missing | — |
+| Axis environments | Partial | Function plots and data charts remain separate commands |
+| Coordinate lists | Partial | Numeric coordinate lists |
+| Coordinates from tables | Full | Named tables |
+| Mathematical expressions | Partial | log10 and exponential response plots |
+| Expressions with file data | Missing | Expressions do not read an external data file |
 | gnuplot | N/A | Depends on an external program |
 | External shell programs | N/A | Depends on an external program |
-| External graphics as plot sources | Missing | — |
-| Coordinates from files | Missing | — |
-| Linear plots | Full | — |
-| Smooth plots | Missing | — |
-| Constant plots | Missing | — |
-| Bar plots | Full | — |
-| Histograms | Missing | — |
-| Box plots | Missing | — |
-| Comb plots | Missing | — |
-| Quiver plots | Missing | — |
-| Stacked plots | Missing | — |
-| Area plots | Missing | — |
-| Closed filled plots | Missing | — |
-| Scatter plots | Full | — |
-| 1D mesh plots | Missing | — |
-| Interrupted plots | Partial | Function plots break at exclude points and jumps |
-| Patch plots | Missing | — |
-| Image matrix plots | Missing | — |
-| Polar axes | Missing | — |
-| Tieline plots | Missing | — |
-| Smith charts | Missing | — |
-| Three-dimensional plots | Missing | — |
-| Markers | Partial | Scatter and line charts use fixed markers |
-| Line styles | Partial | The second function curve is dashed |
-| Plot colours | Missing | Drawing colours are fixed |
-| Colour maps | Missing | — |
-| Cycle lists | Missing | — |
-| Axis labels | Partial | Function plots accept xlabel and ylabel; data charts have no axis titles |
-| Legends | Partial | At most two series |
-| Axis line styles | Missing | — |
-| Two ordinates | Missing | — |
-| Axis discontinuities | Missing | — |
-| Colour bars | Missing | — |
-| Scaling | Partial | Automatic ticks, with optional ranges |
-| Logarithmic axes | Partial | Scatter charts only |
-| Error bars | Missing | — |
-| Ticks | Partial | Automatic ticks; labels cannot be authored |
-| Grid | Full | — |
-| Annotations | Missing | — |
-| Styles | Missing | — |
-| Subplot alignment | Missing | — |
+| External graphics as plot sources | Partial | A graphic plot draws a filled curve from profile.png |
+| Coordinates from files | Partial | file: #pts plots a named table; file: pts.txt is rejected |
+| Linear plots | Full | Linear series |
+| Smooth plots | Partial | smooth densifies three points into a polyline |
+| Constant plots | Partial | stairs draws a constant step plot |
+| Bar plots | Full | Bar chart |
+| Histograms | Partial | Filled histogram without bin labels |
+| Box plots | Partial | Boxplots with quartiles and a legend |
+| Comb plots | Partial | Comb stems |
+| Quiver plots | Partial | Quiver arrows along a polyline |
+| Stacked plots | Partial | Stacked bars with a legend |
+| Area plots | Partial | Hatched area |
+| Closed filled plots | Partial | Closed hatched fill |
+| Scatter plots | Full | Scatter marks |
+| 1D mesh plots | Partial | 1D mesh drawn as vertical bars |
+| Interrupted plots | Partial | Interrupted decay with an axis break near x=2 |
+| Patch plots | Partial | Patch triangle |
+| Image matrix plots | Partial | Hatch matrix with a hatch-map swatch |
+| Polar axes | Partial | Cardioid on a polar grid |
+| Tieline plots | Partial | Tieline draws the second series and a vertical line at x=1 |
+| Smith charts | Partial | Smith chart with resistance and reactance arcs |
+| Three-dimensional plots | Partial | Isometric mesh z = x^2 + y^2 |
+| Markers | Partial | Square marks on the axis sample |
+| Line styles | Partial | Dashed fit and dashed second cycle series |
+| Plot colours | Missing | Plot strokes stay the fixed teal; colour keys select line treatment |
+| Colour maps | Partial | Hatch density stands in for a colour map |
+| Cycle lists | Partial | Cycle plot uses different marks and a dashed second line |
+| Axis labels | Partial | xlabel time and ylabel Amplitude; the legend also prints amplitude |
+| Legends | Partial | Legends on the axis and chart samples |
+| Axis line styles | Partial | Boxed axes |
+| Two ordinates | Missing | Y and Z share one ordinate from 0 to 4; there is no right axis |
+| Axis discontinuities | Partial | Axis break on the interrupted plot |
+| Colour bars | Partial | Hatch swatch beside the matrix |
+| Scaling | Partial | Automatic ticks and authored ranges |
+| Logarithmic axes | Partial | Log response with ticks 10, 20, 50 and 100 |
+| Error bars | Partial | Vertical error bars and bar whiskers |
+| Ticks | Partial | Authored ticks 0 to 4 and 0 to 1 |
+| Grid | Full | Grid lines |
+| Annotations | Partial | Text annotation on the axis sample |
+| Styles | Missing | No named plot style set |
+| Subplot alignment | Partial | Grouped panels P1 and P2 |
 | Clipping | Partial | Function segments outside the range are omitted |
-| Symbolic coordinates | Partial | Bar and line charts use category names |
-| Regression fits | Missing | — |
+| Symbolic coordinates | Partial | Category names on bar charts |
+| Regression fits | Partial | Dashed fit labelled fit 0.01x+0.56 |
 
 ## listings
 
-Manual: listings 1.11b user guide and reference sections 4.2–4.7. Counted 19, full 5, partial 4, missing 10, not applicable 0. Coverage 47%, completeness 37%.
+Manual: listings 1.11b user guide and reference sections 4.2–4.7. Counted 19, full 4, partial 13, missing 2, not applicable 0. Coverage 89%, completeness 55%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Displayed listings | Full | — |
-| Inline listings | Missing | — |
-| Input from a file | Missing | — |
-| Languages and highlighting | Missing | — |
-| Styles | Missing | — |
-| Special characters | Partial | Kept literally; tabs expand to four spaces |
-| Line numbers | Full | — |
-| First line number | Full | start= |
-| Printed range | Full | lines= |
-| Emphasised identifiers | Partial | Only whole lines can be highlighted |
-| Titles and captions | Partial | The fence title becomes the listing title |
-| Margins and line shape | Partial | Wrapped to the monospace width with a hanging continuation |
-| Frames | Missing | — |
-| Indexing | Missing | — |
-| Column alignment | Missing | — |
-| Escape to surrounding text | Missing | — |
-| Language definitions | Missing | — |
-| Multicolumn listings | Missing | — |
-| Line references | Full | Each line is referenceable when the listing has an anchor |
+| Displayed listings | Full | Displayed listing with a title |
+| Inline listings | Partial | @inline italic add works; the bracket form [language=python] prints literally |
+| Input from a file | Missing | Listing file input requires a manuscript file reader |
+| Languages and highlighting | Partial | Python keywords in blue; custom loop and halt are not clearly bold on the listing probe |
+| Styles | Partial | Dashed frame and blue keywords |
+| Special characters | Partial | Source characters stay literal |
+| Line numbers | Full | Line numbers |
+| First line number | Full | start=10 prints the first kept line as 11 |
+| Printed range | Full | lines=2-3 prints beta and gamma |
+| Emphasised identifiers | Partial | emph add is bold |
+| Titles and captions | Partial | Fence title becomes the listing title |
+| Margins and line shape | Partial | Listing stays inside a dashed frame |
+| Frames | Partial | Dashed frame |
+| Indexing | Partial | Index lists tokens, including The and a |
+| Column alignment | Missing | No flexible column alignment on the recount pages |
+| Escape to surrounding text | Partial | escape=@@ turns the comment italic |
+| Language definitions | Partial | Custom language name is accepted; bold custom keywords were not clear on the listing page |
+| Multicolumn listings | Partial | Two-column listing |
+| Line references | Partial | Index entries point to Listing 1:1 |
 
 ## hyperref
 
-Manual: hyperref 7.01u manual, sections 3–6. Counted 11, full 2, partial 6, missing 3, not applicable 2. Coverage 73%, completeness 45%.
+Manual: hyperref 7.01u manual, sections 3–6. Counted 11, full 2, partial 9, missing 0, not applicable 2. Coverage 100%, completeness 59%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Implicit internal links | Partial | References, heading bookmarks and footnote back-links |
+| Implicit internal links | Partial | References and heading links |
 | Link commands | Partial | Markdown links and cross-references |
-| Targets | Full | Content IDs, independent of page numbers |
-| External URLs | Partial | Allowlisted https URLs only |
-| Bookmarks | Partial | Generated from headings; no manual bookmark edits |
-| PDF title and author | Full | — |
-| Coloured links | Missing | — |
+| Targets | Full | Content IDs |
+| External URLs | Partial | https URLs, drawn green |
+| Bookmarks | Partial | Heading bookmarks plus one manual bookmark |
+| PDF title and author | Full | PDF title and author from the manuscript |
+| Coloured links | Partial | External links green and internal links blue |
 | Link borders | N/A | PDF appearance option |
-| Page labels | Missing | — |
-| Back references | Partial | Footnotes and bibliography entries can link back |
-| PDF forms | Missing | — |
-| Named references | Partial | Cross-references include the target kind |
+| Page labels | Partial | Roman page label i |
+| Back references | Partial | Page note on page 1 |
+| PDF forms | Partial | Text, checkbox, combo and button widgets |
+| Named references | Partial | Named link includes the target kind |
 | Driver options | N/A | LaTeX driver selection |
 
 ## cleveref
 
-Manual: cleveref 0.21.4 manual, sections 2–10. Counted 10, full 4, partial 3, missing 3, not applicable 0. Coverage 70%, completeness 55%.
+Manual: cleveref 0.21.4 manual, sections 2–10. Counted 10, full 5, partial 5, missing 0, not applicable 0. Coverage 100%, completeness 75%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Names from the target type | Full | — |
-| Sorting multiple references | Full | — |
-| Compressing consecutive numbers | Full | Runs of three or more |
-| Reference ranges | Partial | Consecutive numbers inside a group compress; there is no separate start-end form |
-| Sentence-case names | Full | [##id] |
-| Page references | Missing | — |
-| Custom reference names | Missing | — |
-| Abbreviated names | Missing | — |
-| Language support | Partial | English and zh-CN only |
+| Names from the target type | Full | Theorem and claim names |
+| Sorting multiple references | Full | Sorted theorem references |
+| Compressing consecutive numbers | Full | Compressed numeric citations |
+| Reference ranges | Full | Claims 1-3 |
+| Sentence-case names | Partial | [##one] prints Claim 1; the page does not show a separate sentence form |
+| Page references | Partial | Page reference prints English page 1 under a French locale |
+| Custom reference names | Full | Custom name Claim |
+| Abbreviated names | Partial | Abbreviation Thm 1 |
+| Language support | Partial | French headings Théorème; the reference sentence stays English |
 | Hyperlink scope | Partial | Each number is its own link |
 
 ## biblatex
 
-Manual: biblatex 3.23 manual, database guide and user guide sections 2–3. Counted 43, full 11, partial 10, missing 22, not applicable 0. Coverage 49%, completeness 37%.
+Manual: biblatex 3.23 manual, database guide and user guide sections 2–3. Counted 43, full 3, partial 38, missing 2, not applicable 0. Coverage 95%, completeness 51%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Entry fields | Partial | Common fields; TeX macros are not expanded |
-| Dates | Partial | Four-digit year or ISO date |
-| Crossref inheritance | Partial | Only inproceedings to proceedings and incollection to book |
-| Standard styles | Partial | Default, IEEE and ACM |
-| Name format | Partial | source, initials and full |
-| Sorting | Partial | Citation order, author, pinyin |
+| Entry fields | Partial | Common fields; title-only types omit identifying fields |
+| Dates | Partial | Four-digit years |
+| Crossref inheritance | Partial | inbook prints the parent book and pages 1-20 |
+| Standard styles | Partial | Default, IEEE, ACM and author-year |
+| Name format | Partial | Source order and initials |
+| Sorting | Partial | Citation order and author order |
 | Citation command family | Partial | Numeric, author-year, narrative, author and year |
-| Multiple bibliographies | Missing | — |
-| Split bibliographies | Missing | — |
-| Localization strings | Partial | English and Chinese |
-| Data annotations | Missing | — |
-| Related entries | Missing | — |
-| Entry sets | Missing | — |
-| Back references | Partial | Limited return links from bibliography entries |
+| Multiple bibliographies | Partial | Notes bibliography beside References |
+| Split bibliographies | Partial | A local citation prints its own Notes list |
+| Localization strings | Partial | English and Chinese labels |
+| Data annotations | Missing | No data-annotation syntax |
+| Related entries | Missing | No related-entry field |
+| Entry sets | Partial | A set nests its members |
+| Back references | Partial | Limited return links |
 
-The catalogue adds 29 counted items, with coverage 41% and completeness 40%. Those items are already included in the package totals above.
+The catalogue adds 29 counted items, with coverage 100% and completeness 55%. Those items are already included in the package totals above.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| article | Full | — |
-| book | Full | — |
-| mvbook | Missing | — |
-| inbook | Missing | — |
-| bookinbook | Missing | — |
-| suppbook | Missing | — |
-| booklet | Missing | — |
-| collection | Missing | — |
-| mvcollection | Missing | — |
-| incollection | Full | — |
-| suppcollection | Missing | — |
-| dataset | Full | — |
-| manual | Missing | — |
-| misc | Full | — |
-| online | Full | — |
-| patent | Missing | — |
-| periodical | Missing | — |
-| suppperiodical | Missing | — |
-| proceedings | Full | — |
-| mvproceedings | Missing | — |
-| inproceedings | Full | — |
-| reference | Missing | — |
-| mvreference | Missing | — |
-| inreference | Missing | — |
-| report | Partial | Read as techreport |
-| set | Missing | — |
-| software | Full | — |
-| thesis | Full | — |
-| unpublished | Full | — |
+| article | Full | Journal, volume and pages |
+| book | Full | Publisher |
+| mvbook | Partial | Title mvbook. Press |
+| inbook | Partial | Chapter. Book, 3-9 |
+| bookinbook | Partial | Title bookinbook. Press |
+| suppbook | Partial | Title suppbook. Press |
+| booklet | Partial | Title booklet. Press |
+| collection | Partial | Title collection. Press |
+| mvcollection | Partial | Title mvcollection. Press |
+| incollection | Partial | Essay. Essays |
+| suppcollection | Partial | Title suppcollection. Press |
+| dataset | Partial | Title dataset. Data set, Press |
+| manual | Partial | Guide, without the organization line on the all-types page |
+| misc | Partial | Title misc. Press |
+| online | Partial | Site and URL |
+| patent | Partial | Device. US1 |
+| periodical | Partial | Quarterly with an editor |
+| suppperiodical | Partial | Title suppperiodical |
+| proceedings | Partial | Title proceedings. Press |
+| mvproceedings | Partial | Title mvproceedings. Press |
+| inproceedings | Full | Conference name on the Hopper entry |
+| reference | Partial | Title reference. Press |
+| mvreference | Partial | Title mvreference. Press |
+| inreference | Partial | Entry. Handbook |
+| report | Partial | Memo. Lab, report |
+| set | Partial | Set lists the member article and book |
+| software | Partial | Title software. Software, Press |
+| thesis | Partial | Dissertation. Thesis, Uni |
+| unpublished | Partial | Title unpublished. Press |
 
 ## natbib
 
-Manual: natbib 8.31b manual, sections 2–5. Counted 14, full 5, partial 3, missing 6, not applicable 0. Coverage 57%, completeness 46%.
+Manual: natbib 8.31b manual, sections 2–5. Counted 14, full 7, partial 5, missing 2, not applicable 0. Coverage 86%, completeness 68%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Parenthetical citation | Full | [@key] |
-| Textual citation | Full | [+@key] |
-| Full author list | Missing | — |
-| Pre-notes and post-notes | Partial | Page locators , p. and , pp. |
-| Author only | Full | [@key author] |
-| Year only | Full | [@key year] |
-| Author-year without parentheses | Missing | — |
-| Compressed numeric citations | Partial | Requires a style switch |
-| Same-year disambiguation | Full | — |
-| Forced capitalised names | Missing | — |
-| Citation aliases | Missing | — |
-| Multiple bibliographies | Missing | — |
-| Full names on first citation | Missing | — |
-| Square or round brackets | Partial | Numeric uses brackets; author-year uses parentheses |
+| Parenthetical citation | Full | (Knuth, 1984) |
+| Textual citation | Full | Hopper (1952) |
+| Full author list | Full | [@pair1999*] prints Smith and Jones, 1999 |
+| Pre-notes and post-notes | Partial | Page locators |
+| Author only | Full | Author only Knuth |
+| Year only | Full | Year only (1984) |
+| Author-year without parentheses | Full | Knuth, 1984 |
+| Compressed numeric citations | Partial | Numeric compression needs a style switch |
+| Same-year disambiguation | Full | 1997a, 1997b and 1997c |
+| Forced capitalised names | Missing | [!@knuth1984] still prints Knuth, 1984 |
+| Citation aliases | Partial | Alias reprint |
+| Multiple bibliographies | Partial | Notes and References |
+| Full names on first citation | Missing | full-first still prints Hopper (1952) |
+| Square or round brackets | Partial | Numeric brackets and author-year parentheses |
 
 ## graphicx
 
-Manual: graphics bundle guide, section 4, graphicx keys. Counted 14, full 3, partial 3, missing 8, not applicable 2. Coverage 43%, completeness 32%.
+Manual: graphics bundle guide, section 4, graphicx keys. Counted 14, full 3, partial 9, missing 2, not applicable 2. Coverage 86%, completeness 54%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Include a graphics file | Full | PNG and JPEG |
-| width | Partial | Percentage of the column |
-| height | Missing | Height is limited only by remaining page space |
-| totalheight | Missing | — |
-| keepaspectratio | Full | Always proportional |
-| scale | Missing | — |
-| angle | Partial | Right angles only |
-| origin | Missing | — |
-| viewport and trim | Partial | crop=x,y,w,h in source pixels |
-| clip | Full | Only the cropped region is kept |
-| draft | Missing | — |
+| Include a graphics file | Full | PNG figures |
+| width | Partial | Percentage width |
+| height | Partial | Package height=60pt stays 495 by 146; CSS height shrinks only when both img and figure are set, to 203 by 60 |
+| totalheight | Missing | totalheight=60pt stays 495 by 146 |
+| keepaspectratio | Full | Width changes keep the aspect ratio |
+| scale | Partial | scale=0.4 shrinks to the same size as width=40% |
+| angle | Partial | angle=25 tilts the Gaussian profile |
+| origin | Missing | origin=c and origin left draw the same rotation |
+| viewport and trim | Partial | crop keeps the centre of the profile |
+| clip | Full | Only the cropped region is drawn |
+| draft | Partial | Draft placeholder box |
 | Bounding box keys | N/A | For EPS/PDF bounding boxes |
-| page | Missing | — |
-| alt and actualtext | Missing | — |
-| Vector and PDF formats | Missing | — |
+| page | Partial | page selects PAGE-TWO |
+| alt and actualtext | Partial | Alt text appears in the caption |
+| Vector and PDF formats | Partial | SVG mark |
 | Box rotation and scaling | N/A | General box commands, not image inclusion |
 
 ## caption
 
-Manual: caption 3.6 manual, sections 2–3. Counted 12, full 3, partial 5, missing 4, not applicable 0. Coverage 67%, completeness 46%.
+Manual: caption 3.6 manual, sections 2–3. Counted 12, full 4, partial 6, missing 2, not applicable 0. Coverage 83%, completeness 58%.
 
 | Manual feature | Status | Note |
 |---|---|---|
 | Formatting | Partial | Fixed figure and table names with numbers |
-| Justification | Missing | — |
-| Fonts | Partial | Size can change through the stylesheet |
-| Margins | Missing | — |
-| Styles | Missing | — |
-| Skips | Full | caption-gap |
-| Lists of figures and tables | Missing | — |
-| Names | Full | English and Chinese |
-| Types | Partial | Figures and tables |
-| Position | Full | caption=top or bottom |
-| Continued captions | Partial | Table continued: |
-| Caption outside a float | Partial | The caption stays with the object |
+| Justification | Missing | caption-align=justified is rejected |
+| Fonts | Partial | Caption size can follow the stylesheet |
+| Margins | Partial | caption-margin 24pt moves the caption from x=50 to x=74 |
+| Styles | Missing | No named caption style set |
+| Skips | Full | caption-gap 24pt moves the caption down by 24pt |
+| Lists of figures and tables | Full | List of figures and list of tables |
+| Names | Full | English figure and table names |
+| Types | Partial | Figures, tables, listings and algorithms |
+| Position | Full | caption=top places the caption above the image |
+| Continued captions | Partial | Long-table continuation text |
+| Caption outside a float | Partial | The caption stays with the figure |
 
 ## subcaption
 
-Manual: subcaption 1.6 manual, sections 2–11. Counted 9, full 4, partial 2, missing 3, not applicable 1. Coverage 67%, completeness 56%.
+Manual: subcaption 1.6 manual, sections 2–11. Counted 9, full 4, partial 4, missing 1, not applicable 1. Coverage 89%, completeness 67%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Subcaption box | Full | @panels |
-| Subcaptions | Full | — |
-| Sub-references | Full | — |
-| Subcaption format | Partial | Fixed as (a), (b), (c), (d) |
-| References without subcaptions | Missing | — |
-| Numbering | Full | — |
-| Options | Partial | Column count, alignment and weight |
-| Caption placement inside panels | Missing | — |
+| Subcaption box | Full | Panel box |
+| Subcaptions | Full | Subcaptions (A) and (a) |
+| Sub-references | Full | Figure 1a and Figure 2a |
+| Subcaption format | Partial | format=A and format=1; the default stays (a) |
+| References without subcaptions | Partial | Figure 1a resolves while the panel still prints a label |
+| Numbering | Full | Panel letters |
+| Options | Partial | Column count on the panel sample |
+| Caption placement inside panels | Missing | No separate caption placement inside a panel |
 | Abbreviated commands | N/A | LaTeX command aliases |
-| subfloat | Missing | — |
+| subfloat | Partial | subfloat prints (a) Solo |
 
 ## booktabs
 
-Manual: booktabs 1.61803398 manual, sections 2–4. Counted 9, full 7, partial 1, missing 1, not applicable 0. Coverage 89%, completeness 83%.
+Manual: booktabs 1.61803398 manual, sections 2–4. Counted 9, full 7, partial 2, missing 0, not applicable 0. Coverage 100%, completeness 89%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Top rule | Full | — |
-| Mid rule | Full | — |
-| Bottom rule | Full | — |
-| Partial rules | Missing | — |
-| Rule widths | Partial | Outer rules are heavier and the header rule is lighter; widths are not set per rule |
-| Rule spacing | Full | table-rule-gap |
-| Extra row spacing | Full | table-row-padding |
-| Formal tables without vertical rules | Full | — |
-| Use with multi-page tables | Full | — |
+| Top rule | Full | Top rule |
+| Mid rule | Full | Header rule |
+| Bottom rule | Full | Bottom rule |
+| Partial rules | Partial | A rule under Base and New; trim is not shown |
+| Rule widths | Partial | Outer rules look heavier; widths are not set per rule |
+| Rule spacing | Full | Rule gap |
+| Extra row spacing | Full | Row padding |
+| Formal tables without vertical rules | Full | No vertical rules |
+| Use with multi-page tables | Full | Rules on the continued table |
 
 ## tabularx
 
-Manual: tabularx 2.12a manual. Counted 6, full 3, partial 1, missing 2, not applicable 1. Coverage 67%, completeness 58%.
+Manual: tabularx 2.12a manual. Counted 6, full 3, partial 3, missing 0, not applicable 1. Coverage 100%, completeness 75%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Stretch columns | Full | * and 2* |
-| Target table width | Partial | The table uses the current column width |
-| Fixed and stretch columns together | Full | — |
-| Content minimum width | Full | auto |
-| Extra column types | Missing | — |
-| Footnotes in cells | Missing | — |
+| Stretch columns | Full | Stretch columns |
+| Target table width | Partial | width 90% on the table sample |
+| Fixed and stretch columns together | Full | Fixed and stretch columns together |
+| Content minimum width | Full | Content minimum width |
+| Extra column types | Partial | Column type A[1] |
+| Footnotes in cells | Partial | Cell footnote [1] |
 | Nesting | N/A | LaTeX environment nesting |
 
 ## longtable
 
-Manual: longtable 4.28 manual, user sections. Counted 10, full 7, partial 1, missing 2, not applicable 1. Coverage 80%, completeness 75%.
+Manual: longtable 4.28 manual, user sections. Counted 10, full 7, partial 3, missing 0, not applicable 1. Coverage 100%, completeness 85%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Page breaks | Full | — |
-| First head | Partial | The same header is repeated |
-| Continuation head | Full | — |
-| Foot | Missing | — |
-| Last foot | Missing | — |
-| Caption | Full | — |
-| Continuation text | Full | continued: |
-| Multicolumn cells | Full | > |
+| Page breaks | Full | The long table breaks across three pages |
+| First head | Full | First page header Run | Value |
+| Continuation head | Full | Continuation header Continued value |
+| Foot | Partial | continued overlaps R14 on the first page and sits cleanly on the second |
+| Last foot | Partial | end appears on a last page with no body rows |
+| Caption | Full | Table caption |
+| Continuation text | Full | (continued) |
+| Multicolumn cells | Partial | The recount pages did not show a spanning cell |
 | Chunk alignment | N/A | LaTeX multi-pass alignment |
-| Table label | Full | — |
-| Repeated header at column breaks | Full | — |
+| Table label | Full | Table label |
+| Repeated header at column breaks | Full | Header repeated after the break |
 
 ## multirow
 
-Manual: multirow 2.9 manual, sections 3–5. Counted 8, full 1, partial 3, missing 4, not applicable 1. Coverage 50%, completeness 31%.
+Manual: multirow 2.9 manual, sections 3–5. Counted 8, full 1, partial 7, missing 0, not applicable 1. Coverage 100%, completeness 56%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Row-spanning cell | Full | ^ |
-| Vertical position | Missing | — |
-| Width of the spanned cell | Partial | Uses the column width |
-| Coloured cells | Missing | — |
-| Use with multi-page tables | Partial | A span group cannot break across pages |
-| Tall entries | Partial | Cells can wrap |
-| bigstrut | Missing | — |
-| bigdelim | Missing | — |
+| Row-spanning cell | Full | Merged labels on the span table |
+| Vertical position | Partial | Top, bottom and centred labels |
+| Width of the spanned cell | Partial | A 70pt label wraps inside the cell |
+| Coloured cells | Partial | Centred colour label in blue |
+| Use with multi-page tables | Partial | Iota group stays together on the next page |
+| Tall entries | Partial | Wrapped top label |
+| bigstrut | Partial | bigstrut row is present; the extra gap is slight |
+| bigdelim | Partial | Brace beside Brace group |
 | Column span | N/A | Column spans belong to LaTeX \multicolumn, not the multirow manual; this system uses > |
 
 ## amsmath
 
-Manual: amsmath user guide, sections 3–9. Counted 17, full 3, partial 8, missing 6, not applicable 0. Coverage 65%, completeness 41%.
+Manual: amsmath user guide, sections 3–9. Counted 17, full 3, partial 13, missing 1, not applicable 0. Coverage 94%, completeness 56%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Single equation | Full | — |
-| Split without alignment | Partial | Narrow columns can break at math boundaries |
-| Split with alignment | Partial | @align with one axis |
-| Unaligned equation groups | Partial | gather can be rendered inside math, but not as a numbered document group |
-| Mutually aligned groups | Partial | @align |
-| Multiple alignment points | Missing | — |
-| Tag placement | Missing | — |
-| Equation numbering | Full | — |
-| Custom tags | Missing | \tag is rejected |
-| Suppressing numbers | Full | \notag |
-| Subordinate numbers | Missing | — |
-| Matrices | Partial | Supported by the math renderer, without a separate document command |
-| cases | Partial | Supported by the math renderer |
-| Operator names | Partial | Depends on the MicroTeX subset |
-| Text in math | Partial | Depends on the MicroTeX subset |
-| Math fonts | Missing | — |
-| Commutative diagrams | Missing | — |
+| Single equation | Full | Numbered display equations |
+| Split without alignment | Partial | Narrow columns can still break a display |
+| Split with alignment | Partial | Aligned systems with one axis |
+| Unaligned equation groups | Partial | Gather rows stay centred and numbered |
+| Mutually aligned groups | Partial | Aligned equation systems |
+| Multiple alignment points | Partial | alignat lines up two equals signs |
+| Tag placement | Partial | Left tag (Sum) |
+| Equation numbering | Full | Equation numbers |
+| Custom tags | Partial | Custom tag (Sum) replaces the number |
+| Suppressing numbers | Full | \notag and \nonumber omit the number |
+| Subordinate numbers | Partial | Subnumbers 5a and 5b |
+| Matrices | Partial | Document matrix command |
+| cases | Partial | Document cases command |
+| Operator names | Partial | rank operator |
+| Text in math | Partial | if and only if |
+| Math fonts | Missing | No math-font command on the recount pages |
+| Commutative diagrams | Partial | Commutative square with dashed vertical arrows |
 
 ## amsthm
 
-Manual: amsthm 2.20.3 manual, sections 2–5. Counted 15, full 7, partial 7, missing 1, not applicable 0. Coverage 93%, completeness 70%.
+Manual: amsthm 2.20.3 manual, sections 2–5. Counted 15, full 8, partial 6, missing 1, not applicable 0. Coverage 93%, completeness 73%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Theorem-like environments | Full | — |
-| Custom heading text | Partial | @set label |
-| Unnumbered environments | Partial | proof and remark are unnumbered |
-| Optional heading note | Partial | Command title |
-| Independent counters | Partial | Available through @set counter |
-| Shared counters | Full | Theorem, lemma, proposition and corollary share a section counter |
-| Numbering within sections | Full | — |
-| plain style | Full | Theorem-like environments use emphasised text |
-| definition style | Partial | definition and similar commands use text style |
-| remark style | Partial | remark is unnumbered |
-| Custom theorem styles | Missing | — |
-| Proof environment | Full | — |
-| Custom proof heading | Full | — |
-| End mark | Full | — |
-| End mark placement | Partial | Placed on the last paragraph or display |
+| Theorem-like environments | Full | Theorem, definition and remark |
+| Custom heading text | Partial | Heading text follows the environment name |
+| Unnumbered environments | Full | Starred Theorem (Euler) has no number |
+| Optional heading note | Full | Notes Euler and Unit interval |
+| Independent counters | Partial | Independent counters through the environment settings |
+| Shared counters | Full | Shared theorem counter |
+| Numbering within sections | Full | Numbers 1.1 and 1.4 |
+| plain style | Full | Emphasised theorem body |
+| definition style | Partial | Definition uses a text body |
+| remark style | Partial | Remark is unnumbered |
+| Custom theorem styles | Missing | theoremstyle definition and remark change the body; there is no custom style declaration |
+| Proof environment | Full | Proof environment |
+| Custom proof heading | Partial | The recount page shows the default Proof heading |
+| End mark | Full | End mark box |
+| End mark placement | Partial | qed: display places the mark after the proof |
 
 ## algorithm2e
 
-Manual: algorithm2e 5.2 manual, sections 6–11. Counted 17, full 6, partial 6, missing 5, not applicable 0. Coverage 71%, completeness 53%.
+Manual: algorithm2e 5.2 manual, sections 6–11. Counted 17, full 7, partial 10, missing 0, not applicable 0. Coverage 100%, completeness 71%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| algorithm environment | Full | — |
-| procedure environment | Partial | A procedure line inside an algorithm, not a separate environment |
-| function environment | Partial | A function line inside an algorithm |
-| Input and output | Full | — |
-| Caption | Full | — |
-| Line numbers | Full | — |
-| Line labels | Full | — |
-| Comments | Full | — |
-| Conditionals | Partial | Written by indentation, without keyword typography |
-| Switch | Partial | Written by indentation |
-| Loops | Partial | Written by indentation |
-| End keywords | Missing | — |
-| boxed, ruled and plain layouts | Missing | — |
-| List of algorithms | Missing | — |
-| Keyword languages | Missing | — |
-| Custom keywords | Missing | — |
-| Math in algorithms | Partial | Step text has limited math support |
+| algorithm environment | Full | Algorithm float |
+| procedure environment | Full | Standalone Procedure 1 |
+| function environment | Full | Standalone Function 1 |
+| Input and output | Full | Input line |
+| Caption | Full | Algorithm caption |
+| Line numbers | Full | Line numbers |
+| Line labels | Full | Reference to Algorithm 1, line 1 |
+| Comments | Partial | The comment prints literally as // keep the item |
+| Conditionals | Partial | if and else with bold keywords |
+| Switch | Partial | switch, case and endswitch are indented text |
+| Loops | Partial | for and endfor |
+| End keywords | Partial | endif and endfor |
+| boxed, ruled and plain layouts | Partial | Ruled layout; boxed and plain were not on the recount page |
+| List of algorithms | Partial | List of algorithms |
+| Keyword languages | Partial | English keywords |
+| Custom keywords | Partial | Custom loop and halt are bold on the algorithm probe |
+| Math in algorithms | Partial | Step text can include a comparison |
 
 ## siunitx
 
-Manual: siunitx 3.6.8 manual, sections 3 and 4. Counted 17, full 3, partial 5, missing 9, not applicable 0. Coverage 47%, completeness 32%.
+Manual: siunitx 3.6.8 manual, sections 3 and 4. Counted 17, full 3, partial 14, missing 0, not applicable 0. Coverage 100%, completeness 59%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Number parsing | Partial | Measurements parse decimals and exponents |
-| Lists, products and ranges | Missing | — |
-| Angles | Missing | — |
-| Durations | Partial | Conversion supports min and h |
-| Units | Partial | A set of SI units and prefixes |
-| Unit macros and abbreviations | Missing | — |
-| New units and macros | Missing | — |
-| Quantities | Full | @measure |
-| Single uncertainty | Full | — |
-| Multiple uncertainties | Full | — |
-| Asymmetric uncertainty | Missing | — |
-| Uncertainty descriptors | Missing | — |
-| Complex numbers | Missing | — |
-| Numeric table columns | Partial | Decimal columns align automatically; there is no S column specification |
-| Numbers and units in one column | Partial | Scientific cells can align |
-| Localization | Missing | — |
-| Printing options | Missing | — |
+| Number parsing | Partial | Decimals and scientific notation 1.2e3 |
+| Lists, products and ranges | Partial | List 1.2 V, 1.4 V, 1.5 V and range 10 to 20 mA |
+| Angles | Partial | 12.5 degrees |
+| Durations | Partial | 90 min |
+| Units | Partial | SI units and the unit product kg m/s |
+| Unit macros and abbreviations | Partial | @unit kg prints kg and @unit \metre prints m |
+| New units and macros | Partial | Declared unit thou |
+| Quantities | Full | Measured quantities |
+| Single uncertainty | Full | 12.340 +/- 0.015 V |
+| Multiple uncertainties | Full | 1.2(3)(4) V |
+| Asymmetric uncertainty | Partial | 1.25 +0.02 -0.01 V |
+| Uncertainty descriptors | Partial | 4.2 V (rms) |
+| Complex numbers | Partial | (3 + 4i) ohm |
+| Numeric table columns | Partial | Decimal columns |
+| Numbers and units in one column | Partial | S column rounds 12 to 12.0 |
+| Localization | Partial | German decimal 12,5 V and a centred unit dot |
+| Printing options | Partial | Conversion 1 thou = 0.0254 mm |
 
 ## mhchem
 
-Manual: mhchem 4.10 manual, user sections. Counted 16, full 7, partial 3, missing 6, not applicable 1. Coverage 62%, completeness 53%.
+Manual: mhchem 4.10 manual, user sections. Counted 16, full 6, partial 10, missing 0, not applicable 1. Coverage 100%, completeness 69%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Chemical equations | Full | — |
-| Formulae | Full | — |
-| Charges | Full | — |
-| Oxidation states | Missing | — |
-| Stoichiometric numbers | Partial | Integer coefficients |
-| Isotopes | Full | — |
-| Parentheses and brackets | Partial | Parentheses can nest |
-| States of aggregation | Full | — |
-| Radical dots | Missing | — |
-| Variable subscripts | Missing | — |
-| Greek characters | Missing | — |
-| Addition compounds | Full | — |
-| Bonds | Missing | — |
-| Arrow types | Partial | -> and <-> |
-| Arrow conditions | Full | — |
-| Precipitate and gas symbols | Missing | — |
+| Chemical equations | Full | Reaction equations |
+| Formulae | Full | Formulae |
+| Charges | Full | Ionic charges |
+| Oxidation states | Partial | Fe III |
+| Stoichiometric numbers | Partial | Fractional coefficient 1/2 |
+| Isotopes | Full | Mass number 14 on carbon |
+| Parentheses and brackets | Partial | Square brackets in the copper complex |
+| States of aggregation | Full | States (aq) and (s) |
+| Radical dots | Partial | Radical products |
+| Variable subscripts | Partial | Variable subscript n |
+| Greek characters | Partial | Alpha letter |
+| Addition compounds | Partial | Hydrate with five waters |
+| Bonds | Partial | Single bond in ethane |
+| Arrow types | Partial | Forward, reverse and equilibrium arrows |
+| Arrow conditions | Full | Arrow conditions cathode and water |
+| Precipitate and gas symbols | Partial | Precipitate and gas arrows |
 | Balance check | N/A | The mhchem manual specifies typesetting, not balance; this system separately checks atoms and charge |
 
 ## geometry
 
-Manual: geometry 6.3a manual, sections 4–6. Counted 15, full 4, partial 5, missing 6, not applicable 1. Coverage 60%, completeness 43%.
+Manual: geometry 6.3a manual, sections 4–6. Counted 15, full 3, partial 9, missing 3, not applicable 1. Coverage 80%, completeness 50%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Paper size | Partial | Several paper names and absolute sizes |
-| Custom paper size | Full | — |
-| Landscape | Full | — |
-| Four margins | Partial | The stylesheet can set margins; the body @page form uses one margin |
-| Uniform margin | Full | — |
-| Body width and height | Partial | Derived from paper and margins |
-| Scale | Missing | — |
-| Twoside | Partial | The gutter swaps on odd and even pages |
-| Binding offset | Full | gutter |
-| Include head and foot | Missing | — |
-| Include margin notes | Missing | — |
-| Centering | Missing | — |
-| Mid-document geometry change | Missing | — |
-| Show frame | Missing | — |
-| Auto-completion of omitted dimensions | Partial | Unspecified targets use a default margin |
+| Paper size | Partial | A4 landscape page |
+| Custom paper size | Full | Custom page size |
+| Landscape | Full | Landscape A4 |
+| Four margins | Partial | Left margin 20 mm; the other three margins are set in the stylesheet |
+| Uniform margin | Full | Uniform margin |
+| Body width and height | Partial | Body starts at the left margin |
+| Scale | Missing | No scale key |
+| Twoside | Partial | Twoside gutter |
+| Binding offset | Partial | Gutter key is accepted; odd and even pages were not remeasured |
+| Include head and foot | Partial | includehead moves the title from y=50 to y=70 |
+| Include margin notes | Missing | No margin-note inclusion key |
+| Centering | Missing | No centering key |
+| Mid-document geometry change | Partial | A manuscript may declare a second page size; the recount page did not show the change |
+| Show frame | Partial | Red frame from x=57 to x=757 |
+| Auto-completion of omitted dimensions | Partial | Omitted sizes use the default margin |
 | Columns | N/A | The geometry manual does not define columns; the page command separately supports 1 to 4 columns |
 
 ## xcolor
 
-Manual: xcolor 3.02 manual, section 2 user interface. Counted 13, full 1, partial 2, missing 10, not applicable 0. Coverage 23%, completeness 15%.
+Manual: xcolor 3.02 manual, section 2 user interface. Counted 13, full 1, partial 6, missing 6, not applicable 0. Coverage 54%, completeness 31%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Colour models | Partial | RGB, hex and named colours |
-| Predefined colours | Partial | A set of CSS names |
-| Colour definitions | Missing | — |
-| Text colour | Full | — |
-| Coloured boxes | Missing | — |
-| Colour in math | Missing | — |
-| Mix expressions | Missing | — |
-| Tints, shades and complements | Missing | — |
-| Colour series | Missing | — |
-| Blending and masking | Missing | — |
-| Row colours | Missing | — |
-| Drawing colours | Missing | — |
-| Page colour | Missing | — |
+| Colour models | Partial | Hex and named colours |
+| Predefined colours | Partial | Named red and yellow |
+| Colour definitions | Partial | A named colour paints the heading |
+| Text colour | Full | Coloured text |
+| Coloured boxes | Partial | Yellow paragraph band |
+| Colour in math | Missing | No math colour |
+| Mix expressions | Missing | No mix expressions |
+| Tints, shades and complements | Missing | No tints or shades |
+| Colour series | Missing | No colour series |
+| Blending and masking | Missing | No blending |
+| Row colours | Partial | Blue table cell Shared |
+| Drawing colours | Missing | Drawing strokes stay the package default |
+| Page colour | Partial | Beige page colour |
 
 ## babel
 
-Manual: babel 26.17 user guide, sections 1–5. Counted 11, full 2, partial 4, missing 5, not applicable 1. Coverage 55%, completeness 36%.
+Manual: babel 26.17 user guide, sections 1–5. Counted 11, full 1, partial 9, missing 1, not applicable 1. Coverage 91%, completeness 50%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Monolingual document | Partial | Default English, or @article zh-CN |
-| Multilingual document | Missing | — |
-| Supported languages | Partial | English and Simplified Chinese labels |
-| Language selectors | Missing | — |
-| Caption localization | Full | — |
-| Hyphenation | Partial | US English patterns |
-| Shorthands | Missing | — |
-| Dates | Missing | — |
-| Fonts and Unicode | Full | — |
-| Complex scripts | Partial | Shaping and bidi are implemented; babel language switching is not |
-| BCP 47 tags | Missing | — |
+| Monolingual document | Partial | Default English, or a locale tag |
+| Multilingual document | Partial | @locale de keeps a French paragraph |
+| Supported languages | Partial | English, Chinese, German and French text |
+| Language selectors | Partial | @locale and a paragraph lang attribute |
+| Caption localization | Partial | Satz and Théorème headings; the reference word stays Claim |
+| Hyphenation | Partial | US English hyphenation patterns |
+| Shorthands | Missing | aujourd'hui stays unchanged |
+| Dates | Partial | Stylesheet lang de prints 3. April 2026; @locale de leaves April 3, 2026 |
+| Fonts and Unicode | Full | Unicode text |
+| Complex scripts | Partial | Shaping remains available; language switching does not select a script font |
+| BCP 47 tags | Partial | @locale de is accepted; @article de is rejected |
 | ini customization | N/A | babel internal language data |
 
 ## microtype
 
-Manual: microtype 3.2d manual, sections 3–8. Counted 8, full 0, partial 2, missing 6, not applicable 2. Coverage 25%, completeness 12%.
+Manual: microtype 3.2d manual, sections 3–8. Counted 8, full 0, partial 4, missing 4, not applicable 2. Coverage 50%, completeness 25%.
 
 | Manual feature | Status | Note |
 |---|---|---|
-| Character protrusion | Partial | CJK hanging and partial optical margins |
-| Font expansion | Missing | — |
-| Tracking | Missing | — |
-| Additional kerning | Missing | — |
-| Interword spacing | Partial | Justification adjusts word spacing and CJK-Latin gaps |
+| Character protrusion | Partial | Protrusion key is accepted; the measured Efficient width stays 42 pt |
+| Font expansion | Missing | Expansion key leaves the measured width unchanged |
+| Tracking | Partial | Paragraph letter-spacing 0.08em widens Efficient from 41.99 to 49.67 |
+| Additional kerning | Missing | Extra kerning leaves the measured width unchanged |
+| Interword spacing | Partial | Justification adjusts word spacing |
 | Character inheritance | N/A | microtype configuration mechanism |
-| Font selection | Missing | — |
-| Disabling ligatures | Missing | — |
-| Letterspacing commands | Missing | — |
+| Font selection | Missing | No font-selection key |
+| Disabling ligatures | Missing | Disabling ligatures leaves office at 27.98 |
+| Letterspacing commands | Partial | Paragraph letter-spacing; document-level letter-spacing does not change the width |
 | Configuration files | N/A | microtype configuration files |
 
 ## Coverage and completeness answer different questions
 
-Coverage asks whether the manual capability has any usable path. Completeness asks whether that path matches the manual. graphicx, for example, gains coverage from crop, rotation and proportional scaling, while height, arbitrary angles and vector formats remain missing, so completeness stays lower.
+Coverage asks whether the manual capability has any usable path. Completeness asks whether that path matches the manual. graphicx, for example, gains coverage from crop, a 25-degree rotation and an SVG mark, while the rotation origin and the package totalheight option still do not change the exported figure, so completeness stays lower.
 
 The tables do not treat a LaTeX macro name as a TyPiSet command. A match is a typesetting task the author can complete.
