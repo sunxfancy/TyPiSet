@@ -46,6 +46,7 @@
   from #samples: Time -> Amplitude
   expression: y^2
   mark: circle
+  axis: box
   legend: squared
 
 @plot #pts Sidecar file rows
@@ -170,6 +171,7 @@
   xlabel: x
   ylabel: y
   legend: field
+  annotate 1,0.4: flow
 
 @plot #stack Stacked series
   stacked
@@ -249,6 +251,7 @@
   3d
   x: -2..2
   y: -2..2
+  z: 0..8
   xlabel: x
   ylabel: y
   zlabel: z
@@ -270,6 +273,7 @@
   log10(x)
   xlabel: frequency
   ylabel: gain
+  axis: box
   legend: response
 
 @plot #err Error bars and fit
@@ -347,6 +351,15 @@
   B: 4
   C: 3
 
+@bars #chartNavy Navy chart bars
+  color: navy
+  xlabel: batch
+  ylabel: ms
+  legend: navy
+  A: 3
+  B: 2
+  C: 4
+
 @scatter #scatter Scatter marks
   xlabel: index
   ylabel: value
@@ -363,6 +376,7 @@
   ylabel: amplitude
   legend: track
   style: report
+  axis: box
 
 @smooth #chartSmooth Smooth track
   from #samples: Time -> Amplitude
@@ -437,3 +451,20 @@
   0 1
   1 10
   2 100
+
+@scatter #chartCompare Dual-series scatter
+  from #samples: Time -> Amplitude, Current
+  xlabel: time
+  ylabel: value
+  legend: amplitude, current
+  mark: circle
+
+@scatter #chartLogX Log-x scatter
+  scale: log-x
+  xlabel: decade
+  ylabel: gain
+  legend: log x
+  mark: circle
+  1 1
+  10 2
+  100 3

@@ -415,7 +415,8 @@ function extendedChart(kind, input, n) {
       push(draw, ['grid', 64, pos, 368, pos]);
       push(draw, ['text', 29, pos, 54, label]);
     }
-    push(draw, ['line', 64, 16, 64, 158], ['line', 64, 158, 368, 158]);
+    push(draw, ['line', 64, 16, 64, 158]);
+    push(draw, ['line', 64, 158, 368, 158]);
     if (meta.xlabel) push(draw, ['text', 216, height - 8, 80, meta.xlabel]);
     if (meta.ylabel) push(draw, ['text', 18, 14, 70, meta.ylabel]);
     for (const [x, y, u, v] of vecs) {
@@ -429,10 +430,12 @@ function extendedChart(kind, input, n) {
   } else if (kind === 'scatter') {
     const xs = labels.map(token => parseNumber(String(token)));
     const ys = series[0];
+    const compare = series.length === 2 ? series[1] : null;
+    const xnums = xs.every(v => Number.isFinite(v)) ? xs : labels.map((_, i) => i);
     const horizontal = meta.scale === 'log-x' || meta.scale === 'log-log' ? logAxis : numericAxis;
     const vertical = meta.scale === 'log-y' || meta.scale === 'log-log' ? logAxis : numericAxis;
-    const xAx = horizontal(xs, 64, 368);
-    const yAx = vertical(ys, 158, 16);
+    const xAx = horizontal(xnums, 64, 368);
+    const yAx = vertical(compare ? ys.concat(compare) : ys, 158, 16);
     for (const [pos, label] of xAx.ticks) {
       push(draw, ['grid', pos, 16, pos, 158]);
       push(draw, ['text', pos, 174, 48, label]);
@@ -442,15 +445,17 @@ function extendedChart(kind, input, n) {
       push(draw, ['grid', 64, pos, 368, pos]);
       push(draw, ['text', 36, pos, 48, label]);
     }
-    push(draw, ['line', 64, 16, 64, 158], ['line', 64, 158, 368, 158]);
+    push(draw, ['line', 64, 16, 64, 158]);
+    push(draw, ['line', 64, 158, 368, 158]);
     if (meta.xlabel) push(draw, ['text', 216, height - 8, 80, meta.xlabel]);
     if (meta.ylabel) push(draw, ['text', logYAxis ? 20 : 18, logYAxis ? 78 : 14, 56, meta.ylabel]);
-    ys.forEach((v, i) => markAt(draw, xAx.project(xs[i]), yAx.project(v), meta.mark));
-    if (meta.fit) {
-      const xmin = Math.min(...xs), xmax = Math.max(...xs);
+    ys.forEach((v, i) => markAt(draw, xAx.project(xnums[i]), yAx.project(v), meta.mark));
+    if (compare) compare.forEach((v, i) => markAt(draw, xAx.project(xnums[i]), yAx.project(v), 'square'));
+    if (meta.fit && !compare) {
+      const xmin = Math.min(...xnums), xmax = Math.max(...xnums);
       const npts = xs.length;
-      const sx = xs.reduce((s, x) => s + x, 0), sy = ys.reduce((s, y) => s + y, 0);
-      const sxx = xs.reduce((s, x) => s + x * x, 0), sxy = xs.reduce((s, x, i) => s + x * ys[i], 0);
+      const sx = xnums.reduce((s, x) => s + x, 0), sy = ys.reduce((s, y) => s + y, 0);
+      const sxx = xnums.reduce((s, x) => s + x * x, 0), sxy = xnums.reduce((s, x, i) => s + x * ys[i], 0);
       const den = npts * sxx - sx * sx;
       if (!den) throw Error('Regression needs varying x');
       const slope = (npts * sxy - sx * sy) / den, intercept = (sy - slope * sx) / npts;
