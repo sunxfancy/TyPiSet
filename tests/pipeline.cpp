@@ -123,6 +123,11 @@ TEST_CASE("native equation metrics, vector output and QuickJS API") {
  markdown + display("x",{label:"tag"})
  )JS");
     CHECK(both.blocks.front().text == "Eq (1) and 1.");
+    auto tagged = compile(R"(Sub \ref{parta} and \eqref{parta}.
+
+$$u=1 \tag{13a} \label{parta}$$
+)").blocks.front().text;
+    CHECK(tagged == "Sub 13a and (13a).");
     CHECK(d.blocks.back().formulas.at(0).number == 1);
     CHECK(encode(decode(encode(d))) == encode(d));
     CHECK(rejects([] { compile("See \\eqref{missing}"); }));

@@ -10,7 +10,7 @@
 namespace typiset {
 namespace {
 struct Equation {
-    int number;
+    std::string number;
     Block* block;
 };
 
@@ -104,8 +104,8 @@ std::string apply_tag(std::string tex, const EquationTag& tag) {
 
 void prepare_math(Document& doc) {
     Labels labels;
-    auto register_label = [&](const std::string& name, int number, Block& block) {
-        if (!labels.emplace(name, Equation{number, &block}).second) {
+    auto register_label = [&](const std::string& name, std::string number, Block& block) {
+        if (!labels.emplace(name, Equation{std::move(number), &block}).second) {
             throw std::runtime_error("duplicate equation label: " + name);
         }
     };
@@ -139,14 +139,15 @@ void prepare_math(Document& doc) {
             }
             int number = std::stoi(s.substr(0, first));
             equation_number = std::max(equation_number, number);
-            if (!b.component.anchor.empty()) {
-                register_label(b.component.anchor, number, b);
-            }
             if (second > first + 1) {
                 append(s.substr(first + 1, second - first - 1), true);
             }
             auto right = s.substr(second + 1);
             const auto tag = take_equation_tag(right);
+            if (!b.component.anchor.empty()) {
+                register_label(b.component.anchor,
+                               tag.present ? tag.text : std::to_string(number), b);
+            }
             append(apply_tag(right, tag), true, tag.present ? 0 : number);
             s.assign(b.formulas.size(), '\x01');
             continue;
@@ -156,17 +157,17 @@ void prepare_math(Document& doc) {
                 throw std::runtime_error("empty display");
             }
             auto tex = s.substr(2, s.size() - 4);
+            const auto tag = take_equation_tag(tex);
             int number = 0;
             if (auto p = equation_command(tex, "label"); p != std::string::npos) {
                 const auto [name, end] = equation_argument(tex, p + 6);
                 number = ++equation_number;
-                register_label(name, number, b);
+                register_label(name, tag.present ? tag.text : std::to_string(number), b);
                 tex.erase(p, end - p + 1);
                 if (equation_command(tex, "label") != std::string::npos) {
                     throw std::runtime_error("multiple equation labels");
                 }
             }
-            const auto tag = take_equation_tag(tex);
             append(apply_tag(tex, tag), true, tag.present ? 0 : number);
             s = "\x01";
             continue;
@@ -279,7 +280,7 @@ void prepare_math(Document& doc) {
                 }
                 out += '\x04' + anchor + '\x05';
             }
-            const auto number = std::to_string(eq.number);
+            const auto& number = eq.number;
             out += eqref ? "(" + number + ")" : number;
             if (!linked) {
                 out += '\x06';
