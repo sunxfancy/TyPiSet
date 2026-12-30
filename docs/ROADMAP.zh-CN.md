@@ -2,7 +2,7 @@
 
 [English](ROADMAP.md) · [工程样例](../examples/engineering.md) · [Markdown](MARKDOWN.zh-CN.md) · [文档格式规范](FORMAT.zh-CN.md)
 
-包名链接指向 CTAN。优先级按论文写作中的复用价值和实现依赖安排，不代表下载量排名。数学公式延续已支持的 TeX 语法，其余能力采用 TyPiSet 的 DSL 和 Sass。规划中的模块名可调整。各包用户手册中的常用功能、已交付能力和对应文法见 [LaTeX 功能对照](LATEX_MAP.zh-CN.md)。
+包名链接指向 CTAN。优先级按论文写作中的复用价值和实现依赖安排，不代表下载量排名。数学公式延续已支持的 TeX 语法，其余能力采用 TyPiSet 的 DSL 和 Sass。规划中的模块名可调整。各包用户手册的逐项覆盖率和完善度见 [LaTeX 包覆盖与完善程度](LATEX_MAP.zh-CN.md)。
 
 [第六阶段多语种样例](../examples/scripts.md)
 

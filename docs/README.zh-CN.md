@@ -13,6 +13,6 @@
 | [中间结构](IR.zh-CN.md) | 编译期 `DocumentIR` 快照 |
 | [翻页](PAGING.zh-CN.md) | 快速打开与随机翻页 |
 | [路线图](ROADMAP.zh-CN.md) | 逐包工作项 |
-| [LaTeX 功能对照](LATEX_MAP.zh-CN.md) | 手册功能、本系统文法和暂缓项 |
+| [LaTeX 包覆盖与完善程度](LATEX_MAP.zh-CN.md) | 按用户手册逐项统计的覆盖率和完善度 |
 | [编码](CODING.zh-CN.md) | C++ 工具约定 |
 | [构建](../cmake/README.zh-CN.md) | CMake 模块 |

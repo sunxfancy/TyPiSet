@@ -2,7 +2,7 @@
 
 [中文版](ROADMAP.zh-CN.md) · [Examples](../examples/engineering.md) · [Markdown](MARKDOWN.md) · [Document format](FORMAT.md)
 
-The reference links lead to CTAN. The order reflects reuse in papers and implementation dependencies, not a download ranking. Preserve TeX math syntax within the supported subset. Other features use TyPiSet DSLs and Sass. Names in planned rows are proposals. Common manual features, delivered coverage and the matching grammar are in the [LaTeX feature map](LATEX_MAP.md).
+The reference links lead to CTAN. The order reflects reuse in papers and implementation dependencies, not a download ranking. Preserve TeX math syntax within the supported subset. Other features use TyPiSet DSLs and Sass. Names in planned rows are proposals. Item-by-item coverage and completeness against each user manual are in [LaTeX package coverage and completeness](LATEX_MAP.md).
 
 [Phase 6 multilingual sample](../examples/scripts.md)
 

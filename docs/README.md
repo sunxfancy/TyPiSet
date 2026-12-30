@@ -13,6 +13,6 @@ Start with the authoring language, then the binary contract.
 | [IR](IR.md) | Build-time `DocumentIR` snapshot |
 | [Paging](PAGING.md) | Fast opening and random page access |
 | [Roadmap](ROADMAP.md) | Package work items |
-| [LaTeX feature map](LATEX_MAP.md) | Manual features, TyPiSet grammar and deferred items |
+| [LaTeX package coverage](LATEX_MAP.md) | Item-by-item coverage and completeness against each user manual |
 | [Coding](CODING.md) | C++ tooling |
 | [Build](../cmake/README.md) | CMake modules |
