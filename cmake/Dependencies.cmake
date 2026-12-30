@@ -5,15 +5,11 @@ include(FetchContent)
 FetchContent_Declare(harfbuzz EXCLUDE_FROM_ALL
   URL https://codeload.github.com/harfbuzz/harfbuzz/zip/refs/tags/10.4.0
   URL_HASH SHA256=1af1d03abfef15e556ba7bee2ef3b62643387836affffb66f458ce74dcbeba04)
-if(NOT TYPISET_READER_ONLY)
-  set(HB_BUILD_SUBSET ON CACHE BOOL "" FORCE)
-else()
-  set(HB_BUILD_SUBSET OFF CACHE BOOL "" FORCE)
-endif()
+set(HB_BUILD_SUBSET ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(harfbuzz)
 # The core amalgamation already contains these translation units. A linker
 # extracts both copies when the static subset archive is searched first.
-if(NOT BUILD_SHARED_LIBS AND NOT TYPISET_READER_ONLY)
+if(NOT BUILD_SHARED_LIBS)
   get_target_property(hb_subset_src harfbuzz-subset SOURCES)
   list(FILTER hb_subset_src EXCLUDE REGEX "(hb-static|hb-number|hb-ot-cff[12]-table)[.]cc$")
   set_property(TARGET harfbuzz-subset PROPERTY SOURCES "${hb_subset_src}")

@@ -1,5 +1,7 @@
 #pragma once
 #include "utf8.hpp"
+#include <hb-subset.h>
+#include <memory>
 #include <algorithm>
 #include <iomanip>
 #include <locale>
@@ -124,6 +126,52 @@ inline std::string stream(const std::string& data, bool ttf = false) {
            "\nendstream";
 }
 
+// Shaped display lists already identify every glyph. Retaining IDs keeps
+// CIDToGIDMap valid while HarfBuzz closes over composite components.
+inline std::string page_subset(const FontResource& font, const Coverage& coverage) {
+    if (font.data.size() < 256 * 1024 || coverage.nominal || coverage.shaped.empty() ||
+        coverage.shaped.size() * 2 >= font.glyphs.size()) {
+        return {};
+    }
+    using Blob = std::unique_ptr<hb_blob_t, decltype(&hb_blob_destroy)>;
+    using Face = std::unique_ptr<hb_face_t, decltype(&hb_face_destroy)>;
+    using Input = std::unique_ptr<hb_subset_input_t, decltype(&hb_subset_input_destroy)>;
+    Blob data(hb_blob_create(font.data.data(),
+                             static_cast<unsigned>(font.data.size()),
+                             HB_MEMORY_MODE_READONLY,
+                             nullptr,
+                             nullptr),
+              hb_blob_destroy);
+    Face face(hb_face_create(data.get(), 0), hb_face_destroy);
+    Input input(hb_subset_input_create_or_fail(), hb_subset_input_destroy);
+    if (!input) {
+        return {};
+    }
+    hb_subset_input_set_flags(input.get(), HB_SUBSET_FLAGS_RETAIN_GIDS);
+    auto* glyphs = hb_subset_input_glyph_set(input.get());
+    for (const auto& item : coverage.shaped) {
+        const auto gid = std::get<0>(item.first);
+        if (gid >= hb_face_get_glyph_count(face.get())) {
+            return {};
+        }
+        hb_set_add(glyphs, gid);
+    }
+    if (!hb_set_allocation_successful(glyphs)) {
+        return {};
+    }
+    Face subset(hb_subset_or_fail(face.get(), input.get()), hb_face_destroy);
+    if (!subset) {
+        return {};
+    }
+    Blob output(hb_face_reference_blob(subset.get()), hb_blob_destroy);
+    unsigned size = 0;
+    const char* bytes = hb_blob_get_data(output.get(), &size);
+    if (!bytes || !size || size >= font.data.size()) {
+        return {};
+    }
+    return {bytes, size};
+}
+
 inline std::string embed(std::vector<std::string>& objects,
                          const FontResource& font,
                          size_t index,
@@ -185,7 +233,8 @@ inline std::string embed(std::vector<std::string>& objects,
         return to_string(objects.size()) + " 0 R";
     };
     const auto descriptor_metrics = metrics(font.data);
-    const auto file = add(stream(font.data, true));
+    const auto subset = page_subset(font, coverage);
+    const auto file = add(stream(subset.empty() ? font.data : subset, true));
     const auto descriptor =
         add("<< /Type /FontDescriptor /FontName /" + name + " /Flags 4 /ItalicAngle 0 /StemV 80" +
             descriptor_metrics + " /FontFile2 " + file + " >>");

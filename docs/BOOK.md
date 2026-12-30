@@ -101,3 +101,5 @@ Run `python tests/retained_fonts.py COMPILER NAVIGATION FONT` with PyMuPDF, the 
 | Windows | Source Han Sans CN | 75592 | 9536 |
 | WSL Linux | Noto Serif SC | 60864 | 8080 |
 | WSL Linux | Source Han Sans CN | 75536 | 9056 |
+
+The standalone reader also links the HarfBuzz subset library. When a PDF uses only shaped glyphs from a large embedded font (at least 256 KiB) and its shaped entries cover less than half the nominal glyph count, the exporter tries a smaller font with stable glyph IDs. It keeps the original bundle on failure or if no space is saved. The 32-page test compares text and pixels against full export. On Windows the Noto Serif SC first page shrank from 1,672,524 to 114,599 bytes. TYPS storage is unchanged.

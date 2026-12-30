@@ -101,3 +101,5 @@ Windows、MSVC Release、独立阅读器、PyMuPDF。样本采用重复的英文
 | Windows | Source Han Sans CN | 75592 | 9536 |
 | WSL Linux | Noto Serif SC | 60864 | 8080 |
 | WSL Linux | Source Han Sans CN | 75536 | 9056 |
+
+独立阅读器也会链接 HarfBuzz 字体子集库。对于至少 256 KiB 且仅使用塑形字形的嵌入字体，当 PDF 中的塑形条目数小于原标称字形数的一半时，导出器会尝试裁剪字体并保留字形编号。裁剪失败或未减小体积时使用原字体。32 页测试逐页与完整导出比对文字和像素。在 Windows 上，Noto Serif SC 样本的首页由 1,672,524 字节缩小至 114,599 字节。TYPS 存储格式不变。

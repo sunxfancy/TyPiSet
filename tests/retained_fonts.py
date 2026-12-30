@@ -22,6 +22,11 @@ def main():
         (root / "book.md").write_text(source, encoding="utf8")
         subprocess.run([args.compiler.resolve(), "build", "book.md", "book.typs",
                         "--font", args.font.resolve()], cwd=root, check=True)
+        subprocess.run([args.compiler.resolve(), "export", "book.typs", "full.pdf",
+                        "--target", "240x360", "--format", "pdf"], cwd=root, check=True)
+        with fitz.open(root / "full.pdf") as full:
+            reference = [(full[i].get_text(), full[i].get_pixmap().digest) for i in range(32)]
+            font_size = sum(len(full.extract_font(f[0])[3]) for f in full[0].get_fonts())
         expected = {}
         for mode in ("editable", "shared"):
             subprocess.run([args.navigation.resolve(), "book.typs", "0", mode],
@@ -33,8 +38,15 @@ def main():
                 with fitz.open(stream=data, filetype="pdf") as doc:
                     if len(doc) != 1 or not any(c in chars for c in doc[0].get_text()):
                         raise ValueError(f"Missing Chinese text on page {i+1}")
+                    if (doc[0].get_text(), doc[0].get_pixmap().digest) != reference[i]:
+                        raise ValueError(f"Full and indexed layout differ on page {i+1}")
+                    embedded = sum(len(doc.extract_font(f[0])[3]) for f in doc[0].get_fonts())
+                    if not embedded or (font_size >= 256 * 1024 and embedded >= font_size):
+                        raise ValueError(f"Unexpected page font size on page {i+1}")
                 if expected.setdefault(i, data) != data:
                     raise ValueError(f"Different PDFs on page {i+1}")
+        sizes = [len(data) for data in expected.values()]
+        print(f"{font_size=} first_pdf={sizes[0]} largest_pdf={max(sizes)}")
 
 
 if __name__ == "__main__":

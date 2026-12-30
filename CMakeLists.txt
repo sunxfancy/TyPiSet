@@ -30,7 +30,7 @@ add_library(typiset_engine STATIC
   src/typeset.cpp
 )
 target_include_directories(typiset_engine PUBLIC include)
-target_link_libraries(typiset_engine PRIVATE harfbuzz typiset_bidi libzstd_static)
+target_link_libraries(typiset_engine PRIVATE harfbuzz harfbuzz-subset typiset_bidi libzstd_static)
 
 add_executable(typiset_navigation EXCLUDE_FROM_ALL tests/navigation.cpp)
 target_link_libraries(typiset_navigation PRIVATE typiset_engine)
