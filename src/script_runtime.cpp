@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <quickjs.h>
 #include <set>
@@ -23,6 +25,46 @@ namespace typiset {
 struct ModuleHost {
     const std::vector<PackageSource>* packages;
 };
+
+static thread_local std::filesystem::path manuscript_root;
+
+void set_manuscript_root(const std::filesystem::path& root) {
+    manuscript_root = root;
+}
+
+static JSValue js_read_manuscript(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+    if (argc != 1 || !JS_IsString(argv[0])) {
+        return JS_ThrowTypeError(ctx, "expected a relative listing path");
+    }
+    const char* raw = JS_ToCString(ctx, argv[0]);
+    if (!raw) {
+        return JS_EXCEPTION;
+    }
+    std::string name(raw);
+    JS_FreeCString(ctx, raw);
+    if (name.empty() || name.size() > 240 || name.front() == '/' || name.find("..") != name.npos ||
+        name.find(':') != name.npos || name.find('\\') != name.npos) {
+        return JS_ThrowRangeError(ctx, "expected a relative listing path");
+    }
+    if (manuscript_root.empty()) {
+        return JS_ThrowInternalError(ctx, "Listing file input requires a manuscript file reader");
+    }
+    try {
+        namespace fs = std::filesystem;
+        auto base = fs::canonical(manuscript_root);
+        auto path = fs::canonical(base / name);
+        auto relative = path.lexically_relative(base);
+        if (relative.empty() || *relative.begin() == ".." || !fs::is_regular_file(path) ||
+            fs::file_size(path) > 1024 * 1024) {
+            return JS_ThrowRangeError(ctx, "invalid listing path or size");
+        }
+        std::ifstream in(path, std::ios::binary);
+        std::string text(std::istreambuf_iterator<char>(in), {});
+        return JS_NewStringLen(ctx, text.data(), text.size());
+    } catch (const std::exception& e) {
+        return JS_ThrowInternalError(ctx, "%s", e.what());
+    }
+}
 
 static const char* embedded_source(std::string_view name) {
     for (const auto& module : embedded_scripts) {
@@ -425,6 +467,7 @@ DocumentIR transform(const std::string& input,
     }
     auto global = JS_GetGlobalObject(c);
     JS_SetPropertyStr(c, global, "markdown", JS_NewStringLen(c, input.data(), input.size()));
+    JS_SetPropertyStr(c, global, "typisetRead", JS_NewCFunction(c, js_read_manuscript, "typisetRead", 1));
     JS_FreeValue(c, global);
     ModuleHost host{&packages};
     JS_SetContextOpaque(c, &host);

@@ -59,10 +59,10 @@ export default {
           lines.shift();
           if (widths.join(',').length > 97) throw Error('Column specification exceeds 97 characters');
           for (const width of widths) {
-            if (width === '*' || width === 'auto' || /^[lcrpX]$/.test(width)) continue;
+            if (width === '*' || width === 'auto' || /^[lcrpXLCRJAB]$/.test(width) || /^A\[[1-9]\d?\]$/.test(width)) continue;
             const match = /^[1-9]\d{0,3}\*?$/.exec(width);
             if (!match)
-              throw Error('Invalid width "' + width + '". Expected 80, auto, *, 2*, l, c, r, p or X');
+              throw Error('Invalid width "' + width + '". Expected 80, auto, *, 2*, l, c, r, p, X, L, C, R or A[n]');
           }
           continue;
         }
@@ -76,8 +76,8 @@ export default {
         if (/^columns:\s*/.test(lines[0])) {
           if (columns) throw Error('Duplicate column types');
           columns = lines.shift().slice(8).trim().replaceAll(' ', '');
-          if (!/^[lcrpX*]{2,16}$/.test(columns))
-            throw Error('Expected column types from l, c, r, p, X and *');
+          if (!/^[lcrpXLCRJ*]{2,16}$/.test(columns))
+            throw Error('Expected column types from l, c, r, p, X, L, C, R, J and *');
           continue;
         }
         break;
@@ -117,17 +117,18 @@ export default {
       let pendingRule = null;
       const bodyNotes = [];
       for (let [i, line] of lines.entries()) {
-        const cmid = /^(?:---|\\cmidrule)\s*(?:\{?\s*([1-9]\d?)\s*-\s*([1-9]\d?)\s*\}?)?$/.exec(line.trim());
-        const widthRule = /^(?:\\(?:top|mid|bottom)rule|rulewidth)\s*(?:([1-9]\d{0,2}))?$/.exec(line.trim());
+        const cmid = /^(?:---|\\cmidrule)\s*(?:\(([lr]*)\))?\s*(?:\{?\s*([1-9]\d?)\s*-\s*([1-9]\d?)\s*\}?)?$/.exec(line.trim());
+        const widthRule = /^(?:\\(top|mid|bottom)rule|rulewidth)(?:\s*\[?\s*((?:0|[1-9]\d{0,2})(?:\.\d+)?)\s*(?:pt)?\s*\]?)?$/.exec(line.trim());
         if (line.trim() === '---' || cmid || widthRule) {
-          if (out.length < 3 || rule) throw Error('Group rule must separate two data rows');
+          if (out.length < 2 || rule) throw Error('Group rule must separate two data rows');
           rule = true;
-          if (cmid && cmid[1]) {
-            if (Number(cmid[2]) < Number(cmid[1])) throw Error('Invalid partial rule');
-            partial = cmid[1] + '-' + cmid[2];
+          if (cmid && cmid[2]) {
+            if (Number(cmid[3]) < Number(cmid[2])) throw Error('Invalid partial rule');
+            partial = cmid[2] + '-' + cmid[3];
+            if (cmid[1]) partial += '/' + cmid[1];
           }
-          if (widthRule && widthRule[1]) ruleWidth = widthRule[1];
-          pendingRule = {partial, ruleWidth};
+          if (widthRule && widthRule[2]) ruleWidth = String(Math.max(1, Math.round(Number(widthRule[2]) * 40)));
+          pendingRule = {partial, ruleWidth, kind: widthRule?.[1] || ''};
           partial = '';
           ruleWidth = '';
           continue;
@@ -161,7 +162,8 @@ export default {
         }
         joined = cells.map((cell,c) => cell === '>' || (cell === '^' && joined[c]));
         const cooked = cells.map(cell => {
-          const note = /\[\^([A-Za-z][\w.-]{0,31})\]/.exec(cell);
+          const note = /\[\^([A-Za-z][\w.-]{0,31})\]/.exec(cell) ||
+            /\\(?:footnote|tnote)\{([A-Za-z][\w.-]{0,31})\}/.exec(cell);
           if (!note) return cell;
           if (!notes.has(note[1])) throw Error('Undefined table note ' + note[1]);
           if (!bodyNotes.includes(note[1])) bodyNotes.push(note[1]);
@@ -179,9 +181,16 @@ export default {
             tags.push('va' + c + '=' + valign[2]);
           }
           const colour = /^\\color\{#?([0-9A-Fa-f]{6})\}(.*)$/.exec(cooked[c]);
-          if (colour) {
-            cooked[c] = colour[2].trim() || ' ';
-            tags.push('fg' + c + '=' + colour[1].toLowerCase());
+          const named = /^\\color\{(blue|red|black|navy)\}(.*)$/.exec(cooked[c]);
+          const palette = {blue:'1f4e79', red:'9b1c1c', black:'000000', navy:'1f4e79'};
+          if (colour || named) {
+            cooked[c] = ((colour || named)[2] || '').trim() || ' ';
+            tags.push('fg' + c + '=' + (colour ? colour[1].toLowerCase() : palette[named[1]]));
+          }
+          const bg = /^\\cellcolor\{#?([0-9A-Fa-f]{6}|blue|red)\}(.*)$/.exec(cooked[c]);
+          if (bg) {
+            cooked[c] = (bg[2] || '').trim() || cooked[c];
+            tags.push('bg' + c + '=' + (palette[bg[1]] || bg[1].toLowerCase()));
           }
           const delim = /^\\bigdelim\{([1-9]\d?)\}(?:\{(.+)\})?$/.exec(cooked[c]);
           if (delim) {
@@ -189,15 +198,15 @@ export default {
             tags.push('bd' + c + '=' + delim[1]);
             tags.push('mr' + c + '=' + delim[1]);
           }
-          const multi = /^\\multirow(?:\[([tcb])\])?\{([1-9]\d?)\}(?:\{?(\*|[1-9]\d{0,3}(?:pt)?)\}?)\{([^}|]+)\}$/.exec(cooked[c]);
+          const multi = /^\\multirow(?:\[([tcb])\])?\{([1-9]\d?)\}(?:\{(\*|[1-9]\d{0,3}(?:pt)?)\})?(?:\[[^\]]*\])?\{([^}|]+)\}$/.exec(cooked[c]);
           if (multi) {
             cooked[c] = multi[4].trim() || ' ';
             tags.push('mr' + c + '=' + multi[2]);
             if (multi[1]) tags.push('vp' + c + '=' + multi[1]);
             if (multi[3]) tags.push('sw' + c + '=' + multi[3].replace(/pt$/, ''));
           }
-          if (/^\\bigstrut\b/.test(cooked[c])) {
-            cooked[c] = cooked[c].replace(/^\\bigstrut\b\s*/, '') || ' ';
+          if (/^\\bigstrut(?:\[[bjt]\])?\b/.test(cooked[c])) {
+            cooked[c] = cooked[c].replace(/^\\bigstrut(?:\[[bjt]\])?\b\s*/, '') || ' ';
             tags.push('strut');
           }
         }
@@ -207,12 +216,14 @@ export default {
         let track = '';
         if (header) {
           const mapped = (spec ? widths : []).map(item =>
-            item === 'X' || item === 'p' || /^[lcr]$/.test(item) ? '*' : item === 'auto' ? 'auto' : item);
+            item === 'X' || item === 'p' || /^[lcrLCRJA]$/.test(item) || /^A\[[1-9]\d?\]$/.test(item) ? '*' : item === 'auto' ? 'auto' : item);
           track = mapped.join(',');
           const meta = [];
           if (target) meta.push('tw=' + target);
           const types = columns || (spec ? widths.map(w => /^[lcrpX]$/.test(w) ? w : 'l').join('') : '');
-          if (types && /[crpX]/.test(types)) meta.push('ct=' + types.replaceAll('*', 'l').replaceAll('X', 'l').replaceAll('p', 'l'));
+          if (types && /[crpXLCRJ]/.test(types))
+            meta.push('ct=' + types.replaceAll('*', 'l').replaceAll('X', 'l').replaceAll('p', 'l')
+              .replaceAll('L', 'l').replaceAll('C', 'c').replaceAll('R', 'r').replaceAll('J', 'l'));
           if (head) meta.push('ch=' + head.replaceAll('|', '\u200c').replaceAll(',', '\u200c'));
           if (foot) meta.push('ft=' + foot.replaceAll('|', '\u200c'));
           if (lastfoot) meta.push('lf=' + lastfoot.replaceAll('|', '\u200c'));
@@ -254,7 +265,7 @@ export default {
         out[headerIndex] = {...out[headerIndex], continued:continued[1].trim()};
       }
       for (const [index, id] of bodyNotes.entries())
-        out.push(n.text('[' + (index + 1) + '] ' + notes.get(id)));
+        out.push(n.text('Note ' + (index + 1) + '. ' + notes.get(id)));
       return out;
     }
   },

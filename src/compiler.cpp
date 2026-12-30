@@ -162,7 +162,7 @@ void link_reference(Block& block) {
 }
 
 void lower_inline_markers(Block& b) {
-    if (b.text.find_first_of("\x02\x03\x04\x05\x06\x07\x08") == b.text.npos) {
+    if (b.text.find_first_of("\x02\x03\x04\x05\x06\x07\x08\x7f") == b.text.npos) {
         return;
     }
     std::string clean;
@@ -178,6 +178,24 @@ void lower_inline_markers(Block& b) {
         } else if (c == 3 && face) {
             b.appearance.spans.push_back({begin, int(clean.size()), face});
             face = 0;
+        } else if (c == 0x7f && i + 1 < b.text.size()) {
+            const char mark = b.text[++i];
+            if (mark == 'F') {
+                b.appearance.face = 1;
+            } else if ((mark == 'K' || mark == 'E') && !face) {
+                face = 2;
+                begin = int(clean.size());
+            } else if (mark == 'C' && !face) {
+                face = 3;
+                begin = int(clean.size());
+            } else if ((mark == 'k' || mark == 'e' || mark == 'c') && face) {
+                if (int(clean.size()) > begin) {
+                    b.appearance.spans.push_back({begin, int(clean.size()), face});
+                }
+                face = 0;
+            } else {
+                throw std::runtime_error("invalid listing highlight marker");
+            }
         } else if (c == 4 || c == 7) {
             // Target/key markers are independent of inline face changes.
             const auto end = b.text.find(char(c + 1), i + 1);
@@ -232,6 +250,7 @@ Document compile(std::string markdown,
                  const FontPaths& bold_fonts,
                  const FontPaths& italic_fonts,
                  const FontPaths& bold_italic_fonts) {
+    typiset::set_manuscript_root(root);
     return lower_ir(compile_ir(std::move(markdown), script, sheet, packages),
                     root,
                     fonts,

@@ -366,6 +366,7 @@ struct DocumentIR {
     std::vector<Profile> profiles;
 };
 
+void set_manuscript_root(const std::filesystem::path& root);
 DocumentIR compile_ir(std::string markdown,
                       const std::string& script = {},
                       const Stylesheet& styles = {},

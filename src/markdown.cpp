@@ -4,8 +4,11 @@
 #include "hyphen.hpp"
 #include <algorithm>
 #include <charconv>
+#include <cmath>
+#include <cstdlib>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -132,6 +135,80 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
         throw std::runtime_error("invalid caption position");
     }
     meta.captionTop = top;
+    if (auto hash = path.find('#'); hash != std::string::npos) {
+        std::string_view fragment = std::string_view(path).substr(hash + 1);
+        auto take = [&](std::string_view key) {
+            std::string_view rest = fragment;
+            while (!rest.empty()) {
+                auto sep = rest.find(';');
+                auto item = rest.substr(0, sep);
+                rest = sep == rest.npos ? std::string_view{} : rest.substr(sep + 1);
+                if (item.starts_with(key) && item.size() > key.size() && item[key.size()] == '=') {
+                    return item.substr(key.size() + 1);
+                }
+            }
+            return std::string_view{};
+        };
+        auto points = [](std::string_view value) {
+            if (value.ends_with('%')) {
+                return 0;
+            }
+            double n = 0;
+            auto text = std::string(value);
+            if (text.ends_with("pt") || text.ends_with("bp")) {
+                text.resize(text.size() - 2);
+            } else if (text.ends_with("mm")) {
+                n = std::strtod(text.c_str(), nullptr) * 72.0 / 25.4;
+                return std::max(1, int(std::lround(n)));
+            } else if (text.ends_with("cm")) {
+                n = std::strtod(text.c_str(), nullptr) * 72.0 / 2.54;
+                return std::max(1, int(std::lround(n)));
+            } else if (text.ends_with("in")) {
+                n = std::strtod(text.c_str(), nullptr) * 72.0;
+                return std::max(1, int(std::lround(n)));
+            }
+            n = std::strtod(text.c_str(), nullptr);
+            return n > 0 ? std::max(1, int(std::lround(n))) : 0;
+        };
+        if (auto height = take("height"); !height.empty()) {
+            if (height.ends_with('%')) {
+                engine::set_extra(b.appearance, engine::figureHeightPercent,
+                                  std::max(1, std::atoi(std::string(height).c_str())));
+            } else if (int pt = points(height)) {
+                engine::set_extra(b.appearance, engine::figureHeight, pt);
+            }
+        }
+        if (auto total = take("totalheight"); !total.empty()) {
+            if (int pt = points(total)) {
+                engine::set_extra(b.appearance, engine::figureTotalHeight, pt);
+            }
+        }
+        if (auto scale = take("scale"); !scale.empty()) {
+            const int pct = std::max(1, int(std::lround(std::strtod(std::string(scale).c_str(), nullptr) * 100)));
+            engine::set_extra(b.appearance, engine::figureScale, std::min(400, pct));
+        }
+        if (auto widthpt = take("widthpt"); !widthpt.empty()) {
+            if (widthpt.ends_with('%')) {
+                meta.widthPercent = std::max(1, std::atoi(std::string(widthpt).c_str()));
+            } else if (int pt = points(widthpt)) {
+                engine::set_extra(b.appearance, engine::figureWidth, pt);
+            }
+        }
+        if (auto align = take("capalign"); !align.empty()) {
+            const int value = align == "left" ? 1 : align == "center" ? 2 : align == "right" ? 3 : 4;
+            engine::set_extra(b.appearance, engine::captionAlign, value);
+        }
+        if (auto style = take("capstyle"); !style.empty()) {
+            if (style == "plain" || style == "hang") {
+                engine::set_extra(b.appearance, engine::captionAlign, 1);
+            } else if (style == "ruled") {
+                engine::set_extra(b.appearance, engine::captionAlign, 2);
+            }
+        }
+        if (auto margin = take("capmargin"); !margin.empty()) {
+            engine::set_extra(b.appearance, engine::captionMargin, std::max(0, std::atoi(std::string(margin).c_str())));
+        }
+    }
     b.image = read_figure(root, path, remaining);
     auto& src = b.image;
     if (!x && !y && !w && !h) {
