@@ -206,9 +206,13 @@ export default {
         const header = out.length === 1;
         let track = '';
         if (header) {
-          const mapped = (spec ? widths : []).map(item =>
-            item === 'X' || item === 'p' || /^[lcr]$/.test(item) ? '*' : item === 'auto' ? 'auto' : item);
-          track = mapped.join(',');
+          if (spec && widths.length) {
+            track = widths.map(item =>
+              item === 'X' || item === 'p' || /^[lcr]$/.test(item) ? '*' : item === 'auto' ? 'auto' : item)
+              .join(',');
+          } else if (columns) {
+            track = [...columns].map(c => (c === 'N' ? 'auto' : '*')).join(',');
+          }
           const meta = [];
           if (target) meta.push('tw=' + target);
           const types = columns || (spec ? widths.map(w => /^[lcrpXN]$/.test(w) ? w : 'l').join('') : '');
