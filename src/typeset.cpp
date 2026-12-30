@@ -2023,12 +2023,6 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     sync_pages();
     for (size_t n = 0; n < result.pages.size(); ++n) {
         auto& lines = result.pages[n];
-        if (page_color >= 0) {
-            Line fill{0, 0, 0, "", Face::roman};
-            fill.anchor = "pagecolor";
-            fill.color = page_color;
-            lines.insert(lines.begin(), std::move(fill));
-        }
         if (frame) {
             Line box{profile.left_margin(), profile.margin, 0, "", Face::roman};
             box.anchor = "showframe";
@@ -2038,6 +2032,12 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                                 "0.8 0.1 0.1 RG 0.6 w 0 0 " + std::to_string(fw) + " " +
                                     std::to_string(-fh) + " re S"});
             lines.insert(lines.begin(), std::move(box));
+        }
+        if (page_color >= 0) {
+            Line fill{0, 0, 0, "", Face::roman};
+            fill.anchor = "pagecolor";
+            fill.color = page_color;
+            lines.insert(lines.begin(), std::move(fill));
         }
         const int note_width = std::max(margin_notes, 36);
         for (auto& line : lines) {
