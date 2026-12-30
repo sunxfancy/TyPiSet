@@ -1,17 +1,23 @@
-@use "conference" with ($body: 9pt, $inset: 54pt, $title: 18pt, $indent: 9pt);
+@use "conference" with ($body: 9pt, $inset: 54pt, $title: 14pt, $indent: 9pt);
 @include conference.paper;
 reference { typiset-bib-style: acm; typiset-bib-names: full; }
 
 @page reading { @include conference.page(540pt, 720pt, 48pt 54pt 60pt, 1, 11pt); }
 
 h1, h2, h3 { font-weight: bold; }
+h1 { typiset-folio: none; }
 @media (min-width: 540pt) {
   h1 { typiset-running-head: title; }
+  figure, panels { float: top; }
+  table { font-size: 8pt; }
+  figure > heading, panels > heading, table > heading { font-size: 8pt; }
 }
-h2 { font-size: 12pt; }
-h3 { font-size: 10pt; }
-affiliation, keywords { font-style: normal; }
-concepts, publication { font-size: 9pt; }
+h2 { font-size: 10pt; margin-top: 9pt; margin-bottom: 3pt; }
+h3 { font-size: 9pt; margin-top: 7pt; margin-bottom: 2pt; }
+author { font-size: 10pt; }
+affiliation { font-size: 8pt; font-style: normal; }
+keywords { font-style: normal; }
+concepts, publication { font-size: 8pt; }
 label { font-weight: bold; }
 
 @media (max-width: 540pt) {
@@ -21,7 +27,6 @@ label { font-weight: bold; }
   section > p, subsection > p { line-height: 15pt; }
 }
 
-// Compare the same source at equal scale across the full print measure.
 @media (min-width: 595pt) {
   panels { column-span: all; }
 }

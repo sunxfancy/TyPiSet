@@ -39,7 +39,6 @@
 @abstract We present the VIS30K dataset, a collection of 29,689 images that represents 30 years of figures and tables from each track of the IEEE Visualization conference series (Vis, SciVis, InfoVis, VAST). VIS30K's comprehensive coverage of the scientific literature in visualization not only reflects the progress of the field but also enables researchers to study the evolution of the state-of-the-art and to find relevant work based on graphical content. We describe the dataset and our semi-automatic collection process, which couples convolutional neural networks (CNN) with curation. Extracting figures and tables semi-automatically allows us to verify that no images are overlooked or extracted erroneously. To improve quality further, we engaged in a peer-search process for high-quality figures from early IEEE Visualization papers. With the resulting data, we also contribute VISImageNavigator (VIN, visimagenavigator.github.io), a web-based tool that facilitates searching and exploring VIS30K by author names, paper keywords, title and abstract, and years.
 @keywords Visualization, IEEE VIS, InfoVis, SciVis, VAST, dataset, bibliometrics, images, figures, tables
 
-
 ## Introduction {#sec-introduction}
 
 Visualization is a discipline that inherently relies on images and videos to explain and showcase its research. Images are thus an essential component of scientific publications in our field. They facilitate comprehension of complex scientific concepts [@firat2018towards; @strobelt2009document] and enable authors to refer to their proposed visualization solutions, alternatives, and competing approaches or to graphically explain algorithms, techniques, workflows, and study results.
@@ -367,7 +366,7 @@ released through the IEEE dataport at DOI 10.21227/4hy6-vh52. Metadata for our V
 
 We thank Roger Crawfis for his hard copies of early conference proceedings and David H. Laidlaw for conference proceedings CDs. This work was partly supported by NSF OAC-1945347, NIST MSE-10NANB12H181, NSF CNS-1531491, NSF IIS-1302755 and the FFG ICT of the Future program via the ViSciPub project (no. 867378).
 
-## A. Databases
+## A. Databases {#app-databases}
 
 Our dataset collection includes figures and tables in the 2,916 conference and journal
 
@@ -418,7 +417,7 @@ read these papers to learn about the details.
 @figure #wide-fig-app VIN use-case scenario: Paper images containing "brain" or "quantum" in the paper title or abstract. We see significant advances in brain visualization compared to those for exploring quantum data.
   figures/wide-fig-app.png | width=100% | caption=bottom
 
-<b>What visualization applications center around quantum physics?</b> For Emma, a scholar whose goals are related to examine complex structures in quantum physics data, our VIN tool is a resource for research techniques she could adapt or reuse rather than reinventing the wheel. Emma knows that she could query "quantum" from the authors’ keywords or more specific terms in abstract and title that target specific design choices (e.g., showing the data with line or volume rendering) or stylistic decisions (e.g., color space and line styles) (Fig. [#wide-fig-app]).
+<b>What visualization applications center around quantum physics?</b> For Emma, a scholar whose goals are related to examine complex structures in quantum physics data, our VIN tool is a resource for research techniques she could adapt or reuse rather than reinventing the wheel. Emma knows that she could query "quantum" from the authors’ keywords or more specific terms in abstract and title that target specific design choices (e.g., showing the data with line or volume rendering) or stylistic decisions (e.g., color space and line styles) ([#wide-fig-app]).
 
 She is interested in the most frequent visual encodings (e.g., what data attributes are mapped to which marks and channels) and best practices (e.g. the use of transfer functions in volume graphics).
 

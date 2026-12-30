@@ -1,5 +1,7 @@
 # LaTeX 与 TyPiSet 排版对照
 
+逐项进度和得分见 [TRACKING.md](TRACKING.md)。
+
 对照对象是同一篇原文：一边用论文自带的 `acmart` 或 `IEEEtran` 生成 PDF，一边把正文转换成 TyPiSet Markdown，再用现有 ACM / IEEE 样式导出 Letter PDF。下面只记录这次看到的差异，留待统一调整。页边距按第 1 页上非白像素的外接框估算，单位是 point。
 
 ## 页数和几何

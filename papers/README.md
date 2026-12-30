@@ -16,7 +16,7 @@ curl -L -o agentstop.tgz https://arxiv.org/e-print/2605.15206
 curl -L -o vis30k.tgz https://arxiv.org/e-print/2101.01036
 ```
 
-TyPiSet 只收 PNG 和 JPEG，单篇图的解码 RGB 上限是 8 MiB。转换时把 PDF 图栅格化，并在超预算时缩小。因此图的清晰度和浮动位置会和原文不同。差异记录在 [LAYOUT_DIFF.md](LAYOUT_DIFF.md)。
+TyPiSet 只收 PNG 和 JPEG。每张解码图最多 8 MiB RGB，一篇文稿的图合计最多 192 MiB。转换时把 PDF 图栅格化；只有单张图超过 8 MiB 时才缩小。差异记录在 [LAYOUT_DIFF.md](LAYOUT_DIFF.md)，逐项得分在 [TRACKING.md](TRACKING.md)。
 
 在仓库根目录、已编译的 `typiset` 下：
 

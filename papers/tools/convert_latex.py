@@ -20,7 +20,9 @@ Image.MAX_IMAGE_PIXELS = None
 
 ROOT = Path("/tmp/papers")
 OUT = Path("/workspace/papers")
-BUDGET = 7_600_000  # decoded RGB bytes, under the 8 MiB figure budget
+# Each decoded image may use at most 8 MiB of RGB. The document budget is 192 MiB.
+PER_IMAGE = 8_000_000
+BUDGET = 180_000_000
 
 
 def read(path: Path) -> str:
@@ -241,7 +243,7 @@ class Figures:
         if path.suffix.lower() == ".pdf":
             tmp = self.dest / ("_r_" + sanitize_id(path.stem))
             subprocess.run(
-                ["pdftoppm", "-png", "-r", "110", "-f", "1", "-l", "1", str(path), str(tmp)],
+                ["pdftoppm", "-png", "-r", "140", "-f", "1", "-l", "1", str(path), str(tmp)],
                 check=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
@@ -279,9 +281,11 @@ class Figures:
             im.resize((nw, nh), Image.Resampling.LANCZOS).save(path, format="PNG", optimize=True)
 
 
-def limit_image(image: Image.Image, max_side: int = 1400) -> Image.Image:
+def limit_image(image: Image.Image, max_side: int = 1800) -> Image.Image:
     w, h = image.size
     scale = min(1.0, max_side / max(w, h))
+    if w * h * 3 > PER_IMAGE:
+        scale = min(scale, (PER_IMAGE / (w * h * 3)) ** 0.5)
     if scale < 1:
         image = image.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
     return image

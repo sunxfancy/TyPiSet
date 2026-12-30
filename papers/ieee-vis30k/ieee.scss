@@ -1,14 +1,21 @@
-@use "conference" with ($body: 10pt, $gap: 18pt, $inset: 45pt, $title: 24pt, $indent: 10pt);
+@use "conference" with ($body: 10pt, $gap: 18pt, $inset: 46pt, $title: 20pt, $indent: 10pt);
 @include conference.paper;
 reference { typiset-bib-style: ieee; typiset-bib-names: initials; }
 
 p { typiset-citation-ranges: compact; }
-h1, h2 { font-weight: normal; }
-h1 { typiset-folio: none; }
-h2 { font-size: 10pt; text-align: center; typiset-numbering: upper-roman; }
+h1 { font-weight: bold; typiset-folio: auto; }
+@media (min-width: 540pt) {
+  h1 { typiset-running-head: title; }
+  figure, panels { float: top; }
+  figure > heading, panels > heading, table > heading { font-size: 8pt; }
+}
+h2 { font-size: 10pt; font-weight: bold; text-align: left; typiset-numbering: decimal; }
 h3 { typiset-numbering: upper-alpha; font-style: italic; font-size: 10pt; }
 abstract { font-weight: bold; }
 keywords { font-style: italic; }
+#app-databases > h2 { break-before: page; }
+author { font-size: 11pt; }
+affiliation { font-size: 9pt; }
 
 @media (max-width: 360pt) {
   h1 { typiset-folio: auto; }
