@@ -95,3 +95,7 @@ A German decimal, a centred product dot, grouped digits and reciprocal powers.
 @sisetup per-mode=power
 @unit kg/m/s
 @convert 1 thou -> mm
+@sisetup locale=zh
+@measure Chinese reading
+  12.5 V
+@sisetup locale=en

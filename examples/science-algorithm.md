@@ -32,7 +32,7 @@ Inline comments print on a Remark line under the step. Conditionals, switches, l
   output: kept items
   #start for item in items
     if item > 0  // keep the item
-      keep(item)
+      keep(item) /* retain positive samples */
     elseif item < 0
       flag(item)
     else
@@ -56,6 +56,7 @@ Inline comments print on a Remark line under the step. Conditionals, switches, l
   until done
 
 See [#start].
+See line [#gate] in [#boxed].
 
 ## Ruled, boxed and plain layouts
 Algorithm 1 uses a ruled layout with horizontal rules. A boxed layout draws a frame. A plain layout omits float rules.
@@ -67,8 +68,6 @@ Algorithm 1 uses a ruled layout with horizontal rules. A boxed layout draws a fr
   #gate if ready
     go
   endif
-
-See line [#gate] in [#boxed].
 
 @algorithmstyle plain
 

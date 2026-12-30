@@ -31,7 +31,7 @@ The energy relation is \eqref{einstein}. Display \ref{einstein} names the same e
 ## Math fonts
 Blackboard bold, fraktur, calligraphic, bold, italic, sans, typewriter and bold symbol letters appear on one display.
 
-@mathfont Samples
+@mathfont #mathfont Math font
   mathbb RNZ
   mathfrak g
   mathcal L
@@ -169,7 +169,7 @@ $$
 $$
 
 $$
-\sum_{i=1}^{n} i = \frac{n(n+1)}{2}
+\sum\limits_{i=1}^{n} i = \frac{n(n+1)}{2}
 $$
 
 $$

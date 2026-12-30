@@ -48,6 +48,12 @@ Lemmas use an independent counter. Theorems keep the shared theorem counter. Num
 @corollary #flow Flow preservation
   A corollary shares the theorem counter.
 
+@theoremname corollary Note
+@corollary #note Typed note
+  The heading reads Note instead of Corollary.
+
+@theoremname corollary Corollary
+
 @proposition #prop Finite speed
   A proposition shares the theorem counter with theorems and corollaries.
 

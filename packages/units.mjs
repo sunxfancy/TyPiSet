@@ -363,6 +363,17 @@ function scolumn(spec, cell) {
       const digits = Number(options['round-precision']);
       if (!Number.isInteger(digits) || digits < 0 || digits > 12) throw Error('Invalid round precision');
       text = Number(normalizeNumber(text)).toFixed(digits);
+    } else if (options['round-mode'] === 'figures' && options['round-precision'] !== undefined) {
+      const figures = Number(options['round-precision']);
+      if (!Number.isInteger(figures) || figures < 1 || figures > 12) throw Error('Invalid figure count');
+      const value = Number(normalizeNumber(text));
+      if (!Number.isFinite(value)) throw Error('Invalid number in S column');
+      text = value.toPrecision(figures);
+      if (/e[+-]?\d+$/i.test(text)) {
+        const parts = String(value.toPrecision(figures)).split(/e/i);
+        const mantissa = Number(parts[0]).toString();
+        text = mantissa + 'e' + parts[1].replace('+', '');
+      }
     } else if (m[1] === 'S' && /^-?\d+$/.test(text) && options['table-format']) {
       const fmt = /^(\d+)\.(\d+)$/.exec(options['table-format']);
       if (fmt) text = Number(text).toFixed(Number(fmt[2]));

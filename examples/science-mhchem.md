@@ -62,6 +62,7 @@ A hydrate with a centred dot, and single, double and triple bonds.
 
 @reaction #salt Copper sulfate hydrate
   CuSO4*5H2O -> CuSO4 + 5H2O
+@ce NaCl.2H2O
 @ce KCr(SO4)2.12H2O
 @ce H3C-CH3
 @ce H3C-CH2-CH3
@@ -93,6 +94,8 @@ Forward, reverse, equilibrium and harpoon arrows, conditions above the arrow, an
   Cu^2+(aq) + 2e^- ->[cathode] Cu(s)
 @reaction #steam Steam reforming
   CH4 + H2O ->[H2O] CO + 3H2
+@reaction Spark
+  2 Na + Cl2 ->[spark][heat] 2 NaCl
 @reaction #precip Silver chloride
   Ag+ + Cl- -> AgCl v
 @reaction #gas Hydrogen

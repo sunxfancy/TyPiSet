@@ -47,6 +47,7 @@ Literal products, named macros, prefixes and a declared unit.
 
 @unit kg.m/s
 @unit \metre
+@unit \gram
 @unit \kilo\gram\per\second
 @unit \joule
 @unit \newton
@@ -67,6 +68,8 @@ Literal products, named macros, prefixes and a declared unit.
 @declareunit thou = 0.0254 mm
 @unit thou
 @qty 1.25 kg
+@qty 500 g
+@qty 10 x 30 m
 @qty 0.5(1) nm
 @qty 60 Hz
 @qty 12.5 %
@@ -111,6 +114,12 @@ A numeric column aligns on the decimal. An S column rounds and lines up the mark
   Step | Value | Count
   Low  | 1.2   | 2
   High | 12    | 12.50
+
+@scol #sigfig Significant figures
+  columns: l S[round-mode=figures,round-precision=2] N
+  Reading | Value | Note
+  Micro   | 0.00123 | limit
+  Kilo    | 12345   | scale
 
 ## Formal table rules
 A wide table uses horizontal rules, a partial rule under two columns, and a cell footnote.
