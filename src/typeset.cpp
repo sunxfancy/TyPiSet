@@ -906,8 +906,12 @@ int balanced_height(const flow::VBox& body, size_t at, int capacity, int columns
     return capacity;
 }
 
-void place_front_matter(
-    const std::vector<Box>& rows, const PageGeometry& page, Layout& result, int& top, int& after) {
+void place_front_matter(const std::vector<Box>& rows,
+                        const PageGeometry& page,
+                        Layout& result,
+                        int& top,
+                        int& after,
+                        flow::PageFooter& footer) {
     for (auto& row : rows) {
         if (row.height > page.available_height) {
             throw std::runtime_error("front matter too tall");
@@ -922,6 +926,23 @@ void place_front_matter(
         row.place(result.pages.back(), page.left(result.pages.size()), top);
         top += row.height;
         after = row.after;
+        if (!row.notes.empty()) {
+            int note_top = page.bottom - row.noteHeight;
+            if (note_top < top) {
+                throw std::runtime_error("front matter footnotes overlap the byline");
+            }
+            const auto extent = std::to_string(std::min(64, page.content_width / 3) * 100);
+            Line divider{page.left(result.pages.size()), note_top + 3, 1, "", Face::roman};
+            divider.runs.push_back(
+                {0, .01, "0 0 m " + extent + " 0 l " + extent + " 40 l 0 40 l h f"});
+            result.pages.back().push_back(std::move(divider));
+            for (auto line : row.notes) {
+                line.x += page.left(result.pages.size());
+                line.y += note_top;
+                result.pages.back().push_back(std::move(line));
+            }
+            footer.top = std::min(footer.top, note_top);
+        }
     }
 }
 
@@ -1001,12 +1022,54 @@ int paginate(flow::VBox& body,
 
 // Running heads are margin furniture. Derive them after pagination so they
 // cannot change the flow, duplicate a destination or introduce a new outline.
+std::string running_text(const Document& doc, std::string_view anchor) {
+    for (const auto& block : doc.blocks) {
+        if (block.component.anchor == anchor) {
+            return block.text;
+        }
+    }
+    return {};
+}
+
 void add_running_heads(Layout& result,
                        const Document& doc,
                        const PageGeometry& geometry,
                        int mode) {
     const auto& p = geometry.profile;
-    if (!mode || p.margin < 12 || result.pages.size() < 2) {
+    if (!mode || p.margin < 12 || (mode < 3 && result.pages.size() < 2)) {
+        return;
+    }
+    if (mode >= 3) {
+        const auto left = running_text(doc, "run:left");
+        const auto right = running_text(doc, "run:right");
+        const int size = std::clamp(p.size - 2, 6, 9);
+        for (size_t n = 0; n < result.pages.size(); ++n) {
+            if (mode == 3 && !n) {
+                continue;
+            }
+            auto& lines = result.pages[n];
+            const int baseline = std::max(size + 2, p.margin / 2);
+            const int origin = geometry.left(n + 1);
+            if (!left.empty()) {
+                Line head{origin, baseline, size, left, Face::roman};
+                lines.insert(lines.begin(), std::move(head));
+            }
+            std::string tail = mode == 4 ? std::to_string(n + 1) : right;
+            if (!tail.empty()) {
+                int width = 0;
+                for (unsigned char c : tail) {
+                    if (c >= 32 && c <= 126) {
+                        width += advance(Face::roman, static_cast<char>(c)) * size;
+                    }
+                }
+                Line head{origin + geometry.content_width - (width + 999) / 1000,
+                          baseline,
+                          size,
+                          std::move(tail),
+                          Face::roman};
+                lines.insert(lines.begin(), std::move(head));
+            }
+        }
         return;
     }
     size_t current = 0;
@@ -1080,6 +1143,12 @@ void add_page_numbers(Layout& result, const Profile& profile) {
 }
 } // namespace
 
+static void attach_footnotes(std::vector<Box>& rows,
+                             std::map<std::string, const Block*>& notes,
+                             const Document& doc,
+                             const PageGeometry& page,
+                             int width);
+
 // A byline owns the affiliations up to the next author. Keep each group
 // intact, using another column only when both groups have room.
 static size_t author_row(const Document& doc,
@@ -1087,7 +1156,9 @@ static size_t author_row(const Document& doc,
                          const PageGeometry& page,
                          Layout& result,
                          int& top,
-                         int& after) {
+                         int& after,
+                         flow::PageFooter& footer,
+                         std::map<std::string, const Block*>& notes) {
     const auto& blocks = doc.blocks;
     const int gap = page.column_gap;
     const int count =
@@ -1142,7 +1213,8 @@ static size_t author_row(const Document& doc,
     }
     std::vector<Box> rows;
     rows.push_back(std::move(group));
-    place_front_matter(rows, page, result, top, after);
+    attach_footnotes(rows, notes, doc, page, page.content_width);
+    place_front_matter(rows, page, result, top, after, footer);
     return end;
 }
 
@@ -1303,7 +1375,11 @@ static void attach_footnotes(std::vector<Box>& rows,
     for (size_t index = 0; index < rows.size(); ++index) {
         auto& row = rows[index];
         std::vector<Box> continuation;
-        for (const auto& area : row.line.links) {
+        std::vector<LinkArea> areas = row.line.links;
+        for (const auto& child : row.children) {
+            areas.insert(areas.end(), child.links.begin(), child.links.end());
+        }
+        for (const auto& area : areas) {
             auto found = notes.find(area.target);
             if (found == notes.end()) {
                 continue;
@@ -1441,7 +1517,11 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                 auto& field = block.role == Role::abstract ? paper.summary : paper.keywords;
                 auto value = std::string_view(block.text);
                 for (auto prefix : {"Abstract.  ",
+                                    "Abstract  ",
+                                    "Abstract—",
                                     "Keywords: ",
+                                    "Keywords  ",
+                                    "Index Terms—",
                                     "\xe6\x91\x98\xe8\xa6\x81\xef\xbc\x9a",
                                     "\xe5\x85\xb3\xe9\x94\xae\xe8\xaf\x8d\xef\xbc\x9a"}) {
                     if (value.starts_with(prefix)) {
@@ -1501,8 +1581,13 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     int previous_break = 0;
     for (size_t index = 0; index < doc.blocks.size(); ++index) {
         Block scratch{};
-        const auto& block = resolve_style(doc.blocks[index], profile.target, scratch);
-        if (block.role == Role::footnote) {
+        const Block& resolved = resolve_style(doc.blocks[index], profile.target, scratch);
+        Block listed = resolved;
+        if (title.paper == 1 && listed.text.starts_with("- ")) {
+            listed.text.replace(0, 1, "•");
+        }
+        const Block& block = listed;
+        if (block.role == Role::footnote || block.component.anchor.starts_with("run:")) {
             continue;
         }
         // Carry forced breaks to the next visible block. A trailing request
@@ -1513,7 +1598,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         const int after_policy = std::max(style.breakAfter, style.groupAfter);
         previous_break = std::max(0, after_policy - 1);
         if (block.role == Role::author && !body.size() && !boundary && !previous_break) {
-            const auto end = author_row(doc, index, page, result, top, after);
+            const auto end = author_row(doc, index, page, result, top, after, footer, notes);
             if (end != index) {
                 index = end - 1;
                 continue;
@@ -1676,8 +1761,9 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             return rows;
         };
         auto rows = measure();
-        if (is_paragraph(block)) {
-            if (title.lineNumbers && (block.formulas.empty() || !block.formulas.front().display)) {
+        if (is_paragraph(block) || block.role == Role::author) {
+            if (title.lineNumbers && is_paragraph(block) &&
+                (block.formulas.empty() || !block.formulas.front().display)) {
                 for (auto& row : rows) {
                     auto& line = row.children.empty() ? row.line : row.children.front();
                     line.numberedBodyLine = true;
@@ -1728,7 +1814,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             }
             continue;
         }
-        place_front_matter(rows, page, result, top, after);
+        place_front_matter(rows, page, result, top, after, footer);
     }
     flush();
     if (!notes.empty()) {

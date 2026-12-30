@@ -1,19 +1,25 @@
-@use "conference" with ($body: 10pt, $gap: 18pt, $inset: 46pt, $title: 20pt, $indent: 10pt);
+@use "conference" with ($body: 9pt, $gap: 16pt, $inset: 46pt, $title: 20pt, $indent: 9pt);
 @include conference.paper;
 reference { typiset-bib-style: ieee; typiset-bib-names: initials; }
 
 p { typiset-citation-ranges: compact; }
-h1 { font-weight: bold; typiset-folio: auto; }
+h1 { font-weight: bold; typiset-folio: header; typiset-paper: ieee; text-align: center; }
 @media (min-width: 540pt) {
-  h1 { typiset-running-head: title; }
+  h1 { typiset-running-head: journal; }
+  abstract, keywords { column-span: all; }
+  section[id^="app-"], section[id^="app-"] > * { column-span: all; }
   figure, panels { float: top; }
+  figure[id^="wide-"], panels[id^="wide-"] { column-span: all; }
   figure > heading, panels > heading, table > heading { font-size: 8pt; }
 }
-h2 { font-size: 10pt; font-weight: bold; text-align: left; typiset-numbering: decimal; }
-h3 { typiset-numbering: upper-alpha; font-style: italic; font-size: 10pt; }
-abstract { font-weight: bold; }
+h2 { font-size: 9pt; font-weight: bold; text-align: left; typiset-numbering: decimal; }
+h3 { typiset-numbering: upper-alpha; font-style: italic; font-size: 9pt; }
+abstract { font-weight: normal; font-size: 9pt; line-height: 11pt; }
+section > p, subsection > p { line-height: 11pt; margin-bottom: 0; }
 keywords { font-style: italic; }
-#app-databases > h2 { break-before: page; }
+#app-databases > h2 { break-before: page; column-span: all; }
+figure > heading, panels > heading { font-size: 8pt; caption-gap: 3pt; }
+panels { panel-columns: 4; panel-align: caption; }
 author { font-size: 11pt; }
 affiliation { font-size: 9pt; }
 

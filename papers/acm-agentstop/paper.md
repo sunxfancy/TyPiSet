@@ -5,24 +5,34 @@
 @cite-style author-year
 
 # AgentStop: Terminating Local AI Agents Early to Save Energy in Consumer Devices
-@author Dzung Pham
-@affiliation University of Massachusetts Amherst, Amherst, Massachusetts, USA
+@running-left CAIS ’26, May 26–29, 2026, San Jose, CA, USA
+@running-right Pham et al.
+@author Dzung Pham[^intern]
+@affiliation University of Massachusetts Amherst
+@affiliation Amherst, Massachusetts, USA
 @affiliation dzungpham@cs.umass.edu
 @author Kleomenis Katevas
-@affiliation Brave Software, London, UK
+@affiliation Brave Software
+@affiliation London, UK
 @affiliation kkatevas@brave.com
 @author Ali Shahin Shamsabadi
-@affiliation Brave Software, London, UK
+@affiliation Brave Software
+@affiliation London, UK
 @affiliation ashahinshamsabadi@brave.com
 @author Hamed Haddadi
-@affiliation Brave Software, Imperial College London, London, UK
+@affiliation Brave Software, Imperial College London
+@affiliation London, UK
 @affiliation h.haddadi@imperial.ac.uk
 @abstract Autonomous agents powered by large language models (LLMs) are increasingly used to automate complex, multi-step tasks such as coding or web-based question answering. While remote, cloud-based agents offer scalability and ease of deployment, they raise privacy concerns, depend on network connectivity, and incur recurring API costs. Deploying agents locally on user devices mitigates these issues by preserving data privacy and eliminating usage-based fees. However, agentic workflows are far more resource-intensive than typical LLM interactions. Iterative reasoning, tool use, and failure retries substantially increase token consumption, often expending significant compute without successfully completing tasks. In this work, we investigate the time, token, and energy overhead of locally deployed LLM-based agents on consumer hardware. Our measurements show that agentic execution increases GPU power draw, temperature, and battery drain compared to single-inference workloads. To address this inefficiency, we introduce AgentStop, a lightweight efficiency supervisor that predicts and preemptively terminates trajectories unlikely to succeed. Leveraging low-cost execution signals, such as token-level log probabilities, AgentStop can reduce wasted energy by 15-20% with minimal impact on task performance (<5% utility drop) for challenging web-based question answering and coding benchmarks. These findings position predictive early termination as a practical mechanism for enabling sustainable, privacy-preserving LLM agents on user devices. Our project code and data are available at https://github.com/brave-experiments/AgentStop.
+<concepts><label>CCS Concepts.</label> • Computing methodologies → Artificial intelligence; • Hardware → Power and energy.</concepts>
+
 @keywords language models, local agents, energy, efficiency, early stop
 
-<concepts><label>CCS Concepts.</label> Computing methodologies: Artificial intelligence. Hardware: Power and energy.</concepts>
-
 <publication><label>ACM Reference Format.</label> Dzung Pham, Kleomenis Katevas, Ali Shahin Shamsabadi, and Hamed Haddadi. 2026. AgentStop: Terminating Local AI Agents Early to Save Energy in Consumer Devices. In ACM Conference on AI and Agentic Systems (CAIS ’26), May 26–29, 2026, San Jose, CA, USA. ACM, New York, NY, USA, 20 pages. https://doi.org/10.1145/3786335.3813163</publication>
+
+<publication>This work is licensed under a Creative Commons Attribution 4.0 International License. CAIS ’26, San Jose, CA, USA. © 2026 Copyright held by the owner/author(s). ACM ISBN 979-8-4007-2415-2/2026/05. https://doi.org/10.1145/3786335.3813163</publication>
+
+[^intern]: Work done during internship at Brave Software.
 
 ## Introduction
 
@@ -47,7 +57,7 @@ To summarize, our contributions include:
 - Beyond system-level gains, we position efficiency supervision as a key enabler for privacy-preserving, on-device agents by mitigating battery drain, improving usability, and reducing barriers to real-world adoption.
 
 @figure #wide-fig-power_and_temp Profile of instantaneous power (left y-axis) and hardware temperature (right y-axis) over time (x-axis) on an Apple M1 Max laptop for a coding agent powered by Qwen3-Coder-30B-A3B [@alibaba2025qwen3] solving a SWE-Bench Verified task [@jimenez2024swebench]. Instantaneous GPU power gradually increases alongside CPU/GPU/battery temperature. GPU power spikes correspond to the pre-filling stage of LLM inference, while the lower but more sustained patterns correspond to the generation stage.
-  figures/wide-fig-power_and_temp.png | width=100% | caption=bottom
+  figures/wide-fig-power_and_temp.pdf | width=100% | caption=bottom
 
 ## Background and Related Work
 
@@ -157,14 +167,14 @@ Here, we analyze the energy consumption when running our agents without any inte
 
 ### Web-based QA
 
-@table #tab-qa_perf_summary Summary of Qwen3-30B-A3B and Qwen3-1.7B's default agent performance on FRAMES and SimpleQA.
+@table #wide-tab-qa_perf_summary Summary of Qwen3-30B-A3B and Qwen3-1.7B's default agent performance on FRAMES and SimpleQA.
   Model | Dataset | # valid runs | Acc. | Avg. duration(s) | Avg. in/out tokens | Avg. energy wastage (mWh)
   30B | FRAMES | 668 | 0.62 | 61.2 | 6k/0.6k | 352.4 $\pm$ 37.1
   30B | SimpleQA | 3525 | 0.86 | 36.4 | 3.9k/0.2k | 278.0 $\pm$ 26
   1.7B | FRAMES | 746 | 0.21 | 36.7 | 4.7k/0.5k | 98.0 $\pm$ 9.4
   1.7B | SimpleQA | 4231 | 0.73 | 20.4 | 3.4k/0.2k | 44.1 $\pm$ 2.1
 
-@table #tab-swebench_perf_summary Summary of Qwen3-Coder-30B-A3B's performance with the mini-swe-agent harness on SWE-Bench Verified.
+@table #wide-tab-swebench_perf_summary Summary of Qwen3-Coder-30B-A3B's performance with the mini-swe-agent harness on SWE-Bench Verified.
   Result | Count | Avg. duration (s) | Avg. in/out tokens | Avg. energy usage (mWh) | Energy 95% CI
   Success | 94 (18.8%) | 274.7 | 15.1k/4.5k | 1467.3 | [1179.3, 1755.3]
   Fail | 406 (81.2%) | 544.2 | 24.5k/8.0k | 3004.6 | [2745.3, 3263.9]
@@ -176,7 +186,7 @@ Here, we analyze the energy consumption when running our agents without any inte
   figures/fig-qa_step_dist-3.png | #fig-qa_step_dist-c Qwen3-1.7B; FRAMES
   figures/fig-qa_step_dist-4.png | #fig-qa_step_dist-d Qwen3-1.7B; SimpleQA
 
-[#tab-qa_perf_summary] presents a high-level summary of our Qwen3-powered agents on the FRAMES and SimpleQA datasets. Compared to the 1.7B model, the 30B-A3B model achieves <b>nearly 3x and 1.17x accuracy</b> on (unmemorized) FRAMES and SimpleQA questions, respectively (while memorizing 2–9x more of the answers). Concerningly, the MoE model <b>wastes 3.5–7x more energy</b> on average per failed task than the 1.7B version (e.g., 352.4 mWh vs 98.0 mWh per FRAMES question). To put this in context, a modern Apple M-series laptop is often equipped with a 50–100 Wh battery, so if the MoE-powered agent fails on 10 FRAMES tasks, the total energy wastage will be roughly 3.5–7% of the laptop's battery. The higher success rate on SimpleQA of both models is consistent with the relatively lower difficulty of the dataset. This is further reinforced by the distribution of the number of steps taken for each dataset ([#fig-qa_step_dist]), where the MoE usually takes 3–4 steps to complete a FRAMES task and 2 steps for SimpleQA.
+[#wide-tab-qa_perf_summary] presents a high-level summary of our Qwen3-powered agents on the FRAMES and SimpleQA datasets. Compared to the 1.7B model, the 30B-A3B model achieves <b>nearly 3x and 1.17x accuracy</b> on (unmemorized) FRAMES and SimpleQA questions, respectively (while memorizing 2–9x more of the answers). Concerningly, the MoE model <b>wastes 3.5–7x more energy</b> on average per failed task than the 1.7B version (e.g., 352.4 mWh vs 98.0 mWh per FRAMES question). To put this in context, a modern Apple M-series laptop is often equipped with a 50–100 Wh battery, so if the MoE-powered agent fails on 10 FRAMES tasks, the total energy wastage will be roughly 3.5–7% of the laptop's battery. The higher success rate on SimpleQA of both models is consistent with the relatively lower difficulty of the dataset. This is further reinforced by the distribution of the number of steps taken for each dataset ([#fig-qa_step_dist]), where the MoE usually takes 3–4 steps to complete a FRAMES task and 2 steps for SimpleQA.
 
 Looking at the cumulative energy contribution of each step in [#fig-qa_step_energy_contrib], we observe that for any given agent step, the energy consumed up to that point by failed runs always takes a noticeably smaller proportion of their total energy consumption than does the energy consumption by successful runs. In other words, more energy is used by the later steps in failed runs than in successful runs, which is consistent with the step count distribution in [#fig-qa_step_dist], where failed runs tend take longer to complete. These observations reaffirm the importance of stopping agents early.
 
@@ -196,7 +206,7 @@ Lastly, we analyze the behavior of the agents' generated token logprobs ([#fig-l
 
 ### Coding
 
-Our mini-swe-agent, powered by Qwen3-Coder-30B-A3B, achieves an 18.8% success rate on the full SWE-Bench Verified dataset when restricted to the Bash tool ([#tab-swebench_perf_summary]). This performance is consistent with the official mini-swe-agent benchmark by the developers of SWE-Bench, since even GPT-4o only achieves 21.2% in this setting.[^fn6] The model did not memorize any of the answers. Unlike the QA task, coding with SWE-Bench is a much more involved exercise that can take up to 8–10 minutes and 50–60 LLM calls to finish ([#fig-step_dist_swebench]). Consequently, the energy wastage for coding is nearly 9 times higher than web-based QA (3004.6 mWh vs 352.4 mWh per failed FRAMES task). A single (failed) SWE-Bench run could therefore cost as much as 3% of a 100-Wh laptop battery.
+Our mini-swe-agent, powered by Qwen3-Coder-30B-A3B, achieves an 18.8% success rate on the full SWE-Bench Verified dataset when restricted to the Bash tool ([#wide-tab-swebench_perf_summary]). This performance is consistent with the official mini-swe-agent benchmark by the developers of SWE-Bench, since even GPT-4o only achieves 21.2% in this setting.[^fn6] The model did not memorize any of the answers. Unlike the QA task, coding with SWE-Bench is a much more involved exercise that can take up to 8–10 minutes and 50–60 LLM calls to finish ([#fig-step_dist_swebench]). Consequently, the energy wastage for coding is nearly 9 times higher than web-based QA (3004.6 mWh vs 352.4 mWh per failed FRAMES task). A single (failed) SWE-Bench run could therefore cost as much as 3% of a 100-Wh laptop battery.
 
 Looking at the distribution of the number of steps to finish a task in [#fig-step_dist_swebench], we see that a sizable proportion of the runs tend to complete by step 20–30. Notably, after step 60, none of the runs manage to produce a correct answer. Therefore, we select this step as the cutoff step and exclude all measurements after this step to avoid inflating our energy savings. With this adjustment, we observe that the cumulative energy contribution of each step ([#fig-step_energy_contrib_swebench]) is similar for both successes and failures until around step 12, where successes start to contribute more energy. Interestingly, nearly 60% of energy consumption is attributable to the first 10 agent steps. Thus, any early exit attempt should ideally occur in these steps to maximize potential energy saving.
 

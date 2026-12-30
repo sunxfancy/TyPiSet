@@ -3,6 +3,7 @@
 @article
 
 # VIS30K: A Collection of Figures and Tables from IEEE Visualization Conference Publications
+@running-left SUBMITTED TO IEEE TRANSACTIONS ON VISUALIZATION AND COMPUTER GRAPHICS
 @author Jian Chen
 @affiliation The Ohio State University, USA
 @affiliation chen.8028@osu.edu
@@ -139,8 +140,14 @@ Our collection also includes case studies and late-breaking results from earlier
 
 We include tables as a separate category alongside figures as we consider them, unlike unstructured text, as a form of structured and visual data representation that might be useful to analyze. Not only the visual layout of tables may be interesting, but also, more importantly, the relative frequency of tables in published research results and the amount of space tables occupy in papers. Data stored in tables can be further extracted and cross-linked into a knowledge base. Tables can be filtered out for other use cases such as searching for related work or searching for images for teaching.
 
-@figure #wide-fig-compositionComplexity The use of figures and tables shows great variation. Here, we place subfigures side-by-side for comparison to present different techniques, as in (a). Subfigures may not have subcaptions (b). They can be embedded (c) or contain tabular views of different parameter choices (d). Figure captions sometimes appear inside the figure's rectangular bounding box (e). Tables often contain visual separators, but the content can be hierarchical and can contain figures (f) or use table lenses (g). These variations lead us to retain composite figures and tables in our data cohort to preserve the functional values of these paper elements. All images (c) IEEE, used with permission.
-  figures/wide-fig-compositionComplexity.png | width=100% | caption=bottom
+@panels #wide-fig-compositionComplexity The use of figures and tables shows great variation. Here, we place subfigures side-by-side for comparison to present different techniques, as in (a). Subfigures may not have subcaptions (b). They can be embedded (c) or contain tabular views of different parameter choices (d). Figure captions sometimes appear inside the figure's rectangular bounding box (e). Tables often contain visual separators, but the content can be hierarchical and can contain figures (f) or use table lenses (g). These variations lead us to retain composite figures and tables in our data cohort to preserve the functional values of these paper elements. All images (c) IEEE, used with permission.
+  figures/complexity1.pdf | #fig-complexity-a Side-by-side technique comparison
+  figures/complexity2a.png | #fig-complexity-b Subfigures without subcaptions
+  figures/complexity3.pdf | #fig-complexity-c Embedded subfigures
+  figures/complexity4.pdf | #fig-complexity-d Parameter choices
+  figures/complexity5.pdf | #fig-complexity-e Caption inside the figure
+  figures/complexity6.pdf | #fig-complexity-f Hierarchical table with figures
+  figures/complexity7.pdf | #fig-complexity-g Table lens
 
 ### Choosing Figures and Tables
 
@@ -366,7 +373,7 @@ released through the IEEE dataport at DOI 10.21227/4hy6-vh52. Metadata for our V
 
 We thank Roger Crawfis for his hard copies of early conference proceedings and David H. Laidlaw for conference proceedings CDs. This work was partly supported by NSF OAC-1945347, NIST MSE-10NANB12H181, NSF CNS-1531491, NSF IIS-1302755 and the FFG ICT of the Future program via the ViSciPub project (no. 867378).
 
-## A. Databases {#app-databases}
+## Databases {#app-databases}
 
 Our dataset collection includes figures and tables in the 2,916 conference and journal
 
@@ -379,11 +386,11 @@ whose columns <b>A–D</b> are:
 3. The <b>image type</b>: either figure (F) or table (T).
 4. An <b>image link</b> that points to its web storage address where a full-resolution version is accessible through IEEE DataPort. Please note that all image files are copyrighted, and for most the copyright is owned by IEEE. Some have creative commons licenses or are in the public domain. Yet other images are subject to different, specific copyrights as indicated in the figure caption in the paper.
 
-## B. Interactive Label Cleaning Tools
+## Interactive Label Cleaning Tools {#app-cleaning}
 
 [#wide-fig-cleaningTools] shows screenshots of two tools we used during our interactive cleaning process.
 
-## C. Image Distribution in the Training Data Corpus
+## Image Distribution in the Training Data Corpus {#app-images}
 
 The diversity of image data in the training data is critical for developing useful image data extraction algorithms. We employed two databases collected by Borkin et al. [@borkin2013makes] and Li and Chen [@li2018toward]. We removed images if they contained abundant text. We construct an image dataset with 12 categories shown in [#wide-table-imageDistirbution].
 
@@ -396,7 +403,7 @@ The diversity of image data in the training data is critical for developing usef
 @figure #wide-fig-cleaningTools Screenshots of the tools used to clean the results of CNN-based labels. Although large labeled databases in natural scenes are becoming standard, they are comparatively rare in scholarly document databases. This tool is used for easily correcting, adding, and annotating figures and tables using the orange bounding boxes and tags.
   figures/wide-fig-cleaningTools.png | width=100% | caption=bottom
 
-## D. Additional Use-Cases
+## Additional Use-Cases {#app-cases}
 
 @figure #wide-fig-IllustrativeVis VIN use-case scenario: Identify work related to "illustrative visualization." This scenario illustrates a use case when the user identifies the related work. VIN offers a focused, visual way to quickly browser related work progressively. It can complement the traditional text-based related work search.
   figures/wide-fig-IllustrativeVis.png | width=100% | caption=bottom

@@ -261,7 +261,8 @@ std::vector<Unit> shape(const Block& b, Face face, const Fonts& fonts, bool& rtl
         size_t limit = j < src.size() ? src[j].byte : b.text.size();
         auto text = std::string_view(b.text).substr(a.byte, limit - a.byte);
         size_t k = i;
-        for (auto& c : shape_text(fonts[a.font], text, a.level % 2)) {
+        for (auto& c : shape_text(fonts[a.font], text, a.level % 2,
+                                  b.level == 1 && b.appearance.paper == 1)) {
             while (k + 1 < j && src[k + 1].byte <= a.byte + c.byte) {
                 ++k;
             }

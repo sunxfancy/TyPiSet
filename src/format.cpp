@@ -108,7 +108,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::balance, &Appearance::balance, 0, 2, 0},
     {CssDeclaration::alignment, &Appearance::alignment, 0, 4, 0},
     {CssDeclaration::columnSpan, &Appearance::columnSpan, 0, 2, 0},
-    {CssDeclaration::folio, &Appearance::folio, 0, 1, 0},
+    {CssDeclaration::folio, &Appearance::folio, 0, 2, 0},
     {CssDeclaration::sectionLabel, &Appearance::sectionLabel, 0, 4, 0},
     {CssDeclaration::columnGap, &Appearance::columnGap, 0, 72, -1},
     {CssDeclaration::breakBefore, &Appearance::breakBefore, 0, 2, 0},
@@ -116,7 +116,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::breakAfter, &Appearance::breakAfter, 0, 3, 0},
     {CssDeclaration::floating, &Appearance::floating, 0, 3, 0},
     {CssDeclaration::hyphens, &Appearance::hyphens, 0, 1, 0},
-    {CssDeclaration::runningHead, &Appearance::runningHead, 0, 2, 0},
+    {CssDeclaration::runningHead, &Appearance::runningHead, 0, 4, 0},
     {CssDeclaration::weight, &Appearance::weight, 0, 1, -1},
     {CssDeclaration::slant, &Appearance::slant, 0, 1, -1},
     {CssDeclaration::orphans, &Appearance::orphans, 1, 255, 2},
@@ -131,11 +131,12 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::groupBefore, &Appearance::groupBefore, 0, 2, 0},
     {CssDeclaration::groupAfter, &Appearance::groupAfter, 0, 3, 0},
     {CssDeclaration::captionGap, &Appearance::captionGap, 0, 256, -1},
-    {CssDeclaration::panelColumns, &Appearance::panelColumns, 0, 4, 0},
+    {CssDeclaration::panelColumns, &Appearance::panelColumns, 0, 8, 0},
     {CssDeclaration::panelAlign, &Appearance::panelAlign, 0, 3, 0},
     {CssDeclaration::tableRowPadding, &Appearance::tableRowPadding, 0, 72, -1},
     {CssDeclaration::tableRuleGap, &Appearance::tableRuleGap, 0, 72, 0},
     {CssDeclaration::panelWeight, &Appearance::panelWeight, 1, 100, 1},
+    {CssDeclaration::paper, &Appearance::paper, 0, 2, 0},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {
@@ -380,7 +381,7 @@ void validate(const Document& d) {
             prev = link.end;
         }
         if (c.widthPercent < 1 || c.widthPercent > 100 || c.captionTop < 0 || c.captionTop > 1 ||
-            c.panelIndex < 0 || c.panelCount < 0 || c.panelCount > 4 ||
+            c.panelIndex < 0 || c.panelCount < 0 || c.panelCount > 12 ||
             ((c.widthPercent != 100 || c.panelIndex || c.panelCount || c.captionTop) &&
              (b.role != Role::figure || c.command.empty())) ||
             c.tracks().size() > 97 || c.continuation().size() > 256 ||
@@ -535,7 +536,8 @@ void validate(const Document& d) {
     // Resolve forward references only after collecting the complete anchor set.
     for (const auto& b : d.blocks) {
         for (const auto& link : b.links) {
-            if (b.role == Role::normal && !b.level && b.component.command.empty()) {
+            if ((b.role == Role::normal || b.role == Role::author) && !b.level &&
+                b.component.command.empty()) {
                 footnotes.erase(link.target);
             }
             if (!anchors.contains(link.target) && !reference_url(link.target)) {

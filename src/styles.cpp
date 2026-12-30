@@ -251,7 +251,7 @@ Stylesheet parse(std::string css) {
                     name != "orphans" && name != "break-after" && name != "float" &&
                     name != "table-row-padding" && name != "table-rule-gap" &&
                     name != "panel-weight" && name != "panel-columns" && name != "panel-align" &&
-                    name != "caption-gap" && name != "typiset-js") {
+                    name != "caption-gap" && name != "typiset-paper" && name != "typiset-js") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();

@@ -222,14 +222,20 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
                                           const std::vector<RowStyle>& styles,
                                           const Fonts& fonts) {
     std::vector<ColumnMetrics> info(cols);
-    const bool automatic = blocks[first].component.tracks().find("auto") != std::string::npos;
+    const bool automatic = blocks[first].component.tracks().empty() ||
+                           blocks[first].component.tracks().find("auto") != std::string::npos;
     if (automatic) {
         std::string_view spec = blocks[first].component.tracks();
         for (auto& column : info) {
+            if (spec.empty()) {
+                column.automatic = true;
+                continue;
+            }
             auto comma = spec.find(',');
             column.automatic = spec.substr(0, comma) == "auto";
             if (comma == spec.npos) {
-                break;
+                spec = {};
+                continue;
             }
             spec.remove_prefix(comma + 1);
         }
@@ -286,7 +292,13 @@ boundaries(const Block& header, int width, int minimum, const std::vector<Column
     const auto spec = std::string(header.component.tracks());
     size_t begin = 0;
     for (int i = 0; i < cols; ++i) {
-        if (!spec.empty()) {
+        if (spec.empty()) {
+            const auto& m = metrics[i];
+            floors[i] = std::max(minimum, m.word);
+            if (m.eligible) {
+                floors[i] = std::max(floors[i], m.before + m.after);
+            }
+        } else if (!spec.empty()) {
             auto end = spec.find(',', begin);
             if ((end == spec.npos) != (i == cols - 1)) {
                 throw std::runtime_error("table width count mismatch");

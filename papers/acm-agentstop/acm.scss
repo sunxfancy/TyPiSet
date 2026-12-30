@@ -5,15 +5,20 @@ reference { typiset-bib-style: acm; typiset-bib-names: full; }
 @page reading { @include conference.page(540pt, 720pt, 48pt 54pt 60pt, 1, 11pt); }
 
 h1, h2, h3 { font-weight: bold; }
-h1 { typiset-folio: none; }
+h1 { typiset-folio: none; typiset-paper: acm; font-weight: normal; }
 @media (min-width: 540pt) {
-  h1 { typiset-running-head: title; }
+  h1 { typiset-running-head: conference; }
   figure, panels { float: top; }
+  table { column-span: all; }
   table { font-size: 8pt; }
   figure > heading, panels > heading, table > heading { font-size: 8pt; }
 }
-h2 { font-size: 10pt; margin-top: 9pt; margin-bottom: 3pt; }
-h3 { font-size: 9pt; margin-top: 7pt; margin-bottom: 2pt; }
+h2 { font-size: 10pt; margin-top: 8pt; margin-bottom: 2pt; }
+h3 { font-size: 9pt; margin-top: 6pt; margin-bottom: 2pt; }
+abstract { font-weight: normal; font-size: 8pt; line-height: 10pt; column-span: none; }
+keywords, concepts, publication { column-span: none; }
+table { font-size: 7pt; table-row-padding: 1pt; caption-gap: 3pt; }
+figure > heading, panels > heading, table > heading { margin-top: 3pt; margin-bottom: 6pt; }
 author { font-size: 10pt; }
 affiliation { font-size: 8pt; font-style: normal; }
 keywords { font-style: normal; }

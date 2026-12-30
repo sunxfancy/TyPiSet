@@ -57,7 +57,7 @@ const panels = {
   parse({title, body, reference, anchor, locale}, node) {
     const rows = body.trim().split(/\n+/);
     const count = rows.length;
-    if (count < 2 || count > 4) throw Error('Expected two to four panels');
+    if (count < 2 || count > 12) throw Error('Expected two to twelve panels');
     const ids = new Set([anchor]);
     const group = heading(locale, reference, title);
     return [node.heading(group), ...rows.map((row,index) => {
@@ -68,7 +68,7 @@ const panels = {
       const [,id,text] = match;
       if (ids.has(id)) throw Error('Duplicate anchor ' + id);
       ids.add(id);
-      const suffix = 'abcd'[index];
+      const suffix = 'abcdefghijkl'[index];
       return node.panel(path, '(' + suffix + ') ' + text, {
         ...settings(extra), id, reference:reference + suffix, index, count, caption:group
       });
