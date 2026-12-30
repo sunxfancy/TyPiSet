@@ -56,6 +56,20 @@ TEST_CASE("gantt accepts hour slots nested groups extra links and marks") {
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  unit fortnight\n  A: 1d"); }));
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  titles decade\n  A: 1d"); }));
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  A: 1d\n  end"); }));
+    auto outline = compile("@import gantt\n@gantt\n  start 2026-03-04\n  style outline\n  Draft: 2d");
+    CHECK(drawing_of(outline).find("box") != std::string::npos);
+    auto filled = compile("@import gantt\n@gantt\n  start 2026-03-04\n  style fill\n  Draft: 2d");
+    CHECK(drawing_of(filled).find("fill") != std::string::npos);
+    auto norules = compile("@import gantt\n@gantt\n  start 2026-03-04\n  vrules off\n  titles day\n  Draft: 2d");
+    CHECK(drawing_of(norules).find("Draft") != std::string::npos);
+    auto weeks = compile("@import gantt\n@gantt\n  start 2026-03-04\n  unit day\n  titles month day\n  vrules week\n  Draft: 7d\n  Edit: 7d after Draft");
+    CHECK(drawing_of(weeks).find("Edit") != std::string::npos);
+    auto months = compile("@import gantt\n@gantt\n  start 2026-03-04\n  unit day\n  titles month\n  vrules month\n  Draft: 20d");
+    CHECK(drawing_of(months).find("Draft") != std::string::npos);
+    auto hgrid = compile("@import gantt\n@gantt\n  start 2026-03-04\n  unit day\n  titles month day\n  hgrid on\n  Draft: 2d");
+    CHECK(drawing_of(hgrid).find("Draft") != std::string::npos);
+    auto inline_labels = compile("@import gantt\n@gantt\n  start 2026-03-04\n  unit day\n  titles month day\n  labels inline\n  Draft: 2d");
+    CHECK(drawing_of(inline_labels).find("Draft") != std::string::npos);
 }
 
 TEST_CASE("gantt week month and alternate date forms") {

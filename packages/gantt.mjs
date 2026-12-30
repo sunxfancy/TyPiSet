@@ -178,8 +178,36 @@ function parseDuration(token, unit) {
   return {milestone: false, span: n * scale / unitMs(unit)};
 }
 
+function addMonths(ms, count) {
+  const date = new Date(ms);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + count);
+  const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, last));
+  return date.getTime();
+}
+
 function slotOf(ms, origin, unit) {
-  return (ms - origin) / unitMs(unit);
+  if (unit !== 'month') return (ms - origin) / unitMs(unit);
+  const start = new Date(origin), at = new Date(ms);
+  let months = (at.getUTCFullYear() - start.getUTCFullYear()) * 12 + (at.getUTCMonth() - start.getUTCMonth());
+  const anchor = addMonths(origin, months);
+  if (ms < anchor) {
+    months -= 1;
+  }
+  const from = addMonths(origin, months);
+  const to = addMonths(origin, months + 1);
+  return months + (ms - from) / Math.max(1, to - from);
+}
+
+function timeAt(origin, slot, unit) {
+  if (unit !== 'month') return origin + slot * unitMs(unit);
+  const whole = Math.floor(slot + 1e-9);
+  const frac = slot - whole;
+  const from = addMonths(origin, whole);
+  const to = addMonths(origin, whole + 1);
+  return from + frac * (to - from);
 }
 
 function formatTitle(ms, row) {
@@ -195,8 +223,8 @@ function parseExtended({title, body, reference, locale}, n) {
   const tasks = [], names = new Map(), extras = [];
   const groups = [], stack = [];
   let origin = null, unit = 'day', end = 0;
-  let titles = null, vrules = null, barStyle = 'fill', labelMode = 'left';
-  let today = null;
+  let titles = null, vrules = null, barStyle = 'fill', labelMode = 'left', hgrid = false;
+  let today = null, startWritten = '';
   const lines = body.trim().split(/\n+/);
   for (const raw of lines) {
     const line = raw.trim();
@@ -205,6 +233,7 @@ function parseExtended({title, body, reference, locale}, n) {
     if ((m = /^start\s+(.+)$/.exec(line))) {
       if (tasks.length || origin !== null || groups.length) throw Error('Put one start date before all tasks');
       origin = parseAnyDate(m[1]);
+      startWritten = m[1].trim();
       continue;
     }
     if ((m = /^unit\s+(hour|day|week|month)$/.exec(line))) {
@@ -230,8 +259,12 @@ function parseExtended({title, body, reference, locale}, n) {
       barStyle = m[1] === 'outline' ? 'box' : m[1];
       continue;
     }
-    if ((m = /^labels\s+(left|bar|inside|progress)$/.exec(line))) {
+    if ((m = /^labels\s+(left|bar|inside|progress|inline)$/.exec(line))) {
       labelMode = m[1] === 'inside' ? 'bar' : m[1];
+      continue;
+    }
+    if ((m = /^hgrid\s+(on|off)$/.exec(line))) {
+      hgrid = m[1] === 'on';
       continue;
     }
     if ((m = /^today\s+(.+)$/.exec(line))) {
@@ -321,9 +354,10 @@ function parseExtended({title, body, reference, locale}, n) {
   const titleRows = titles || (origin === null ? ['day'] :
     unit === 'hour' ? ['day', 'hour'] : unit === 'month' ? ['year', 'month'] :
     unit === 'week' ? ['month', 'week'] : ['month', 'day']);
-  const noteBand = extras.some(item => item.kind === 'note') ? 14 : 0;
-  const header = 16 + titleRows.length * 14 + noteBand;
-  const rowH = 22;
+  const noteBand = extras.some(item => item.kind === 'note') ? 22 : 0;
+  const showStart = Boolean(startWritten) && unit !== 'month';
+  const header = 18 + titleRows.length * 16 + noteBand + (showStart ? 16 : 0);
+  const rowH = 24;
   const rows = [];
   const opened = new Set();
   for (const task of tasks) {
@@ -339,19 +373,42 @@ function parseExtended({title, body, reference, locale}, n) {
   const leftPad = 128;
   const bottom = header + 10 + rows.length * rowH;
   const x = t => Math.round(leftPad + 250 * t / Math.max(1e-6, end));
-  const yLine = row => header + 12 + row * rowH;
+  const yLine = row => header + 18 + row * rowH;
   const y = row => yLine(rows.findIndex(line => line.kind === 'task' && line.task.row === row));
-  const ticks = Math.min(6, Math.max(1, Math.ceil(end)));
-  const showRules = vrules === null ? true : vrules !== 'off';
-  for (let i = 0; i <= ticks; i++) {
-    const t = ticks ? i * end / ticks : 0;
-    const ms = origin === null ? null : origin + t * unitMs(unit);
-    titleRows.forEach((row, idx) => {
-      const label = origin === null
-        ? (row === 'hour' ? String(Math.round(t)) : 'D' + (Math.round(t) + 1))
-        : formatTitle(ms, row);
-      emit(d, ['text', x(t), 12 + idx * 14, 44, label]);
-    });
+  const slotCount = Math.max(1, Math.ceil(end - 1e-9));
+  const columns = (unit === 'hour' && slotCount <= 24) || (unit === 'month' && slotCount <= 12)
+    ? slotCount : Math.min(8, slotCount);
+  const showRules = vrules === null || vrules === 'on' || vrules === 'day';
+  const titleAt = (t, row) => {
+    if (origin === null) return row === 'hour' ? String(Math.round(t)) : 'D' + (Math.round(t) + 1);
+    return formatTitle(timeAt(origin, t, unit), row);
+  };
+  titleRows.forEach((row, idx) => {
+    if (row === 'hour') {
+      for (let i = 0; i < columns; i++) {
+        const t = (i + 0.5) * end / columns;
+        emit(d, ['text', x(t), 12 + idx * 16 + (showStart ? 16 : 0), 36, titleAt(i * end / columns, 'hour')]);
+      }
+      return;
+    }
+    let start = 0, prev = titleAt(0, row);
+    for (let i = 1; i <= columns; i++) {
+      const edge = i === columns ? end : i * end / columns;
+      const label = i === columns ? prev : titleAt(edge, row);
+      if (label !== prev || i === columns) {
+        const span = edge - start;
+        const slot = end / columns;
+        const wide = span > slot * 1.2;
+        const cx = wide ? x(start) + 22 : Math.round((x(start) + x(edge)) / 2);
+        emit(d, ['text', cx, 12 + idx * 16 + (showStart ? 16 : 0), Math.max(28, Math.min(80, x(edge) - x(start) - 2)), prev]);
+        start = edge;
+        prev = label;
+      }
+    }
+  });
+  if (showStart) emit(d, ['text', 56, 12, 96, startWritten]);
+  for (let i = 0; i <= columns; i++) {
+    const t = i === columns ? end : i * end / columns;
     if (showRules) emit(d, ['grid', x(t), header, x(t), bottom]);
   }
   const resolveAt = token => {
@@ -359,18 +416,39 @@ function parseExtended({title, body, reference, locale}, n) {
     if (origin === null) throw Error('Specify start before calendar marks');
     return slotOf(parseAnyDate(token), origin, unit);
   };
+  if (hgrid) {
+    for (let r = 0; r <= rows.length; r++) {
+      const yy = header + 8 + r * rowH;
+      emit(d, ['line', leftPad, yy, 378, yy]);
+    }
+  }
   if (vrules && vrules !== 'on' && vrules !== 'off' && origin !== null) {
-    const step = vrules === 'week' ? 7 * day / unitMs(unit) : vrules === 'month' ? 30 * day / unitMs(unit) : day / unitMs(unit);
+    const step = unit === 'month'
+      ? (vrules === 'month' ? 1 : vrules === 'week' ? 0.25 : 1 / 30)
+      : vrules === 'week' ? 7 * day / unitMs(unit) : vrules === 'month' ? 30 * day / unitMs(unit) : day / unitMs(unit);
     for (let t = 0; t <= end + 1e-9 && d.length < 500; t += step)
       emit(d, ['line', x(t), header, x(t), bottom]);
   }
-  if (today !== null && today >= 0 && today <= end)
+  if (today !== null && today >= 0 && today <= end) {
     emit(d, ['line', x(today), header, x(today), bottom]);
+    emit(d, ['text', Math.min(372, x(today) + 22), Math.max(12, header - 10), 36, 'today']);
+  }
   for (const extra of extras) {
     const t = resolveAt(extra.at);
     if (t < 0 || t > end) throw Error('Mark outside the schedule');
-    if (extra.kind === 'vline') emit(d, ['line', x(t), header, x(t), bottom]);
-    else emit(d, ['text', x(t), header - 6, 70, extra.text]);
+    if (extra.kind === 'vline') {
+      emit(d, ['line', x(t), header, x(t), bottom]);
+      emit(d, ['text', Math.min(372, x(t) + 18), bottom - 8, 32, 'rule']);
+    } else emit(d, ['text', x(t), header - 16, 70, extra.text]);
+  }
+  for (const band of groups) {
+    const members = tasks.slice(band.from, band.to);
+    const left = x(Math.min(...members.map(task => task.start)));
+    const right = x(Math.max(...members.map(task => task.end)));
+    const top = y(members[0].row) - 10 - band.depth * 2;
+    const base = y(members.at(-1).row) + 10 + band.depth * 2;
+    emit(d, ['box', Math.max(leftPad - 8, left - band.depth * 2), Math.max(header, top),
+             Math.max(left + 1, right + band.depth * 2), Math.min(bottom, base)]);
   }
   for (const task of tasks) {
     if (!task.dependencies.length) continue;
@@ -389,15 +467,10 @@ function parseExtended({title, body, reference, locale}, n) {
     const tip = Math.min(bottom, y(task.row) - 6);
     if (tip > join) emit(d, ['arrow', target, join, target, tip]);
     else emit(d, ['line', target, join, target, y(task.row) - 6]);
-  }
-  for (const band of groups) {
-    const members = tasks.slice(band.from, band.to);
-    const left = x(Math.min(...members.map(task => task.start)));
-    const right = x(Math.max(...members.map(task => task.end)));
-    const top = y(members[0].row) - 10 - band.depth * 2;
-    const base = y(members.at(-1).row) + 10 + band.depth * 2;
-    emit(d, ['box', Math.max(leftPad - 8, left - band.depth * 2), Math.max(header, top),
-             Math.max(left + 1, right + band.depth * 2), Math.min(bottom, base)]);
+    if (task.link && task.link !== 'fs') {
+      const clear = task.milestone ? target + 8 : Math.max(target, x(task.end));
+      emit(d, ['text', Math.min(384, clear + 18), y(task.row), 22, task.link]);
+    }
   }
   rows.forEach((line, idx) => {
     if (line.kind === 'group')
@@ -406,10 +479,11 @@ function parseExtended({title, body, reference, locale}, n) {
   for (const task of tasks) {
     const cy = y(task.row), cx = x(task.start), stop = Math.max(cx + 1, x(task.end));
     const shown = task.caption || task.name;
-    emit(d, ['text', 78, cy, 88, shown]);
+    if (labelMode !== 'inline') emit(d, ['text', 78, cy, 88, shown]);
+    else emit(d, ['text', Math.min(360, cx + 28), cy - 12, 56, shown]);
     if (task.milestone) emit(d, ['diamond', cx - 6, cy - 6, cx + 6, cy + 6]);
     else if (task.progress === null) {
-      emit(d, [barStyle === 'box' ? 'box' : 'fill', cx, cy - 6, stop, cy + 6]);
+      emit(d, [barStyle === 'fill' ? 'fill' : 'box', cx, cy - 6, stop, cy + 6]);
     } else {
       const done = cx + Math.round((stop - cx) * task.progress / 100);
       emit(d, ['box', cx, cy - 6, stop, cy + 6]);
@@ -419,6 +493,8 @@ function parseExtended({title, body, reference, locale}, n) {
     }
     if (labelMode === 'bar' && !task.milestone)
       emit(d, ['text', Math.round((cx + stop) / 2), cy - 10, Math.max(24, stop - cx), shown]);
+    if (labelMode === 'inside' && !task.milestone)
+      emit(d, ['text', Math.round((cx + stop) / 2), cy, Math.max(24, stop - cx), shown]);
   }
   if (!d.length) throw Error('Empty schedule drawing');
   const height = Math.min(2000, bottom + 4);
