@@ -1875,20 +1875,51 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                    doc.blocks[end].component.command.empty()) {
                 Block row_scratch{};
                 const auto& row_block = resolve_style(doc.blocks[end++], profile.target, row_scratch);
-                table.push_back(grid_row(row_block,
-                                         inner,
-                                         base,
-                                         false,
-                                         doc.fonts,
-                                         block.component.grid,
-                                         &row_block.appearance));
+                // Pipe rows do not store the table's own padding. Keep an
+                // explicit row value, and otherwise use the table style.
+                Appearance look = row_block.appearance;
+                if (look.tableRowPadding < 0) {
+                    look.tableRowPadding = style.tableRowPadding;
+                }
+                if (look.color < 0) {
+                    look.color = style.color;
+                }
+                if (look.background < 0) {
+                    look.background = style.background;
+                }
+                if (!look.decoration) {
+                    look.decoration = style.decoration;
+                }
+                if (!look.letterSpacing) {
+                    look.letterSpacing = style.letterSpacing;
+                }
+                table.push_back(
+                    grid_row(row_block, inner, base, false, doc.fonts, block.component.grid, &look));
             }
             for (size_t i = 0; i < table.size(); ++i) {
                 Block row_scratch{};
                 const auto& row_block =
                     resolve_style(doc.blocks[index + i], profile.target, row_scratch);
+                Appearance look = row_block.appearance;
+                if (i > 0) {
+                    if (look.tableRowPadding < 0) {
+                        look.tableRowPadding = style.tableRowPadding;
+                    }
+                    if (look.color < 0) {
+                        look.color = style.color;
+                    }
+                    if (look.background < 0) {
+                        look.background = style.background;
+                    }
+                    if (!look.decoration) {
+                        look.decoration = style.decoration;
+                    }
+                    if (!look.letterSpacing) {
+                        look.letterSpacing = style.letterSpacing;
+                    }
+                }
                 shift_box(table[i], left);
-                decorate_box(table[i], row_block.appearance, track_width);
+                decorate_box(table[i], look, track_width);
             }
             apply_block_spacing(table, style);
             if (table.size() == 1) {
