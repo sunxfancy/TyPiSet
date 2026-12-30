@@ -1514,7 +1514,7 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
     in_appendix = False
     for kind, chunk in parts:
         if kind == "text":
-            out.append(convert_prose(chunk, macros, in_appendix,
+            out.append(convert_prose(chunk, macros, in_appendix, nested=nested,
                                      item_start=not any(out) if list_item else None))
             in_appendix |= bool(re.search(r"\\appendix\b", chunk))
         elif kind in academic:
@@ -1577,7 +1577,7 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
 
 
 def convert_prose(text: str, macros: dict[str, str], in_appendix: bool = False,
-                  *, item_start: bool | None = None) -> str:
+                  *, item_start: bool | None = None, nested: bool = False) -> str:
     text = expand_macros(text, macros)
     text = re.sub(r"\\(?:clearpage|makeatletter|makeatother)\b", "", text)
     # Grouped displays retain their row labels and native sequential numbers.
@@ -1636,6 +1636,10 @@ def convert_prose(text: str, macros: dict[str, str], in_appendix: bool = False,
             # display can interrupt the item without ending its indentation.
             if item_start is False or (item_start and rendered):
                 para = f'<p class="list-continuation">{para}</p>'
+            elif not nested and re.fullmatch(r"<(i|b)>.*</\1>", para):
+                # A standalone XML element becomes a block in TyPiSet. Keep
+                # the paragraph as the block and the font switch inline.
+                para = f"<p>{para}</p>"
             rendered.append(para)
     return "\n\n".join(rendered) + ("\n" if rendered else "")
 

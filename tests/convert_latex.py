@@ -85,6 +85,10 @@ assert aligned_limits(r"\textstyle \min_{i} a_i & = \max_{j} b_j") == (
     r"\textstyle \min_{i} a_i & = \max\limits_{j} b_j")
 assert aligned_limits(bounds) == bounds
 assert convert_inline(r"Choose $\min_{i} x_i$.", {}) == r"Choose $\min_{i} x_i$."
+assert convert_body(r"\textit{One $x$ paragraph.}", {}, None).strip() == "<p><i>One $x$ paragraph.</i></p>"
+assert convert_body(r"\textbf{A paragraph.}", {}, None).strip() == "<p><b>A paragraph.</b></p>"
+assert convert_body(r"\textit{First} word.", {}, None).strip() == "<i>First</i> word."
+assert convert_body(r"\textit{Nested}", {}, None, nested=True).strip() == "<i>Nested</i>"
 assert convert_inline(r"\cite[p.~52]{key}", {}) == "[@key, p. 52]"
 assert convert_inline(r"\citep[pp. 80--83]{book}", {}) == "[@book, pp. 80-83]"
 assert convert_inline(r"\cite[pp. 8-2]{key}", {}) == "[@key]"
