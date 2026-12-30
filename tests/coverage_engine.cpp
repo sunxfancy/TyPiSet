@@ -1,8 +1,10 @@
 #include <filesystem>
 #include <fstream>
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <typiset/book.hpp>
 #include <typiset/typiset.hpp>
 
 using namespace typiset;
@@ -106,6 +108,27 @@ int main() {
         expect(!colour_doc.blocks.empty(), "stylesheet colour definitions resolve");
         auto colour_layout = layout(colour_doc, {612, 792});
         expect(!pdf(colour_layout).empty(), "coloured document exports PDF");
+        bool boxed = false;
+        for (const auto& line : colour_layout.pages.front()) {
+            for (const auto& child_run : line.runs) {
+                if (child_run.scale != 0 && child_run.content.find(" re f") != std::string::npos &&
+                    child_run.content.find('q') == std::string::npos) {
+                    boxed = true;
+                }
+            }
+        }
+        expect(boxed, "paragraph background uses allowed fill operators");
+        auto colour_ir = compile_ir("# Colour\nA tinted paragraph.\n", "", colour);
+        auto colour_lowered = lower_ir(colour_ir);
+        expect(!encode_book(colour_ir, colour_lowered, {{612, 792}}).empty(),
+               "paragraph backgrounds survive book export");
+        auto hex = compile_styles(write_sheet("cov-hexbox.scss", R"(
+            @page { size: letter; margin: 54pt; column-count: 1; font-size: 11pt; }
+            p { background-color: #fff3bf; }
+        )"));
+        auto hex_ir = compile_ir("# Title\nA paragraph that should sit on a coloured box.\n", "", hex);
+        expect(!encode_book(hex_ir, lower_ir(hex_ir), {{612, 792}}).empty(),
+               "hex paragraph background exports");
 
         auto babel = compile_styles(write_sheet("cov-babel.scss", R"(
             @page { size: letter; margin: 54pt; column-count: 1; font-size: 11pt; lang: de; }
@@ -129,6 +152,8 @@ int main() {
         expect(saw_switch, "language switch keeps the French paragraph");
         expect(!rejects([&] { compile("# Title\nHello.\n", "", babel); }),
                "BCP-like locale tags compile");
+        expect(rejects([&] { compile("@article de\n# Titel\nHallo.\n"); }),
+               "@article still accepts only zh-CN at the article line");
 
         auto micro = compile_styles(write_sheet("cov-micro.scss", R"(
             @page { size: letter; margin: 54pt; column-count: 1; font-size: 11pt; }
@@ -150,6 +175,55 @@ int main() {
         expect(encode(round) == encode(micro_doc), "microtype TYPS round trip");
         auto micro_layout = layout(round, {612, 792});
         expect(!micro_layout.pages.empty(), "microtype document lays out");
+        auto plain_sheet = compile_styles(write_sheet("cov-plain.scss", R"(
+            @page { size: letter; margin: 54pt; column-count: 1; font-size: 11pt; }
+        )"));
+        const fs::path face = "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc";
+        auto plain = fs::exists(face) ? compile("efficient", "", plain_sheet, {}, {}, {face})
+                                     : compile("efficient", "", plain_sheet);
+        auto tracked = fs::exists(face) ? compile("efficient", "", micro, {}, {}, {face})
+                                       : compile("efficient", "", micro);
+        auto plain_layout = layout(plain, {612, 792});
+        auto tracked_layout = layout(tracked, {612, 792});
+        auto word_span = [](const Layout& laid) {
+            double left = 1e9, right = 0;
+            for (const auto& line : laid.pages.front()) {
+                if (line.text.find("efficient") == std::string::npos) {
+                    continue;
+                }
+                for (const auto& run : line.runs) {
+                    left = std::min(left, double(line.x) + run.offset);
+                    right = std::max(right, double(line.x) + run.offset);
+                    std::cout << "glyph '" << run.content << "' x=" << (line.x + run.offset)
+                              << '\n';
+                }
+                if (line.runs.empty()) {
+                    left = line.x;
+                    right = line.x;
+                }
+            }
+            return right - left;
+        };
+        const double before = word_span(plain_layout);
+        const double after = word_span(tracked_layout);
+        std::cout << "tracking word before=" << before << " after=" << after << '\n';
+        expect(after > before, "letter-spacing widens the body word");
+
+        auto notes = compile("@article\n@page 595 842 42 1 11\n# Title\nBody before the note.\n\n"
+                             "[margin] Beside this place.\n\nBody after the note.\n");
+        auto note_layout = layout(notes, {595, 842});
+        int note_lines = 0;
+        int note_x = -1;
+        for (const auto& page : note_layout.pages) {
+            for (const auto& line : page) {
+                if (line.text.find("Beside this place") != std::string::npos) {
+                    ++note_lines;
+                    note_x = line.x;
+                }
+                expect(line.text != "note", "margin notes are not invented on every page");
+            }
+        }
+        expect(note_lines == 1 && note_x > 400, "margin note stays at its paragraph");
 
         auto old = encode(compile("# Legacy\nPlain text.\n"));
         auto restored = decode(old);

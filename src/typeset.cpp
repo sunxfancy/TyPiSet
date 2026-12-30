@@ -15,6 +15,8 @@ extern "C" {
 #include "utf8.hpp"
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
@@ -193,7 +195,8 @@ std::vector<Box> wrap(
             }
             Atom atom{c == 1     ? std::min(limit, size * b.formulas.at(probe++).width)
                       : c == ' ' ? glue.natural
-                                 : size * advance(at(end), c) + (c == ' ' ? 0 : size * track),
+                                 : size * advance(at(end), c) +
+                                       (track && end + 1 < planned ? size * track : 0),
                       c == ' '};
             if (!h.append(atom)) {
                 break;
@@ -237,20 +240,35 @@ std::vector<Box> wrap(
         int used = 0;
         probe = formula_index;
         size_t cursor = offset;
+        const int expand = extra_of(b.appearance, 43, 0);
+        const double bound = expand > 0 ? expand / 1000.0 : 0;
+        auto glyph = [&](char c, size_t pos) {
+            return size * advance(at(pos), c);
+        };
         for (char c : s) {
-            used += c == 1 ? std::min(limit, size * b.formulas.at(probe++).width)
-                           : size * advance(at(cursor), c) + (c == ' ' ? 0 : size * track);
+            used += c == 1 ? std::min(limit, size * b.formulas.at(probe++).width) : glyph(c, cursor);
+            if (c != ' ' && track && cursor + 1 < offset + s.size()) {
+                used += size * track;
+            }
             ++cursor;
         }
+        double scale = 1;
+        if (bound > 0 && used > 0) {
+            if (used > limit) {
+                scale = std::max(1.0 - bound, double(limit) / used);
+            } else if (justify_text(b, centered, ref) && start < text.size()) {
+                scale = std::min(1.0 + bound, double(limit) / used);
+            }
+        }
+        used = int(std::lround(used * scale));
         auto spaces = std::count(s.begin(), s.end(), ' ');
         double extra = 0;
         if (justify_text(b, centered, ref) && start < text.size() && spaces) {
             extra = b.appearance.alignment == 4
                         ? double(limit - used) / (1000. * double(spaces))
                         : glue.adjustment(limit - used, static_cast<int>(spaces));
-            const int expand = extra_of(b.appearance, 43, -1);
-            if (expand >= 0) {
-                const double cap = size * (expand / 1000.0 + 0.35);
+            if (expand > 0) {
+                const double cap = size * (bound + 0.35);
                 extra = std::clamp(extra, -cap, cap);
             }
         }
@@ -277,7 +295,9 @@ std::vector<Box> wrap(
                 }
                 x += s[i] == 1
                          ? std::min(limit, size * b.formulas.at(formula++).width) / 1000.
-                         : advance(at(offset + i), s[i]) * size / 1000. + (s[i] == ' ' ? extra : 0);
+                         : advance(at(offset + i), s[i]) * size / 1000. * scale +
+                               (s[i] == ' ' ? extra : 0) +
+                               (track && s[i] != ' ' && i + 1 < s.size() ? size * track / 1000. : 0);
                 if (offset + i >= size_t(link.start)) {
                     areas.back().right = x;
                 }
@@ -287,12 +307,9 @@ std::vector<Box> wrap(
             }
         }
         const int height = line_height(b.appearance, size, size + (size + 3) / 4, rows.size());
-        if (insert || !faces.empty() || probe != formula_index) {
-            Line line{inset, 0, size, "", face, extra};
+        if (insert || !faces.empty() || probe != formula_index || track || scale != 1) {
+            Line line{inset, 0, size, s, face, extra};
             line.links = std::move(areas);
-            if (insert && faces.empty() && probe == formula_index) {
-                line.text = s;
-            }
             double x = 0;
             int up = size;
             int down = height - size;
@@ -313,10 +330,23 @@ std::vector<Box> wrap(
                     auto origin = x;
                     auto current = at(offset + i);
                     while (i < source_length && s[i] != 1 && at(offset + i) == current) {
-                        x += advance(current, s[i]) * size / 1000. + (s[i] == ' ' ? extra : 0);
+                        x += advance(current, s[i]) * size / 1000. * scale +
+                             (s[i] == ' ' ? extra : 0) +
+                             (track && s[i] != ' ' && i + 1 < source_length ? size * track / 1000.
+                                                                            : 0);
                         ++i;
                     }
-                    line.runs.push_back({origin, 0, s.substr(first, i - first), int(current)});
+                    if (track || scale != 1) {
+                        double pen = origin;
+                        for (size_t k = first; k < i; ++k) {
+                            line.runs.push_back({pen, 0, std::string(1, s[k]), int(current)});
+                            pen += advance(current, s[k]) * size / 1000. * scale +
+                                   (s[k] == ' ' ? extra : 0) +
+                                   (track && s[k] != ' ' && k + 1 < i ? size * track / 1000. : 0);
+                        }
+                    } else {
+                        line.runs.push_back({origin, 0, s.substr(first, i - first), int(current)});
+                    }
                 }
             }
             if (insert) {
@@ -684,15 +714,20 @@ block_boxes(const Block& b, int width, int base, int capacity, bool last, const 
         if (fill >= 0 && row.height > 0) {
             Line box{0, 0, b.appearance.size ? b.appearance.size : 10, "", Face::roman};
             box.color = fill;
-            const int width = std::max(12, row.line.x + 24);
-            box.runs.push_back({0,
-                                1,
-                                "q " + std::to_string(((fill >> 16) & 255) / 255.0) + " " +
-                                    std::to_string(((fill >> 8) & 255) / 255.0) + " " +
-                                    std::to_string((fill & 255) / 255.0) + " rg 0 " +
-                                    std::to_string(-row.height) + " " + std::to_string(width) + " " +
-                                    std::to_string(row.height) + " re f Q"});
+            std::ostringstream paint;
+            paint.imbue(std::locale::classic());
+            paint << std::fixed << std::setprecision(3)
+                  << ((fill >> 16) & 255) / 255.0 << ' ' << ((fill >> 8) & 255) / 255.0 << ' '
+                  << (fill & 255) / 255.0 << " rg 0 " << -row.height << ' ' << width << ' '
+                  << row.height << " re f";
+            box.runs.push_back({0, 1, paint.str()});
             row.children.insert(row.children.begin(), std::move(box));
+        }
+        if (b.component.anchor == "marginpar") {
+            row.line.anchor = "marginpar";
+            for (auto& child : row.children) {
+                child.anchor = "marginpar";
+            }
         }
     }
     return rows;
@@ -1548,7 +1583,18 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     int previous_break = 0;
     for (size_t index = 0; index < doc.blocks.size(); ++index) {
         Block scratch{};
-        const auto& block = resolve_style(doc.blocks[index], profile.target, scratch);
+        Block prepared = resolve_style(doc.blocks[index], profile.target, scratch);
+        if (prepared.text.starts_with("[margin]")) {
+            prepared.text.erase(0, 8);
+            while (!prepared.text.empty() && prepared.text.front() == ' ') {
+                prepared.text.erase(prepared.text.begin());
+            }
+            if (prepared.text.empty()) {
+                prepared.text = "note";
+            }
+            prepared.component.anchor = "marginpar";
+        }
+        const Block& block = prepared;
         if (block.role == Role::footnote) {
             continue;
         }
@@ -1851,27 +1897,18 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                                     std::to_string(-fh) + " re S"});
             lines.insert(lines.begin(), std::move(box));
         }
-        if (margin_notes > 0) {
-            std::string text;
-            for (const auto& block : doc.blocks) {
-                if (block.text.starts_with("[margin]")) {
-                    text = block.text.substr(8);
-                    break;
-                }
+        const int note_width = std::max(margin_notes, 36);
+        for (auto& line : lines) {
+            if (line.anchor != "marginpar") {
+                continue;
             }
-            if (text.empty()) {
-                text = "note";
+            line.x = sided && n % 2 == 1 ? 4
+                                         : profile.target.width - profile.right_margin() + 4;
+            if (line.x + note_width > profile.target.width) {
+                line.x = std::max(2, profile.target.width - note_width - 2);
             }
-            Line note{profile.target.width - profile.right_margin() + 4,
-                      profile.margin + 12,
-                      std::max(6, profile.size - 2),
-                      text,
-                      Face::italic};
-            if (sided && n % 2 == 1) {
-                note.x = 4;
-            }
-            note.color = 0x555555;
-            lines.push_back(std::move(note));
+            line.color = line.color < 0 ? 0x555555 : line.color;
+            line.anchor.clear();
         }
         if (sided && n % 2 == 1) {
             const int shift = profile.left_margin() - profile.right_margin();

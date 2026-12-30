@@ -417,6 +417,9 @@ std::vector<Box> unicode_wrap(const Block& b,
         const int track = cjk::extra_rule(b.appearance, 41, cjk::extra_rule(b.appearance, 44, 0));
         const int kern = cjk::extra_rule(b.appearance, 45, 0);
         const int protrude = cjk::extra_rule(b.appearance, 42, 350);
+        const int expand = cjk::extra_rule(b.appearance, 43, 0);
+        const double bound = expand > 0 ? expand / 1000.0 : 0;
+        double glyph_scale = 1;
         auto tracking = [&](size_t i) {
             double extra = i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1
                                                                                         : 0.;
@@ -434,7 +437,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         };
         auto measure = [&](size_t i) {
             const auto& u = units[i];
-            double w = u.advance * (size / 1000.);
+            double w = u.advance * (size / 1000.) * glyph_scale;
             return u.font < 0 ? std::min(limit, w) : w;
         };
         size_t scan = start;
@@ -532,11 +535,18 @@ std::vector<Box> unicode_wrap(const Block& b,
         // Keep the last line ragged. Limit automatic stretch in short columns,
         // and use actual glyph offsets instead of PDF word-space adjustments.
         double stretch = 0;
+        if (bound > 0 && used > 0) {
+            if (used > limit) {
+                glyph_scale = std::max(1.0 - bound, limit / used);
+            } else if (justify && next < count) {
+                glyph_scale = std::min(1.0 + bound, limit / used);
+            }
+            used *= glyph_scale;
+        }
         if (justify && next < count && elasticity > 0 && limit > used) {
             stretch = (limit - used) / elasticity;
             if (b.appearance.alignment != 4) {
-                const int expand = cjk::extra_rule(b.appearance, 43, -1);
-                stretch = std::min(size * (expand >= 0 ? expand / 200. : .10), stretch);
+                stretch = std::min(size * (bound > 0 ? bound + 0.10 : .10), stretch);
             }
         }
         if (centered) {
@@ -603,9 +613,9 @@ std::vector<Box> unicode_wrap(const Block& b,
                                          u.font,
                                          g.gid,
                                          g.y * size / 1000.,
-                                         g.advance});
+                                         int(std::lround(g.advance * glyph_scale))});
                     first = false;
-                    pen += g.advance * size / 1000.;
+                    pen += g.advance * size / 1000. * glyph_scale;
                 }
             } else if (u.cp == 0xad) {
                 line.runs.push_back({x, 0, "-", int(u.face), u.font});
