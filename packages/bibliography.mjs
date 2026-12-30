@@ -456,22 +456,42 @@ function bibWords(locale, chinese) {
   if (chinese) return {software:'软件', dataset:'数据集', version:'版本 ', accessed:'访问日期 ',
     separator:'，', stop:'。', in:'见', editor:'编', patent:'专利', report:'报告',
     related:'相关文献 ', annotation:'注释 ', reprintof:'重印自 ', update:'更新 ',
-    by:'由', pages:'页', chapter:'第', vols:'卷'};
+    by:'由', pages:'页', chapter:'第', vols:'卷',
+    booklet:'小册子', misc:'杂项', online:'在线资源', unpublished:'未发表',
+    mvbook:'多卷图书', mvcollection:'多卷文集', collection:'文集', proceedings:'会议论文集'};
   if (locale === 'fr') return {software:'Logiciel', dataset:'Jeu de données', version:'version ',
     accessed:'consulté le ', separator:', ', stop:'.', in:'Dans', editor:'éd.', patent:'Brevet',
     report:'Rapport technique', related:'Lié : ', annotation:'Annotation : ', reprintof:'Réimpression de ',
     update:'Mise à jour de ', by:'par', pages:'p.', chapter:'chapitre', vols:'vol.', organization:'Organisation',
-    holder:'Titulaire', patentNo:'nᵒ', reportNo:'nᵒ', issn:'ISSN'};
+    holder:'Titulaire', patentNo:'nᵒ', reportNo:'nᵒ', issn:'ISSN',
+    booklet:'Livret', misc:'Divers', online:'Ressource en ligne', unpublished:'Inédit',
+    mvbook:'Livre multivolume', mvcollection:'Collection multivolume',
+    mvproceedings:'Actes multivolume', mvreference:'Ouvrage de référence multivolume',
+    collection:'Collection', reference:'Référence', proceedings:'Actes', periodical:'Périodique',
+    suppperiodical:'Supplément de périodique', bookinbook:'Livre dans un livre',
+    suppbook:'Supplément de livre', suppcollection:'Supplément de collection', inreference:'Entrée de référence'};
   if (locale === 'de') return {software:'Software', dataset:'Datensatz', version:'Version ',
     accessed:'abgerufen ', separator:', ', stop:'.', in:'In', editor:'Hrsg.', patent:'Patent',
     report:'Bericht', related:'Verwandt: ', annotation:'Annotation: ', reprintof:'Nachdruck von ',
     update:'Aktualisierung von ', by:'von', pages:'S.', chapter:'Kapitel', vols:'Bde.',
-    organization:'Organisation', holder:'Inhaber', patentNo:'Nr.', reportNo:'Nr.', issn:'ISSN'};
+    organization:'Organisation', holder:'Inhaber', patentNo:'Nr.', reportNo:'Nr.', issn:'ISSN',
+    booklet:'Broschüre', misc:'Verschiedenes', online:'Online-Ressource', unpublished:'Unveröffentlicht',
+    mvbook:'Mehrbändiges Buch', mvcollection:'Mehrbändige Sammlung',
+    mvproceedings:'Mehrbändige Tagungsbände', mvreference:'Mehrbändiges Nachschlagewerk',
+    collection:'Sammlung', reference:'Nachschlagewerk', proceedings:'Tagungsband', periodical:'Periodikum',
+    suppperiodical:'Periodikum-Supplement', bookinbook:'Buch im Buch',
+    suppbook:'Buch-Supplement', suppcollection:'Sammlungs-Supplement', inreference:'Nachschlageeintrag'};
   return {software:'Software', dataset:'Data set', version:'version ', accessed:'accessed ',
     separator:', ', stop:'.', in:'In', editor:'Ed.', patent:'Patent', report:'Technical report',
     related:'Related ', annotation:'Annotation: ', reprintof:'Reprint of ',
     update:'Update of ', by:'by', pages:'pp.', chapter:'Chapter', vols:'vols.',
-    organization:'Organization', holder:'Holder', patentNo:'no.', reportNo:'no.', issn:'ISSN'};
+    organization:'Organization', holder:'Holder', patentNo:'no.', reportNo:'no.', issn:'ISSN',
+    booklet:'Booklet', misc:'Miscellaneous', online:'Online resource', unpublished:'Unpublished',
+    mvbook:'Multivolume book', mvcollection:'Multivolume collection',
+    mvproceedings:'Multivolume proceedings', mvreference:'Multivolume reference',
+    collection:'Collection', reference:'Reference', proceedings:'Proceedings', periodical:'Periodical',
+    suppperiodical:'Supplemental periodical', bookinbook:'Book in book',
+    suppbook:'Supplemental book', suppcollection:'Supplemental collection', inreference:'In reference'};
 }
 
 function dateText(r, locale = 'en') {
@@ -530,8 +550,9 @@ function identifying(r, chinese, editor, degree, words) {
   const issn = r.issn && ((words.issn || 'ISSN') + ' ' + r.issn);
   switch (r.type) {
     case 'article':
-    case 'suppperiodical':
       return [journal, pages, series].filter(Boolean).join(words.separator);
+    case 'suppperiodical':
+      return [words.suppperiodical, journal, pages, series].filter(Boolean).join(words.separator);
     case 'book':
       return [edition, r.volume && (chinese ? '第' + r.volume + '卷' : 'vol. ' + r.volume), vols,
               imprint || r.publisher, series].filter(Boolean).join(words.separator);
@@ -539,35 +560,37 @@ function identifying(r, chinese, editor, degree, words) {
     case 'mvcollection':
     case 'mvproceedings':
     case 'mvreference':
-      return [r.maintitle, vols, edition, imprint || r.publisher, series]
+      return [words[r.type], r.maintitle, vols, edition, imprint || r.publisher, series]
         .filter(Boolean).join(words.separator);
     case 'collection':
     case 'reference':
     case 'proceedings':
     case 'periodical':
-      return [issn, r.issuetitle, edition, r.venue || r.eventtitle, imprint || r.publisher, series, vols]
+      return [words[r.type], issn, r.issuetitle, edition, r.venue || r.eventtitle, imprint || r.publisher, series, vols]
         .filter(Boolean).join(words.separator);
     case 'inbook':
-    case 'bookinbook':
-    case 'suppbook':
     case 'incollection':
-    case 'suppcollection':
-    case 'inreference':
       return [book && (words.in + ' ' + book), editor, edition, chapter, pages, imprint || r.publisher, series]
         .filter(Boolean).join(words.separator);
+    case 'bookinbook':
+    case 'suppbook':
+    case 'suppcollection':
+    case 'inreference':
+      return [words[r.type], book && (words.in + ' ' + book), editor, edition, chapter, pages,
+              imprint || r.publisher, series].filter(Boolean).join(words.separator);
     case 'inproceedings':
       return [book, editor, r.venue || r.eventtitle, pages,
               imprint || r.publisher, series].filter(Boolean).join(words.separator);
     case 'booklet':
-      return [r.howpublished, loc, r.publisher].filter(Boolean).join(words.separator);
+      return [words.booklet, r.howpublished, loc, r.publisher].filter(Boolean).join(words.separator);
     case 'manual':
       return [r.organization && (words.organization + ': ' + r.organization),
               r.version && words.version + r.version, loc, r.publisher, r.howpublished]
         .filter(Boolean).join(words.separator);
     case 'misc':
-      return [r.howpublished, r.organization, loc, r.publisher].filter(Boolean).join(words.separator);
+      return [words.misc, r.howpublished, r.organization, loc, r.publisher].filter(Boolean).join(words.separator);
     case 'online':
-      return [r.organization, r.url, r.urldate && words.accessed + r.urldate]
+      return [words.online, r.organization, r.url, r.urldate && words.accessed + r.urldate]
         .filter(Boolean).join(words.separator);
     case 'patent':
       return [words.patent, r.number && (words.patentNo + ' ' + r.number),
@@ -587,15 +610,12 @@ function identifying(r, chinese, editor, degree, words) {
               r.organization && r.organization !== r.author ? r.organization : '', r.publisher]
         .filter(Boolean).join(words.separator);
     case 'unpublished':
-      return [r.howpublished, r.note, r.organization].filter(Boolean).join(words.separator);
+      return [words.unpublished, r.howpublished, r.note, r.organization].filter(Boolean).join(words.separator);
     case 'set':
       return '';
-    default: {
-      const lead = {booklet:'Booklet', misc:'Miscellaneous', online:'Online resource',
-        collection:'Collection', reference:'Reference', proceedings:'Proceedings'}[r.type] || '';
-      return [lead, r.howpublished || r.publisher, r.organization, pages].filter(Boolean)
+    default:
+      return [words[r.type], r.howpublished || r.publisher, r.organization, pages].filter(Boolean)
         .join(words.separator);
-    }
   }
 }
 
@@ -643,7 +663,7 @@ export function formatBib(r, chinese = false, mode = 0, style = 0, locale) {
     ? 'https://arxiv.org/abs/' + r.eprint : '';
   if (arxiv) links.push(arxiv);
   else if (r.eprint) links.push([archive, r.eprint].filter(Boolean).join(' '));
-  if (r.url && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi))
+  if (r.url && r.type !== 'online' && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi))
     links.push(r.url);
   const author = authorText(r,chinese,mode) +
     (r.editedBook ? (chinese ? '' : ', ') + role(r.people.length) : '');
