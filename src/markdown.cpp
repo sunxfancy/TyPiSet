@@ -245,7 +245,7 @@ Token classify(std::string_view line, bool article, bool in_table) {
     if (trim(line).empty()) {
         return {Kind::blank};
     }
-    if (line == "@article" || line == "@article zh-CN") {
+    if (line == "@article" || line.starts_with("@article ")) {
         return {Kind::article};
     }
     if (line.starts_with("@page ")) {
@@ -426,19 +426,36 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
             const auto& node = ir.nodes.at(ir.flow[lines.number - 1].node);
             auto look = node.css;
             const auto lang = node_attr(node, "lang");
+            int active = locale;
             if (!lang.empty()) {
                 const int switched = engine::locale_id(lang);
                 if (switched) {
-                    locale = switched;
-                    chinese = locale == 3 || locale == 4;
-                    engine::set_extra(look, engine::locale, locale);
+                    active = switched;
                 }
-            } else if (locale > 1 && engine::extra(look, engine::locale, 0) == 0) {
-                engine::set_extra(look, engine::locale, locale);
+            } else if (engine::extra(look, engine::locale, 0) > 0) {
+                active = engine::extra(look, engine::locale, locale);
             }
-            engine::apply_shorthands(line, locale);
+            chinese = active == 3 || active == 4;
+            if (active > 1 && engine::extra(look, engine::locale, 0) == 0) {
+                engine::set_extra(look, engine::locale, active);
+            }
+            engine::apply_shorthands(line, active);
             if (node.tag == "date") {
-                line = localize_date_tag(line, locale);
+                int dated = active;
+                if (lang.empty()) {
+                    const int inherited = engine::extra(look, engine::locale, active);
+                    if (inherited > 0) {
+                        dated = inherited;
+                    }
+                }
+                line = localize_date_tag(line, dated > 0 ? dated : active);
+            }
+            if (node.tag == "restoregeometry") {
+                Block marker{0, "restoregeometry"};
+                marker.component.command = "restoregeometry";
+                marker.appearance = look;
+                doc.blocks.push_back(std::move(marker));
+                continue;
             }
             if (node.tag == "geometry" || node.tag == "newgeometry") {
                 Block marker{0, "geometry"};
@@ -449,9 +466,12 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 const int top = page_points(node_attr(node, "margin-top"));
                 const int bottom = page_points(node_attr(node, "margin-bottom"));
                 const int uniform = page_points(node_attr(node, "margin"));
+                const int width = page_points(node_attr(node, "width"));
+                const int height = page_points(node_attr(node, "height"));
                 marker.text = "geometry " + std::to_string(uniform) + " " + std::to_string(top) +
                               " " + std::to_string(right) + " " + std::to_string(bottom) + " " +
-                              std::to_string(left);
+                              std::to_string(left) + " 0 0 " + std::to_string(width) + " " +
+                              std::to_string(height);
                 doc.blocks.push_back(std::move(marker));
                 continue;
             }
@@ -488,6 +508,13 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 chinese = line == "@article zh-CN" || locale == 3 || locale == 4;
                 if (chinese) {
                     locale = 3;
+                } else if (line.size() > 9) {
+                    const int switched = engine::locale_id(trim(line.substr(9)));
+                    if (!switched) {
+                        throw std::runtime_error("unknown article locale");
+                    }
+                    locale = switched;
+                    chinese = locale == 3 || locale == 4;
                 }
                 doc.article = true;
                 break;
@@ -500,7 +527,9 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                     auto page = parse_page(line);
                     Block marker{0, "geometry " + std::to_string(page.margin) + " -1 -1 -1 -1 " +
                                         std::to_string(page.columns) + " " +
-                                        std::to_string(page.size)};
+                                        std::to_string(page.size) + " " +
+                                        std::to_string(page.target.width) + " " +
+                                        std::to_string(page.target.height)};
                     marker.component.command = "geometry";
                     doc.blocks.push_back(std::move(marker));
                     break;
@@ -541,9 +570,9 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                     throw std::runtime_error("table row has wrong column count");
                 }
                 doc.blocks.push_back({0, line, table_columns ? Role::tableRow : Role::tableHead});
+                doc.blocks.back().appearance = look;
                 // The table node owns one set of conditions and flow boundaries.
                 if (!table_columns) {
-                    doc.blocks.back().appearance = look;
                     doc.blocks.back().component.grid = read_separator(lines, columns);
                 }
                 table_columns = columns;

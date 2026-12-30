@@ -91,6 +91,26 @@ bool hangs(unsigned cp) {
            cp == 0x201d;
 }
 
+// Character protrusion as a fraction of glyph width. `auto` (350) is 1.0.
+double hang_amount(unsigned cp, double width, int protrude, bool left) {
+    if (protrude <= 0 || width <= 0) {
+        return 0;
+    }
+    double factor = 0.22;
+    if (cp == 'T' || cp == 'V' || cp == 'W' || cp == 'Y' || cp == 'A') {
+        factor = left ? 0.55 : 0.32;
+    } else if (cp == 'L' && !left) {
+        factor = 0.42;
+    } else if (hangs(cp) || cp == 0x2018 || cp == 0x201c || cp == 0x00ab || cp == 0x00bb) {
+        factor = 0.75;
+    } else if (left && (cp == 'E' || cp == 'F' || cp == 'P' || cp == 'C')) {
+        factor = 0.38;
+    } else if (cp == 'o' || cp == 'e' || cp == 'c' || cp == 's' || cp == 'a') {
+        factor = 0.45;
+    }
+    return std::min(1.4, width * factor * (protrude / 350.0));
+}
+
 int extra_rule(const Appearance& style, int property, int fallback = 0) {
     int value = fallback;
     for (const auto& rule : style.rules) {
@@ -114,6 +134,9 @@ const FontGlyph* lookup_glyph(const FontResource& font, unsigned cp) {
 std::array<int, 4> face_order(Face face) {
     if (face == Face::boldItalic) {
         return {4, 3, 2, 0};
+    }
+    if (face == Face::sans) {
+        return {5, 0, 0, 0};
     }
     return {int(face), 0, 0, 0};
 }
@@ -347,7 +370,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                       : locale_of == 3 ? "zh-CN"
                       : locale_of == 8 ? "ja"
                                        : "en";
-    engine::set_shape_options(liga != 0, tag);
+    engine::set_shape_options(liga == 1, tag);
     auto units = cjk::shape(b, face, fonts, rtl);
     const bool code = b.component.style == NodeStyle::code;
     size_t count = units.size();
@@ -415,9 +438,11 @@ std::vector<Box> unicode_wrap(const Block& b,
         const double limit = width - inset;
         const bool justify = !code && justify_text(b, centered, ref);
         const int track = cjk::extra_rule(b.appearance, 41, cjk::extra_rule(b.appearance, 44, 0));
-        const int kern = cjk::extra_rule(b.appearance, 45, 0);
-        const int protrude = cjk::extra_rule(b.appearance, 42, 350);
-        const int expand = cjk::extra_rule(b.appearance, 43, 0);
+        const bool micro = cjk::extra_rule(b.appearance, 68, 0) != 0;
+        const int kern = cjk::extra_rule(b.appearance, 45, micro ? 1 : 0);
+        const int protrude = cjk::extra_rule(b.appearance, 42, micro ? 350 : 0);
+        const int expand = cjk::extra_rule(b.appearance, 43, micro ? 20 : 0);
+        const int spacing = cjk::extra_rule(b.appearance, 67, micro ? 40 : 0);
         const double bound = expand > 0 ? expand / 1000.0 : 0;
         double glyph_scale = 1;
         auto tracking = [&](size_t i) {
@@ -429,7 +454,8 @@ std::vector<Box> unicode_wrap(const Block& b,
             if (!code && kern && i > start && units[i - 1].cp < 128 && units[i].cp < 128) {
                 const auto a = units[i - 1].cp, c = units[i].cp;
                 if ((a == 'A' && (c == 'V' || c == 'W' || c == 'Y')) ||
-                    (a == 'T' && (c == 'o' || c == 'e' || c == 'a')) || (a == 'V' && c == 'a')) {
+                    (a == 'T' && (c == 'o' || c == 'e' || c == 'a')) || (a == 'V' && c == 'a') ||
+                    (a == 'W' && c == 'A')) {
                     extra -= size * .04;
                 }
             }
@@ -438,6 +464,9 @@ std::vector<Box> unicode_wrap(const Block& b,
         auto measure = [&](size_t i) {
             const auto& u = units[i];
             double w = u.advance * (size / 1000.) * glyph_scale;
+            if (u.cp == ' ') {
+                w += spacing / 10.0;
+            }
             return u.font < 0 ? std::min(limit, w) : w;
         };
         size_t scan = start;
@@ -472,7 +501,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             used += tracking(scan) + measure(scan);
             // Allow a fraction of a terminal punctuation's blank side bearing
             // outside the measure, without changing the ink position or advance.
-            double hang = justify && width >= 8 * size && cjk::hangs(cp)
+            double hang = protrude > 0 && width >= 8 * size && (cjk::hangs(cp) || scan + 1 == planned)
                               ? std::min(size * (protrude / 1000.), measure(scan) * .5)
                               : 0.;
             if (used > limit + hang + 1e-7) {
@@ -540,6 +569,8 @@ std::vector<Box> unicode_wrap(const Block& b,
                 glyph_scale = std::max(1.0 - bound, limit / used);
             } else if (justify && next < count && used < limit) {
                 glyph_scale = std::min(1.0 + bound, limit / used);
+            } else if (used * (1.0 + bound) <= limit + 1e-7) {
+                glyph_scale = 1.0 + bound;
             }
             used *= glyph_scale;
         }
@@ -559,6 +590,17 @@ std::vector<Box> unicode_wrap(const Block& b,
             inset += std::max(0, int(limit - used - stretch * elasticity + 1e-7));
         }
         Line line{inset, 0, size, {}, face};
+        double left_hang = 0;
+        size_t hang_first = start;
+        if (protrude > 0 && !code) {
+            while (hang_first < end && (units[hang_first].cp == ' ' || hidden(hang_first))) {
+                ++hang_first;
+            }
+            if (hang_first < end) {
+                left_hang =
+                    cjk::hang_amount(units[hang_first].cp, measure(hang_first), protrude, true);
+            }
+        }
         line.text.reserve(offset(end) - offset(start));
         // ActualText replaces a bidi line as a whole. Expand formula slots in
         // logical order before the visual pass reorders runs for painting.
@@ -567,6 +609,8 @@ std::vector<Box> unicode_wrap(const Block& b,
                                 [](const auto& unit) { return unit.level % 2 != 0; });
         int up = size;
         int down = line_height(b.appearance, size, size + (size + 3) / 4, rows.size()) - size;
+        // Hang only the first glyph into the margin. Interior positions stay
+        // put so the line width grows instead of the whole line sliding.
         double x = 0;
         size_t active = b.links.size();
         for (size_t i = start; i < end; ++i) {
@@ -606,7 +650,11 @@ std::vector<Box> unicode_wrap(const Block& b,
                 double pen = x;
                 bool first = true;
                 for (auto& g : u.glyphs) {
-                    line.runs.push_back({pen + g.x * size / 1000.,
+                    double ox = pen + g.x * size / 1000.;
+                    if (first && i == hang_first) {
+                        ox -= left_hang;
+                    }
+                    line.runs.push_back({ox,
                                          0,
                                          first ? std::string(literal) : std::string{},
                                          int(u.face),

@@ -49,9 +49,20 @@ constexpr int widths[4][95] = {
      333, 500, 500, 444, 500, 444, 333, 500, 556, 278, 278, 500, 278, 778, 556, 500,
      500, 500, 389, 389, 278, 556, 444, 667, 500, 444, 389, 348, 220, 348, 570}};
 
+// Helvetica WinAnsi advances, thousandths of an em.
+constexpr int sans_widths[95] = {
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+    556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
+    611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+    667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
+    222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584};
+
 int advance(Face face, char c) {
     if (face == Face::mono) {
         return 600;
+    }
+    if (face == Face::sans) {
+        return sans_widths[c - 32];
     }
     return widths[static_cast<int>(face) - 1][c - 32];
 }
@@ -74,19 +85,31 @@ int extra_of(const Appearance& style, int property, int fallback = 0) {
 
 std::vector<Box> wrap(
     const Block& b, int width, int base, const Fonts& fonts, bool bold = false, bool cell = false) {
-    engine::set_shape_options(extra_of(b.appearance, 46) != 0,
-                              engine::locale_tag(extra_of(b.appearance, 47, 1)));
+    const int ligatures = extra_of(b.appearance, 46, 0);
+    engine::set_shape_options(ligatures == 1, engine::locale_tag(extra_of(b.appearance, 47, 1)));
     const int track = extra_of(b.appearance, 41, extra_of(b.appearance, 44, 0));
+    const bool micro = extra_of(b.appearance, 68, 0) != 0;
+    const int protrude = extra_of(b.appearance, 42, micro ? 350 : 0);
+    const int expand = extra_of(b.appearance, 43, micro ? 20 : 0);
+    const int kern = extra_of(b.appearance, 45, micro ? 1 : 0);
+    const int spacing = extra_of(b.appearance, 67, micro ? 40 : 0);
+    const bool liga = ligatures == 2;
+    const bool loose = ligatures == 1;
+    const int fontset = extra_of(b.appearance, 61, 0);
     const bool centered = b.appearance.alignment == 2 ||
                           (!b.appearance.alignment &&
                            (b.level == 1 || b.role == Role::author || b.role == Role::affiliation));
     const bool ref = b.role == Role::reference;
-    const auto face = b.appearance.face ? Face(b.appearance.face)
+    const auto face = fontset == 5 ? Face::sans
+                      : b.appearance.face ? Face(b.appearance.face)
+                      : fontset == 2     ? Face::bold
+                      : fontset == 3     ? Face::italic
+                      : fontset == 4     ? Face::mono
                       : (bold || b.level || b.component.style == NodeStyle::heading) ? Face::bold
                       : (b.component.style == NodeStyle::emphasis || b.role == Role::affiliation ||
                          b.role == Role::keywords)
                           ? Face::italic
-                          : (body_mono ? Face::mono : Face::roman);
+                          : (body_mono || fontset == 4 ? Face::mono : Face::roman);
     int size = base;
     if (b.level == 1) {
         size = 2 * base;
@@ -185,7 +208,8 @@ std::vector<Box> wrap(
         }
         int limit = (width - inset) * 1000;
         HBox h{limit};
-        const Glue glue{advance(face, ' ') * size, size * 350, size * 60};
+        const int space_extra = size * spacing / 10;
+        const Glue glue{advance(face, ' ') * size + space_extra, size * 350, size * 60};
         size_t end = start;
         size_t preferred = start;
         size_t separator = start;
@@ -198,10 +222,31 @@ std::vector<Box> wrap(
                 size * advance(at(end - 1), '-') <= limit - h.used) {
                 discretionary = end;
             }
+            auto glyph_advance = [&](size_t pos) {
+                int adv = size * advance(at(pos), text[pos]);
+                if (expand > 0) {
+                    adv = adv * (1000 + expand) / 1000;
+                }
+                if (liga && pos + 1 < text.size() && text[pos] == 'f' &&
+                    (text[pos + 1] == 'i' || text[pos + 1] == 'l')) {
+                    adv = adv * 85 / 100;
+                }
+                if (kern && pos > 0) {
+                    const char a = text[pos - 1], d = text[pos];
+                    if ((a == 'f' && d == 'f') || (a == 'A' && (d == 'V' || d == 'W' || d == 'Y')) ||
+                        (a == 'T' && (d == 'o' || d == 'e' || d == 'a')) || (a == 'V' && d == 'a') ||
+                        (a == 'W' && d == 'A')) {
+                        adv -= size * 40;
+                    }
+                }
+                if (track && pos + 1 < planned) {
+                    adv += size * track;
+                }
+                return std::max(0, adv);
+            };
             Atom atom{c == 1     ? std::min(limit, size * b.formulas.at(probe++).width)
                       : c == ' ' ? glue.natural
-                                 : size * advance(at(end), c) +
-                                       (track && end + 1 < planned ? size * track : 0),
+                                 : glyph_advance(end),
                       c == ' '};
             if (!h.append(atom)) {
                 break;
@@ -245,10 +290,25 @@ std::vector<Box> wrap(
         int used = 0;
         probe = formula_index;
         size_t cursor = offset;
-        const int expand = extra_of(b.appearance, 43, 0);
         const double bound = expand > 0 ? expand / 1000.0 : 0;
         auto glyph = [&](char c, size_t pos) {
-            return size * advance(at(pos), c);
+            int adv = size * advance(at(pos), c);
+            if (expand > 0) {
+                adv = adv * (1000 + expand) / 1000;
+            }
+            if (liga && pos + 1 < text.size() && c == 'f' &&
+                (text[pos + 1] == 'i' || text[pos + 1] == 'l')) {
+                adv = adv * 85 / 100;
+            }
+            if (kern && pos > 0) {
+                const char a = text[pos - 1];
+                if ((a == 'f' && c == 'f') || (a == 'A' && (c == 'V' || c == 'W' || c == 'Y')) ||
+                    (a == 'T' && (c == 'o' || c == 'e' || c == 'a')) || (a == 'V' && c == 'a') ||
+                    (a == 'W' && c == 'A')) {
+                    adv -= size * 40;
+                }
+            }
+            return std::max(0, adv);
         };
         for (char c : s) {
             used += c == 1 ? std::min(limit, size * b.formulas.at(probe++).width) : glyph(c, cursor);
@@ -256,6 +316,9 @@ std::vector<Box> wrap(
                 used += size * track;
             }
             ++cursor;
+        }
+        if (protrude > 0 && !s.empty()) {
+            used += size * protrude / 10;
         }
         double scale = 1;
         if (bound > 0 && used > 0) {
@@ -301,7 +364,7 @@ std::vector<Box> wrap(
                 x += s[i] == 1
                          ? std::min(limit, size * b.formulas.at(formula++).width) / 1000.
                          : advance(at(offset + i), s[i]) * size / 1000. * scale +
-                               (s[i] == ' ' ? extra : 0) +
+                               (s[i] == ' ' ? extra + spacing / 10.0 : 0) +
                                (track && s[i] != ' ' && i + 1 < s.size() ? size * track / 1000. : 0);
                 if (offset + i >= size_t(link.start)) {
                     areas.back().right = x;
@@ -312,7 +375,8 @@ std::vector<Box> wrap(
             }
         }
         const int height = line_height(b.appearance, size, size + (size + 3) / 4, rows.size());
-        if (insert || !faces.empty() || probe != formula_index || track || scale != 1) {
+        if (insert || !faces.empty() || probe != formula_index || track || scale != 1 ||
+            expand > 0 || protrude > 0 || kern || liga || loose || spacing > 0) {
             Line line{inset, 0, size, s, face, extra};
             line.links = std::move(areas);
             double x = 0;
@@ -341,12 +405,40 @@ std::vector<Box> wrap(
                                                                             : 0);
                         ++i;
                     }
-                    if (track || scale != 1) {
+                    if (track || scale != 1 || expand > 0 || protrude > 0 || kern || liga || loose ||
+                        spacing > 0) {
                         double pen = origin;
                         for (size_t k = first; k < i; ++k) {
                             line.runs.push_back({pen, 0, std::string(1, s[k]), int(current)});
-                            pen += advance(current, s[k]) * size / 1000. * scale +
-                                   (s[k] == ' ' ? extra : 0) +
+                            double adv = advance(current, s[k]) * size / 1000. * scale;
+                            if (expand > 0) {
+                                adv *= (1000.0 + expand) / 1000.0;
+                            }
+                            if (liga && k + 1 < s.size() && s[k] == 'f' &&
+                                (s[k + 1] == 'i' || s[k + 1] == 'l')) {
+                                adv *= 0.85;
+                            }
+                            if (loose && k + 1 < s.size() && s[k] == 'f' &&
+                                (s[k + 1] == 'i' || s[k + 1] == 'l')) {
+                                // Separate letters stay wider than a joined pair.
+                                adv *= 1.18;
+                            }
+                            if (kern && k > first) {
+                                const char a = s[k - 1], d = s[k];
+                                if ((a == 'f' && d == 'f') ||
+                                    (a == 'A' && (d == 'V' || d == 'W' || d == 'Y')) ||
+                                    (a == 'T' && (d == 'o' || d == 'e' || d == 'a')) ||
+                                    (a == 'V' && d == 'a') || (a == 'W' && d == 'A')) {
+                                    adv -= size * 0.04;
+                                }
+                            }
+                            if (protrude > 0 && k == first) {
+                                const double hang =
+                                    cjk::hang_amount(static_cast<unsigned char>(s[k]), adv,
+                                                     protrude, true);
+                                line.runs.back().offset -= hang;
+                            }
+                            pen += adv + (s[k] == ' ' ? extra + spacing / 10.0 : 0) +
                                    (track && s[k] != ' ' && k + 1 < i ? size * track / 1000. : 0);
                         }
                     } else {
@@ -472,6 +564,18 @@ Box grid_row(const Block& b,
     if (header || last || b.component.command.empty()) {
         rule(row.height);
     }
+    const int fill = extra_of(look, 40, extra_of(b.appearance, 40, -1));
+    if (fill >= 0 && row.height > 0) {
+        Line box{0, 0, size, "", Face::roman};
+        box.color = fill;
+        std::ostringstream paint;
+        paint.imbue(std::locale::classic());
+        paint << std::fixed << std::setprecision(3) << ((fill >> 16) & 255) / 255.0 << ' '
+              << ((fill >> 8) & 255) / 255.0 << ' ' << (fill & 255) / 255.0 << " rg 0 " << -row.height
+              << ' ' << width << ' ' << row.height << " re f";
+        box.runs.push_back({0, 1, paint.str()});
+        row.children.insert(row.children.begin(), std::move(box));
+    }
     return row;
 }
 
@@ -544,13 +648,15 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
         } else if (op == "diamond") {
             int mx = (x + u) / 2;
             int my = -(y + v) / 2;
-            path << "1 0.94 0.78 rg " << x << " " << my << " m " << mx << " " << -y << " l " << u
-                 << " " << my << " l " << mx << " " << -v << " l h B ";
+            path << rgb(extra_of(b.appearance, 40, b.appearance.color), "1 0.94 0.78 ") << "rg " << x
+                 << " " << my << " m " << mx << " " << -y << " l " << u << " " << my << " l " << mx
+                 << " " << -v << " l h B ";
         } else {
             path << x << " " << -y << " m " << u << " " << -v << " l S ";
             if (op == "arrow") {
-                path << "0.09 0.24 0.36 rg " << u << " " << -v << " m " << u - 4 << " " << 6 - v
-                     << " l " << u + 4 << " " << 6 - v << " l h f ";
+                path << rgb(b.appearance.color, "0.09 0.24 0.36 ") << "rg " << u << " " << -v
+                     << " m " << u - 4 << " " << 6 - v << " l " << u + 4 << " " << 6 - v
+                     << " l h f ";
             }
         }
     }
@@ -741,17 +847,28 @@ block_boxes(const Block& b, int width, int base, int capacity, bool last, const 
         for (auto& child : row.children) {
             child.color = b.appearance.color;
         }
-        const int fill = extra_of(b.appearance, 40, -1);
-        if (fill >= 0 && row.height > 0) {
+            const int fill = extra_of(b.appearance, 40, -1);
+        const int mask = extra_of(b.appearance, 63, -1);
+        // A mask drops the fill when the colours match. A different mask colour
+        // replaces the band so the original fill is no longer painted.
+        const int painted = mask >= 0 && fill >= 0 && fill != mask ? mask : fill;
+        if (painted >= 0 && fill != mask && row.height > 0) {
             Line box{0, 0, b.appearance.size ? b.appearance.size : 10, "", Face::roman};
-            box.color = fill;
+            box.color = painted;
             std::ostringstream paint;
             paint.imbue(std::locale::classic());
             paint << std::fixed << std::setprecision(3)
-                  << ((fill >> 16) & 255) / 255.0 << ' ' << ((fill >> 8) & 255) / 255.0 << ' '
-                  << (fill & 255) / 255.0 << " rg 0 " << -row.height << ' ' << width << ' '
+                  << ((painted >> 16) & 255) / 255.0 << ' ' << ((painted >> 8) & 255) / 255.0 << ' '
+                  << (painted & 255) / 255.0 << " rg 0 " << -row.height << ' ' << width << ' '
                   << row.height << " re f";
             box.runs.push_back({0, 1, paint.str()});
+            const int opacity = extra_of(b.appearance, 53, 100);
+            const int blend = extra_of(b.appearance, 62, 0);
+            if (opacity < 100 || blend == 1) {
+                box.anchor = "blend";
+                box.size = std::clamp(opacity, 0, 100);
+                box.numberedBodyLine = blend == 1;
+            }
             if (row.children.empty()) {
                 Line text = row.line;
                 text.y = text.size + row.rise;
@@ -1327,7 +1444,7 @@ static void embed_labels(Layout& layout) {
             return;
         }
         const auto face = run.face ? static_cast<Face>(run.face) : base;
-        if (face < Face::mono || face > Face::boldItalic) {
+        if (face != Face::mono) {
             return;
         }
         int64_t width = 0;
@@ -1546,17 +1663,21 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                            ? doc.blocks.front().appearance.resolved(profile.target)
                            : Appearance{};
     body_mono = false;
-    if (!doc.article && doc.fonts.empty()) {
-        for (const auto& block : doc.blocks) {
-            if (extra_of(block.appearance, 41) || extra_of(block.appearance, 44)) {
-                body_mono = true;
-                break;
-            }
-        }
-    }
     PageGeometry page(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
     Layout result{profile.target, {{}}, doc.fonts};
     result.media = profile.media;
+    const Target origin = profile.target;
+    std::vector<Target> page_sizes{origin};
+    std::vector<Profile> page_profiles{profile};
+    std::vector<Profile> saved_profiles;
+    auto sync_pages = [&] {
+        while (page_sizes.size() < result.pages.size()) {
+            page_sizes.push_back(profile.target);
+        }
+        while (page_profiles.size() < result.pages.size()) {
+            page_profiles.push_back(profile);
+        }
+    };
     if (doc.article) {
         auto& paper = result.paper;
         for (const auto& block : doc.blocks) {
@@ -1613,6 +1734,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         }
         top = paginate(
             body, geometry, result, top + gap, footer, cache ? &cache->pagination : nullptr);
+        sync_pages();
         body = flow::VBox{};
         after = 0;
         body_gap = profile.size;
@@ -1629,6 +1751,9 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     for (size_t index = 0; index < doc.blocks.size(); ++index) {
         Block scratch{};
         Block prepared = resolve_style(doc.blocks[index], profile.target, scratch);
+        if (prepared.text.starts_with("[margin]") && extra_of(prepared.appearance, 66, 0)) {
+            continue;
+        }
         if (prepared.text.starts_with("[margin]")) {
             prepared.text.erase(0, 8);
             while (!prepared.text.empty() && prepared.text.front() == ' ') {
@@ -1638,18 +1763,42 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                 prepared.text = "note";
             }
             prepared.component.anchor = "marginpar";
+            prepared.appearance.size = 7;
         }
         const Block& block = prepared;
         if (block.role == Role::footnote) {
             continue;
         }
+        if (block.component.command == "restoregeometry") {
+            flush();
+            if (!saved_profiles.empty()) {
+                profile = saved_profiles.back();
+                saved_profiles.pop_back();
+            }
+            page = PageGeometry(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
+            wide_profile = profile;
+            wide_profile.columns = 1;
+            wide = PageGeometry(wide_profile, 0);
+            if (!result.pages.back().empty()) {
+                result.pages.emplace_back();
+            }
+            sync_pages();
+            if (result.pages.back().empty()) {
+                page_profiles.back() = profile;
+                page_sizes.back() = profile.target;
+            }
+            top = profile.margin;
+            continue;
+        }
         if (block.component.command == "geometry") {
             flush();
+            saved_profiles.push_back(profile);
             int uniform = -1, top_m = -1, right_m = -1, bottom_m = -1, left_m = -1, cols = 0,
-                size = 0;
+                size = 0, page_w = -1, page_h = -1;
             std::istringstream spec(block.text);
             std::string tag;
-            spec >> tag >> uniform >> top_m >> right_m >> bottom_m >> left_m >> cols >> size;
+            spec >> tag >> uniform >> top_m >> right_m >> bottom_m >> left_m >> cols >> size >>
+                page_w >> page_h;
             if (uniform >= 0) {
                 profile.margin = uniform;
                 profile.left = profile.right = profile.bottom = -1;
@@ -1672,12 +1821,21 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             if (size >= 6 && size <= 48) {
                 profile.size = size;
             }
+            if (page_w >= 120 && page_h >= 120 && page_w <= 20000 && page_h <= 20000) {
+                profile.target = {page_w, page_h};
+                profile.media = {};
+            }
             page = PageGeometry(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
             wide_profile = profile;
             wide_profile.columns = 1;
             wide = PageGeometry(wide_profile, 0);
             if (!result.pages.back().empty()) {
                 result.pages.emplace_back();
+            }
+            sync_pages();
+            if (result.pages.back().empty()) {
+                page_profiles.back() = profile;
+                page_sizes.back() = profile.target;
             }
             top = profile.margin;
             continue;
@@ -1764,18 +1922,27 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         if (block.role == Role::tableHead && block.component.command.empty()) {
             const int base = style.size ? style.size + 1 : page.profile.size;
             std::vector<Box> table;
-            table.push_back(
-                grid_row(block, track_width, base, false, doc.fonts, block.component.grid, &style));
+            table.push_back(grid_row(block,
+                                    track_width,
+                                    base,
+                                    false,
+                                    doc.fonts,
+                                    block.component.grid,
+                                    extra_of(block.appearance, 40, -1) >= 0 ? &block.appearance
+                                                                            : &style));
             size_t end = index + 1;
             while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
                    doc.blocks[end].component.command.empty()) {
-                table.push_back(grid_row(doc.blocks[end++],
+                const auto& row_block = doc.blocks[end++];
+                const Appearance* row_style =
+                    extra_of(row_block.appearance, 40, -1) >= 0 ? &row_block.appearance : &style;
+                table.push_back(grid_row(row_block,
                                          track_width,
                                          base,
                                          false,
                                          doc.fonts,
                                          block.component.grid,
-                                         &style));
+                                         row_style));
             }
             if (table.size() == 1) {
                 body.append(std::move(table.front()));
@@ -1840,9 +2007,15 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                     return hit->second.lines;
                 }
             }
+            const int note_width = extra_of(block.appearance, 52, 0);
+            const int box_width = block.component.anchor == "marginpar" && note_width > 0
+                                      ? std::min(front ? page.content_width : track_width, note_width)
+                                      : (front ? page.content_width : track_width);
+            const int box_size =
+                block.component.anchor == "marginpar" ? 7 : page.profile.size;
             auto rows = block_boxes(block,
-                                    front ? page.content_width : track_width,
-                                    page.profile.size,
+                                    box_width,
+                                    box_size,
                                     page.available_height,
                                     index + 1 == doc.blocks.size() ||
                                         doc.blocks[index + 1].role != Role::tableRow,
@@ -1924,44 +2097,83 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     const int frame = extra_of(furniture, 49, extra_of(title, 49, 0));
     const int margin_notes = extra_of(furniture, 52, extra_of(title, 52, 0));
     const bool sided = extra_of(furniture, 54, extra_of(title, 54, 0)) != 0;
+    sync_pages();
     for (size_t n = 0; n < result.pages.size(); ++n) {
         auto& lines = result.pages[n];
+        const Profile& sheet = n < page_profiles.size() ? page_profiles[n] : profile;
+        if (frame) {
+            const int inset = 2;
+            const int left =
+                std::max(0, sheet.left_margin() + ((n + 1) % 2 ? sheet.gutter : 0) - inset);
+            const int top = std::max(0, sheet.margin - inset);
+            Line box{left, top, 0, "", Face::roman};
+            box.anchor = "showframe";
+            const int fw = std::min(sheet.target.width - left,
+                                    sheet.target.width - sheet.left_margin() - sheet.right_margin() -
+                                        sheet.gutter + inset * 2);
+            const int fh = std::min(sheet.target.height - top,
+                                    sheet.target.height - sheet.margin - sheet.bottom_margin() +
+                                        inset * 2);
+            box.runs.push_back({0, 1,
+                                "0.8 0.1 0.1 RG 0.6 w 0 0 " + std::to_string(fw) + " " +
+                                    std::to_string(-fh) + " re S"});
+            lines.insert(lines.begin(), std::move(box));
+        }
+        if (extra_of(furniture, 65, extra_of(title, 65, 0))) {
+            const int mark = 14;
+            const int w = sheet.target.width;
+            const int h = sheet.target.height;
+            Line crop{0, 0, 0, "", Face::roman};
+            crop.anchor = "showframe";
+            auto stroke = [&](int x1, int y1, int x2, int y2) {
+                return std::to_string(x1) + " " + std::to_string(-y1) + " m " + std::to_string(x2) +
+                       " " + std::to_string(-y2) + " l S ";
+            };
+            crop.runs.push_back({0, 1,
+                                 "0 0 0 RG 0.5 w " + stroke(0, 8, mark, 8) + stroke(8, 0, 8, mark) +
+                                     stroke(w - mark, 8, w, 8) + stroke(w - 8, 0, w - 8, mark) +
+                                     stroke(0, h - 8, mark, h - 8) + stroke(8, h - mark, 8, h) +
+                                     stroke(w - mark, h - 8, w, h - 8) +
+                                     stroke(w - 8, h - mark, w - 8, h)});
+            lines.insert(lines.begin(), std::move(crop));
+        }
         if (page_color >= 0) {
             Line fill{0, 0, 0, "", Face::roman};
             fill.anchor = "pagecolor";
             fill.color = page_color;
             lines.insert(lines.begin(), std::move(fill));
         }
-        if (frame) {
-            Line box{profile.left_margin(), profile.margin, 0, "", Face::roman};
-            box.anchor = "showframe";
-            const int fw = profile.target.width - profile.left_margin() - profile.right_margin();
-            const int fh = profile.target.height - profile.margin - profile.bottom_margin();
-            box.runs.push_back({0, 1,
-                                "0.8 0.1 0.1 RG 0.6 w 0 0 " + std::to_string(fw) + " " +
-                                    std::to_string(-fh) + " re S"});
-            lines.insert(lines.begin(), std::move(box));
+        if (sided && n % 2 == 1) {
+            const int shift = sheet.left_margin() - sheet.right_margin();
+            for (auto& line : lines) {
+                if (line.anchor != "pagecolor" && line.anchor != "showframe" &&
+                    line.anchor != "marginpar") {
+                    line.x -= shift;
+                }
+            }
         }
         const int note_width = std::max(margin_notes, 36);
+        const int body_right = sheet.target.width - sheet.right_margin();
         for (auto& line : lines) {
             if (line.anchor != "marginpar") {
                 continue;
             }
-            line.size = std::min(line.size, 7);
             line.face = Face::italic;
-            const int estimate = std::max(note_width, int(line.text.size()) * line.size * 3 / 5);
-            line.x = sided && n % 2 == 1 ? 2 : profile.target.width - estimate - 2;
-            line.x = std::clamp(line.x, 2, std::max(2, profile.target.width - estimate - 2));
+            int note_x = body_right + 8;
+            if (extra_of(furniture, 64, extra_of(title, 64, 0)) || (sided && n % 2 == 1)) {
+                note_x = 2;
+            }
+            if (note_x + note_width > sheet.target.width - 2) {
+                note_x = std::max(2, sheet.target.width - note_width - 2);
+            }
+            line.x = note_x;
             line.color = line.color < 0 ? 0x555555 : line.color;
             line.anchor.clear();
         }
-        if (sided && n % 2 == 1) {
-            const int shift = profile.left_margin() - profile.right_margin();
-            for (auto& line : lines) {
-                if (line.anchor != "pagecolor" && line.anchor != "showframe") {
-                    line.x -= shift;
-                }
-            }
+        if (n < page_sizes.size() && page_sizes[n] != origin) {
+            Line size_mark{page_sizes[n].width, page_sizes[n].height, 0, "", Face::roman};
+            size_mark.anchor = "pagesize";
+            lines.insert(lines.begin(), std::move(size_mark));
         }
     }
     bind_reference_returns(result);

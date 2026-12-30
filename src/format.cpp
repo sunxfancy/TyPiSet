@@ -22,7 +22,7 @@ static void validate_formula(const Formula& f) {
         (!f.display && f.number) || f.width <= 0 || f.width > 1000000 || f.ascent < 0 ||
         f.descent < 0 || f.ascent > 100000 || f.descent > 100000 || f.tex.empty() ||
         f.tex.size() > 8192 || f.paths.empty() || f.paths.size() > 8388608 ||
-        f.paths.find_first_not_of("0123456789- mlchf") != std::string::npos) {
+        f.paths.find_first_not_of("0123456789-. mlchfrg") != std::string::npos) {
         throw std::runtime_error("invalid formula metrics or outline");
     }
     if (f.breaks.size() > 8192 || (!f.display && !f.breaks.empty())) {
@@ -44,13 +44,29 @@ static void validate_formula(const Formula& f) {
     int args = 0;
     bool open = false;
     while (path >> token) {
-        if (token == "m" || token == "l" || token == "c" || token == "h" || token == "f") {
-            int count = token == "c" ? 6 : token == "m" || token == "l" ? 2 : 0;
-            if (args != count || (!open && token != "m")) {
+        if (token == "m" || token == "l" || token == "c" || token == "h" || token == "f" ||
+            token == "rg") {
+            int count = token == "c" ? 6 : token == "m" || token == "l" ? 2 : token == "rg" ? 3 : 0;
+            if (token != "rg" && (args != count || (!open && token != "m"))) {
                 throw std::runtime_error("invalid path operator");
             }
-            open = token != "f";
+            if (token == "rg" && !open && args != 3) {
+                throw std::runtime_error("invalid path operator");
+            }
+            if (token == "rg" && args != 3) {
+                throw std::runtime_error("invalid path operator");
+            }
+            if (token != "rg") {
+                open = token != "f";
+            }
             args = 0;
+        } else if (token.find('.') != std::string::npos) {
+            double v = 0;
+            auto [p, ec] = std::from_chars(token.data(), token.data() + token.size(), v);
+            if (ec != std::errc{} || p != token.data() + token.size() || v < 0 || v > 1 ||
+                ++args > 6) {
+                throw std::runtime_error("invalid path coordinate");
+            }
         } else {
             int v;
             auto [p, ec] = std::from_chars(token.data(), token.data() + token.size(), v);
@@ -144,10 +160,12 @@ struct ExtraSpec {
 
 constexpr ExtraSpec extra_specs[] = {
     {40, 0, 0xffffff}, {41, 0, 500}, {42, 0, 1000}, {43, 0, 40}, {44, 0, 500},
-    {45, 0, 1},        {46, 0, 1},   {47, 0, 10},   {48, 0, 0xffffff}, {49, 0, 1},
+    {45, 0, 1},        {46, 0, 2},   {47, 0, 42},   {48, 0, 0xffffff}, {49, 0, 1},
     {50, 0, 1},        {51, 0, 1},   {52, 0, 144},  {53, 0, 100}, {54, 0, 1},
     {55, 0, 100},      {56, 0, 2000}, {57, 0, 2000}, {58, 0, 400}, {59, 0, 256},
-    {60, 0, 4},
+    {60, 0, 4},        {61, 0, 5},   {62, 0, 1},        {63, 0, 0xffffff},
+    {64, 0, 1},        {65, 0, 1},        {66, 0, 1},        {67, 0, 120},
+    {68, 0, 1},
 };
 
 const ExtraSpec* extra_property(CssDeclaration d) {
@@ -317,7 +335,8 @@ void validate(const Document& d) {
     std::set<unsigned> coverage;
     size_t font_bytes = 0;
     for (const auto& f : d.fonts) {
-        if ((f.style != 0 && f.style != 2 && f.style != 3 && f.style != 4) || f.name.empty() ||
+        if ((f.style != 0 && f.style != 2 && f.style != 3 && f.style != 4 && f.style != 5) ||
+            f.name.empty() ||
             f.name.size() > 128 ||
             f.name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrs"
                                      "tuvwxyz0123456789-") != f.name.npos ||
@@ -394,7 +413,7 @@ void validate(const Document& d) {
                            r.declaration.property != CssDeclaration::groupKeep &&
                            r.declaration.property != CssDeclaration::groupBefore &&
                            r.declaration.property != CssDeclaration::groupAfter &&
-                           (id < 40 || id > 60);
+                           (id < 40 || id > 62);
                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||

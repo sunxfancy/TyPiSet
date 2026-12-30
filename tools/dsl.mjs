@@ -147,9 +147,11 @@ export function expandDocument(markdown,css) {
     first++;
   }
   const initial=readHeader(lines[first] || '',first+1).text;
-  const chinese=initial==='@article zh-CN';
-  let locale=chinese?'zh-CN':'en';
-  const article=chinese||initial==='@article';
+  const articleMatch=/^@article(?:\s+(\S+))?$/.exec(initial);
+  const articleTag=articleMatch?.[1]||'';
+  const chinese=articleTag==='zh-CN' || resolveLocale(articleTag)==='zh-CN';
+  let locale=chinese?'zh-CN':(articleTag?resolveLocale(articleTag):'en');
+  const article=!!articleMatch;
   let displayStart=0;
   function finishDisplay(){
     const firstLine=parts[displayStart];
@@ -174,6 +176,7 @@ export function expandDocument(markdown,css) {
     }
     const header=readHeader(line,at);
     line=header.text;
+    line=line.replaceAll('<<','«').replaceAll('>>','»');
     if(header.name==='article'){
       if(i!==first) throw Error('line '+at+': misplaced @article');
     }
@@ -201,13 +204,14 @@ export function expandDocument(markdown,css) {
     if(['locale','bibstyle','cite-options','crefname','crefabbr','cite-alias','bibset',
         'printbibliography','bookmark','backref','textfield','checkbox','choice','button',
         'pagenumbering','page-style','pagestyle'].includes(header.name)){
-      check(article,'line '+at+': @'+header.name+' requires @article');
+      check(article || header.name==='locale','line '+at+': @'+header.name+' requires @article');
       try{
         if(header.name==='locale'){
           localeOverride=resolveLocale(header.args.trim());
-          check(localeOverride===header.args.trim() || header.args.trim()==='en',
+          check(localeOverride!=='en' || /^(en|en-US|english|american)$/i.test(header.args.trim()),
                 'Unknown locale '+header.args.trim());
           locale=localeOverride;
+          css += '\ndocument { typiset-locale: ' + locale + '; }\n';
         }else if(header.name==='bibstyle'){
           const style=bibStyles[header.args.trim()];
           check(style!==undefined,'Unknown bibliography style '+header.args.trim());
@@ -425,6 +429,7 @@ export function expandDocument(markdown,css) {
     }
   }
   if(citeOptions.compress)css += '\np, li, td, th { typiset-citation-ranges: compact; }\n';
+  if(locale && locale!=='en') css += '\ndocument { typiset-locale: ' + locale + '; }\n';
   return tree(parts,labels,css,citationStyle,bibliography,chinese,
               {locale, names, aliases, citeOptions, bibStyle});
 }

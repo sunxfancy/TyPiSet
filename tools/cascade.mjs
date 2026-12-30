@@ -238,12 +238,36 @@ function parseAtom(v){
   if(Object.hasOwn(namedColors,v))return namedColors[v];
   if(/^#[\da-f]{3}$/.test(v))return parseInt(v.slice(1).replace(/./g,'$&$&'),16);
   if(/^#[\da-f]{6}$/.test(v))return parseInt(v.slice(1),16);
+  let html=/^html\(?#?([\da-f]{6})\)?$/.exec(v);
+  if(html)return parseInt(html[1],16);
   let m=/^rgb\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v);
   if(m){
     const nums=m.slice(1).map(Number);
     if(nums.every(n=>n>=0&&n<=1) && nums.some(n=>n<=1 && !Number.isInteger(n) || n<=1) && nums.every(n=>n<=1))
       return packRgb(nums[0]*255,nums[1]*255,nums[2]*255);
     if(nums.every(n=>n>=0&&n<=255))return packRgb(nums[0],nums[1],nums[2]);
+  }
+  m=/^cmy\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v);
+  if(m){
+    let [c,mgn,y]=m.slice(1).map(Number);
+    const scale=[c,mgn,y].every(n=>n<=1)?1:0.01;
+    c*=scale; mgn*=scale; y*=scale;
+    return packRgb(255*(1-c),255*(1-mgn),255*(1-y));
+  }
+  m=/^wave\(\s*([\d.]+)\s*\)$/.exec(v);
+  if(m){
+    const w=Number(m[1]);
+    let r=0,g=0,b=0;
+    if(w>=380&&w<440){r=-(w-440)/60;b=1;}
+    else if(w<490){g=(w-440)/50;b=1;}
+    else if(w<510){g=1;b=-(w-510)/20;}
+    else if(w<580){r=(w-510)/70;g=1;}
+    else if(w<645){r=1;g=-(w-645)/65;}
+    else if(w<=780){r=1;}
+    let f=1;
+    if(w>=380&&w<420)f=0.3+0.7*(w-380)/40;
+    else if(w>700&&w<=780)f=0.3+0.7*(780-w)/80;
+    if(w>=380&&w<=780)return packRgb(r*f*255,g*f*255,b*f*255);
   }
   m=/^cmyk\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v);
   if(m){
@@ -256,16 +280,40 @@ function parseAtom(v){
   m=/^gray\(\s*([\d.]+)\s*\)$/.exec(v) || /^grey\(\s*([\d.]+)\s*\)$/.exec(v);
   if(m){
     const n=Number(m[1]);
-    const g=n<=1?n*255:n;
+    const g=n<=1?n*255:(n<=15?n*255/15:n);
     return packRgb(g,g,g);
   }
-  m=/^hsb\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v);
+  m=/^hsb\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v) ||
+    /^hsv\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v);
   if(m){
     let [h,s,b]=m.slice(1).map(Number);
     if(h>1)h/=360; if(s>1)s/=100; if(b>1)b/=100;
     const i=Math.floor(h*6), f=h*6-i, p=b*(1-s), q=b*(1-f*s), t=b*(1-(1-f)*s);
     const rgb=[[b,t,p],[q,b,p],[p,b,t],[p,q,b],[t,p,b],[b,p,q]][i%6];
     return packRgb(rgb[0]*255,rgb[1]*255,rgb[2]*255);
+  }
+  m=/^hsl\(\s*([\d.]+%?)\s*,\s*([\d.]+%?)\s*,\s*([\d.]+%?)\s*\)$/.exec(v);
+  if(m){
+    const part=(token, scale)=>{
+      const pct=token.endsWith('%');
+      const n=Number(pct?token.slice(0,-1):token);
+      return pct?n/100:n/scale;
+    };
+    let h=part(m[1], m[1].endsWith('%')?1:360);
+    if(!m[1].endsWith('%') && Number(m[1])<=1) h=Number(m[1]);
+    const s=part(m[2], 100);
+    const l=part(m[3], 100);
+    const hue=(p,q,t)=>{
+      if(t<0)t+=1; if(t>1)t-=1;
+      if(t<1/6)return p+(q-p)*6*t;
+      if(t<1/2)return q;
+      if(t<2/3)return p+(q-p)*(2/3-t)*6;
+      return p;
+    };
+    if(s===0)return packRgb(l*255,l*255,l*255);
+    const q=l<0.5?l*(1+s):l+s-l*s;
+    const p=2*l-q;
+    return packRgb(hue(p,q,h+1/3)*255, hue(p,q,h)*255, hue(p,q,h-1/3)*255);
   }
   return null;
 }
@@ -370,7 +418,15 @@ const properties = [
   {key:'figureTotalHeight', inherit:false},
   {key:'figureScale', inherit:false},
   {key:'captionMargin', inherit:true},
-  {key:'captionAlign', inherit:true}
+  {key:'captionAlign', inherit:true},
+  {key:'fontset', inherit:true},
+  {key:'blend', inherit:true},
+  {key:'mask', inherit:false},
+  {key:'reverseNotes', inherit:true},
+  {key:'showCrop', inherit:true},
+  {key:'noMarginPar', inherit:true},
+  {key:'wordSpacing', inherit:true},
+  {key:'microtype', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -486,18 +542,34 @@ function declaration(k,v) {
     const value = v === 'none' ? 0 : v === 'auto' ? 20 : Number(v);
     if (value >= 0 && value <= 40) return {key:'expansion',value};
   }
+  if (k === 'typiset-spacing' || k === 'word-spacing') {
+    const value = v === 'none' ? 0 : v === 'auto' ? 40 : Math.round(lengthInPoints(v) * 10);
+    if (value >= 0 && value <= 120) return {key:'wordSpacing',value};
+  }
+  if (k === 'typiset-microtype') {
+    const value = ['none','auto','false','true'].indexOf(v);
+    if (value >= 0) return {key:'microtype',value: value % 2};
+  }
   if (k === 'typiset-kerning') {
     const value = ['auto','extra'].indexOf(v);
     if (value >= 0) return {key:'extraKern',value};
   }
   if (k === 'typiset-ligatures' || k === 'font-variant-ligatures') {
     const value = ['normal','none','no-common-ligatures'].indexOf(v);
-    if (value >= 0) return {key:'ligatures',value: value ? 1 : 0};
+    if (value >= 0) return {key:'ligatures',value: value ? 1 : 2};
   }
   if (k === 'typiset-locale' || k === 'lang') {
-    const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,pt:10};
+    const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,'it-it':9,italian:9,pt:10,'pt-br':10,'pt-pt':10,portuguese:10,nl:11,'nl-nl':11,dutch:11,ru:12,'ru-ru':12,russian:12,ar:13,'ar-sa':13,arabic:13,pl:14,'pl-pl':14,polish:14,sv:15,'sv-se':15,swedish:15,ca:16,'ca-es':16,catalan:16,cs:17,'cs-cz':17,czech:17,da:18,'da-dk':18,danish:18,fi:19,'fi-fi':19,finnish:19,hu:20,'hu-hu':20,hungarian:20,magyar:20,tr:21,'tr-tr':21,turkish:21,ro:22,'ro-ro':22,romanian:22,nb:23,no:23,'nb-no':23,norwegian:23,norsk:23,uk:24,'uk-ua':24,ukrainian:24,el:25,'el-gr':25,greek:25,he:26,'he-il':26,hebrew:26,sk:27,'sk-sk':27,slovak:27,hr:28,'hr-hr':28,croatian:28,bg:29,'bg-bg':29,bulgarian:29,sl:30,'sl-si':30,slovenian:30,lt:31,'lt-lt':31,lithuanian:31,lv:32,'lv-lv':32,latvian:32,et:33,'et-ee':33,estonian:33,is:34,'is-is':34,icelandic:34,id:35,'id-id':35,indonesian:35,vi:36,'vi-vn':36,vietnamese:36,ga:37,'ga-ie':37,irish:37,cy:38,'cy-gb':38,welsh:38,eu:39,'eu-es':39,basque:39,gl:40,'gl-es':40,galician:40,af:41,'af-za':41,afrikaans:41,sr:42,'sr-rs':42,serbian:42};
     const id = map[v.toLowerCase()];
     if (id) return {key:'locale',value:id};
+  }
+  if (k === 'typiset-nomarginpar') {
+    const value = ['false','true','0','1'].indexOf(v);
+    if (value >= 0) return {key:'noMarginPar',value: value % 2};
+  }
+  if (k === 'typiset-showcrop') {
+    const value = ['false','true','0','1'].indexOf(v);
+    if (value >= 0) return {key:'showCrop',value: value % 2};
   }
   if (k === 'typiset-showframe' || k === 'showframe') {
     const value = ['false','true','0','1'].indexOf(v);
@@ -511,6 +583,10 @@ function declaration(k,v) {
   if (k === 'typiset-twoside') {
     const value = ['false','true'].indexOf(v);
     if (value >= 0) return {key:'twoside',value};
+  }
+  if (k === 'typiset-reversemp') {
+    const value = ['false','true','0','1'].indexOf(v);
+    if (value >= 0) return {key:'reverseNotes',value: value % 2};
   }
   if (k === 'typiset-marginpar') {
     const value = lengthInPoints(v);
@@ -536,6 +612,17 @@ function declaration(k,v) {
   if (k === 'typiset-caption-align' || k === 'caption-align') {
     const value = ['auto','left','center','right','justify'].indexOf(v);
     if (value >= 0) return {key:'captionAlign',value};
+  }
+  if (k === 'typiset-fontset' || k === 'font-family') {
+    const value = ['roman','bold','italic','mono','times','courier','sans','helvetica','arial'].indexOf(v.toLowerCase());
+    if (value >= 0) return {key:'fontset',value: value === 4 ? 1 : value === 5 ? 4 : value >= 6 ? 5 : value + 1};
+  }
+  if (k === 'typiset-mask' || k === 'mask-color') {
+    return {key:'mask', value:textColor(v)};
+  }
+  if (k === 'typiset-blend' || k === 'mix-blend-mode') {
+    const value = ['normal','multiply'].indexOf(v);
+    if (value >= 0) return {key:'blend',value};
   }
   if (k === 'line-height') {
     if (v === 'normal') return {key:'lineHeight',value:0};

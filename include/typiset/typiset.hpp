@@ -267,7 +267,7 @@ struct Document {
     bool article = false;
     std::vector<FontResource> fonts;
 };
-enum class Face { mono, roman, bold, italic, boldItalic };
+enum class Face { mono, roman, bold, italic, boldItalic, sans };
 
 struct Run {
     double offset, scale;

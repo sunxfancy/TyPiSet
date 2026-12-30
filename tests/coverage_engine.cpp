@@ -152,8 +152,8 @@ int main() {
         expect(saw_switch, "language switch keeps the French paragraph");
         expect(!rejects([&] { compile("# Title\nHello.\n", "", babel); }),
                "BCP-like locale tags compile");
-        expect(rejects([&] { compile("@article de\n# Titel\nHallo.\n"); }),
-               "@article still accepts only zh-CN at the article line");
+        expect(!rejects([&] { compile("@article de\n# Titel\nHallo.\n"); }),
+               "@article accepts a BCP 47 locale tag");
 
         auto micro = compile_styles(write_sheet("cov-micro.scss", R"(
             @page { size: letter; margin: 54pt; column-count: 1; font-size: 11pt; }

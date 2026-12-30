@@ -1,14 +1,109 @@
 #include "equation_syntax.hpp"
 #include "inline_math.hpp"
 #include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include "compiler_internal.hpp"
 
 namespace typiset {
 namespace {
+
+int math_atom(std::string spec) {
+    for (char& c : spec) {
+        c = char(std::tolower(static_cast<unsigned char>(c)));
+    }
+    if (spec == "red") {
+        return 0xff0000;
+    }
+    if (spec == "blue") {
+        return 0x0000ff;
+    }
+    if (spec == "green") {
+        return 0x008000;
+    }
+    if (spec == "navyblue") {
+        return 0x006eb8;
+    }
+    if (spec == "black") {
+        return 0;
+    }
+    if (spec == "white") {
+        return 0xffffff;
+    }
+    if (spec == "yellow") {
+        return 0xffff00;
+    }
+    if (spec.starts_with("#") && (spec.size() == 4 || spec.size() == 7)) {
+        if (spec.size() == 4) {
+            spec = std::string("#") + spec[1] + spec[1] + spec[2] + spec[2] + spec[3] + spec[3];
+        }
+        return std::stoi(spec.substr(1), nullptr, 16);
+    }
+    return -1;
+}
+
+int math_mix(int a, int b, double percent) {
+    const double t = std::clamp(percent, 0.0, 100.0) / 100.0;
+    auto ch = [&](int shift) {
+        const int A = (a >> shift) & 255, B = (b >> shift) & 255;
+        return int(std::lround(A * t + B * (1.0 - t)));
+    };
+    return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
+int math_rgb(std::string spec) {
+    while (!spec.empty() && (spec.front() == ' ' || spec.front() == '\t')) {
+        spec.erase(spec.begin());
+    }
+    bool complement = false;
+    if (!spec.empty() && spec.front() == '-') {
+        complement = true;
+        spec.erase(spec.begin());
+    }
+    int current = math_atom(spec.substr(0, spec.find('!')));
+    if (current < 0) {
+        current = 0x1a3366;
+    }
+    if (complement) {
+        current = 0xffffff - current;
+    }
+    size_t bang = spec.find('!');
+    while (bang != std::string::npos) {
+        const auto next = spec.find('!', bang + 1);
+        const auto pct = spec.substr(bang + 1, next == std::string::npos ? std::string::npos
+                                                                        : next - bang - 1);
+        double percent = 100;
+        std::string other = "white";
+        const auto split = pct.find_first_not_of("0123456789.");
+        if (split == std::string::npos) {
+            percent = std::stod(pct);
+        } else {
+            percent = std::stod(pct.substr(0, split));
+            other = pct.substr(split);
+        }
+        if (next != std::string::npos) {
+            other = spec.substr(next + 1, spec.find('!', next + 1) == std::string::npos
+                                              ? std::string::npos
+                                              : spec.find('!', next + 1) - next - 1);
+        }
+        int rhs = math_atom(other);
+        if (rhs < 0) {
+            rhs = 0xffffff;
+        }
+        current = math_mix(current, rhs, percent);
+        if (next == std::string::npos) {
+            break;
+        }
+        bang = next;
+    }
+    return current;
+}
 struct Equation {
     int number;
     Block* block;
@@ -120,7 +215,36 @@ void prepare_math(Document& doc) {
             auto id = std::make_pair(display, src);
             auto found = cache.find(id);
             if (found == cache.end()) {
-                found = cache.emplace(id, render_math(src, display).formula).first;
+                auto tex = src;
+                std::string colour;
+                if (tex.starts_with("\\color{")) {
+                    const auto close = tex.find('}');
+                    if (close != std::string::npos) {
+                        colour = tex.substr(7, close - 7);
+                        tex.erase(0, close + 1);
+                        if (tex.starts_with("{") && tex.ends_with("}")) {
+                            tex = tex.substr(1, tex.size() - 2);
+                        }
+                    }
+                }
+                auto formula = render_math(tex, display).formula;
+                std::string prefix;
+                if (!colour.empty()) {
+                    const int rgb = math_rgb(colour);
+                    std::ostringstream tint;
+                    tint.setf(std::ios::fixed);
+                    tint.precision(3);
+                    tint << ((rgb >> 16) & 255) / 255.0 << ' ' << ((rgb >> 8) & 255) / 255.0 << ' '
+                         << (rgb & 255) / 255.0 << " rg ";
+                    prefix = tint.str();
+                }
+                if (!prefix.empty()) {
+                    formula.paths = prefix + formula.paths;
+                    for (auto& cut : formula.breaks) {
+                        cut.offset += int(prefix.size());
+                    }
+                }
+                found = cache.emplace(id, std::move(formula)).first;
             }
             bytes += found->second.paths.size();
             if (bytes > 12 * 1024 * 1024) {
