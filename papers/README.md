@@ -195,3 +195,22 @@ opening word followed by math, a long paragraph can be located by its first
 three letters plus the remaining prefix similarity check. If the first 60
 letters are ambiguous, the diagnostic compares up to 140 letters before
 rejecting the match. Neither pass uses PDF coordinates to select a candidate.
+
+### Relative-width artwork and numbered section links
+
+Bare groups of `\includegraphics[width=...\linewidth]` retain their relative
+widths and explicit rows. The converter centers each row, estimates gutters
+as a fraction of the line width, and falls back to the ordinary grid for
+mixed units or overfull rows. EPS input requires Ghostscript (`gs`).
+The rasterized group is stored as one full-width figure.
+
+For an article with numbered sections, call
+`resolve_wide_refs(markdown, numbered_sections=True)` on the complete
+manuscript. Explicit Section references to known level-two and level-three
+headings use native numbered links. References to unknown IDs are unchanged.
+A run-in heading can set its first-line indent using `text-indent`.
+
+A spanning top figure can carry a short caption note directly below the
+caption. Split notes retain the normal continuation path. When two wide
+floats cannot share a page, the engine can fill the area below the first
+one with following prose before placing the second.

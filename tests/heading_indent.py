@@ -84,3 +84,16 @@ with tempfile.TemporaryDirectory() as tmp:
         for title, body in [("Lemma", "Distinct"), ("Proof", "Consider")]:
             assert abs(words[title][1] - words[body][1]) < 2, words
             assert words[title][0] < words[body][0], words
+
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / "runin.md"
+    output = source.with_suffix(".pdf")
+    book = source.with_suffix(".typs")
+    style = source.with_suffix(".scss")
+    style.write_text("h2 { typiset-run-in: auto; text-indent: 10pt; typiset-numbering: none; }")
+    source.write_text("@article\n@page 400 600 30 1 10\n# Example\n\n## Label\n\nBody text.")
+    subprocess.run([cli, "build", source, book, "--style", style], check=True)
+    subprocess.run([cli, "export", book, output, "--target", "400x600", "--format", "pdf"], check=True)
+    with fitz.open(output) as sample:
+        label = next(w for w in sample[0].get_text("words") if w[4].startswith("Label"))
+        assert abs(label[0] - 40) < .1, label

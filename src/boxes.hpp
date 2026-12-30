@@ -503,7 +503,11 @@ class VBox {
                 pending += r.extent(false);
                 continue;
             }
-            if (!r.children.empty() || (r.line.headingLevel ? !top : !r.line.anchor.empty())) {
+            // A destination on ordinary prose moves with its line. In
+            // particular an anchored run-in heading need not block auto floats.
+            const bool anchored = !r.line.anchor.empty() &&
+                                  (rows[stop].placement != 3 || r.line.text.empty());
+            if (!r.children.empty() || (r.line.headingLevel ? !top : anchored)) {
                 break;
             }
             left -= r.extent(!prose);

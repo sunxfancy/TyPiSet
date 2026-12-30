@@ -9,6 +9,7 @@ publisher chrome is dropped and recorded later in the layout comparison.
 from __future__ import annotations
 
 import argparse
+import io
 import re
 import shutil
 import subprocess
@@ -282,6 +283,13 @@ class Figures:
         if path is None:
             self.notes.append(f"missing figure {spec}")
             return Image.new("RGB", (640, 360), "white")
+        if path.suffix.lower() == ".eps":
+            result = subprocess.run(
+                ["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dEPSCrop",
+                 "-sDEVICE=png16m", "-r144", "-sOutputFile=-", "-f", str(path.resolve())],
+                check=True, stdout=subprocess.PIPE, timeout=60)
+            with Image.open(io.BytesIO(result.stdout)) as source:
+                return limit_image(source.convert("RGB"))
         if path.suffix.lower() == ".pdf":
             tmp = self.dest / ("_r_" + sanitize_id(path.stem))
             subprocess.run(
@@ -728,6 +736,46 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
     return "\n\n".join(panels) + "\n"
 
 
+def relative_grid(block: str, images: list[Image.Image]):
+    """Lay out bare includegraphics rows relative to the enclosing line."""
+    if len(images) < 2 or re.search(r"\\(?:subfloat|begin\{(?:subfigure|minipage)\})", block):
+        return None
+    pattern = re.compile(r"\\includegraphics\s*\[\s*width\s*=\s*(\d*\.?\d*)\s*"
+                         r"\\linewidth\s*\]\s*\{")
+    rows = []
+    for part in re.split(r"\\\\|\\par\b|\n\s*\n", block):
+        widths = [float(w or 1) for w in pattern.findall(part) if w != "."]
+        if widths:
+            if min(widths) <= 0 or sum(widths) > 1.00001:
+                return None
+            rows.append(widths)
+    if sum(map(len, rows)) != len(images):
+        return None
+    layout = []
+    source = iter(images)
+    y = 0
+    for row in rows:
+        gap = min(.025, (1 - sum(row)) / max(1, len(row) - 1))
+        x = (1 - sum(row) - gap * (len(row) - 1)) / 2
+        height = 0
+        for w in row:
+            image = next(source)
+            h = w * image.height / image.width
+            layout.append((image, x, y, w, h))
+            height = max(height, h)
+            x += w + gap
+        y += height + .03
+    height = y - .03
+    scale = min(1600, (4_000_000 / height) ** .5)
+    if min(scale, scale * height) < 1:
+        return None
+    canvas = Image.new("RGB", (round(scale), round(height * scale)), "white")
+    for image, x, y, w, h in layout:
+        size = max(1, round(w * scale)), max(1, round(h * scale))
+        canvas.paste(image.resize(size, Image.Resampling.LANCZOS), (round(x * scale), round(y * scale)))
+    return canvas, "100%"
+
+
 def fixed_grid(block: str, images: list[Image.Image]):
     """Keep physical widths in rows of subfloats separated by paragraph breaks."""
     if not re.search(r"\\subfloat\s*\{", block):
@@ -842,7 +890,7 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
             lines.append(f"  {path} | #{pid} {sub or ('Panel ' + chr(65+i))}")
         return "\n".join(lines) + "\n" + after
     width = "100%"
-    fixed = fixed_grid(block, images) if len(images) > 1 else None
+    fixed = (fixed_grid(block, images) or relative_grid(block, images)) if len(images) > 1 else None
     if fixed:
         grid, width = fixed
         path = figs.save(grid, f"{fid}.png")
@@ -875,7 +923,7 @@ def convert_list(block: str, macros: dict[str, str], ordered: bool) -> str:
     return "\n".join(lines) + "\n"
 
 
-def resolve_wide_refs(text: str) -> str:
+def resolve_wide_refs(text: str, *, numbered_sections: bool = False) -> str:
     # Placement prefixes belong to the converted ID, not the source label.
     ids = set(re.findall(r"^@(?:figure|table|panels) #([\w.-]+)", text, re.M))
 
@@ -898,9 +946,15 @@ def resolve_wide_refs(text: str) -> str:
             names[panel] = "Figure"
 
     def link(match):
-        return match[2] if names.get(match[3]) == match[1] else match[0]
+        noun = "Figure" if match[1] == "Fig." else match[1]
+        return match[2] if names.get(match[3]) == noun else match[0]
 
-    return re.sub(r"\b(Figure|Table)[ \t~]+(\[#([\w.-]+)\])", link, text)
+    if numbered_sections:
+        sections = set(re.findall(r"^#{2,3} .+? \{#([\w.-]+)\}", text, re.M))
+        text = re.sub(r"\bSection[ \t~]+\[#([\w.-]+)\]",
+                      lambda m: "[§" + m[1] + "]" if m[1] in sections else m[0], text)
+
+    return re.sub(r"\b(Figure|Fig\.|Table)[ \t~]+(\[#([\w.-]+)\])", link, text)
 
 
 def extract_footnotes(text: str, macros: dict[str, str], *, prefix: str = "fn") -> tuple[str, list[tuple[str, str]]]:
@@ -1146,6 +1200,9 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
 
 def convert_prose(text: str, macros: dict[str, str], in_appendix: bool = False) -> str:
     text = expand_macros(text, macros)
+    # Counter formatting is supplied by the target style, not printed prose.
+    text = re.sub(r"\\renewcommand\s*\{\\the(?:figure|table)\}\s*\{(?:[^{}]|\{[^{}]*\})*\}",
+                  "", text)
     # Acknowledgment environments supply their own unnumbered heading.
     ack = r"ack|acks|acknowledgments|acknowledgements"
     text = re.sub(r"\\begin\{(?:" + ack + r")\}",

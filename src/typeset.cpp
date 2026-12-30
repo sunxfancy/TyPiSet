@@ -1919,6 +1919,9 @@ int paginate(flow::VBox& body,
         while (!pending.empty() && pending.front().after_row <= at) {
             const auto& box = pending.front().box;
             if (top + box.height > footer.top) {
+                // Leave the next float queued while prose fills the space
+                // below an earlier float. Drain the queue after the last row.
+                if (at < body.size() && top > page.profile.margin) break;
                 result.pages.emplace_back();
                 top = page.profile.margin;
                 footer = {page.bottom, {}};
@@ -2865,13 +2868,34 @@ static Layout compose_article(const Document& doc,
             std::ranges::any_of(block.links, [&](const auto& link) {
                 return notes.contains(link.target);
             });
-        if (!caption_notes && full_width && !spanning && !prepared && body.size() && !boundary &&
+        if (full_width && !spanning && !prepared && body.size() && !boundary &&
             !after_policy && style.floating == 1 && block.role == Role::figure &&
             !block.component.panelCount && !style.groupKeep && caption_command.empty()) {
             auto rows = block_boxes(block, page.content_width, page.profile.size,
                                     page.available_height, true, doc.fonts);
-            if (rows.size() == 1 && rows.front().height <= page.available_height &&
-                !rows.front().noteHeight) {
+            // A short caption note travels below its spanning float. Trial
+            // layout must not consume notes needed by the split-flow fallback.
+            bool ready = rows.size() == 1 && rows.front().height <= page.available_height &&
+                         !rows.front().noteHeight;
+            if (ready && caption_notes) {
+                auto remaining = notes;
+                std::vector<Box> trial(1);
+                for (const auto& link : block.links)
+                    trial.front().line.links.push_back({0, 0, link.target});
+                attach_footnotes(trial, remaining, doc, page, page.content_width);
+                auto& box = rows.front();
+                ready = !box.children.empty() && trial.size() == 1 &&
+                        box.height + trial.front().noteHeight <= page.available_height;
+                if (ready) {
+                    for (auto& line : trial.front().notes) {
+                        line.y += box.height;
+                        box.children.push_back(std::move(line));
+                    }
+                    box.height += trial.front().noteHeight;
+                    notes = std::move(remaining);
+                }
+            }
+            if (ready) {
                 auto& box = rows.front();
                 if (!block.component.anchor.empty()) {
                     auto& first = box.children.empty() ? box.line : box.children.front();

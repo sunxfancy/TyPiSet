@@ -532,7 +532,7 @@ void run_in_paper_headings(Document& doc) {
         next.links.insert(next.links.begin(), heading.links.begin(), heading.links.end());
         next.text = prefix + next.text;
         if (component) next.appearance.marginTop = heading.appearance.marginTop;
-        next.appearance.firstIndent = 0;
+        next.appearance.firstIndent = heading.appearance.firstIndent;
         if (next.component.anchor.empty()) {
             next.component.anchor = heading.component.anchor;
         }

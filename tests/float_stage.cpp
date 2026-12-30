@@ -67,7 +67,9 @@ TEST_CASE("float deferral fills a hole but never crosses a forced break") {
     body.append({{0, 0, 10, "Before"}, 55, 0, false});
     body.append({{0, 0, 10, "Graph"}, 50, 5, false});
     body.float_group(1, 3, 100);
-    body.append({{0, 0, 10, "Following"}, 20, 0, false});
+    Box following{{0, 0, 10, "Following"}, 20, 0, false};
+    following.line.anchor = "run-in";
+    body.append(std::move(following));
     Box next{{0, 0, 10, "Next"}, 10, 0, false};
     next.breakBefore = 2;
     body.append(std::move(next));
@@ -75,6 +77,7 @@ TEST_CASE("float deferral fills a hole but never crosses a forced break") {
     std::vector<typiset::Line> lines;
     body.place(lines, 0, 2, 0, 0, 100, 200);
     CHECK(lines.back().text == "Following");
+    CHECK(lines.back().anchor == "run-in");
     CHECK(body.fit_column(2, 100) == 3);
     body.place(lines, 2, 3, 0, 0, 100, 200);
     CHECK(lines.back().text == "Graph");
@@ -236,4 +239,31 @@ TEST_CASE("vertical justification distributes spare space only across eligible g
     CHECK(lines.at(2).y - lines.at(1).y == 20);
     CHECK(lines.at(3).y - lines.at(2).y == 26);
     CHECK(body.place(lines, 0, 5, 0, 0, 109, 200) == 100);
+}
+
+TEST_CASE("a deferred spanning figure carries its caption note below the image") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 54, 2, 10});
+    sheet.css = "figure{float:top;column-span:all;}";
+    auto doc = compile("@import figures\n@article\n# Test\nBefore.\n\n"
+                       "@figure #plot Chart[^source]\n  profile.png\n\nAfter.\n\n"
+                       "[^source]: Measured data.", "", sheet, TYPISET_EXAMPLES);
+    auto result = layout(doc, {612, 792});
+    REQUIRE(result.pages.size() == 2);
+    bool after = false;
+    int caption = 0, note = 0, count = 0;
+    for (const auto& line : result.pages.front())
+        after |= line.text.starts_with("After");
+    for (const auto& line : result.pages.back()) {
+        if (line.text.find("Chart") != std::string::npos) caption = line.y;
+        if (line.anchor == "fn:source") {
+            ++count;
+            note = line.y;
+        }
+    }
+    CHECK(after);
+    CHECK(count == 1);
+    CHECK(caption > 0);
+    CHECK(note > caption);
 }

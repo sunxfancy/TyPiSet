@@ -1,3 +1,24 @@
-@use "revtex";
-h2 { typiset-numbering: none; }
-p, section > p, subsection > p { line-height: 1.144; }
+@use "revtex" with ($print-top: 52pt, $print-right: 49pt);
+
+abstract { margin-left: 55pt; margin-right: 55pt; margin-bottom: 20pt; margin-top: 25pt; }
+h2 { font-size: 9pt; margin-top: 20pt; margin-bottom: 10pt; }
+h3 {
+  font-size: 9pt;
+  font-weight: bold;
+  font-style: normal;
+  text-align: center;
+  margin-top: 10pt;
+  margin-bottom: 10pt;
+}
+subsection + subsection > h3 { margin-top: 24pt; }
+h4 { text-indent: 10pt; }
+section#acknowledgments > h2 { margin-top: 36pt; margin-bottom: 16pt; }
+section > h2 + p, subsection > h3 + p { text-indent: 10pt; }
+p { typiset-citation-ranges: compact; }
+section > p, subsection > p { orphans: 1; line-height: 1.13; }
+subsection > p { orphans: 2; widows: 2; line-height: 1.144; }
+table { float: auto; table-row-padding: 0; font-size: 9pt; margin-bottom: 16pt; }
+table > heading, figure > heading { font-weight: normal; line-height: 10pt; }
+table > heading { margin-top: 9pt; }
+figure > image { margin-top: 16pt; }
+figure[id^="wide-"] > image { margin-top: 23pt; line-height: 11pt; }

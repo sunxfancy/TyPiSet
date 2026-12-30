@@ -12,7 +12,7 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from papers.tools.convert_latex import (
-    Figures, fixed_grid, convert_body, convert_inline, expand_macros, flatten_inputs, sanitize_id, sanitize_bib, take_optional, strip_comments,
+    Figures, fixed_grid, relative_grid, convert_body, convert_inline, expand_macros, flatten_inputs, sanitize_id, sanitize_bib, take_optional, strip_comments,
 )
 
 
@@ -89,6 +89,16 @@ assert "## Acknowledgments {#acknowledgments}" in convert_body(
     r"\begin{acks}Thanks.\end{acks}", {}, None)
 
 panel = Image.new("RGB", (100, 50))
+pair = r"\includegraphics[width=.45\linewidth]{a}\hspace{5pt}\includegraphics[width=0.45\linewidth]{b}"
+grid, width = relative_grid(pair + r"\\" + pair + r"\\" + pair, [panel] * 6)
+assert width == "100%" and grid.size == (1600, 1176)
+stack = r"\includegraphics[width=\linewidth]{a}\\\includegraphics[width=.8\linewidth]{b}"
+grid, width = relative_grid(stack, [panel] * 2)
+assert grid.size == (1600, 1488)
+assert relative_grid(pair, [panel]) is None
+assert relative_grid(pair.replace(".45", ".6"), [panel] * 2) is None
+assert relative_grid(pair.replace(r"\linewidth", "cm"), [panel] * 2) is None
+
 row = r"\subfloat{\includegraphics[width=1in]{a}} \subfloat{\includegraphics[width=36bp]{b}}"
 grid, width = fixed_grid(row + "\n\n" + row, [panel] * 4)
 assert width == "113.00bp" and grid.size == (339, 249)
@@ -305,3 +315,8 @@ statements = convert_body(r"""
 """, {}, None, environments=envs)
 assert "@lemma #first\n  Statement." in statements, statements
 assert "@proof !Proof of [#first]\n  Immediate." in statements, statements
+
+targets = "## Methods {#methods}\n\nSection [#methods], Fig. [#data]\n@figure #data Caption"
+assert "[§methods], [#data]" in resolve_wide_refs(targets, numbered_sections=True)
+assert "Section [#methods]" in resolve_wide_refs(targets)
+assert not convert_body(r"\renewcommand{\thefigure}{A.\arabic{figure}}", {}, None).strip()
