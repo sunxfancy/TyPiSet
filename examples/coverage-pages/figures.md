@@ -9,7 +9,7 @@
 @figure #plain Natural figure
   profile.png | width=40%
 
-@figure #hang [style=hang] Hanging caption style
+@figure #hang [style=hang] Hanging caption style with enough words that the caption wraps onto a second line and the continuation indents past the label
   profile.png | width=40%
 
 @figure #h60 Height sixty

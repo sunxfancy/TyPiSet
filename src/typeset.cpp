@@ -831,10 +831,15 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
                        height_percent > 0 || b.component.widthPercent != 100;
     auto scale = std::min((width * b.component.widthPercent / 100.) / img.width,
                           double(capacity - reserved) / img.height);
-    if (want_scale > 0 && b.component.widthPercent == 100 && want_width <= 0 && want_height <= 0 &&
-        want_total <= 0 && height_percent <= 0) {
-        // graphicx scale is relative to the natural size, not the column width.
-        scale = want_scale / 100.0;
+    constexpr double k_pixel_to_point = 72.0 / 96.0;
+    const double natural_w = img.width * k_pixel_to_point;
+    const double natural_h = img.height * k_pixel_to_point;
+    const bool scale_only = want_scale > 0 && b.component.widthPercent == 100 && want_width <= 0 &&
+                            want_height <= 0 && want_total <= 0 && height_percent <= 0;
+    if (scale_only) {
+        // graphicx scale is relative to the natural size (96 dpi pixels → pt), not column width.
+        const double factor = want_scale / 100.0;
+        scale = factor * k_pixel_to_point;
         scale = std::min(scale, double(width) / img.width);
         scale = std::min(scale, double(capacity - reserved) / img.height);
     } else if (want_scale > 0) {
@@ -860,8 +865,14 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     (void)sized;
     Line item{0, 0, base, ""};
     item.image = img;
-    item.drawWidth = std::max(1, int(img.width * scale));
-    item.drawHeight = std::max(1, int(img.height * scale));
+    if (scale_only) {
+        const double factor = want_scale / 100.0;
+        item.drawWidth = std::max(1, int(std::lround(natural_w * factor)));
+        item.drawHeight = std::max(1, int(std::lround(natural_h * factor)));
+    } else {
+        item.drawWidth = std::max(1, int(img.width * scale));
+        item.drawHeight = std::max(1, int(img.height * scale));
+    }
     const int origin_align = extra_of(b.appearance, 64, 2);
     if (origin_align == 1) {
         item.x = caption_margin;

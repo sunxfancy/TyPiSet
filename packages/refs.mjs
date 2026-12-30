@@ -1,4 +1,4 @@
-import {abbreviateName, catalogKey, joinList, label, pageWord, pluralize, t} from './i18n.mjs';
+import {abbreviateName, catalogKey, joinList, label, pageWord, pluralize, resolveLocale, t} from './i18n.mjs';
 
 // A group is an inline list of existing anchors, not a second counter system.
 
@@ -15,9 +15,19 @@ function customName(name, names) {
   return names.get(name) || names.get(name.toLowerCase()) || null;
 }
 
+function crefOverride(labelName, locale, names) {
+  const key = catalogKey(locale, labelName);
+  const custom = customName(labelName, names) || customName(key, names);
+  if (!custom) return custom;
+  const lang = resolveLocale(locale);
+  const localized = label(locale, key);
+  if (lang !== 'en' && lang !== 'en-GB' && labelName === localized) return null;
+  return custom;
+}
+
 function displayName(name, locale, {abbr = false, names} = {}) {
   const key = catalogKey(locale, name);
-  const custom = customName(name, names) || customName(key, names);
+  const custom = crefOverride(name, locale, names);
   let shown = custom?.name || label(locale, key);
   if (abbr) shown = custom?.abbr || abbreviateName(shown);
   return shown;
@@ -29,12 +39,12 @@ function formatGroup(group, render, locale, options = {}) {
     const raw = items[0].label;
     if (!name) return render(items[0].id, raw);
     const key = catalogKey(locale, name);
-    const custom = customName(name, options.names) || customName(key, options.names);
+    const custom = crefOverride(name, locale, options.names);
     const shown = custom ? displayName(name, locale, options) : null;
     return render(items[0].id, shown ? raw.replace(name, shown) : raw);
   }
   const key = catalogKey(locale, name);
-  const custom = customName(name, options.names) || customName(key, options.names);
+  const custom = crefOverride(name, locale, options.names);
   const shown = custom ? displayName(name, locale, options) : label(locale, key);
   items.sort(compare);
   const fragments = [];
@@ -107,7 +117,7 @@ export function expandInline(source, {labels, render, locale, literalTitles, tit
       const labelText = labels.get(id);
       const match = parseLabel(labelText, literalTitles?.has(id));
       const key = match && catalogKey(locale, match[1]);
-      const custom = match && (customName(match[1], names) || customName(key, names));
+      const custom = match && crefOverride(match[1], locale, names);
       const shown = custom
         ? displayName(match[1], locale, {names}) + ' ' + match[2]
         : labelText;
@@ -124,7 +134,7 @@ export function explicitRange(from, to, labels, render, locale, literalTitles, n
     return joinList(locale, [render(from, left), render(to, right)]);
   }
   const key = catalogKey(locale, a[1]);
-  const custom = customName(a[1], names) || customName(key, names);
+  const custom = crefOverride(a[1], locale, names);
   const shown = custom ? displayName(a[1], locale, {names}) : label(locale, key);
   const plural = pluralize(locale, shown);
   return render(from, plural + ' ' + a[2]) + '-' + render(to, b[2]);
