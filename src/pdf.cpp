@@ -100,52 +100,50 @@ std::string pdf(const Layout& incoming) {
             line.runs.swap(rewritten);
         }
     }
-    bool roman_labels = false;
-    for (const auto& page : resolved.pages) {
-        for (const auto& line : page) {
-            roman_labels = roman_labels || line.anchor == "pl:roman" || line.anchor == "pl:alpha";
+    auto roman = [](int value) {
+        static constexpr const char* tens[] = {"", "x", "xx", "xxx", "xl", "l", "lx", "lxx", "lxxx", "xc"};
+        static constexpr const char* ones[] = {"", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"};
+        if (value < 1 || value > 3999) {
+            return std::to_string(value);
         }
+        std::string out;
+        out += std::string(value / 1000, 'm');
+        value %= 1000;
+        static constexpr const char* hundreds[] = {"", "c", "cc", "ccc", "cd", "d", "dc", "dcc", "dccc", "cm"};
+        out += hundreds[value / 100];
+        value %= 100;
+        out += tens[value / 10];
+        out += ones[value % 10];
+        return out;
+    };
+    std::vector<std::string> page_styles(resolved.pages.size(), "decimal");
+    std::string label_style = "decimal";
+    for (size_t page_index = 0; page_index < resolved.pages.size(); ++page_index) {
+        for (const auto& line : resolved.pages[page_index]) {
+            if (line.anchor == "pl:roman" || line.anchor == "pl:alpha" || line.anchor == "pl:decimal") {
+                label_style = line.anchor.substr(3);
+            }
+        }
+        page_styles[page_index] = label_style;
     }
-    if (roman_labels) {
-        auto roman = [](int value) {
-            static constexpr const char* tens[] = {"", "x", "xx", "xxx", "xl", "l", "lx", "lxx", "lxxx", "xc"};
-            static constexpr const char* ones[] = {"", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"};
-            if (value < 1 || value > 3999) {
-                return std::to_string(value);
-            }
-            std::string out;
-            out += std::string(value / 1000, 'm');
-            value %= 1000;
-            static constexpr const char* hundreds[] = {"", "c", "cc", "ccc", "cd", "d", "dc", "dcc", "dccc", "cm"};
-            out += hundreds[value / 100];
-            value %= 100;
-            out += tens[value / 10];
-            out += ones[value % 10];
-            return out;
-        };
-        for (auto& page : resolved.pages) {
-            if (page.empty()) {
-                continue;
-            }
-            auto& folio = page.back();
-            if (folio.text.empty() || folio.text.find_first_not_of("0123456789") != std::string::npos) {
-                continue;
-            }
-            const int number = std::stoi(folio.text);
-            std::string label = roman(number);
-            for (const auto& marker_page : resolved.pages) {
-                for (const auto& marker : marker_page) {
-                    if (marker.anchor == "pl:alpha" && number >= 1 && number <= 26) {
-                        label = std::string(1, char('a' + number - 1));
-                    }
-                }
-            }
-            folio.text = label;
-            if (folio.runs.size() == 1) {
-                folio.runs.front().content = label;
-            } else {
-                folio.runs.clear();
-            }
+    for (size_t page_index = 0; page_index < resolved.pages.size(); ++page_index) {
+        auto& page = resolved.pages[page_index];
+        if (page.empty() || page_styles[page_index] == "decimal") {
+            continue;
+        }
+        auto& folio = page.back();
+        if (folio.text.empty() || folio.text.find_first_not_of("0123456789") != std::string::npos) {
+            continue;
+        }
+        const int number = std::stoi(folio.text);
+        std::string label = page_styles[page_index] == "alpha" && number >= 1 && number <= 26
+                                ? std::string(1, char('a' + number - 1))
+                                : roman(number);
+        folio.text = label;
+        if (folio.runs.size() == 1) {
+            folio.runs.front().content = label;
+        } else {
+            folio.runs.clear();
         }
     }
     const Layout& doc = resolved;
@@ -931,20 +929,20 @@ std::string pdf(const Layout& incoming) {
     }
     outlines.emit(objects);
     if (!doc.pages.empty()) {
-        std::string label_style = "D";
-        for (const auto& page : doc.pages) {
-            for (const auto& line : page) {
-                if (line.anchor == "pl:roman") {
-                    label_style = "r";
-                } else if (line.anchor == "pl:alpha") {
-                    label_style = "a";
-                } else if (line.anchor == "pl:decimal") {
-                    label_style = "D";
-                }
+        std::string labels = " /PageLabels << /Nums [";
+        std::string previous;
+        for (size_t page_index = 0; page_index < page_styles.size(); ++page_index) {
+            const auto& style = page_styles[page_index];
+            if (style == previous) {
+                continue;
             }
+            previous = style;
+            const char* code = style == "roman" ? "r" : style == "alpha" ? "a" : "D";
+            labels += std::to_string(page_index) + " << /S /" + code + " /St " +
+                      std::to_string(page_index + 1) + " >> ";
         }
-        objects.front().insert(objects.front().rfind(">>"),
-                               " /PageLabels << /Nums [0 << /S /" + label_style + " /St 1 >>] >> ");
+        labels += "] >> ";
+        objects.front().insert(objects.front().rfind(">>"), labels);
     }
     std::string fields;
     std::vector<size_t> page_objects;

@@ -259,14 +259,14 @@ export function readBib(source) {
       }
     }
     if (type === 'proceedings' || type === 'mvproceedings') {
+      if (!fields.title && fields.booktitle) fields.title = fields.booktitle;
       if (!fields.title && !fields.booktitle) fail('Missing proceedings title in ' + key);
       if (fields.year && fields.year !== 'n.d.' && !/^\d{4}$/.test(fields.year))
         fail('Expected four-digit year in ' + key);
-      continue;
     }
     if (type === 'incollection' && !fields.booktitle) fail('Missing booktitle in ' + key);
     const editedBook = ['book', 'mvbook', 'collection', 'mvcollection', 'reference',
-                        'mvreference', 'proceedings', 'periodical'].includes(type) &&
+                        'mvreference', 'proceedings', 'mvproceedings', 'periodical'].includes(type) &&
                        !fields.author && !!fields.editor;
     if (editedBook) {
       fields.author = fields.editor;
@@ -289,7 +289,8 @@ export function readBib(source) {
       fields.title ||= 'Set';
       fields.year ||= 'n.d.';
     }
-    if (type === 'online' || type === 'manual' || type === 'patent' || type === 'booklet')
+    if (type === 'online' || type === 'manual' || type === 'patent' || type === 'booklet' ||
+        type === 'proceedings' || type === 'mvproceedings')
       fields.author ||= fields.organization || fields.holder || fields.editor || fields.title;
     authors ||= fields.author ? '{' + fields.author + '}' : '';
     for (const required of ['author', 'title', 'year'])
@@ -419,8 +420,8 @@ export function formatBib(r, chinese = false, mode = 0, style = 0) {
     ? authorText({author:r.editor, people:r.editorNames}, chinese, mode) +
       (chinese ? '' : ', ') + role(r.editorNames.length) : '';
   const degree = thesisLabel(r, chinese, style > 2 ? 0 : style);
-  const bookish = ['book', 'mvbook', 'collection', 'mvcollection', 'reference', 'mvreference',
-                   'booklet', 'manual', 'periodical'];
+    const bookish = ['book', 'mvbook', 'collection', 'mvcollection', 'reference', 'mvreference',
+                   'booklet', 'manual', 'periodical', 'proceedings', 'mvproceedings'];
   const inbookish = ['incollection', 'inbook', 'bookinbook', 'suppbook', 'suppcollection',
                      'inreference'];
   const venue = degree ? [degree, r.school, r.address].filter(Boolean).join(chinese ? '，' : ', ') :
