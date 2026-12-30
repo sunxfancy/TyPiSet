@@ -526,3 +526,7 @@ python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifIt
 ### 引用文集章节
 
 用 `--bib chapters.bib` 和任一会议样式编译 [chapters.md](chapters.md)。在[文献库](chapters.bib)中，用 `@incollection` 填写章节作者和标题。书名可直接写入 `booktitle`，也可用 `crossref` 引用同文件中的 `@book`。章节继承书名、编者、版次和出版信息。章号、页码和 DOI 各自填写。单章可以覆盖编者。只有编者的书也可以用自己的键单独引用。
+
+### 让说明文字紧跟浮动表格
+
+使用 `table#results { float: auto; break-after: avoid; }`，在空间允许时将表格和后面的说明放在一起。两者移至下一栏或下一页时，说明不会提前到表格之前填补空白。后文可以独立阅读时可省略 `break-after`。

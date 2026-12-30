@@ -160,3 +160,31 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert doc[-1].search_for("Argument79")
                 copies.append([p.get_pixmap().digest for p in doc])
         assert copies[0] == copies[1]
+
+    # Deferral may fill a gap only when the text is free to pass the table.
+    for lead in (5, 7):
+        md.write_text("@import tables\n@article\n# Study\n" + "Lead.\n\n" * lead +
+                      "@table #t Counts\n  Name|Rank\n  Alpha|1\n  Beta|2\n  Omega|3\n\nFollowing.",
+                      encoding="utf8")
+        for policy in ("auto", "avoid"):
+            scss.write_text("@page narrow {size:300pt 260pt; margin:20pt; column-count:1;"
+                            "font-size:10pt;} @page wide {size:600pt 260pt; margin:20pt;"
+                            "column-count:2; font-size:10pt;} table {float:auto; break-after:"
+                            + policy + ";}",
+                            encoding="utf8")
+            subprocess.run([cli, "build", md, book, "--style", scss], check=True)
+            with export("defer.pdf", target="300x260") as doc:
+                assert len(doc) == 2
+                table_page = int(lead == 7 or policy == "avoid")
+                next_page = int(lead == 5 or policy == "avoid")
+                assert doc[table_page].search_for("Omega")
+                assert doc[next_page].search_for("Following")
+                if policy == "avoid":
+                    assert doc[1].search_for("Omega")[0].y1 < doc[1].search_for("Following")[0].y0
+                with export("deferred.pdf", "--page", "2", target="300x260") as single:
+                    assert single[0].get_pixmap().digest == doc[1].get_pixmap().digest
+            if lead == 5:
+                with export("columns.pdf", target="600x260") as doc:
+                    assert len(doc) == 1
+                    assert doc[0].search_for("Omega")[0].x0 > 300
+                    assert (doc[0].search_for("Following")[0].x0 > 300) == (policy == "avoid")

@@ -526,3 +526,7 @@ Build [the example](theses.md) with `--bib theses.bib` and either conference sty
 ### Cite chapters in an edited book
 
 Build [chapters.md](chapters.md) with `--bib chapters.bib` and either conference stylesheet. In [the bibliography](chapters.bib), `@incollection` names the chapter author and title. Set `booktitle` directly or use `crossref` to a same-file `@book`. Chapters inherit the book title, editors, edition and publication details. Specify chapter numbers, pages and DOIs separately. A chapter can override the editors. A book with only editors can also be cited by its own key.
+
+### Keep an explanation with a floating table
+
+Use `table#results { float: auto; break-after: avoid; }` to keep the following explanation with the table when space permits. If the pair moves to the next column or page, the explanation cannot move ahead of the table to fill the gap. Omit `break-after` when the following prose can be read independently.

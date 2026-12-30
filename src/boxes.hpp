@@ -312,8 +312,10 @@ class VBox {
     // prose up to a legal break. Never pass another float or a new heading.
     size_t fit_column(size_t start, int capacity) {
         const size_t stop = fit(start, capacity, true);
+        // Moving prose ahead of a kept float would sever its trailing keep
+        // and attach it to a different row on the next column.
         if (stop == start || stop == rows.size() || !rows[stop].placement ||
-            rows[stop].breakBefore || rows[stop].deferred) {
+            rows[stop].breakBefore || rows[stop].deferred || rows[stop].avoidAfter) {
             return stop;
         }
         // Deferral scans forward and can rotate the row order. Recompute
