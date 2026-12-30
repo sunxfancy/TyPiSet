@@ -60,7 +60,7 @@ def paragraphs(body):
             yield ' '.join(part.split())
 
 
-def index(path, headings=()):
+def index(path, headings=(), titles=()):
     lines = []
     with pymupdf.open(path) as doc:
         for page in doc:
@@ -93,7 +93,11 @@ def index(path, headings=()):
                         x, y = next(c['origin'] for c in chars if not c['c'].isspace())
                         lines.append((text, (page.number + 1, x >= page.rect.width / 2, x, y)))
     lookup = defaultdict(list)
-    for i, (_, pos) in enumerate(lines):
+    for i, (line, pos) in enumerate(lines):
+        # A standalone section title can repeat the opening words of the
+        # following paragraph. Keep it in context but never use its baseline.
+        if line in titles:
+            continue
         prefix = ''.join(s for s, _ in lines[i:i + 6])[:160]
         lookup[prefix[:4]].append((prefix, pos))
         if len(prefix) >= 4:
@@ -142,7 +146,10 @@ def compare(source, original, rendered, writer):
     body = source.read_text()
     headings = {letters(h) for h in re.findall(
         r'\\(?:subsubsection|paragraph|subparagraph)\*?\{([^{}]+)\}', body) if letters(h)}
-    indexes = [index(folder / (source.stem + '.pdf'), headings) for folder in (original, rendered)]
+    titles = {letters(h) for h in re.findall(
+        r'\\(?:section|subsection|subsubsection)\*?\{([^{}]+)\}', body) if letters(h)}
+    indexes = [index(folder / (source.stem + '.pdf'), headings, titles)
+               for folder in (original, rendered)]
     used = [set(), set()]
     total = matched = passed = 0
     for text in paragraphs(body):

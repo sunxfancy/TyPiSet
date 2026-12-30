@@ -62,6 +62,18 @@ Additional prose."""
         self.assertEqual(list(paragraphs(source)), [
             'First sentence continued.', 'Next paragraph.', 'Additional prose.'])
 
+    def test_standalone_title_cannot_supply_a_body_baseline(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "section.pdf"
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                page.insert_text((40, 100), "2.1 Transport Models", fontname="hebo")
+                page.insert_text((40, 130), "Transport models are evaluated in Figure 3.")
+                doc.save(path)
+            lookup = index(path, titles={"transportmodels"})
+            self.assertEqual([pos[3] for _, pos in lookup["tran"]], [130])
+            self.assertEqual(locate(lookup, "Transport models are evaluated in Figure 3.")[3], 130)
+
     def test_run_in_heading(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "heading.pdf"
