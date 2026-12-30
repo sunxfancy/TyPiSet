@@ -17,6 +17,8 @@ from papers.tools.convert_latex import (
 
 
 assert convert_inline(r"\MakeLowercase{ABC $X^{Y}$}", {}) == r"abc $X^{Y}$"
+assert convert_inline(r"Let $ \alpha + b $ and $ c$ cost \$5.", {}) == r"Let $\alpha + b$ and $c$ cost \$5."
+assert convert_inline(r"$ x\ $ and $$ y $$", {}) == r"$x\space{}$ and $$ y $$"
 macros = {"x": r"\longname", "longname": r"\frac{a}{b}"}
 assert convert_inline(r"\textbf{Cost \$1 and $\x$}", macros) == r"<b>Cost \$1 and $\frac{a}{b}$</b>"
 assert expand_macros(r"\xyz \\x", macros) == r"\xyz \\x"

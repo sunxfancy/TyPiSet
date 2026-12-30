@@ -478,7 +478,16 @@ def convert_inline(text: str, macros: dict[str, str]) -> str:
         marker = chr(ord(marker) + 1)
 
     def keep(match: re.Match) -> str:
-        slots.append(normalize_math_commands(match.group(0)))
+        tex = normalize_math_commands(match.group(0))
+        # A space after the opening dollar prevents Markdown math recognition.
+        if tex.startswith("$") and not tex.startswith("$$"):
+            body = tex[1:-1].strip()
+            if body:
+                # Preserve an explicit TeX control space before the delimiter.
+                if (len(body) - len(body.rstrip("\\"))) % 2 and tex[-2].isspace():
+                    body = body[:-1] + r"\space{}"
+                tex = "$" + body + "$"
+        slots.append(tex)
         return f"{marker}{len(slots) - 1}{marker}"
 
     text = re.sub(
