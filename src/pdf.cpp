@@ -501,6 +501,21 @@ std::string pdf(const Layout& incoming) {
             if (line.color != -1) {
                 stream += "Q\n";
             }
+            if (line.anchor.starts_with("tf:") && line.anchor.size() > 3) {
+                double label_width = 0;
+                if (!line.runs.empty()) {
+                    for (const auto& run : line.runs) {
+                        label_width = std::max(label_width, run.offset + line.size * 0.6);
+                    }
+                } else {
+                    label_width = line.size * 0.55 * double(line.text.size());
+                }
+                const int x1 = int(std::lround(line.x + label_width + 8));
+                const int y1 = doc.target.height - line.y - 2;
+                const int box_h = std::max(12, line.size + 2);
+                stream += "q 1 1 1 rg 0 0 0 RG 1 w " + to_string(x1) + " " + to_string(y1) +
+                          " 140 " + to_string(box_h) + " re B Q\n";
+            }
         }
         objects.push_back("<< /Length " + to_string(stream.size()) + " >>\nstream\n" + stream +
                           "endstream");
@@ -558,9 +573,21 @@ std::string pdf(const Layout& incoming) {
             const int x2 = x1 + 140;
             const int y2 = doc.target.height - line.y + line.size;
             const int y1 = doc.target.height - line.y - 2;
+            const int box_w = x2 - x1;
+            const int box_h = y2 - y1;
+            const std::string appearance =
+                "q 1 1 1 rg 0 0 0 RG 1 w 0.5 0.5 " + to_string(box_w - 1) + " " +
+                to_string(box_h - 1) + " re B Q\n";
+            objects.push_back("<< /Type /XObject /Subtype /Form /BBox [0 0 " + to_string(box_w) +
+                              " " + to_string(box_h) + "] /Resources << >> /Length " +
+                              to_string(appearance.size()) + " >>\nstream\n" + appearance +
+                              "endstream");
+            const auto appearance_ref = to_string(objects.size()) + " 0 R";
             objects.push_back("<< /Type /Annot /Subtype /Widget /FT /Tx /T (" + name +
                               ") /Ff 0 /Rect [" + to_string(x1) + " " + to_string(y1) + " " +
-                              to_string(x2) + " " + to_string(y2) + "] /F 4 /P " +
+                              to_string(x2) + " " + to_string(y2) +
+                              "] /F 4 /BS << /W 1 /S /S >> /MK << /BG [1 1 1] /BC [0 0 0] >> /AP << /N " +
+                              appearance_ref + " >> /P " +
                               to_string(page_objects.at(page_index) + 1) + " 0 R >>");
             const auto ref = to_string(objects.size()) + " 0 R";
             if (!fields.empty()) {

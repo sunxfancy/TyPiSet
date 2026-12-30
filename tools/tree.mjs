@@ -126,7 +126,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       identify(attrs,text);
       const n=add(parent,'p',attrs,text);
       n.target=destination(n);
-      rows.push({n,at});para=null;continue;
+      rows.push({raw:''},{n,at},{raw:''});para=null;continue;
     }
     if(part.bibPrint){
       const key=part.bibPrint;
