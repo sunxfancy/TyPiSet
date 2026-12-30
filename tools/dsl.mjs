@@ -245,7 +245,7 @@ export function expandDocument(markdown,css) {
           for(const key of keys){
             const record=bibliography.get(key);
             check(record,'missing BibTeX record '+key);
-            const entry=formatBib(record,chinese,0,bibStyle||0);
+            const entry=formatBib(record,chinese,0,bibStyle||0,locale);
             parts.push({at,text:entry,bibPrint:key});
           }
         }else if(header.name==='backref'){
@@ -419,7 +419,7 @@ export function expandDocument(markdown,css) {
   if(bibliography.size){
     check(article,'--bib requires @article');
     for(const record of bibliography.values()) {
-      const entry=formatBib(record,chinese,0,bibStyle||0);
+      const entry=formatBib(record,chinese,0,bibStyle||0,locale);
       check(plain(entry),'Invalid bibliography text for '+record.key);
       parts.push({text:'@ref '+record.key+' '+entry,at:lines.length+1});
     }

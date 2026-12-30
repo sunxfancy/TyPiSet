@@ -51,7 +51,7 @@ const fr = {
   Timing: 'Chronogramme', Sequence: 'Séquence', Circuit: 'Circuit', Sample: 'Échantillon',
   Input: 'Entrée : ', Output: 'Sortie : ', Equation: 'Équation ',
   Mean: 'Moyenne', SampleSD: 'Écart-type', Median: 'Médiane', Range: 'Étendue', to: ' à ',
-  and: ' et ', etAl: ' et al.', listAnd: ' et ', page: 'page ', pages: 'pages ',
+  and: ' et ', etAl: ' et al.', listAnd: ' et ', page: 'p. ', pages: 'p. ',
   cited: 'cité p. ', References: 'Références'
 };
 
@@ -206,13 +206,30 @@ export function pageWord(locale, plural = false) {
   return t(locale, plural ? 'pages' : 'page');
 }
 
-export function abbreviateName(name) {
+const abbreviations = {
+  en: {Theorem:'Thm.', Lemma:'Lem.', Corollary:'Cor.', Proposition:'Prop.', Assumption:'Assum.',
+       Definition:'Def.', Example:'Ex.', Remark:'Rem.', Proof:'Pf.', Algorithm:'Alg.', Table:'Tab.',
+       Figure:'Fig.', Equation:'Eq.', Section:'Sec.', Chapter:'Chap.', Claim:'Cl.', Step:'Step'},
+  fr: {Theorem:'théor.', Lemma:'lemme', Corollary:'cor.', Proposition:'prop.', Assumption:'hyp.',
+       Definition:'déf.', Example:'ex.', Remark:'rem.', Proof:'dém.', Algorithm:'alg.', Table:'tab.',
+       Figure:'fig.', Equation:'éq.', Section:'sect.', Chapter:'chap.', Claim:'aff.', Step:'étape'},
+  de: {Theorem:'Satz', Lemma:'Lem.', Corollary:'Kor.', Proposition:'Prop.', Assumption:'Ann.',
+       Definition:'Def.', Example:'Bsp.', Remark:'Bem.', Proof:'Bew.', Algorithm:'Alg.', Table:'Tab.',
+       Figure:'Abb.', Equation:'Gl.', Section:'Abschn.', Chapter:'Kap.', Claim:'Beh.', Step:'Schritt'}
+};
+
+export function abbreviateName(name, locale = 'en', key = '') {
   if (!name) return name;
+  const lang = resolveLocale(locale);
+  const table = abbreviations[lang] || abbreviations.en;
+  if (key && table[key]) return table[key];
+  if (table[name]) return table[name];
   const words = name.trim().split(/\s+/);
   if (words.length === 1) {
     const word = words[0];
     if (word.length <= 4) return word;
-    return word.replace(/[aeiou]/gi, '').slice(0, 4) || word.slice(0, 3);
+    const clipped = word.replace(/[aeiouàâäéèêëïîôùûü]/gi, '');
+    return (clipped.slice(0, 3) || word.slice(0, 3)) + '.';
   }
-  return words.map(word => word[0]).join('');
+  return words.map(word => word[0]).join('') + '.';
 }

@@ -13,6 +13,7 @@ export function readCiteOptions(args) {
     fullFirst: false,
     compress: false,
     parens: false,
+    square: false,
     maxNames: 2
   };
   const text = String(args || '').trim();
@@ -20,8 +21,13 @@ export function readCiteOptions(args) {
   for (const part of text.split(/[\s,]+/).filter(Boolean)) {
     if (part === 'full-first' || part === 'first-full') options.fullFirst = true;
     else if (part === 'compress' || part === 'compressed') options.compress = true;
-    else if (part === 'parens' || part === 'round') options.parens = true;
-    else if (part === 'square') options.parens = false;
+    else if (part === 'parens' || part === 'round') {
+      options.parens = true;
+      options.square = false;
+    } else if (part === 'square') {
+      options.square = true;
+      options.parens = false;
+    } else if (part === 'backref' || part === 'backrefs') options.backref = true;
     else throw Error('Unknown citation option ' + part);
   }
   return options;
@@ -43,34 +49,44 @@ function titled(names, capital) {
   return names.map(name => name ? name[0].toUpperCase() + name.slice(1) : name);
 }
 
+function brackets(extra) {
+  return extra.square ? ['[', ']'] : ['(', ')'];
+}
+
 export function cite(records, style, key, narrative = false, locale = 'en', part = '', extra = {}) {
   const record = records.find(item => item.key === key);
   if (!record) throw Error('Undefined citation ' + key);
-  const alias = extra.aliases?.get(key);
+  const alias = extra.alias || extra.aliases?.get(key);
   const names = titled(familyNames(record, key), extra.capital);
   const full = extra.full || extra.fullFirst && !extra.seen?.has(key);
   const authors = alias || authorList(locale, names, {full});
+  const shown = authors;
+  const [open, close] = brackets(extra);
   if (part === 'author' || part === 'year') {
     if (!record.author || !record.year) throw Error('Missing author or year for ' + key);
-    return part === 'year' ? '(' + record.year + ')' : authors;
+    return part === 'year' ? open + record.year + close : shown;
+  }
+  if (part === 'alias') {
+    if (!alias) throw Error('Missing citation alias for ' + key);
+    return extra.bare ? alias + ', ' + record.year : open + alias + ', ' + record.year + close;
   }
   if (style !== 'author-year') throw Error('Unsupported citation style ' + style);
   if (!record.author || !record.year) throw Error('Missing author or year for ' + key);
-  if (extra.bare) return authors + ', ' + record.year;
-  return narrative ? authors + ' (' + record.year + ')' :
-    '(' + authors + ', ' + record.year + ')';
+  if (extra.bare) return shown + ', ' + record.year;
+  return narrative ? shown + ' ' + open + record.year + close :
+    open + shown + ', ' + record.year + close;
 }
 
-const citePattern = /\[((?:see|cf\.|e\.g\.,)\s+)?(\+@|@\^|!@|##@|@)([\w:.-]+)(\*)?(?:\s+(author|year|full|alt|cap))?(?:\s*\|\s*([^\[\]]+))?\]/g;
+const citePattern = /\[((?:[^\[\]@]{1,40}?)\s+)?(\+@|@\^|!@|##@|@)([\w:.-]+)(\*)?(?:\s+(author|year|full|alt|cap|alias))?(?:\s*\|\s*([^\[\]]+))?\]/g;
 
 export function expandInline(source, {citationStyle, bibliography, locale, render, check, options = {}, aliases, seen}) {
   return source.replace(citePattern, (all, prenote, sigil, id, star, part, post) => {
     const narrative = sigil === '+@' || sigil === '##@';
     const local = sigil === '@^';
+    const capital = sigil === '!@' || sigil === '##@' || part === 'cap';
     const bare = sigil === '!@' || part === 'alt';
-    const capital = sigil === '##@' || part === 'cap';
     const full = !!star || part === 'full';
-    const mode = part === 'author' || part === 'year' ? part : '';
+    const mode = part === 'author' || part === 'year' || part === 'alias' ? part : '';
     const fancy = !!(prenote || post || star || part || local || bare || capital || narrative);
     // Default numeric citations stay as [@key] for the article compiler,
     // including manuscripts that only declare @ref rows.
@@ -78,7 +94,10 @@ export function expandInline(source, {citationStyle, bibliography, locale, rende
       return render(id, all, 'ref', '', 'bib:' + id);
     const record = bibliography.get(id);
     check(record, 'missing BibTeX record ' + id);
-    const extra = {aliases, seen, full, fullFirst: options.fullFirst, capital, bare};
+    const extra = {
+      aliases, seen, full, fullFirst: options.fullFirst, capital, bare,
+      square: !!options.square, alias: aliases?.get(id), partAlias: part === 'alias'
+    };
     let value;
     if (mode) {
       check(!narrative, 'Author and year citations do not use +@');
@@ -104,13 +123,13 @@ export function expandInline(source, {citationStyle, bibliography, locale, rende
       const locator = page
         ? page[1] + '. ' + page[2] + (page[3] ? '-' + page[3] : '')
         : note;
-      if ((citationStyle === 'author-year' || local || bare) && value.endsWith(')'))
-        value = value.slice(0, -1) + ', ' + locator + ')';
+      if ((citationStyle === 'author-year' || local || bare) && (value.endsWith(')') || value.endsWith(']')))
+        value = value.slice(0, -1) + ', ' + locator + value.slice(-1);
       else if (value.includes('[@' + id + ']'))
         value = value.replace('[@' + id + ']', '[@' + id + ', ' + locator + ']');
       else value += ', ' + locator;
     }
-    if (seen && (citationStyle === 'author-year' || local)) seen.add(id);
+    if (seen && (citationStyle === 'author-year' || local || options.fullFirst)) seen.add(id);
     const linked = render(id, value, 'ref', '', local ? id : 'bib:' + id);
     return prenote ? prenote + linked : linked;
   });

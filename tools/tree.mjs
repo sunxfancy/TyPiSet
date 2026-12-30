@@ -5,7 +5,7 @@ import {readImage, readTag, scanInline, pinyinKey} from 'typiset:native';
 import {readRef} from '../packages/bibliography.mjs';
 import {expandInline as expandCitations} from '../packages/citations.mjs';
 import {expandInline as expandRefs} from '../packages/refs.mjs';
-import {resolveLocale} from '../packages/i18n.mjs';
+import {resolveLocale, t} from '../packages/i18n.mjs';
 
 function safeHttps(href) {
   if (typeof href !== 'string' || href.length > 512 || !href.startsWith('https://')) return false;
@@ -457,7 +457,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     if(n?.tag!=='reference')continue;
     const work=works.get(n.attrs.ref);
     if(work?.suffix)
-      n.text=formatBib({...work.record,year:work.record.year+work.suffix},chinese);
+      n.text=formatBib({...work.record,year:work.record.year+work.suffix},chinese,0,bibStyle||0,locale);
   }
   if(bibliographyTitle&&!cited){
     // Remove the synthetic heading before structural selectors and style
@@ -481,8 +481,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       const record=bibliography.get(n.attrs.ref);
       const year=record.year+(works.get(record.key)?.suffix || '');
       const style=bibStyle ?? n.style.bibStyle;
-      const format=value=>formatBib({...record,year:value},chinese,n.style.bibNames,style);
-      if(n.style.bibNames||n.style.bibStyle||bibStyle)n.text=format(year);
+      const format=value=>formatBib({...record,year:value},chinese,n.style.bibNames,style,locale);
+      if(n.style.bibNames||n.style.bibStyle||bibStyle||locale!=='en')n.text=format(year);
       if(citationStyle==='author-year'&&works.has(record.key)&&destinations.has('bib:'+record.key)){
         // Mark the formatter's first year field, not digits in a title, DOI
         // or access date. Keep a repeated journal year as ordinary text.
@@ -491,6 +491,11 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         if(at>=0&&marked.replaceAll('\x10',year)===n.text){
           n.linkedEntry=n.text.slice(0,at)+'\x04bib:'+record.key+'\x05'+year+'\x06'+n.text.slice(at+year.length);
         }
+      }
+      if(citeOptions.backref){
+        const note=t(locale,'cited')+'\u2039cite:'+record.key+'\u203a';
+        n.text=(n.text||'')+' '+note;
+        if(n.linkedEntry)n.linkedEntry+=' '+note;
       }
     }
     n.nodeId=nodes.length;

@@ -1,24 +1,53 @@
 @article
 @cite-style author-year
-@locale en
-@bibstyle authoryear
-@cite-options full-first
-@page 595 842 50 1 12
+@page 700 900 50 1 12
 
 # Citing Sources Completely
 @author Methods Notes
+@locale en
+@bibstyle authoryear
+@cite-options full-first
+@cite-alias knuth1984 LP
+@backref
+@pagenumbering roman
 
 ## Links and names {#links}
-See the [project notes](https://example.org/notes) and \url{https://example.org/guide}.
-Return to [#links name] on [#links page].
-[+@hopper1952] opened the discussion. Later work used a full list [@knuth1997*].
-A parenthetical alias follows [@knuth1984 | reprint]. Knuth (1984) is also available as [!@knuth1984].
-Compare [#links] with a compressed numeric switch in the numeric examples.
-
-@bookmark 2 Additional notes {#notes}
-
-## Extra material
+See the [project notes](https://example.org/notes), \url{https://example.org/guide}, and \href{https://example.org/manual}{manual page}.
+Jump to [the notes heading](#links) and return to [#links name] on [#links page].
+[+@pair1999] opened the discussion with the full author list. Later the same work is [@pair1999].
+A parenthetical alias follows [@knuth1984 alias]. Knuth (1984) is also available as [!@berg1999].
+See [cf. @knuth1984 | p. 12] and compare [@knuth1997*].
 The laboratory report is cited locally as [@^labreport].
+
+@bookmark 1 Coverage outline {#outline}
+@bookmark 2 Additional notes {#notes}
+@bookmark 3 Form appendix {#forms}
+
+## Claims {#claims}
+@crefname Theorem Claim
+@crefabbr Theorem Thm.
+@theorem #one First claim
+  Body of the first claim.
+@theorem #two Second claim
+  Body of the second claim.
+@theorem #three Third claim
+  Body of the third claim.
+[##one] opens the paragraph. Later the text refers to [#one], [#one abbr], [#one:#three], and [#one, #two, #three].
+The first claim is on [#one page].
+
+## Forms
+@textfield email Address
+@checkbox agree Subscribe
+@choice color Red / Green / Blue
+@button send Submit
+
+## Types
+Each catalogue type is cited so the bibliography prints identifying fields:
+[@knuthmv; @knuthvol; @reprintfa; @knuthsupp; @workshopbk; @essays; @essaymv; @essayone; @essayextra; @signals; @texbookman; @oddnote; @typohelp; @clockpat; @quarterly; @qinsert; @acmproc; @acmseries; @handbook; @handseries; @handentry; @labreport; @coreset; @sampler; @clockthesis; @draftnote; @datedvol; @aprilday; @hopper1952; @knuth1997].
 
 @bibset notes labreport
 @printbibliography notes
+
+## Later decimal page {#later}
+@pagenumbering decimal
+This page uses a decimal label after the roman front matter. Return to [#links page].
