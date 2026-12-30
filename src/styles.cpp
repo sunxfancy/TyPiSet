@@ -362,6 +362,13 @@ Stylesheet parse(std::string css) {
         if (!values.contains("size") && values.contains("paper")) {
             values["size"] = values.at("paper");
         }
+        if (!values.contains("size") && values.contains("papersize")) {
+            values["size"] = values.at("papersize");
+        }
+        if (!values.contains("size") && values.contains("layoutwidth") &&
+            values.contains("layoutheight")) {
+            values["size"] = values.at("layoutwidth") + " " + values.at("layoutheight");
+        }
         if (!values.contains("size")) {
             values["size"] = "letter";
         }
@@ -460,6 +467,10 @@ Stylesheet parse(std::string css) {
                 textheight = page_h - 2 * std::max(36, std::min(72, page_h / 12));
             }
         }
+        if (flag("heightrounded") && textheight > 0) {
+            const int line = std::max(1, font + font / 3);
+            textheight = std::max(line, ((textheight + line / 2) / line) * line);
+        }
         auto complete_pair = [&](int& a, int& b, int paper, int body, bool center) {
             if (a < 0 && b < 0) {
                 const int rest = std::max(0, paper - body);
@@ -481,7 +492,8 @@ Stylesheet parse(std::string css) {
                 : !(values.contains("asymmetric") && flag("asymmetric"));
         int marginpar = length_or("marginparwidth", 0);
         const int marginsep = length_or("marginparsep", 8);
-        const bool include_notes = flag("includemp") || flag("includeall") || flag("reversemp");
+        const bool include_notes =
+            (flag("includemp") || flag("includeall") || flag("reversemp")) && !flag("ignoremp");
         if (include_notes && marginpar <= 0) {
             marginpar = std::max(36, page_w / 12);
         }
@@ -526,14 +538,16 @@ Stylesheet parse(std::string css) {
         (void)centering;
         const int head = length_or("headheight", 12) + length_or("headsep", 8);
         const int foot = length_or("footskip", std::max(12, font * 2));
-        if (!flag("nohead") && !flag("noheadfoot") &&
+        if (!flag("nohead") && !flag("noheadfoot") && !flag("ignorehead") &&
+            !flag("ignoreheadfoot") &&
             (flag("includehead") || flag("includeheadfoot") || flag("includeall"))) {
             if (margins.edges[0] < 0) {
                 throw std::runtime_error("unable to complete omitted page dimensions");
             }
             margins.edges[0] += head;
         }
-        if (!flag("nofoot") && !flag("noheadfoot") &&
+        if (!flag("nofoot") && !flag("noheadfoot") && !flag("ignorefoot") &&
+            !flag("ignoreheadfoot") &&
             (flag("includefoot") || flag("includeheadfoot") || flag("includeall"))) {
             if (margins.edges[2] < 0) {
                 throw std::runtime_error("unable to complete omitted page dimensions");
@@ -605,14 +619,40 @@ Stylesheet parse(std::string css) {
             margins.edges[0] = rest * ratio_a / (ratio_a + ratio_b);
             margins.edges[2] = rest - margins.edges[0];
         }
-        const int hoffset = values.contains("hoffset") || values.contains("offset")
-                                ? page_length(values.contains("hoffset") ? values.at("hoffset")
-                                                                        : values.at("offset"))
-                                : 0;
-        const int voffset = values.contains("voffset") || values.contains("offset")
-                                ? page_length(values.contains("voffset") ? values.at("voffset")
-                                                                        : values.at("offset"))
-                                : 0;
+        auto divide = [&](const char* key, int paper, int& start, int& end) {
+            if (!values.contains(key)) {
+                return;
+            }
+            std::istringstream input(values.at(key));
+            std::string first, second, third, extra;
+            if (!(input >> first >> second >> third) || (input >> extra)) {
+                throw std::runtime_error("invalid page divide");
+            }
+            start = page_length(first);
+            const int body = page_length(second);
+            end = page_length(third);
+            if (start + body + end != paper) {
+                end = std::max(0, paper - start - body);
+            }
+        };
+        divide("hdivide", page_w, margins.edges[3], margins.edges[1]);
+        divide("vdivide", page_h, margins.edges[0], margins.edges[2]);
+        int hoffset = values.contains("hoffset") || values.contains("offset")
+                          ? page_length(values.contains("hoffset") ? values.at("hoffset")
+                                                                  : values.at("offset"))
+                          : 0;
+        int voffset = values.contains("voffset") || values.contains("offset")
+                          ? page_length(values.contains("voffset") ? values.at("voffset")
+                                                                  : values.at("offset"))
+                          : 0;
+        if (values.contains("layouthoffset") || values.contains("layoutoffset")) {
+            hoffset += page_length(values.contains("layouthoffset") ? values.at("layouthoffset")
+                                                                   : values.at("layoutoffset"));
+        }
+        if (values.contains("layoutvoffset") || values.contains("layoutoffset")) {
+            voffset += page_length(values.contains("layoutvoffset") ? values.at("layoutvoffset")
+                                                                   : values.at("layoutoffset"));
+        }
         if (hoffset || voffset) {
             margins.edges[3] += hoffset;
             margins.edges[1] = std::max(0, margins.edges[1] - hoffset);
@@ -640,8 +680,9 @@ Stylesheet parse(std::string css) {
         if (margins.edges[3] != profile.margin) {
             profile.left = margins.edges[3];
         }
-        if (values.contains("column-gap")) {
-            profile.columnGap = page_length(values.at("column-gap"));
+        if (values.contains("column-gap") || values.contains("columnsep")) {
+            profile.columnGap = page_length(values.contains("column-gap") ? values.at("column-gap")
+                                                                         : values.at("columnsep"));
             if (profile.columnGap > 72) {
                 throw std::runtime_error("page column gap exceeds 72pt");
             }

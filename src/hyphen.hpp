@@ -209,7 +209,7 @@ inline std::vector<unsigned char> opportunities(const Block& b) {
         }
         if (locale == 5) {
             engine::german_mark(text.substr(begin, i - begin), marks.data() + begin);
-        } else if (locale == 6 || locale == 7) {
+        } else if (locale == 6 || locale == 7 || locale == 9 || locale == 10 || locale == 11) {
             engine::romance_mark(text.substr(begin, i - begin), marks.data() + begin);
         } else {
             static const Dictionary dict;
@@ -314,8 +314,17 @@ inline int locale_id(std::string_view tag) {
     if (lower == "it" || lower == "italian") {
         return 9;
     }
-    if (lower == "pt" || lower == "pt-br" || lower == "portuguese") {
+    if (lower == "pt" || lower == "pt-br" || lower == "pt-pt" || lower == "portuguese") {
         return 10;
+    }
+    if (lower == "nl" || lower == "nl-nl" || lower == "dutch") {
+        return 11;
+    }
+    if (lower == "ru" || lower == "ru-ru" || lower == "russian") {
+        return 12;
+    }
+    if (lower == "ar" || lower == "ar-sa" || lower == "arabic") {
+        return 13;
     }
     return 0;
 }
@@ -340,6 +349,12 @@ inline const char* locale_tag(int id) {
         return "it";
     case 10:
         return "pt";
+    case 11:
+        return "nl";
+    case 12:
+        return "ru";
+    case 13:
+        return "ar";
     default:
         return "en";
     }
@@ -368,8 +383,12 @@ inline const char* caption_word(int id, std::string_view kind) {
         {"図", "表", "概要：", "キーワード：", "参考文献", "付録", "定理"},
         {"Figura", "Tabella", "Sommario.  ", "Parole chiave: ", "Riferimenti", "Appendice", "Teorema"},
         {"Figura", "Tabela", "Resumo.  ", "Palavras-chave: ", "Referências", "Apêndice", "Teorema"},
+        {"Figuur", "Tabel", "Samenvatting.  ", "Trefwoorden: ", "Referenties", "Appendix", "Stelling"},
+        {"Рисунок", "Таблица", "Аннотация.  ", "Ключевые слова: ", "Литература", "Приложение",
+         "Теорема"},
+        {"شكل", "جدول", "الملخص.  ", "الكلمات المفتاحية: ", "المراجع", "ملحق", "مبرهنة"},
     };
-    const auto& row = rows[id >= 0 && id <= 10 ? id : 1];
+    const auto& row = rows[id >= 0 && id <= 13 ? id : 1];
     if (kind == "figure") {
         return row.figure;
     }
@@ -431,6 +450,24 @@ inline std::string format_date(int locale, int year, int month, int day) {
     }
     if (locale == 10) {
         return n(day) + " de " + pt[month - 1] + " de " + n(year);
+    }
+    if (locale == 11) {
+        static constexpr const char* nl[] = {"januari", "februari", "maart",     "april",
+                                             "mei",     "juni",     "juli",      "augustus",
+                                             "september", "oktober", "november", "december"};
+        return n(day) + " " + nl[month - 1] + " " + n(year);
+    }
+    if (locale == 12) {
+        static constexpr const char* ru[] = {"января", "февраля", "марта",    "апреля",
+                                             "мая",    "июня",    "июля",     "августа",
+                                             "сентября", "октября", "ноября",  "декабря"};
+        return n(day) + " " + ru[month - 1] + " " + n(year);
+    }
+    if (locale == 13) {
+        static constexpr const char* ar[] = {"يناير", "فبراير", "مارس",   "أبريل",
+                                             "مايو",  "يونيو",  "يوليو",  "أغسطس",
+                                             "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"};
+        return n(day) + " " + ar[month - 1] + " " + n(year);
     }
     if (locale == 2) {
         return n(day) + " " + en[month - 1] + " " + n(year);

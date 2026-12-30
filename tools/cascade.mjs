@@ -524,7 +524,7 @@ function declaration(k,v) {
     if (value >= 0) return {key:'ligatures',value: value ? 1 : 2};
   }
   if (k === 'typiset-locale' || k === 'lang') {
-    const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,'it-it':9,italian:9,pt:10,'pt-br':10,portuguese:10};
+    const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,'it-it':9,italian:9,pt:10,'pt-br':10,'pt-pt':10,portuguese:10,nl:11,'nl-nl':11,dutch:11,ru:12,'ru-ru':12,russian:12,ar:13,'ar-sa':13,arabic:13};
     const id = map[v.toLowerCase()];
     if (id) return {key:'locale',value:id};
   }
