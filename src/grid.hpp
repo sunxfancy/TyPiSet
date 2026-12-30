@@ -503,7 +503,7 @@ Row measure(const Block& b,
     row.strut = !meta_value(row_payload, "strut").empty() ||
                 row_payload.find("strut") != std::string::npos;
     if (row.strut) {
-        row.height += 2 * size + 2 * vertical;
+        row.height += 3 * size + 4 * vertical;
     }
     size_t cursor = 1;
     size_t link_index = 0;

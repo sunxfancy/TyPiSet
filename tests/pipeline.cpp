@@ -1227,6 +1227,111 @@ TEST_CASE("mapped citations and sentence references") {
     CHECK(text.find("Method") != std::string::npos);
 }
 
+TEST_CASE("listing file input and flexible columns") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto input = compile(R"(@import listings
+@article
+# T
+@input [language=python] sample.py
+@lstindex
+)",
+                         "",
+                         {},
+                         root);
+  auto find_listing = [&](std::string_view needle) {
+        for (const auto& block : input.blocks) {
+            if (block.component.style == NodeStyle::code && block.text.find(needle) != std::string::npos) {
+                return block.text;
+            }
+        }
+        return std::string{};
+    };
+    CHECK(find_listing("loop_once").find("def loop_once") != std::string::npos);
+    auto listing_body = [](const Document& doc) {
+        for (const auto& block : doc.blocks) {
+            if (block.component.style == NodeStyle::code && block.text.find("def") != std::string::npos) {
+                return block.text;
+            }
+        }
+        return std::string{};
+    };
+    const auto flex_text = listing_body(compile(R"(@import listings
+@article
+# T
+:::code [language=python columns=flexible]
+def	loop():
+:::)",
+                                                "",
+                                                {},
+                                                root));
+    const auto fixed_text = listing_body(compile(R"(@import listings
+@article
+# T
+:::code [language=python columns=fixed]
+def	loop():
+:::)",
+                                                 "",
+                                                 {},
+                                                 root));
+    REQUIRE(!flex_text.empty());
+    CHECK(flex_text != fixed_text);
+    CHECK(flex_text.size() > fixed_text.size());
+}
+
+TEST_CASE("figure caption accepts justified alignment") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto doc = compile(R"(@import figures
+@article
+# T
+@captionsetup [justification=justified style=ruled]
+@figure J [align=justified] Caption line
+  profile.png | width=40%
+)",
+                       "",
+                       {},
+                       root);
+    const Block* figure = nullptr;
+    for (const auto& block : doc.blocks) {
+        if (block.role == Role::figure) {
+            figure = &block;
+            break;
+        }
+    }
+    REQUIRE(figure != nullptr);
+    auto align = 0;
+    for (const auto& rule : figure->appearance.rules) {
+        if (int(rule.declaration.property) == 60) {
+            align = rule.declaration.value;
+        }
+    }
+    CHECK(align == 4);
+}
+
+TEST_CASE("graphicx height and totalheight size figures in points") {
+    const std::filesystem::path root = TYPISET_EXAMPLES;
+    auto measure = [&](std::string_view option) {
+        std::string src = std::string("@import figures\n@article\n# T\n@figure S\n  profile.png | ") +
+                          std::string(option) + "\n";
+        auto pages = layout(compile(src, "", {}, root / "coverage-pages"), {700, 900});
+        for (const auto& page : pages.pages) {
+            for (const auto& line : page) {
+                if (line.drawHeight) {
+                    return std::pair(line.drawWidth, line.drawHeight);
+                }
+            }
+        }
+        return std::pair(0, 0);
+    };
+    const auto by_height = measure("height=60pt");
+    const auto by_total = measure("totalheight=60pt");
+    REQUIRE(by_height.second > 0);
+    CHECK(std::abs(by_height.second - 60) < 2);
+    CHECK(std::abs(by_total.second - 60) < 2);
+    CHECK(std::abs(by_height.first - by_total.first) < 3);
+}
+
 TEST_CASE("figure rotation origin metadata survives TYPS encode") {
     std::ifstream in("/tmp/docs-probe/origin.typs", std::ios::binary);
     if (!in) {
