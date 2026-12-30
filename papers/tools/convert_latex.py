@@ -994,11 +994,31 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
     return f"@figure #{fid} {cap}\n  {path} | width={width} | caption=bottom\n"
 
 
+def item_ordinal(options: str, n: int) -> str:
+    """Preserve parenthesized labels from the enumerate package."""
+    match = re.fullmatch(r"\s*\[\s*(?:\\upshape\s*)?\(([aAiI1])\)\s*\]\s*", options)
+    if not match:
+        return str(n)
+    style = match[1]
+    if style.lower() == "i":
+        value = ""
+        for unit, symbol in ((1000, "m"), (900, "cm"), (500, "d"), (400, "cd"),
+                             (100, "c"), (90, "xc"), (50, "l"), (40, "xl"),
+                             (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")):
+            count, n = divmod(n, unit)
+            value += symbol * count
+    elif style.lower() == "a" and n <= 26:
+        value = chr(96 + n)
+    else:
+        value = str(n)
+    return "(" + (value.upper() if style.isupper() else value) + ")"
+
+
 def convert_list(block: str, macros: dict[str, str], ordered: bool) -> str:
     items = re.split(r"\\item\b", block)
     lines = []
-    n = 1
-    for item in items[1:]:
+    custom = ordered and item_ordinal(items[0], 1).startswith("(")
+    for n, item in enumerate(items[1:], 1):
         item = re.sub(r"\\end\{(?:itemize|enumerate)\}", "", item)
         item = convert_body(item, macros, None, nested=True)
         # Keep display blocks separate so labels and matrix rows survive.
@@ -1006,9 +1026,12 @@ def convert_list(block: str, macros: dict[str, str], ordered: bool) -> str:
         if not item:
             continue
         mark = f"{n}." if ordered else "-"
+        if custom:
+            mark = item_ordinal(items[0], n)
         lines.append(f"{mark} {item}")
-        n += 1
-    return "\n".join(lines) + "\n"
+    # Literal markers need paragraph boundaries to remain on separate lines.
+    separator = "\n\n" if custom else "\n"
+    return separator.join(lines) + "\n"
 
 
 def resolve_wide_refs(text: str, *, numbered_sections: bool = False) -> str:
@@ -1038,6 +1061,24 @@ def resolve_wide_refs(text: str, *, numbered_sections: bool = False) -> str:
     def link(match):
         noun = "Figure" if match[1] == "Fig." else match[1]
         return match[2] if names.get(match[3]) == noun else match[0]
+
+    # Keep the plural noun once by using native grouped references. Check
+    # both destinations, since a conjunction can also join unrelated objects.
+    targets = {anchor: kind for kind, anchor in
+               re.findall(r"^@(\w+) #([\w.-]+)", text, re.M)}
+
+    def pair(match):
+        noun, first, second = match.groups()
+        kind = targets.get(first)
+        if not kind or kind != targets.get(second) or first == second:
+            return match[0]
+        plural = kind[:-1] + "ies" if kind.endswith("y") else kind + "s"
+        if kind not in ACADEMIC_TITLES.values() or noun.lower() != plural:
+            return match[0]
+        return ("[##" if noun[0].isupper() else "[#") + first + ", #" + second + "]"
+
+    text = re.sub(r"\b([A-Za-z]+s)[ \t~]+\[#([\w.-]+)\][ \t~]+and[ \t~]+\[#([\w.-]+)\]",
+                  pair, text)
 
     if numbered_sections:
         sections = set(re.findall(r"^#{2,3} .+? \{#([\w.-]+)\}", text, re.M))
@@ -1119,10 +1160,11 @@ def resolve_item_refs(text: str) -> str:
     """Use the printed ordinal for references to numbered list items."""
     numbers = {}
     for block in re.finditer(r"\\begin\{enumerate\}(.*?)\\end\{enumerate\}", text, re.S):
-        for n, item in enumerate(re.split(r"\\item\b", block[1])[1:], 1):
+        options, *items = re.split(r"\\item\b", block[1])
+        for n, item in enumerate(items, 1):
             label = re.match(r"\s*\\label\{([^{}]+)\}", item)
             if label:
-                numbers[label[1]] = str(n)
+                numbers[label[1]] = item_ordinal(options, n)
     return re.sub(r"\\ref\{([^{}]+)\}", lambda m: numbers.get(m[1], m[0]), text)
 
 
@@ -1397,7 +1439,7 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
         elif kind.startswith("table"):
             out.append(convert_table(chunk, macros, kind.endswith("*")))
         elif kind in ("itemize", "enumerate"):
-            inner = re.sub(r"\\begin\{(?:itemize|enumerate)\}(?:\[[^\]]*\])?", "", chunk)
+            inner = chunk.removeprefix(r"\begin{" + kind + "}")
             out.append(convert_list(inner, macros, kind == "enumerate"))
         elif kind.startswith(("equation", "eqnarray")) or kind in ("align", "align*", "gather", "gather*", "multline*", "displaymath"):
             body = chunk.removeprefix(r"\begin{" + kind + "}").removesuffix(r"\end{" + kind + "}")

@@ -71,6 +71,15 @@ assert "&" not in multi and multi.count("$$") == 4 and r"\text{when }z" in multi
 assert r"\label{eq-x}" in convert_body(r"\begin{gather}a=b\label{eq:x}\end{gather}", {}, None)
 assert "item 2" in convert_body(
     r"See item \ref{two}. \begin{enumerate}\item A\item\label{two} B\end{enumerate}", {}, None)
+ordinals = convert_body(r"""
+Theorem~\ref{result}\ref{last}, item~\ref{alpha}.
+\begin{enumerate}[\upshape (i)]
+\item One\item Two\item Three\item\label{last} Four
+\end{enumerate}
+\begin{enumerate}[(A)]\item First\item\label{alpha} Second\end{enumerate}
+""", {}, None)
+assert "[#result](iv), item (B)" in ordinals, ordinals
+assert "(iii) Three\n\n(iv) Four" in ordinals and "(B) Second" in ordinals
 embedded = convert_body(r"""
 See \cite{paper}.
 \begin{thebibliography}{1}
@@ -279,6 +288,14 @@ with tempfile.TemporaryDirectory() as temp:
     Image.new("RGB", (600, 300)).save(raster)
     assert raster_width(r"\includegraphics{chart}", raster) == "100%"
 
+pairs = resolve_wide_refs("""Corollaries [#one] and [#two]. Theorems [#a] and [#b].
+Theorems [#a] and [#one]. Lemmas [#a] and [#b].
+@corollary #one
+@corollary #two
+@theorem #a
+@theorem #b""")
+assert pairs.startswith("[##one, #two]. [##a, #b]."), pairs
+assert "Theorems [#a] and [#one]. Lemmas [#a] and [#b]." in pairs
 links = resolve_wide_refs("""Figure [#plot], Figure [#part], Table [#data].
 Figure [#unknown] and Table [#plot].
 @panels #wide-plot Results
