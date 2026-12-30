@@ -2,6 +2,7 @@
 #include "utf8.hpp"
 #include <algorithm>
 #include <array>
+#include <map>
 #include <stdexcept>
 
 namespace typiset::search {
@@ -16,7 +17,7 @@ unsigned char fold(unsigned char byte) {
 
 void check(bool ok) {
     if (!ok) {
-        throw std::runtime_error("invalid positional index");
+        throw std::runtime_error("invalid search segment");
     }
 }
 
@@ -61,33 +62,322 @@ struct Cursor {
         return true;
     }
 };
+constexpr std::string_view block_magic = "BLK1";
+constexpr size_t group_target = 8192, filter_size = 1024;
+
+constexpr std::string_view hot_magic = "HOT1";
+constexpr size_t short_filter = 512, phrase_filter = 256;
+constexpr size_t compact_size = short_filter + phrase_filter;
+constexpr unsigned terms_per_kind = 8;
+
+// BMP Han characters fit into 16 bits. Zero in the high half denotes a
+// unigram. Supplementary characters still use exact block verification.
+void han_terms(const Document& doc, auto emit) {
+    unsigned base = 0;
+    for (const auto& block : doc.blocks) {
+        unsigned prev = 0;
+        for (size_t pos = 0; pos < block.text.size();) {
+            const unsigned start = base + static_cast<unsigned>(pos);
+            const unsigned cp = next_utf8(block.text, pos);
+            if (cp < 0x3400 || cp > 0x9fff || (cp > 0x4dbf && cp < 0x4e00)) {
+                prev = 0;
+                continue;
+            }
+            emit(cp, start);
+            if (prev)
+                emit((prev << 16) | cp, start - 3);
+            prev = cp;
+        }
+        base += static_cast<unsigned>(block.text.size());
+    }
+}
+
+struct HotList {
+    unsigned previous = 0;
+    std::string bytes;
+};
+
+// Count exactly in bounded scratch space, then materialize only the leaders.
+// Rank ties by code point to keep merge inputs reproducible.
+std::string hot_table(const Document& doc, size_t total) {
+    if (total < 65536)
+        return {};
+    std::vector<unsigned> singles, pairs;
+    han_terms(doc, [&](unsigned key, unsigned) {
+        (key <= 0xffff ? singles : pairs).push_back(key);
+    });
+    if (singles.size() * 6 < total)
+        return {};
+
+    auto leaders = [](std::vector<unsigned>& terms) {
+        std::sort(terms.begin(), terms.end());
+        std::vector<std::pair<size_t, unsigned>> ranked;
+        for (size_t i = 0, end; i < terms.size(); i = end) {
+            end = i + 1;
+            while (end < terms.size() && terms[end] == terms[i])
+                ++end;
+            if (end - i >= 64)
+                ranked.emplace_back(end - i, terms[i]);
+        }
+        std::sort(ranked.rbegin(), ranked.rend());
+        if (ranked.size() > terms_per_kind)
+            ranked.resize(terms_per_kind);
+        return ranked;
+    };
+    const auto one = leaders(singles), two = leaders(pairs);
+    std::map<unsigned, HotList> lists;
+    for (const auto& term : one)
+        lists.try_emplace(term.second);
+    for (const auto& term : two)
+        lists.try_emplace(term.second);
+    han_terms(doc, [&](unsigned key, unsigned start) {
+        auto it = lists.find(key);
+        if (it == lists.end())
+            return;
+        auto& list = it->second;
+        put(list.bytes, start + 1 - list.previous);
+        list.previous = start + 1;
+    });
+
+    std::string lengths;
+    for (const auto& block : doc.blocks)
+        put(lengths, static_cast<unsigned>(block.text.size()));
+    const size_t budget = total * 7 / 100;
+    if (lengths.size() + 16 >= budget)
+        return {};
+    std::string entries;
+    unsigned count = 0;
+    auto append = [&](const auto& ranked, size_t limit) {
+        for (const auto& term : ranked) {
+            const unsigned key = term.second;
+            const auto& data = lists.at(key).bytes;
+            if (entries.size() + 12 + data.size() > limit)
+                continue;
+            put(entries, (key >> 16) + 1);
+            put(entries, key & 0xffff);
+            put(entries, static_cast<unsigned>(data.size()));
+            entries += data;
+            ++count;
+        }
+    };
+    const auto available = budget - lengths.size() - 16;
+    append(one, available * 3 / 4);
+    append(two, available);
+    if (!count)
+        return {};
+    std::string result;
+    put(result, count);
+    put(result, static_cast<unsigned>(lengths.size()));
+    return result + lengths + entries;
+}
+
+// Consume the optional table, leaving bytes at the ordinary block groups.
+// Global byte gaps map to original local offsets via the shared block lengths.
+bool query_hot(std::string_view& bytes, unsigned blocks, std::string_view text,
+               const Visitor& visit) {
+    const auto terms = take(bytes);
+    check(terms <= terms_per_kind * 2);
+    const auto size = take(bytes);
+    check(size >= blocks && size <= bytes.size());
+    auto lengths = bytes.substr(0, size);
+    bytes.remove_prefix(size);
+    size_t pos = 0;
+    unsigned high = 0, low = next_utf8(text, pos);
+    if (pos < text.size()) {
+        high = low;
+        low = next_utf8(text, pos);
+    }
+    std::string_view found;
+    for (unsigned i = 0; i < terms; ++i) {
+        const unsigned a = take(bytes) - 1, b = take(bytes);
+        const auto n = take(bytes);
+        check(a <= 0xffff && b <= 0xffff && n <= bytes.size());
+        if (pos == text.size() && text.size() == (a ? 6u : 3u) && high == a && low == b)
+            found = bytes.substr(0, n);
+        bytes.remove_prefix(n);
+    }
+    if (found.empty())
+        return false;
+    unsigned index = 0, first = 0, end = take(lengths), position = 0;
+    check(end <= max_text);
+    while (!found.empty()) {
+        const auto gap = take(found);
+        check(gap <= max_text - position);
+        position += gap;
+        const auto start = position - 1;
+        while (start >= end) {
+            check(++index < blocks);
+            first = end;
+            const auto length = take(lengths);
+            check(length <= max_text - end);
+            end += length;
+        }
+        check(text.size() <= end - start);
+        if (!visit(index, start - first, start - first + static_cast<unsigned>(text.size())))
+            break;
+    }
+    return true;
+}
+
+// A negative filter for a group of whole blocks. Never join grams across blocks.
+void mark_group(std::string_view text, std::string& bits) {
+    if (bits.size() == compact_size) {
+        // UTF-8 literals always begin at scalar boundaries. Skip grams
+        // starting inside a scalar to make room for the position lists.
+        for (size_t i = 0; i + 2 < text.size(); ++i) {
+            if ((text[i] & 0xc0) == 0x80)
+                continue;
+            const unsigned gram = (fold(text[i]) << 16) | (fold(text[i + 1]) << 8) |
+                                  fold(text[i + 2]);
+            const unsigned hash = gram * 2654435761u;
+            for (unsigned bit : {hash >> 20, (hash >> 8) & 4095u})
+                bits[bit / 8] |= static_cast<char>(1u << (bit % 8));
+            // Retain adjacency evidence for phrases even if all their
+            // individual characters occur elsewhere in this group.
+            if (i + 6 <= text.size()) {
+                uint64_t pair = gram;
+                for (size_t j = 3; j < 6; ++j)
+                    pair = (pair << 8) | fold(text[i + j]);
+                const auto bit = (pair * 0x9e3779b97f4a7c15ULL) >> 53;
+                bits[short_filter + bit / 8] |= static_cast<char>(1u << (bit % 8));
+            }
+        }
+        return;
+    }
+    unsigned window = 0;
+    size_t n = 0;
+    for (unsigned char byte : text) {
+        window = (window << 8 | fold(byte)) & 0xffffff;
+        if (++n >= 3) {
+            const auto bit = (window * 2654435761u) >> 19;
+            bits[bit / 8] |= static_cast<char>(1u << (bit % 8));
+        }
+    }
+}
+
+struct Pattern {
+    std::string bytes;
+    std::vector<unsigned> prefix;
+    bool literal = false;
+
+    explicit Pattern(std::string_view text) : bytes(text), prefix(text.size()) {
+        std::transform(bytes.begin(), bytes.end(), bytes.begin(), fold);
+        // A bounded literal with no ASCII letters can use the library byte
+        // search directly. Keep KMP for long or case-insensitive patterns.
+        literal = bytes.size() <= 64 && bytes.find_first_of("abcdefghijklmnopqrstuvwxyz") ==
+                                           std::string::npos;
+        if (literal)
+            return;
+        for (size_t i = 1; i < bytes.size(); ++i)
+            prefix[i] = advance(prefix[i - 1], bytes[i]);
+    }
+
+    unsigned advance(unsigned matched, char byte) const {
+        while (matched && bytes[matched] != byte)
+            matched = prefix[matched - 1];
+        return matched + (bytes[matched] == byte);
+    }
+
+    bool scan(std::string_view source, auto emit) const {
+        if (literal) {
+            for (size_t i = source.find(bytes); i != std::string_view::npos;
+                 i = source.find(bytes, i + 1)) {
+                if (!emit(static_cast<unsigned>(i)))
+                    return false;
+            }
+            return true;
+        }
+        unsigned matched = 0;
+        for (unsigned i = 0; i < source.size(); ++i) {
+            matched = advance(matched, static_cast<char>(fold(source[i])));
+            if (matched == bytes.size()) {
+                if (!emit(i + 1 - matched))
+                    return false;
+                matched = prefix.back();
+            }
+        }
+        return true;
+    }
+};
+
+void query_blocks(std::string_view bytes, std::string_view text, const Visitor& visit,
+                  const ReadText& read, bool hot) {
+    const auto count = take(bytes);
+    check(count <= max_blocks);
+    if (hot && query_hot(bytes, count, text, visit))
+        return;
+    const auto width = hot ? compact_size : filter_size;
+    const bool filtered = !bytes.empty();
+    std::string required(width, 0);
+    if (filtered)
+        mark_group(text, required);
+    const Pattern pattern(text);
+    size_t remaining = max_text;
+    for (unsigned first = 0; first < count;) {
+        const auto end = filtered ? take(bytes) : count;
+        check(first < end && end <= count);
+        bool possible = true;
+        if (filtered) {
+            check(bytes.size() >= width);
+            for (size_t i = 0; i < width; ++i) {
+                if ((bytes[i] & required[i]) != required[i]) {
+                    possible = false;
+                    break;
+                }
+            }
+            bytes.remove_prefix(width);
+        }
+        if (possible) {
+            for (unsigned i = first; i < end; ++i) {
+                const auto block = read(i, remaining);
+                check(!block.empty() && block.size() <= remaining);
+                remaining -= block.size();
+                if (!pattern.scan(block, [&](unsigned start) {
+                        return visit(i, start, start + static_cast<unsigned>(text.size()));
+                    }))
+                    return;
+            }
+        }
+        first = end;
+    }
+    check(bytes.empty());
+}
 } // namespace
 
 std::string build(const Document& doc) {
     check(!doc.blocks.empty() && doc.blocks.size() <= max_blocks);
-    std::string result(magic);
+    std::string result(block_magic);
     put(result, static_cast<unsigned>(doc.blocks.size()));
-    std::array<std::string, 256> lists;
-    std::array<unsigned, 256> previous{};
-    unsigned length = 0;
+    size_t total = 0;
     for (const auto& block : doc.blocks) {
-        check(!block.text.empty() && block.text.size() <= max_text - length);
-        put(result, static_cast<unsigned>(block.text.size()));
-        for (unsigned char c : block.text) {
-            const auto key = fold(c);
-            put(lists[key], ++length - previous[key]);
-            previous[key] = length;
-        }
+        check(!block.text.empty() && block.text.size() <= max_text - total);
+        total += block.text.size();
     }
-    for (const auto& list : lists) {
-        put(result, static_cast<unsigned>(list.size()) + 1);
-        result += list;
+    auto table = hot_table(doc, total);
+    if (!table.empty()) {
+        result.replace(0, block_magic.size(), hot_magic);
+        result += table;
     }
-    check(result.size() <= 32 * 1024 * 1024);
+    // Tiny revisions are cheaper to scan than to index a second time.
+    if (total < 32768 || doc.blocks.size() == 1)
+        return result;
+    unsigned i = 0;
+    while (i < doc.blocks.size()) {
+        std::string bits(table.empty() ? filter_size : compact_size, 0);
+        size_t size = 0;
+        do {
+            const auto& text = doc.blocks[i++].text;
+            mark_group(text, bits);
+            size += text.size();
+        } while (i < doc.blocks.size() && size < group_target);
+        put(result, i);
+        result += bits;
+    }
     return result;
 }
 
-void query(const std::string& index, std::string_view text, const Visitor& visit) {
+void query(const std::string& index, std::string_view text, const Visitor& visit,
+           const ReadText& read) {
     if (text.empty() || text.size() > max_text) {
         throw std::runtime_error("invalid search query length");
     }
@@ -95,6 +385,12 @@ void query(const std::string& index, std::string_view text, const Visitor& visit
         next_utf8(text, i);
     }
     std::string_view bytes(index);
+    if (bytes.starts_with(block_magic) || bytes.starts_with(hot_magic)) {
+        query_blocks(bytes.substr(block_magic.size()), text, visit, read,
+                     bytes.starts_with(hot_magic));
+        return;
+    }
+    // Older publications retain their POS1 positional segments.
     check(bytes.size() <= 32 * 1024 * 1024 && bytes.starts_with(magic));
     bytes.remove_prefix(magic.size());
     const auto count = take(bytes);
@@ -180,26 +476,9 @@ void query(const std::string& index, std::string_view text, const Visitor& visit
         }
     }
     check(filled == length);
-    std::string pattern(text);
-    std::transform(pattern.begin(), pattern.end(), pattern.begin(), fold);
-    std::vector<unsigned> prefix(width);
-    auto advance = [&](unsigned matched, char byte) {
-        while (matched && pattern[matched] != byte) {
-            matched = prefix[matched - 1];
-        }
-        return matched + (pattern[matched] == byte);
-    };
-    for (unsigned i = 1; i < width; ++i) {
-        prefix[i] = advance(prefix[i - 1], pattern[i]);
-    }
-    unsigned matched = 0;
-    for (unsigned i = 0; i < length && more; ++i) {
-        matched = advance(matched, stream[i]);
-        if (matched == width) {
-            emit(i + 1 - width);
-            matched = prefix.back();
-        }
-    }
-    return;
+    Pattern(text).scan(stream, [&](unsigned start) {
+        emit(start);
+        return more;
+    });
 }
 } // namespace typiset::search

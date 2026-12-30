@@ -126,3 +126,16 @@ TEST_CASE("plan: pin subtree and preserve gaps when a bound node disappears") {
     CHECK(next.changes_since(old).size() == 2);
     CHECK(old.confirmed(1));
 }
+
+TEST_CASE("plan: round trip explicit and bound rules with context") {
+    typiset::ViewPlan plan;
+    auto& item = plan.items.emplace_back();
+    item.id = "a \"quoted\" title";
+    item.selection = {{"book", "", "chapter"}, typiset::Scope::subtree};
+    item.required.push_back({"unit", {"other", "2", "a"}});
+    item.prerequisites.push_back("intro");
+    item.ancestors = false;
+    item.contains = "测试";
+    item.group = "compare";
+    CHECK(typiset::ViewPlan::decode(plan.encode()).encode() == plan.encode());
+}

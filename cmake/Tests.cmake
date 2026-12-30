@@ -184,6 +184,8 @@ foreach(paper IN ITEMS ieee acm)
 endforeach()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME check_edition COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/edition.py" "$<TARGET_FILE:typiset>")
   add_test(NAME check_watch COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/watch.py" "$<TARGET_FILE:typiset>")
   add_test(NAME check_reference_flow COMMAND "${Python3_EXECUTABLE}"

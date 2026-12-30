@@ -50,6 +50,8 @@ class PlannedView {
     void items() const&& = delete;
     bool confirmed(size_t item) const { return !incomplete.at(item); }
     ContentRef reference(size_t occurrence) const;
+    ContentRef source_reference(BlockRef block) const;
+    std::string publish(std::string id, std::string revision, class PublicationReader* reader = nullptr) const;
     const Document& document(size_t source) const&;
     const Document& document(size_t) const&& = delete;
     ResolvedView resolve() const; // Plain-text projection.
@@ -58,6 +60,8 @@ class PlannedView {
 
 struct ViewPlan {
     std::vector<PlanItem> items;
+    std::string encode() const;
+    static ViewPlan decode(std::string_view);
     PlannedView execute(const DocumentCatalog&, const RevisionBindings& bindings = {}) const;
 };
 } // namespace typiset

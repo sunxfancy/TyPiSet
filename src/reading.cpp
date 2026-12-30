@@ -203,7 +203,7 @@ struct Cell {
 };
 
 Cell compose_cell(
-    const QueryView& view, size_t i, const ReadingRow& row, ReadingMode mode, int width, int size) {
+    const QueryView& view, size_t i, const ReadingRow& row, ReadingMode mode, int width, int size, int maxHeight) {
     const auto& p = view.passages()[i];
     const auto& b = p.block;
     std::string title;
@@ -231,8 +231,16 @@ Cell compose_cell(
         cell.boxes = flow::reading_lines(label, width, std::max(6, size - 1), {});
         cell.labels = cell.boxes.size();
     }
-    // Text projection: keep caption, table row text and inline math. Original
-    // links, layout constraints and figure payload remain on the pinned passage.
+    if (!b.image.rgb.empty()) {
+        const auto& im = b.image;
+        double scale = std::min(double(width) / im.width, double(std::max(1, maxHeight)) / im.height);
+        flow::Box box{};
+        box.line.image = im;
+        box.line.drawWidth = std::max(1, int(scale * im.width));
+        box.line.drawHeight = std::max(1, int(scale * im.height));
+        box.height = box.line.drawHeight;
+        cell.boxes.push_back(std::move(box));
+    }
     Block text{0, b.text};
     text.formulas = b.formulas;
     text.appearance.alignment = 1;
@@ -347,7 +355,7 @@ int arrange(const QueryView& view,
         };
         std::vector<Cell> cells;
         for (auto i : row.passages) {
-            cells.push_back(compose_cell(view, i, row, mode, measure, size));
+            cells.push_back(compose_cell(view, i, row, mode, measure, size, frame.bounds.height));
             if (!parallel) {
                 place(cells);
                 cells.clear();
