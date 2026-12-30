@@ -98,11 +98,11 @@ std::vector<Box> wrap(
                           (!b.appearance.alignment &&
                            (b.level == 1 || b.role == Role::author || b.role == Role::affiliation));
     const bool ref = b.role == Role::reference;
-    const auto face = b.appearance.face ? Face(b.appearance.face)
+    const auto face = fontset == 5 ? Face::sans
+                      : b.appearance.face ? Face(b.appearance.face)
                       : fontset == 2     ? Face::bold
                       : fontset == 3     ? Face::italic
                       : fontset == 4     ? Face::mono
-                      : fontset == 5     ? Face::sans
                       : (bold || b.level || b.component.style == NodeStyle::heading) ? Face::bold
                       : (b.component.style == NodeStyle::emphasis || b.role == Role::affiliation ||
                          b.role == Role::keywords)
@@ -1439,7 +1439,7 @@ static void embed_labels(Layout& layout) {
             return;
         }
         const auto face = run.face ? static_cast<Face>(run.face) : base;
-        if (face < Face::mono || face > Face::sans) {
+        if (face != Face::mono) {
             return;
         }
         int64_t width = 0;

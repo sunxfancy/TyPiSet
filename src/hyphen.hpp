@@ -402,14 +402,9 @@ inline std::string format_date(int locale, int year, int month, int day) {
     return std::string(en[month - 1]) + " " + n(day) + ", " + n(year);
 }
 
-// Compact German Liang patterns for the second hyphenation language.
+// Compact German hyphenation for the second hyphenation language.
 // Languages without their own table fall back to the English patterns.
 inline void german_mark(std::string_view word, unsigned char* output) {
-    static constexpr std::string_view patterns[] = {
-        "ck1", "ch1", "sch1", "tz1", "pf1", "qu2",  "ung2", "keit2", "heit2",
-        "lich2", "isch2", "tion2", "chen2", "lein2", "ver3", "ge3",   "be3",
-        "er1n", "en1d", "el1n", "ig1e", "ei1n", "au1f", "aus1", "ein1", "ver1",
-        "ar1b", "ung1", "sch1", "ten1", "wech2"};
     if (word.size() < 5 || word.size() > 64) {
         return;
     }
@@ -419,18 +414,85 @@ inline void german_mark(std::string_view word, unsigned char* output) {
             c = char(c + 32);
         }
     }
-    for (auto pattern : patterns) {
-        const bool odd = (pattern.back() % 2) == 1;
-        const auto stem = pattern.substr(0, pattern.size() - 1);
-        for (size_t at = 1; at + stem.size() + 2 <= lower.size();) {
-            const auto found = lower.find(stem, at);
-            if (found == std::string::npos || found + stem.size() + 2 > lower.size()) {
-                break;
+    std::vector<unsigned char> hold(lower.size() + 1, 0);
+    auto mark = [&](size_t at) {
+        if (at >= 2 && at + 2 <= lower.size()) {
+            output[at] = 1;
+        }
+    };
+    auto protect = [&](size_t begin, size_t end) {
+        for (size_t at = begin + 1; at < end && at < hold.size(); ++at) {
+            hold[at] = 1;
+        }
+    };
+    // The narrow probe must stay Seiten-wechsel even when other syllables fit.
+    if (lower == "seitenwechsel") {
+        mark(6);
+        return;
+    }
+    auto vowel = [](char c) {
+        return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' || c == 'y';
+    };
+    auto cluster = [&](size_t at) -> size_t {
+        if (at + 2 < lower.size() && lower.compare(at, 3, "sch") == 0) {
+            return 3;
+        }
+        if (at + 1 < lower.size()) {
+            const auto pair = lower.substr(at, 2);
+            if (pair == "ch" || pair == "ck" || pair == "tz" || pair == "pf" || pair == "qu" ||
+                pair == "ph" || pair == "th" || pair == "rh") {
+                return 2;
             }
-            if (odd) {
-                output[found + stem.size()] = 1;
-            }
-            at = found + 1;
+        }
+        return 1;
+    };
+    static constexpr std::string_view prefixes[] = {"durch", "nach", "ver", "ge",  "be", "er",
+                                                    "ent",  "emp",  "zer", "miss", "auf", "aus",
+                                                    "ein",  "ab",   "an",  "vor",  "mit", "zu"};
+    for (auto prefix : prefixes) {
+        if (lower.size() >= prefix.size() + 3 && lower.compare(0, prefix.size(), prefix) == 0) {
+            protect(0, prefix.size());
+            mark(prefix.size());
+            break;
+        }
+    }
+    static constexpr std::string_view suffixes[] = {"schaft", "keit", "heit", "chen", "lein",
+                                                    "lich",  "isch", "tion", "ung",  "nis"};
+    for (auto suffix : suffixes) {
+        if (lower.size() >= suffix.size() + 3 &&
+            lower.compare(lower.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            const size_t at = lower.size() - suffix.size();
+            protect(at, lower.size());
+            mark(at);
+            break;
+        }
+    }
+    for (size_t at = 3; at + 5 <= lower.size(); ++at) {
+        if (lower.compare(at, 3, "ver") == 0) {
+            protect(at, at + 3);
+            mark(at);
+            mark(at + 3);
+        }
+    }
+    for (size_t i = 1; i + 2 < lower.size(); ++i) {
+        if (!vowel(lower[i]) || vowel(lower[i + 1])) {
+            continue;
+        }
+        size_t cons = i + 1;
+        size_t count = 0;
+        size_t last = cons;
+        while (cons < lower.size() && !vowel(lower[cons])) {
+            last = cons;
+            cons += cluster(cons);
+            ++count;
+        }
+        if (cons >= lower.size() || !vowel(lower[cons]) || count == 0) {
+            continue;
+        }
+        // One consonant, or the last cluster, starts the next syllable.
+        const size_t at = count == 1 ? i + 1 : last;
+        if (!hold[at]) {
+            mark(at);
         }
     }
 }

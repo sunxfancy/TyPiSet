@@ -169,8 +169,29 @@ std::vector<FontResource> subset_fonts(const std::vector<std::filesystem::path>&
         }
         Font font(hb_font_create(face.get()), hb_font_destroy);
         hb_ot_font_set_funcs(font.get());
+        auto arabic_cp = [](unsigned cp) {
+            return (cp >= 0x0600 && cp <= 0x06FF) || (cp >= 0x0750 && cp <= 0x077F) ||
+                   (cp >= 0x08A0 && cp <= 0x08FF) || (cp >= 0xFB50 && cp <= 0xFDFF) ||
+                   (cp >= 0xFE70 && cp <= 0xFEFF);
+        };
+        auto arabic_font = [](const std::filesystem::path& file) {
+            auto name = file.filename().string();
+            for (char& c : name) {
+                if (c >= 'A' && c <= 'Z') {
+                    c = char(c + 32);
+                }
+            }
+            return name.find("arabic") != std::string::npos ||
+                   name.find("naskh") != std::string::npos || name.find("kufi") != std::string::npos;
+        };
+        const bool script_face = arabic_font(path);
+        const bool prefer_script =
+            !script_face && std::any_of(paths.begin(), paths.end(), arabic_font);
         std::vector<unsigned> selected;
         for (unsigned cp : needed) {
+            if (prefer_script && arabic_cp(cp)) {
+                continue;
+            }
             hb_codepoint_t glyph = 0;
             if (hb_font_get_nominal_glyph(font.get(), cp, &glyph) && glyph) {
                 selected.push_back(cp);
@@ -195,6 +216,9 @@ std::vector<FontResource> subset_fonts(const std::vector<std::filesystem::path>&
                 hb_codepoint_t gid = 0;
                 return hb_font_get_nominal_glyph(font.get(), cp, &gid) && gid;
             });
+            if (prefer_script && std::any_of(it->begin(), it->end(), arabic_cp)) {
+                whole = false;
+            }
             if (whole) {
                 selected.insert(selected.end(), it->begin(), it->end());
                 it = clusters.erase(it);

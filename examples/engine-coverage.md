@@ -32,6 +32,8 @@ Siehe [#claim].
 Mehr Text füllt die erste Seite, damit der folgende Seitenwechsel sichtbar bleibt.
 Die zweite Seite verwendet eine kleinere Fläche und denselben Fließtext.
 
+Die Informationsverarbeitung bleibt auf dieser Seite lesbar und wird am Zeilenende getrennt.
+
 @page 420 595 30 1 11
 
 Second region after the mid-document page change. The later page is smaller
@@ -64,3 +66,13 @@ than the opening A4 sheet, and the body starts at the new margin.
 <p lang="zh-CN">中文仍然可读。</p>
 
 <date lang="fr">2026-04-03</date>
+
+<p class="brand">Defined brand.</p>
+
+<p class="teal">Predefined teal.</p>
+
+<p class="sans">Sans face remains available.</p>
+
+<p lang="es">La fecha sigue el idioma.</p>
+
+<date lang="es">2026-04-03</date>
