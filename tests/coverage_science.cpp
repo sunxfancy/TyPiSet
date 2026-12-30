@@ -69,6 +69,8 @@ int main() {
         check_contains("@procedure scan(items)\n  visit(item)", "Procedure");
         check_contains("@function first(items)\n  return items", "Function");
         check_contains("@keywordset english\n@algorithm Walk\n  if ready\n    go\n  endif", "if");
+        check_contains("@algorithm Walk\n  if ready  // keep the item\n    go\n  endif", "Remark. keep the item");
+        check_contains("@theoremstyle note body=emphasis head=emphasis\n@example\n  Custom.", "Custom theorem style note");
         check_contains("@algorithmstyle ruled\n@algorithm Box\n  step", "Box");
         check_contains("@algorithm One\n  step\n@listofalgorithms", "Algorithm 1");
         check_contains("@keywordset custom visit\n@algorithm Walk\n  visit(item)", "visit");

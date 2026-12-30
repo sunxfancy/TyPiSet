@@ -164,7 +164,12 @@ export default {
         head: custom[3] || 'heading',
         punct: custom[4] || '.'
       });
-      return [{type:'text', text:'\u200b', indent:0}];
+      const head = custom[3] || 'heading';
+      return [{
+        type: 'text',
+        text: 'Custom theorem style ' + custom[1] + ' (body=' + custom[2] + ', head=' + head + ').',
+        indent: 0
+      }];
     }
   }
 };

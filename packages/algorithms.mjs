@@ -35,7 +35,7 @@ function words() {
 }
 
 function splitComment(code) {
-  const slash = code.search(/\s\/\/\s|\s\/\/$/);
+  const slash = code.search(/\s*\/\/(?:\s|$)/);
   if (slash >= 0) return {code: code.slice(0, slash).trim(), comment: code.slice(slash).replace(/^\s*\/\/\s*/, '').trim()};
   const block = /\/\*\s*([\s\S]*?)\s*\*\//.exec(code);
   if (block) return {code: (code.slice(0, block.index) + code.slice(block.index + block[0].length)).trim(), comment: block[1].trim()};
@@ -51,8 +51,8 @@ function styleCode(code) {
   });
 }
 
-function remarkText(comment) {
-  return ' — ' + comment.trim();
+function remarkLine(comment, indent, n) {
+  return n.emphasis('Remark. ' + comment.trim(), indent);
 }
 
 function frame(kind) {
@@ -143,26 +143,30 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
       throw Error('Expected #id followed by a step at body line ' + (i + 1));
     const raw = tag ? tag[2] : split.code;
     const styled = styleCode(raw);
-    const remark = split.comment ? remarkText(split.comment) : '';
+    const remark = split.comment;
     const kw = stepKeyword(raw);
     openBox();
     if (switchStart.has(kw)) {
       inSwitch = true;
-      boxPush(n.emphasis(styled + remark, d + 1));
+      boxPush(n.emphasis(styled, d + 1));
+      if (remark) boxPush(remarkLine(remark, d + 2, n));
       continue;
     }
     if (inSwitch && switchBranch.has(kw)) {
-      boxPush(n.text(styled + remark, d + 2));
+      boxPush(n.text(styled, d + 2));
+      if (remark) boxPush(remarkLine(remark, d + 3, n));
       continue;
     }
     if (switchEnd.has(kw)) {
       inSwitch = false;
-      boxPush(n.text(styled + remark, d + 1));
+      boxPush(n.text(styled, d + 1));
+      if (remark) boxPush(remarkLine(remark, d + 2, n));
       continue;
     }
     step++;
-    const row = n.step(step + '.  ' + styled + remark, d + 1);
+    const row = n.step(step + '.  ' + styled, d + 1);
     boxPush(tag ? {...row, id: tag[1], reference: stepReference(locale, reference, step)} : row);
+    if (remark) boxPush(remarkLine(remark, d + 2, n));
   }
   if (!step) throw Error('Expected at least one step');
   if (boxed) out.push(boxedRail(n, 'bottom'));
