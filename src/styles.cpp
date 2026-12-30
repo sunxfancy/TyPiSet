@@ -524,8 +524,15 @@ Stylesheet parse(std::string css) {
             marginpar = std::max(36, page_w / 12);
         }
         const int note_span = include_notes && marginpar > 0 ? marginpar + marginsep : 0;
+        const int pair_gutter =
+            flag("twoside") && !flag("oneside") &&
+                    (values.contains("gutter") || values.contains("bindingoffset"))
+                ? page_length(values.contains("gutter") ? values.at("gutter")
+                                                        : values.at("bindingoffset"))
+                : 0;
         if (geometry_keys && textwidth > 0) {
-            complete_pair(margins.edges[3], margins.edges[1], page_w, textwidth + note_span, center_h);
+            complete_pair(margins.edges[3], margins.edges[1], page_w,
+                          textwidth + note_span + pair_gutter, center_h);
         }
         if (geometry_keys && textheight > 0) {
             complete_pair(margins.edges[0], margins.edges[2], page_h, textheight, center_v);

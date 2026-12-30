@@ -432,13 +432,14 @@ std::vector<Box> wrap(
                                     adv -= size * 0.04;
                                 }
                             }
+                            if (protrude > 0 && k == first) {
+                                const double hang =
+                                    cjk::hang_amount(static_cast<unsigned char>(s[k]), adv,
+                                                     protrude, true);
+                                line.runs.back().offset -= hang;
+                            }
                             pen += adv + (s[k] == ' ' ? extra + spacing / 10.0 : 0) +
                                    (track && s[k] != ' ' && k + 1 < i ? size * track / 1000. : 0);
-                        }
-                        if (protrude > 0) {
-                            // Shift the whole line. Moving only the first glyph
-                            // opens a gap that extracts as a broken word.
-                            line.x -= std::max(1, size * std::min(protrude, 80) / 1000);
                         }
                     } else {
                         line.runs.push_back({origin, 0, s.substr(first, i - first), int(current)});
