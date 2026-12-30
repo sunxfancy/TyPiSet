@@ -78,3 +78,9 @@ than the opening A4 sheet, and the body starts at the new margin.
 <p lang="es">La fecha sigue el idioma.</p>
 
 <date lang="es">2026-04-03</date>
+
+<p class="cmy">CMY cyan sample.</p>
+
+<p class="wave">Wave blue sample.</p>
+
+<date lang="it">2026-04-03</date>

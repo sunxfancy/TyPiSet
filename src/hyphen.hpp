@@ -213,7 +213,8 @@ enum Extra : int {
     captionAlign = 60,
     fontset = 61,
     blend = 62,
-    mask = 63
+    mask = 63,
+    reverseNotes = 64
 };
 
 inline int extra(const Appearance& style, int property, int fallback) {

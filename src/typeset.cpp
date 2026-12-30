@@ -2107,7 +2107,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             }
             line.face = Face::italic;
             int note_x = body_right + 8;
-            if (sided && n % 2 == 1) {
+            if (extra_of(furniture, 64, extra_of(title, 64, 0)) || (sided && n % 2 == 1)) {
                 note_x = 2;
             }
             if (note_x + note_width > sheet.target.width - 2) {

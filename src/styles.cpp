@@ -288,7 +288,8 @@ Stylesheet parse(std::string css) {
                     name != "typiset-caption-align" && name != "caption-align" &&
                     name != "typiset-fontset" && name != "font-family" &&
                     name != "typiset-blend" && name != "mix-blend-mode" &&
-                    name != "typiset-mask" && name != "mask-color") {
+                    name != "typiset-mask" && name != "mask-color" &&
+                    name != "typiset-reversemp") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();
@@ -490,8 +491,9 @@ Stylesheet parse(std::string css) {
             fit_explicit(margins.edges[3], margins.edges[1], page_w, textwidth, center);
         }
         if (explicit_vertical && textheight > 0 &&
-            (ratio_key || values.contains("centering") || values.contains("vcentering") ||
-             values.contains("asymmetric"))) {
+            (ratio_key || values.contains("textheight") || values.contains("height") ||
+             values.contains("lines") || values.contains("centering") ||
+             values.contains("vcentering") || values.contains("asymmetric"))) {
             const bool center = (values.contains("centering") || values.contains("vcentering")) &&
                                 (flag("centering") || flag("vcentering"));
             fit_explicit(margins.edges[0], margins.edges[2], page_h, textheight, center);
@@ -512,10 +514,11 @@ Stylesheet parse(std::string css) {
             margins.edges[2] += foot;
         }
         if (include_notes && marginpar > 0) {
-            if (margins.edges[1] < 0) {
+            const int side = flag("reversemp") ? 3 : 1;
+            if (margins.edges[side] < 0) {
                 throw std::runtime_error("unable to complete omitted page dimensions");
             }
-            margins.edges[1] += marginpar + marginsep;
+            margins.edges[side] += marginpar + marginsep;
         }
         // A named margin and an explicit text width can disagree. The scaled
         // text width sets the measure; the left margin stays where it was set.
@@ -593,6 +596,9 @@ Stylesheet parse(std::string css) {
         }
         if (marginpar > 0) {
             add("typiset-marginpar: " + std::to_string(marginpar) + "pt");
+        }
+        if (flag("reversemp")) {
+            add("typiset-reversemp: true");
         }
         if (values.contains("lang") || values.contains("locale")) {
             add("typiset-locale: " +

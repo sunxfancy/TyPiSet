@@ -81,7 +81,16 @@ const ja = {
   cited: '参照 ', References: '参考文献'
 };
 
-const catalogs = {en, 'en-GB': en, 'zh-CN': zh, 'zh-TW': zhTW, de, fr, es, ja};
+const it = {
+  ...en, Theorem: 'Teorema', Lemma: 'Lemma', Figure: 'Figura', Table: 'Tabella',
+  References: 'Riferimenti', Proof: 'Dimostrazione'
+};
+const pt = {
+  ...en, Theorem: 'Teorema', Lemma: 'Lema', Figure: 'Figura', Table: 'Tabela',
+  References: 'Referências', Proof: 'Demonstração'
+};
+
+const catalogs = {en, 'en-GB': en, 'zh-CN': zh, 'zh-TW': zhTW, de, fr, es, ja, it, pt};
 
 export function resolveLocale(locale) {
   const raw = String(locale || 'en').trim();
@@ -95,7 +104,9 @@ export function resolveLocale(locale) {
     de: 'de', 'de-de': 'de', german: 'de', ngerman: 'de',
     fr: 'fr', 'fr-fr': 'fr', french: 'fr', francais: 'fr',
     es: 'es', 'es-es': 'es', spanish: 'es',
-    ja: 'ja', 'ja-jp': 'ja', japanese: 'ja'
+    ja: 'ja', 'ja-jp': 'ja', japanese: 'ja',
+    it: 'it', 'it-it': 'it', italian: 'it',
+    pt: 'pt', 'pt-br': 'pt', portuguese: 'pt'
   };
   return aliases[lower] || (Object.hasOwn(catalogs, tag) ? tag : 'en');
 }

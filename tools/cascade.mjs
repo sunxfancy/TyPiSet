@@ -247,6 +247,28 @@ function parseAtom(v){
       return packRgb(nums[0]*255,nums[1]*255,nums[2]*255);
     if(nums.every(n=>n>=0&&n<=255))return packRgb(nums[0],nums[1],nums[2]);
   }
+  m=/^cmy\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v);
+  if(m){
+    let [c,mgn,y]=m.slice(1).map(Number);
+    const scale=[c,mgn,y].every(n=>n<=1)?1:0.01;
+    c*=scale; mgn*=scale; y*=scale;
+    return packRgb(255*(1-c),255*(1-mgn),255*(1-y));
+  }
+  m=/^wave\(\s*([\d.]+)\s*\)$/.exec(v);
+  if(m){
+    const w=Number(m[1]);
+    let r=0,g=0,b=0;
+    if(w>=380&&w<440){r=-(w-440)/60;b=1;}
+    else if(w<490){g=(w-440)/50;b=1;}
+    else if(w<510){g=1;b=-(w-510)/20;}
+    else if(w<580){r=(w-510)/70;g=1;}
+    else if(w<645){r=1;g=-(w-645)/65;}
+    else if(w<=780){r=1;}
+    let f=1;
+    if(w>=380&&w<420)f=0.3+0.7*(w-380)/40;
+    else if(w>700&&w<=780)f=0.3+0.7*(780-w)/80;
+    if(w>=380&&w<=780)return packRgb(r*f*255,g*f*255,b*f*255);
+  }
   m=/^cmyk\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v);
   if(m){
     let [c,y,mgn,k]=m.slice(1).map(Number); // typo guard below
@@ -258,7 +280,7 @@ function parseAtom(v){
   m=/^gray\(\s*([\d.]+)\s*\)$/.exec(v) || /^grey\(\s*([\d.]+)\s*\)$/.exec(v);
   if(m){
     const n=Number(m[1]);
-    const g=n<=1?n*255:n;
+    const g=n<=1?n*255:(n<=15?n*255/15:n);
     return packRgb(g,g,g);
   }
   m=/^hsb\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v);
@@ -375,7 +397,8 @@ const properties = [
   {key:'captionAlign', inherit:true},
   {key:'fontset', inherit:true},
   {key:'blend', inherit:true},
-  {key:'mask', inherit:false}
+  {key:'mask', inherit:false},
+  {key:'reverseNotes', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -500,7 +523,7 @@ function declaration(k,v) {
     if (value >= 0) return {key:'ligatures',value: value ? 1 : 2};
   }
   if (k === 'typiset-locale' || k === 'lang') {
-    const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,pt:10};
+    const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,'it-it':9,italian:9,pt:10,'pt-br':10,portuguese:10};
     const id = map[v.toLowerCase()];
     if (id) return {key:'locale',value:id};
   }
@@ -516,6 +539,10 @@ function declaration(k,v) {
   if (k === 'typiset-twoside') {
     const value = ['false','true'].indexOf(v);
     if (value >= 0) return {key:'twoside',value};
+  }
+  if (k === 'typiset-reversemp') {
+    const value = ['false','true','0','1'].indexOf(v);
+    if (value >= 0) return {key:'reverseNotes',value: value % 2};
   }
   if (k === 'typiset-marginpar') {
     const value = lengthInPoints(v);

@@ -45,3 +45,5 @@ p.orange { color: orange; background-color: orange!20; }
 p.brand { color: brand; background-color: brand!15; }
 p.teal { color: teal; background-color: teal!20; }
 p.sans { typiset-fontset: sans; }
+p.cmy { color: cmy(1, 0, 0); background-color: cmy(0.08, 0, 0); }
+p.wave { color: wave(450); background-color: #d6f3ff; }
