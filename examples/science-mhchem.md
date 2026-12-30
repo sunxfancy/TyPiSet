@@ -81,6 +81,8 @@ Forward, reverse, equilibrium and harpoon arrows, conditions above the arrow, an
   2H2O <- 2H2 + O2
 @reaction Both
   N2O4 <-> 2NO2
+@reaction Resonance
+  N2 + O2 <--> 2NO
 @reaction Equilibrium
   H2O <=> H+ + OH-
 @reaction Right harpoon

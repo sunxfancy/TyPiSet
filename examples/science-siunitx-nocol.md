@@ -52,6 +52,7 @@ Literal products, named macros, prefixes and a declared unit.
 @unit thou
 @qty 1.25 kg
 @qty 12.5 %
+@qty 12.5 deg
 
 ## Quantities and uncertainty
 Single, multiple, asymmetric and described uncertainties, plus a complex quantity.

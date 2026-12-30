@@ -51,6 +51,12 @@ Lemmas use an independent counter. Theorems keep the shared theorem counter. Num
 @proposition #prop Finite speed
   A proposition shares the theorem counter with theorems and corollaries.
 
+@theoremname proposition Claim
+@proposition #namedprop Typed claim
+  The heading reads Claim instead of Proposition.
+
+@theoremname proposition Proposition
+
 @assumption #bound Bounded sequence
   The input sequence stays bounded on the interval.
 

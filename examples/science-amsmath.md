@@ -74,6 +74,15 @@ Gathered rows stay centred. Aligned rows share one relation axis. An interjectio
   v &= v_0 + a t \tag{M}
   x &= x_0
 
+@align #break Align intertext
+  x &= 1
+  \intertext{therefore}
+  y &= 2
+
+@align #starred Starred tag on a row
+  a &= b \tag*{star}
+  c &= d
+
 ## Multiple alignment points
 Two equals signs line up independently, and the columns stretch across the line.
 
@@ -150,6 +159,8 @@ Every matrix delimiter, a small matrix, a dotted row, piecewise cases, operator 
 @operatorname pmod n
 @operatorname det A
 @operatorname Tr A
+@operatorname sup = sup nolimits
+  _{x \in S}
 @mathtext x = 0 \text{ if and only if } x \ge 0
 @mathtext a \stackrel{\mathrm{def}}{=} b
 

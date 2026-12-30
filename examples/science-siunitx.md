@@ -79,6 +79,8 @@ Literal products, named macros, prefixes and a declared unit.
 @qty 500 mL
 @qty 10 uF
 @qty 5.0 T
+@qty 1.0 Gy
+@qty 12.5 deg
 @complexnum 3+4i ohm
 
 ## Quantities and uncertainty

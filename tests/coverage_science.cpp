@@ -129,6 +129,13 @@ int main() {
         check_contains("@import align\n@operatorname Tr A", "Tr");
         check_contains("@import chemistry\n@ce Ca(OH)2", "Ca");
         check_contains("@algorithm Quiet\n  keywords: off\n  if x\n    y\n  endif", "if");
+        check_contains("@import align\n@align Gap\n  x &= 1\n  \\intertext{therefore}\n  y &= 2", "therefore");
+        check_contains("@import align\n@align Row\n  a &= b \\tag*{star}", "star");
+        check_contains("@import align\n@operatorname sup = sup nolimits\n  _{x}", "sup");
+        check_contains("@import units\n@qty 1.0 Gy", "Gy");
+        check_contains("@import units\n@qty 12.5 deg", "circ");
+        check_contains("@import chemistry\n@reaction N2 + O2 <--> 2 NO", "longleftrightarrow");
+        check_contains("@theoremname proposition Claim\n@proposition\n  P.", "Claim");
         check_contains("@import chemistry\n@ce ^{235}U", "235");
         check_contains("@import units\n@measure\n  4.2 V (rms)", "rms");
         check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");

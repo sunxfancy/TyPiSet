@@ -134,11 +134,13 @@ Algorithm 8 dispatches each item in a foreach loop.
     endswitch
   endfor
 
-@algorithm Quiet scan
+@algorithm #quiet Quiet scan
   keywords: off
-  if ready
+  #step if ready
     go
   endif
+
+See line [#step] in [#quiet].
 
 The list of algorithms follows.
 
