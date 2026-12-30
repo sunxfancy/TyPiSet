@@ -116,3 +116,29 @@ with tempfile.TemporaryDirectory() as tmp:
             assert doc[0].search_for("Trial3")[0].x0 > 306
             assert doc[1].search_for("Appendix") and doc[1].search_for("Details")
             assert doc[1].search_for("Source material")
+
+    # An impossible paragraph keep must not push all prose past the title page.
+    md.write_text("@article\n# Study\n## Findings\n" + "Evidence " * 380, encoding="utf8")
+    for columns in (1, 2):
+        results = []
+        for rule in ("", "break-inside:avoid;"):
+            scss.write_text("@page paper {size:420pt 360pt; margin:24pt; font-size:10pt;"
+                            f"column-count:{columns};}} p {{orphans:3;widows:3;{rule}}}",
+                            encoding="utf8")
+            subprocess.run([cli, "build", md, book, "--style", scss], check=True)
+            with export("long.pdf") as doc:
+                assert len(doc) > 1
+                assert doc[0].search_for("Findings") and doc[0].search_for("Evidence"), rule
+                results.append([page.get_pixmap().digest for page in doc])
+        assert results[0] == results[1]
+
+    # A paragraph fitting a fresh page still moves as a unit.
+    md.write_text("@article\n# Study\n" + "Lead " * 215 + "\n\n" + "Result " * 152,
+                  encoding="utf8")
+    scss.write_text("@page paper {size:420pt 360pt; margin:24pt; column-count:1; font-size:10pt;}"
+                    "p:nth-of-type(2){break-inside:avoid;}", encoding="utf8")
+    subprocess.run([cli, "build", md, book, "--style", scss], check=True)
+    with export("kept.pdf") as doc:
+        assert len(doc) == 2
+        assert not doc[0].search_for("Result") and doc[1].search_for("Result")
+        assert not doc[1].search_for("Lead")

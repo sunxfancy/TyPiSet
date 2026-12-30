@@ -906,6 +906,20 @@ int balanced_height(const flow::VBox& body, size_t at, int capacity, int columns
     return capacity;
 }
 
+// A paragraph taller than a fresh column must split somewhere. Keep the
+// original widow/orphan boundaries instead of forcing a break after the title.
+bool fits_fresh_column(const std::vector<Box>& rows, int available) {
+    bool prose = false;
+    for (const auto& row : rows) {
+        available -= row.extent(!prose && row.in_flow()) + row.noteHeight;
+        if (available < 0) {
+            return false;
+        }
+        prose |= row.in_flow();
+    }
+    return true;
+}
+
 void place_front_matter(
     const std::vector<Box>& rows, const PageGeometry& page, Layout& result, int& top, int& after) {
     for (auto& row : rows) {
@@ -1675,7 +1689,10 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         }
         if (!front) {
             if (!rows.empty()) {
-                if (block.appearance.breakInside || block.appearance.groupKeep) {
+                const bool keepInside =
+                    block.appearance.breakInside &&
+                    (!is_paragraph(block) || fits_fresh_column(rows, page.available_height));
+                if (keepInside || block.appearance.groupKeep) {
                     for (size_t r = 1; r < rows.size(); ++r) {
                         rows[r - 1].avoidAfter = true;
                     }

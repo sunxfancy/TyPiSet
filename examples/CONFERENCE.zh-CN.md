@@ -215,6 +215,8 @@ auto updated = preview.reflow({612, 792});
 
 ```
 
+设置 `break-inside: avoid` 的普通段落如果能放进空栏，会尽量整段移动。段落高于完整一栏时，按 `orphans` 和 `widows` 规则拆分，使正文能从标题下方开始。
+
 强制分页会结束当前栏组。排版引擎会先平衡分页前的各栏，再让附录从下一页开始。单独设置分栏仍会让内容进入下一栏。scss
 @media (min-width: 540pt) {
   h1 { typiset-running-head: section; }

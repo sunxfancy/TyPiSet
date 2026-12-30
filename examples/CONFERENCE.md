@@ -215,6 +215,8 @@ Set `typiset-running-head` on `h1`. The default is `none`. The ACM example uses 
 
 ```
 
+A paragraph with `break-inside: avoid` moves intact when it fits an empty column. If it exceeds the full column height, normal `orphans` and `widows` rules apply so prose can begin beneath the title.
+
 A forced page break closes the current column group. The engine balances the remaining text above the break, then starts the appendix on the next page. A column break alone still advances to the next column.scss
 @media (min-width: 540pt) {
   h1 { typiset-running-head: section; }
