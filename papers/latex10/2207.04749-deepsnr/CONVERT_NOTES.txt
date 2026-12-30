@@ -1,5 +1,0 @@
-fig-nnout: composed 3 source images into one figure
-wide-fig-TARvsfprinv: composed 2 source images into one figure
-wide-fig-phasespace: composed 6 source images into one figure
-wide-fig-nnoutvtime: composed 2 source images into one figure
-wide-fig-datavmc: composed 3 source images into one figure

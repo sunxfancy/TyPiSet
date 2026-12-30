@@ -77,7 +77,8 @@ struct Canvas final : Graphics2D {
     const Font* font = nullptr;
     color ink = 0;
     Stroke pen;
-    double tx = 0, ty = 0, ax = 1, ay = 1;
+    // Affine transform: x' = m00*x + m01*y + tx, y' = m10*x + m11*y + ty.
+    double m00 = 1, m01 = 0, m10 = 0, m11 = 1, tx = 0, ty = 0;
     std::string path, svg;
     const Box* root = nullptr;
     std::vector<typiset::MathBreak> breaks;
@@ -86,7 +87,7 @@ struct Canvas final : Graphics2D {
         if (box != root || path.empty()) {
             return;
         }
-        int pos = static_cast<int>(std::lround(tx + ax * x));
+        int pos = static_cast<int>(std::lround(m00 * x + tx));
         int offset = static_cast<int>(path.size());
         if (pos > 0 &&
             (breaks.empty() || (breaks.back().x < pos && breaks.back().offset < offset))) {
@@ -123,39 +124,52 @@ struct Canvas final : Graphics2D {
     }
 
     void translate(float x, float y) override {
-        tx += ax * x;
-        ty += ay * y;
+        tx += m00 * x + m01 * y;
+        ty += m10 * x + m11 * y;
     }
 
     void scale(float x, float y) override {
-        ax *= x;
-        ay *= y;
+        m00 *= x;
+        m10 *= x;
+        m01 *= y;
+        m11 *= y;
     }
 
-    void rotate(float) override {
-        throw std::runtime_error("rotated TeX unsupported");
+    void rotate(float angle) override {
+        const double c = std::cos(angle), s = std::sin(angle);
+        const double n00 = m00 * c + m01 * s;
+        const double n01 = -m00 * s + m01 * c;
+        const double n10 = m10 * c + m11 * s;
+        const double n11 = -m10 * s + m11 * c;
+        m00 = n00;
+        m01 = n01;
+        m10 = n10;
+        m11 = n11;
     }
 
-    void rotate(float angle, float, float) override {
+    void rotate(float angle, float px, float py) override {
+        translate(px, py);
         rotate(angle);
+        translate(-px, -py);
     }
 
     void reset() override {
+        m00 = m11 = 1;
+        m01 = m10 = 0;
         tx = ty = 0;
-        ax = ay = 1;
     }
 
     float sx() const override {
-        return static_cast<float>(ax);
+        return static_cast<float>(std::hypot(m00, m10));
     }
 
     float sy() const override {
-        return static_cast<float>(ay);
+        return static_cast<float>(std::hypot(m01, m11));
     }
 
     void point(double x, double y, char op) {
-        auto px = tx + x * ax;
-        auto py = ty + y * ay;
+        auto px = m00 * x + m01 * y + tx;
+        auto py = m10 * x + m11 * y + ty;
         if (!(std::abs(px) < 2000000 && std::abs(py) < 2000000) || path.size() > 8388500) {
             throw std::runtime_error("math geometry too large");
         }
@@ -336,9 +350,64 @@ MathResult render_math(const std::string& source, bool display, int column_width
         return true;
     }();
     (void)initialized;
+    std::string tex = source;
+    auto rewrite = [&](std::string_view name, std::string_view replacement) {
+        std::string token = "\\" + std::string(name);
+        for (size_t at = 0; (at = tex.find(token, at)) != std::string::npos;) {
+            const size_t end = at + token.size();
+            if (end < tex.size() && ((tex[end] >= 'A' && tex[end] <= 'Z') ||
+                                     (tex[end] >= 'a' && tex[end] <= 'z'))) {
+                at = end;
+                continue;
+            }
+            tex.replace(at, token.size(), replacement);
+            at += replacement.size();
+        }
+    };
+    rewrite("argmin", "\\operatorname*{arg\\,min}");
+    rewrite("argmax", "\\operatorname*{arg\\,max}");
+    rewrite("coloneqq", ":=");
+    rewrite("eqqcolon", "=:");
+    rewrite("mathbbm", "\\mathbb");
+    for (size_t at = 0; (at = tex.find("\\ensuremath", at)) != std::string::npos;) {
+        const size_t open = tex.find('{', at + 11);
+        if (open == std::string::npos) break;
+        int depth = 0;
+        size_t close = std::string::npos;
+        for (size_t i = open; i < tex.size(); ++i) {
+            if (tex[i] == '{') ++depth;
+            else if (tex[i] == '}' && --depth == 0) {
+                close = i;
+                break;
+            }
+        }
+        if (close == std::string::npos) break;
+        tex.replace(at, close - at + 1, tex.substr(open + 1, close - open - 1));
+    }
+    for (size_t at = 0; (at = tex.find("\\backslashbox", at)) != std::string::npos;) {
+        const size_t open = tex.find('{', at + 13);
+        if (open == std::string::npos) break;
+        auto group = [&](size_t start) {
+            int depth = 0;
+            for (size_t i = start; i < tex.size(); ++i) {
+                if (tex[i] == '{') ++depth;
+                else if (tex[i] == '}' && --depth == 0) return i;
+            }
+            return std::string::npos;
+        };
+        const size_t mid = group(open);
+        if (mid == std::string::npos || mid + 1 >= tex.size() || tex[mid + 1] != '{') break;
+        const size_t close = group(mid + 1);
+        if (close == std::string::npos) break;
+        const std::string left = tex.substr(open + 1, mid - open - 1);
+        const std::string right = tex.substr(mid + 2, close - mid - 2);
+        const std::string replacement = "\\rotatebox{45}{" + right + "}/\\rotatebox{-45}{" + left + "}";
+        tex.replace(at, close - at + 1, replacement);
+        at += replacement.size();
+    }
     tex::Formula formula;
     try {
-        tex::TeXParser parser(false, std::wstring(source.begin(), source.end()), &formula);
+        tex::TeXParser parser(false, std::wstring(tex.begin(), tex.end()), &formula);
         parser.parse();
     } catch (const tex::ex_tex& e) {
         throw std::runtime_error(e.what());

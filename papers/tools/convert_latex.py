@@ -352,6 +352,16 @@ def extract_graphics(block: str) -> list[tuple[str, str]]:
 
 
 def convert_inline(text: str, macros: dict[str, str]) -> str:
+    slots: list[str] = []
+
+    def keep(match: re.Match) -> str:
+        slots.append(match.group(0))
+        return f"@@MATH{len(slots) - 1}@@"
+
+    text = re.sub(r"\$\$[\s\S]*?\$\$", keep, text)
+    text = re.sub(r"\\\[[\s\S]*?\\\]", keep, text)
+    text = re.sub(r"\\\([\s\S]*?\\\)", keep, text)
+    text = re.sub(r"(?<!\\)\$[^$\n]+\$", keep, text)
     text = expand_macros(text, macros)
     text = text.replace("``", '"').replace("''", '"')
     text = text.replace("---", "—").replace("--", "–")
@@ -428,6 +438,8 @@ def convert_inline(text: str, macros: dict[str, str]) -> str:
     text = re.sub(r"\\(?:IEEEraisesectionheading|IEEEPARstart)\{([^}]*)\}\{([^}]*)\}", r"\1\2", text)
     text = text.replace("{", "").replace("}", "")
     text = re.sub(r"[ \t]+", " ", text)
+    for i, slot in enumerate(slots):
+        text = text.replace(f"@@MATH{i}@@", slot)
     return text.strip()
 
 

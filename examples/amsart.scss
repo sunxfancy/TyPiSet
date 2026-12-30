@@ -1,0 +1,13 @@
+@page letter { size: 612pt 792pt; margin: 72pt; column-count: 1; font-size: 11pt; }
+@page a4 { size: 595pt 842pt; margin: 68pt; column-count: 1; font-size: 11pt; }
+
+h1 { font-size: 14pt; font-weight: normal; text-align: center; typiset-paper: amsart; margin-bottom: 10pt; }
+h2 { font-size: 11pt; font-weight: bold; text-align: center; typiset-numbering: decimal; margin-top: 12pt; margin-bottom: 6pt; }
+h3 { font-size: 11pt; font-weight: bold; font-style: italic; text-align: left; }
+author { font-size: 11pt; text-align: center; }
+affiliation { font-size: 10pt; text-align: center; }
+abstract { font-size: 10pt; text-align: justify; margin-left: 36pt; margin-right: 36pt; }
+keywords { font-size: 9pt; }
+section > p, subsection > p { text-align: justify; text-indent: 12pt; line-height: 13.5pt; margin-bottom: 0; }
+figure > heading, panels > heading, table > heading { font-size: 10pt; }
+reference { font-size: 10pt; text-indent: 16pt hanging; }

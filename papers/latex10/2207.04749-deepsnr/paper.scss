@@ -1,8 +1,0 @@
-@use "conference" with ($body: 10pt, $gap: 16pt, $inset: 54pt, $title: 17pt, $indent: 10pt);
-@include conference.paper;
-reference { typiset-bib-style: ieee; typiset-bib-names: initials; }
-
-h1 { font-size: 17pt; font-weight: bold; }
-h2 { font-size: 12pt; font-weight: bold; }
-h3 { font-size: 11pt; font-weight: bold; font-style: italic; }
-figure > heading, panels > heading, table > heading { font-size: 9pt; }

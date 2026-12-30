@@ -232,6 +232,10 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                 const char* label = chinese ? "摘要："
                                     : paper == 1 ? "Abstract  "
                                     : paper == 2 ? "Abstract—"
+                                    : paper == 3 ? ""
+                                    : paper == 4 ? "ABSTRACT. "
+                                    : paper == 5 ? ""
+                                    : paper == 6 || paper == 7 ? "Abstract. "
                                                  : "Abstract.  ";
                 b.text = std::string(label) + b.text;
             }
@@ -239,6 +243,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                 const char* label = chinese ? "关键词："
                                     : paper == 1 ? "Keywords  "
                                     : paper == 2 ? "Index Terms—"
+                                    : paper == 3 || paper == 4 ? ""
                                                  : "Keywords: ";
                 b.text = std::string(label) + b.text;
             }
@@ -268,7 +273,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                 if (!label.empty()) {
                     b.text = label + "   " + b.text;
                 }
-                if (paper == 2 && b.level == 2 && !appendix) {
+                if ((paper == 2 || paper == 3) && b.level == 2 && !appendix) {
                     bool anchor = false;
                     for (char& c : b.text) {
                         if (c == '\x07') {
@@ -352,9 +357,14 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         if (cursor) {
             b.text = resolved + b.text.substr(cursor);
         }
+        if (paper == 5 && b.role == Role::abstract) {
+            Block heading{2, chinese ? "摘要" : "Abstract"};
+            heading.appearance = b.appearance;
+            result.push_back(std::move(heading));
+        }
         result.push_back(std::move(b));
     }
-    if (paper == 2) {
+    if (paper == 2 || paper == 3) {
         std::vector<Block> collapsed;
         collapsed.reserve(result.size());
         for (size_t i = 0; i < result.size();) {
@@ -412,7 +422,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
     }
     if (!order.empty()) {
         result.push_back({2, chinese ? "参考文献"
-                                     : (roman_headings || paper == 2) ? "REFERENCES" : "References"});
+                                     : (roman_headings || paper == 2 || paper == 3) ? "REFERENCES" : "References"});
         result.back().appearance = bibliography_heading;
     }
     for (auto& key : order) {
@@ -564,7 +574,7 @@ void run_in_paper_headings(Document& doc) {
         return;
     }
     const int paper = doc.blocks.front().appearance.paper;
-    if (paper != 1 && paper != 2) {
+    if (paper < 1 || paper > 7) {
         return;
     }
     auto& blocks = doc.blocks;
@@ -579,7 +589,7 @@ void run_in_paper_headings(Document& doc) {
             continue;
         }
         std::string title = heading.text;
-        if (paper == 2) {
+        if (paper == 2 || paper == 3) {
             size_t at = 0;
             while (at < title.size() &&
                    ((title[at] >= '0' && title[at] <= '9') || title[at] == '.')) {

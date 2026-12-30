@@ -104,7 +104,7 @@ export function cite(records, style, key, narrative = false, locale = 'en', part
     open + shown + ', ' + record.year + close;
 }
 
-const citePattern = /\[((?:[^\[\]@]{1,40}?)\s+)?(\+@|@\^|!@|##@|@)([\w:.-]+)(\*)?(?:\s+(author|year|full|alt|cap|alias))?(?:\s*\|\s*([^\[\]]+))?\]/g;
+const citePattern = /\[((?:[^\[\]@]{1,40}?)\s+)?(\+@|@\^|!@|##@|@)([\w:.+-]+)(\*)?(?:\s+(author|year|full|alt|cap|alias))?(?:\s*\|\s*([^\[\]]+))?\]/g;
 
 export function expandInline(source, {citationStyle, bibliography, locale, render, check, options = {}, aliases, seen, seenNarrative, seenShorten}) {
   return source.replace(citePattern, (all, prenote, sigil, id, star, part, post) => {

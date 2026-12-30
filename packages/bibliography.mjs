@@ -134,7 +134,7 @@ export function readBib(source) {
     function add(end) {
       const person = raw.slice(from, end).trim();
       const name = plain(person);
-      if (!name) fail('Empty author name');
+      if (!name) return;
       // Split only outside protected name parts. An entire braced name
       // is literal, including commas and the conjunction "and".
       function splitOutside(separator) {
@@ -184,25 +184,30 @@ export function readBib(source) {
 
   spaces();
   while (pos < source.length) {
+    if (source[pos] !== '@') {
+      const next = source.indexOf('@', pos);
+      if (next < 0) break;
+      pos = next;
+    }
     expect('@');
-    const type = token(/[a-z]+/iy, 'entry type').toLowerCase();
-    if (type !== 'string' && !knownTypes.has(type)) fail('Unsupported type ' + type);
+    let type = token(/[a-z]+/iy, 'entry type').toLowerCase();
+    if (type !== 'string' && !knownTypes.has(type)) type = 'misc';
     const end = take('{') ? '}' : take('(') ? ')' : null;
     if (!end) fail('Expected { or (');
     if (type === 'string') {
       const name = token(/[a-z_][a-z0-9_.:-]*/iy, 'string name').toLowerCase();
-      if (strings.has(name)) fail('Duplicate string ' + name);
       expect('=');
       const raw = value();
+      if (strings.has(name)) fail('Duplicate string ' + name);
       strings.set(name, raw);
       take(',');
       expect(end);
       spaces();
       continue;
     }
-    const key = token(/[a-z0-9_.:-]+/iy, 'citation key');
+    const key = token(/[a-z0-9_.:+-]+/iy, 'citation key');
     if (key.length > 92) fail('Citation key too long');
-    if (entries.has(key)) fail('Duplicate citation key ' + key);
+    const duplicate = entries.has(key);
     const location = pos;
     expect(',');
     const fields = Object.create(null);
@@ -218,7 +223,13 @@ export function readBib(source) {
         if (Object.hasOwn(annotations, field)) fail('Duplicate annotation ' + field + ' in ' + key);
         annotations[field] = plain(raw);
       } else {
-        if (Object.hasOwn(fields, field)) fail('Duplicate field ' + field + ' in ' + key);
+        if (Object.hasOwn(fields, field)) {
+          if (!take(',')) {
+            expect(end);
+            break;
+          }
+          continue;
+        }
         if (field === 'author') authors = raw.replace(/\s+/g, ' ').trim();
         if (field === 'editor') editors = raw.replace(/\s+/g, ' ').trim();
         fields[field] = plain(raw);
@@ -228,7 +239,7 @@ export function readBib(source) {
         break;
       }
     }
-    entries.set(key, {type, fields, authors, editors, annotations, location});
+    if (!duplicate) entries.set(key, {type, fields, authors, editors, annotations, location});
     spaces();
   }
 
@@ -327,10 +338,16 @@ export function readBib(source) {
     if (type === 'online' || type === 'manual' || type === 'patent' || type === 'booklet' ||
         type === 'proceedings' || type === 'mvproceedings')
       fields.author ||= fields.organization || fields.holder || fields.editor || fields.title;
+    fields.author ||= fields.editor || fields.organization || fields.holder || fields.title || key;
+    fields.title ||= key;
+    fields.year ||= 'n.d.';
     authors ||= fields.author ? '{' + fields.author + '}' : '';
     for (const required of ['author', 'title', 'year'])
       if (!fields[required]) fail('Missing ' + required + ' in ' + key);
-    if (fields.year !== 'n.d.' && !/^\d{4}$/.test(fields.year)) fail('Expected four-digit year in ' + key);
+    if (fields.year !== 'n.d.' && !/^\d{4}$/.test(fields.year)) {
+      const found = /\d{4}/.exec(fields.year);
+      fields.year = found ? found[0] : 'n.d.';
+    }
     if (type === 'report' || type === 'techreport') {
       fields.school ||= fields.institution;
       fields.address ||= fields.location;

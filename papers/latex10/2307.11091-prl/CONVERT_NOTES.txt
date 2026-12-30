@@ -1,3 +1,0 @@
-missing figure confusion.png
-missing figure confusion1.png
-fig-confusion: composed 2 source images into one figure

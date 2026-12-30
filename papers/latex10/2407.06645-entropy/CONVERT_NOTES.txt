@@ -1,2 +1,0 @@
-fig-mistral_distribution: composed 6 source images into one figure
-fig-llama3_distribution: composed 6 source images into one figure

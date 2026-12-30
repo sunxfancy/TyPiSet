@@ -1,0 +1,17 @@
+@use "conference" with ($body: 10pt, $gap: 18pt, $inset: 54pt, $title: 14pt, $indent: 10pt);
+@include conference.paper;
+reference { typiset-bib-style: default; typiset-bib-names: initials; }
+
+h1 { font-size: 14pt; font-weight: bold; text-align: center; typiset-paper: revtex; typiset-folio: auto; }
+@media (min-width: 540pt) {
+  abstract, keywords { column-span: all; }
+  figure, panels { float: top; }
+  figure[id^="wide-"], panels[id^="wide-"], table[id^="wide-"] { column-span: all; }
+}
+h2 { font-size: 10pt; font-weight: bold; text-align: left; typiset-numbering: upper-roman; }
+h3 { font-size: 10pt; font-style: italic; typiset-numbering: upper-alpha; }
+abstract { font-size: 9pt; font-weight: normal; text-align: justify; }
+author { font-size: 11pt; text-align: center; }
+affiliation { font-size: 9pt; }
+section > p, subsection > p { font-size: 10pt; line-height: 12pt; }
+figure > heading, panels > heading, table > heading { font-size: 9pt; }

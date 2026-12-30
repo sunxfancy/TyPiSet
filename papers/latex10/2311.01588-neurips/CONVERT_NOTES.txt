@@ -1,2 +1,0 @@
-fig-SIMBA: composed 6 source images into one figure
-fig-Illustris: composed 6 source images into one figure

@@ -976,9 +976,9 @@ TEST_CASE("BibTeX inputs are data and only cited records appear") {
     CHECK(d.blocks.back().text.find("A Nested Title") != std::string::npos);
     CHECK(encode(d).find("Unused") == std::string::npos);
     CHECK(rejects([&] { compile("@article\n# Test", "", {}, {}, {bib, bib}); }));
-    CHECK(rejects([] {
-        compile("@article\n# T", "", {}, {}, {{"bad.bib", "@book{bad,title={No year}}", true}});
-    }));
+    auto incomplete = compile("@article\n# T\nSee [@bad].", "", {}, {},
+                              {{"bad.bib", "@book{bad,title={No year}}", true}});
+    CHECK(incomplete.blocks.back().text.find("n.d.") != std::string::npos);
 }
 
 TEST_CASE("author-year narrative and parenthetical forms") {
