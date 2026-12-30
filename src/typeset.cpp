@@ -1326,36 +1326,50 @@ static void attach_footnotes(std::vector<Box>& rows,
             for (const auto& line : lines) {
                 total += line.height;
             }
-            const bool split = total > page.available_height / 3 ||
-                               total + row.noteHeight + row.height > page.available_height;
-            row.noteHeight += size;
-            for (size_t i = 0; i < lines.size(); ++i) {
+            // After a split, later notes on the same callout line must follow
+            // every continuation, including their opening lines. A queued
+            // opening already reserves its separator gap in noteHeight.
+            const bool queued =
+                !continuation.empty() ||
+                (row.noteHeight && total + row.noteHeight + row.height > page.available_height);
+            const int occupied = queued ? 0 : row.noteHeight + row.height;
+            const bool split =
+                total > page.available_height / 3 || total + occupied > page.available_height;
+            if (queued) {
+                continuation.emplace_back();
+            }
+            auto& opening = queued ? continuation.back() : row;
+            opening.noteHeight += size;
+            const size_t count = split ? 1 : lines.size();
+            for (size_t i = 0; i < count; ++i) {
                 const auto& part = lines[i];
-                if (split && i > 0) {
-                    if (size + part.height > page.available_height) {
-                        throw std::runtime_error("footnote line exceeds column height");
-                    }
-                    Box fragment{};
-                    fragment.continuationGap = size;
-                    fragment.noteHeight = part.height;
-                    fragment.avoidAfter = i + 2 == lines.size() && lines.size() > 3;
-                    part.place(fragment.notes, 0, 0);
-                    continuation.push_back(std::move(fragment));
-                } else {
-                    if (row.noteHeight + part.height + row.height > page.available_height) {
-                        throw std::runtime_error(
-                            "footnote opening and reference exceed column height");
-                    }
-                    part.place(row.notes, 0, row.noteHeight);
-                    row.noteHeight += part.height;
+                if (opening.noteHeight + part.height + opening.height > page.available_height) {
+                    throw std::runtime_error("footnote opening and reference exceed column height");
                 }
+                part.place(opening.notes, 0, opening.noteHeight);
+                opening.noteHeight += part.height;
+            }
+            if (split && lines.size() > 2 && queued) {
+                opening.avoidAfter = true;
+            }
+            for (size_t i = count; i < lines.size(); ++i) {
+                const auto& part = lines[i];
+                if (size + part.height > page.available_height) {
+                    throw std::runtime_error("footnote line exceeds column height");
+                }
+                Box fragment{};
+                fragment.continuationGap = size;
+                fragment.noteHeight = part.height;
+                fragment.avoidAfter = i + 2 == lines.size() && lines.size() > 3;
+                part.place(fragment.notes, 0, 0);
+                continuation.push_back(std::move(fragment));
             }
         }
         if (!continuation.empty()) {
             continuation.back().after = row.after;
             row.after = 0;
             continuation.back().avoidAfter = row.avoidAfter;
-            row.avoidAfter = continuation.size() > 1;
+            row.avoidAfter = continuation.front().continuationGap && continuation.size() > 1;
             while (copied <= index) {
                 expanded.push_back(std::move(rows[copied++]));
             }

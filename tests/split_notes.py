@@ -41,3 +41,25 @@ with tempfile.TemporaryDirectory() as temp:
                         assert part[0].search_for("note0000")
                         assert any(l.get("page") == 0 for l in part[0].get_links())
             assert seen == tokens
+
+    # Several calls on one line must never interleave their note bodies.
+    second = [f"tail{i:04}" for i in range(90)]
+    source.write_text("@article\n@page 420 220 18 2 10\n@page 180 180 15 1 10\n"
+                      "# Notes\nSee[^a][^b][^c].\n\n[^a]: " + " ".join(tokens) +
+                      "\n[^b]: Middle detail.\n[^c]: " + " ".join(second), encoding="utf8")
+    subprocess.run([cli, "build", source, book], check=True)
+    for size in ("420x220", "180x180"):
+        with export(root / "calls.pdf") as doc:
+            seen = []
+            for page in doc:
+                seen.extend(w[4] for w in page.get_text("words")
+                            if w[4].startswith(("note", "tail", "Middle")))
+                with export(root / "call.pdf", "--page", str(page.number+1)) as part:
+                    assert part[0].get_pixmap().digest == page.get_pixmap().digest
+                    assert all(link.get("page") == 0 for link in part[0].get_links())
+            assert seen == tokens + ["Middle"] + second, seen[:12]
+            assert doc[0].search_for("note0000")
+            middle, = [page.number for page in doc if page.search_for("Middle")]
+            assert middle > 0
+            assert any(link.get("page") == middle for link in doc[0].get_links())
+            assert any(link.get("page") == 0 for link in doc[middle].get_links())

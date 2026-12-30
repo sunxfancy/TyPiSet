@@ -150,7 +150,7 @@ Pass `--font /path/to/NotoSerif.ttf --font-italic /path/to/NotoSerifItalic.ttf` 
 
 ## Column footnotes
 
-Use `Timing starts at the first sample.[^clock]` in a body paragraph. After a blank line write `[^clock]: Timestamps use one device clock.` Keys accept ASCII letters, digits, underscores, dots and hyphens. The first use assigns the number and reserves space for the note in that column. Later references link to the same note. Inline mathematics is supported. Long notes split between measured lines across columns and pages. The first line remains with the citation. Nested, duplicate, missing or unused notes are rejected. The reference and the opening lines of all notes it cites must fit in one column.
+Use `Timing starts at the first sample.[^clock]` in a body paragraph. After a blank line write `[^clock]: Timestamps use one device clock.` Keys accept ASCII letters, digits, underscores, dots and hyphens. The first use assigns the number and reserves space for the note in that column. Later references link to the same note. Inline mathematics is supported. Long notes split between measured lines across columns and pages. The first note starts with the citation. For multiple calls on one line, each later note follows the preceding note in full and may start in another column or page. Nested, duplicate, missing or unused notes are rejected. The reference and the opening of its first note must fit in one column.
 
 Click a footnote number in the column footer to return to its first callout. Repeated callouts share that note. An individual page export retains the return link when both ends are on the page.
 

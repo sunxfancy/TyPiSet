@@ -87,7 +87,7 @@ struct Box {
     bool keepNextInGroup = false;
 
     bool in_flow() const {
-        return !continuationGap && (placement == 0 || (placement == 3 && !deferred));
+        return !(noteHeight && !height) && (placement == 0 || (placement == 3 && !deferred));
     }
 
     int extent(bool first) const {
