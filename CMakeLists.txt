@@ -31,6 +31,12 @@ add_library(typiset_engine STATIC
   src/format.cpp
   src/layout.cpp
   src/math_render.cpp
+  src/flow.cpp
+  src/structure.cpp
+  src/publication.cpp
+  src/objects.cpp
+  src/search_segment.cpp
+  src/reading.cpp
   src/pdf.cpp
   src/shaping.cpp
   src/typeset.cpp
@@ -46,6 +52,9 @@ if(MSVC)
   target_compile_options(typiset_engine PRIVATE /utf-8)
 endif()
 
+add_executable(typiset_flow_example EXCLUDE_FROM_ALL examples/flow/regions.cpp)
+target_link_libraries(typiset_flow_example PRIVATE typiset_engine)
+
 add_executable(typiset_navigation EXCLUDE_FROM_ALL tests/navigation.cpp)
 target_link_libraries(typiset_navigation PRIVATE typiset_engine)
 if(WIN32)
@@ -53,6 +62,10 @@ if(WIN32)
 endif()
 
 add_executable(typiset src/main.cpp)
+if(MSVC)
+  target_compile_options(typiset_engine PRIVATE /utf-8)
+  target_compile_options(typiset PRIVATE /utf-8)
+endif()
 if(TYPISET_READER_ONLY)
   target_compile_definitions(typiset PRIVATE TYPISET_READER_ONLY)
   target_link_libraries(typiset PRIVATE typiset_engine)
@@ -92,7 +105,6 @@ target_link_libraries(typiset_compiler
 )
 if(MSVC)
   target_compile_options(typiset_compiler PRIVATE /utf-8)
-  target_compile_options(typiset PRIVATE /utf-8)
 endif()
 # Only the compiler needs transliteration. Keep indexed readers ICU-free.
 option(TYPISET_PINYIN "Enable ICU-backed pinyin bibliography sorting when available" ON)

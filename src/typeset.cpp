@@ -1,7 +1,9 @@
 #include "pipe_row.hpp"
 #include <typiset/article_session.hpp>
 #include <map>
+#include <deque>
 #include "boxes.hpp"
+#include "flow_internal.hpp"
 #include "pagination_memo.hpp"
 #include "line_break.hpp"
 #include "hyphen.hpp"
@@ -219,7 +221,7 @@ std::vector<Box> wrap(
         label_width = (label_width + 999) / 1000;
         int available = width - (label.empty() ? 0 : label_width + size);
         if (available <= 0) {
-            throw std::runtime_error("no room for equation number");
+            throw flow::FrameFitError("no room for equation number");
         }
         if (multline) {
             f = render_math(f.tex, true, available, size).formula;
@@ -348,7 +350,7 @@ std::vector<Box> wrap(
             ++end;
         }
         if (end == start) {
-            throw std::runtime_error("article column too narrow");
+            throw flow::FrameFitError("article column too narrow");
         }
         bool insert = false;
         if (b.appearance.whiteSpace) {
@@ -561,10 +563,12 @@ std::vector<Box> wrap(
                 line.runs.back().discretionaryHyphen = true;
             }
             rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
+            rows.back().sourceByte = offset;
             paint_inline_line(rows.back(), b, offset, s, size);
             continue;
         }
         rows.push_back({{inset, 0, size, s, face, extra}, height, gap, b.level != 0});
+        rows.back().sourceByte = offset;
         rows.back().line.links = std::move(areas);
         paint_inline_line(rows.back(), b, offset, s, size);
     }
@@ -621,7 +625,7 @@ Box grid_row(const Block& b,
     int pitch = width / n;
     int size = std::max(6, base - 1);
     if (pitch < 2 * size) {
-        throw std::runtime_error("table columns too narrow for target");
+        throw flow::FrameFitError("table columns too narrow for target");
     }
     int padding = std::max(2, size / 3);
     const auto& look = table_style ? *table_style : b.appearance;
@@ -731,7 +735,7 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
                 break;
             }
             if (size < 5) {
-                throw std::runtime_error("drawing label too long for target: " + label);
+                throw flow::FrameFitError("drawing label too long for target: " + label);
             }
             continue;
         }
@@ -744,7 +748,7 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
                 std::min(b.appearance.size ? b.appearance.size : base, int(std::round(13 * scale)));
             size = std::min(size, int(u * scale * 1000 / std::max(1, units)));
             if (size < 5) {
-                throw std::runtime_error("drawing label too long for target: " + label);
+                throw flow::FrameFitError("drawing label too long for target: " + label);
             }
             int dx = int(x * scale - units * size / 2000.);
             result.children.push_back(
@@ -1058,7 +1062,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         if (b.appearance.spans.empty() && baseFace == Face::mono && !b.appearance.letterSpacing) {
             int chars = (width - inset) * 10 / (size * 6);
             if (chars < 1) {
-                throw std::runtime_error("listing column too narrow");
+                throw flow::FrameFitError("listing column too narrow");
             }
             std::vector<Box> rows;
             const auto separator = b.text.find("  ", b.text.find_first_not_of(' '));
@@ -1233,7 +1237,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         reserved += line.height;
     }
     if (reserved >= capacity) {
-        throw std::runtime_error("figure caption too tall");
+        throw flow::FrameFitError("figure caption too tall");
     }
     auto& img = b.image;
     const int want_height = extra_of(b.appearance, 68, 0);
@@ -1545,7 +1549,7 @@ void aligned_boxes(flow::VBox& body,
     const int label_width = (size * (labels * 500 + 666) + 999) / 1000;
     const int room = labels ? width - label_width - size : width;
     if (room < 2 * size) {
-        throw std::runtime_error("equation column too narrow");
+        throw flow::FrameFitError("equation column too narrow");
     }
     const double gap = size * .32;
     const double left_scale = std::min(size / 1000., room * .43 / lhs);
@@ -1643,7 +1647,7 @@ std::vector<Box> panel_rows(const Document& doc,
         const int n = std::min(count - i, columns);
         const int pitch = (width + base) / columns;
         if (pitch <= base) {
-            throw std::runtime_error("panel columns too narrow");
+            throw flow::FrameFitError("panel columns too narrow");
         }
 
         // Divide only the available content width. Keep the original gutters
@@ -1683,7 +1687,7 @@ std::vector<Box> panel_rows(const Document& doc,
                              : resolve_style(doc.blocks.at(start + i + col), target, scratch);
             const int cell_width = edges[col + 1] - edges[col];
             if (cell_width < 1) {
-                throw std::runtime_error("panel weight leaves no room for image");
+                throw flow::FrameFitError("panel weight leaves no room for image");
             }
             auto items = block_boxes(panel, cell_width, base, capacity, true, doc.fonts);
             // Only reduce the image when a full-height first row would
@@ -1736,13 +1740,20 @@ struct PageGeometry {
     Profile profile;
     int content_width;
     int column_gap;
+    std::vector<flow::Region> regions;
     int column_width;
     int bottom;
     int available_height;
 
+    PageGeometry(Profile p, flow::Rect measure)
+        : profile(p), content_width(measure.width), column_gap(0), regions{{measure, {}}},
+          column_width(measure.width), bottom(measure.height), available_height(measure.height) {}
+
     PageGeometry(Profile p, int gap)
         : profile(p), content_width(p.target.width - p.left_margin() - p.right_margin() - p.gutter),
-          column_gap(gap), column_width((content_width - column_gap * (p.columns - 1)) / p.columns),
+          column_gap(gap),
+          regions(flow::columns({{0, 0, content_width, p.target.height}, {}}, p.columns, gap)),
+          column_width(regions.front().bounds.width),
           bottom(p.target.height - std::max(p.bottom_margin(), p.size * 2)),
           available_height(bottom - p.margin) {
         if (column_width < 1) {
@@ -1832,7 +1843,8 @@ int paginate(flow::VBox& body,
              int top,
              flow::PageFooter& footer,
              flow::PaginationMemo* memo) {
-    flow::PaginationPass pass(memo, body, page.profile.columns);
+    const int count = static_cast<int>(page.regions.size());
+    flow::PaginationPass pass(memo, body, count);
     size_t at = 0;
     while (at < body.size()) {
         const int limit = footer.top;
@@ -1853,9 +1865,10 @@ int paginate(flow::VBox& body,
         if (saved) {
             plan = *saved;
         } else {
-            capacity = balanced_height(body, at, capacity, page.profile.columns);
+            capacity = balanced_height(body, at, capacity, count);
         }
-        for (int c = 0; c < page.profile.columns && at < body.size(); ++c) {
+        for (int c = 0; c < count && at < body.size(); ++c) {
+            const auto& frame = page.regions[c].bounds;
             if (saved && !plan.ends[c]) {
                 break;
             }
@@ -1874,11 +1887,10 @@ int paginate(flow::VBox& body,
                               body.place(result.pages.back(),
                                          at,
                                          end,
-                                         page.left(result.pages.size()) +
-                                             c * (page.column_width + page.column_gap),
+                                         page.left(result.pages.size()) + frame.x,
                                          top,
                                          limit,
-                                         page.column_width,
+                                         frame.width,
                                          &footer));
             at = end;
             if (body.page_start(at)) {
@@ -2022,6 +2034,40 @@ void add_page_numbers(Layout& result, const Profile& profile) {
     }
 }
 } // namespace
+
+struct flow::ShapedParagraph {
+    bool rtl = false;
+    std::vector<cjk::Unit> units;
+
+    ShapedParagraph(const Block& b, Face face, const Fonts& fonts)
+        : units(cjk::shape(b, face, fonts, rtl)) {}
+};
+
+bool flow::fill_shaped(const Block& block, const Fonts& fonts, Position& cursor, BlockRef ref,
+                       RegionCursor& area, int base, std::shared_ptr<const ShapedParagraph>& cache,
+                       const FragmentSink& emit) {
+    const Face face = block.level ? Face::bold : Face::roman;
+    const int size = block.level ? base + (7 - block.level) * base / 8 : base;
+    if (!cache) {
+        // Plain flows have no style rules. Do not inherit a previous article's language.
+        engine::set_shape_options(false, "en");
+        cache = std::make_shared<const ShapedParagraph>(block, face, fonts);
+    }
+    ActiveFlow state{cache->units, cache->rtl, cursor, ref, area, emit};
+    unicode_wrap(block, 0, base, size, face, false, false, fonts, false, &state);
+    if (!state.stopped || cursor.byte == block.text.size()) {
+        cursor = {cursor.occurrence + 1, 0};
+        cache.reset();
+    }
+    return !state.stopped;
+}
+
+std::vector<flow::Box> flow::reading_lines(const Block& block,
+                                           int width,
+                                           int size,
+                                           const std::vector<FontResource>& fonts) {
+    return wrap(block, width, size, fonts);
+}
 
 static void attach_footnotes(std::vector<Box>& rows,
                              std::map<std::string, const Block*>& notes,
@@ -2362,7 +2408,7 @@ static void attach_footnotes(std::vector<Box>& rows,
             for (size_t i = 0; i < count; ++i) {
                 const auto& part = lines[i];
                 if (opening.noteHeight + part.height + opening.height > page.available_height) {
-                    throw std::runtime_error("footnote opening and reference exceed column height");
+                    throw flow::FrameFitError("footnote opening and reference exceed column height");
                 }
                 part.place(opening.notes, 0, opening.noteHeight);
                 opening.noteHeight += part.height;
@@ -2425,7 +2471,7 @@ static void add_line_numbers(Layout& layout, const PageGeometry& page, int mode)
                 continue;
             }
             const bool second =
-                page.profile.columns == 2 && row.x >= left + page.column_width + page.column_gap;
+                page.regions.size() == 2 && row.x >= left + page.regions[1].bounds.x;
             auto digits = std::to_string(++number);
             const int width = 4 * static_cast<int>(digits.size());
             const int x = second ? right + 4 : left - 4 - width;
@@ -2439,27 +2485,40 @@ static void add_line_numbers(Layout& layout, const PageGeometry& page, int mode)
     }
 }
 
-static Layout compose_article(const Document& doc, Profile profile, Measurements* cache) {
-    // A paper has one title. Its resolved settings govern the entire page sequence.
-    const auto title = doc.article && !doc.blocks.empty()
-                           ? doc.blocks.front().appearance.resolved(profile.target)
-                           : Appearance{};
-    body_mono = false;
-    PageGeometry page(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
-    Layout result{profile.target, {{}}, doc.fonts};
-    result.media = profile.media;
-    const Target origin = profile.target;
-    std::vector<Target> page_sizes{origin};
-    std::vector<Profile> page_profiles{profile};
-    std::vector<Profile> saved_profiles;
-    auto sync_pages = [&] {
-        while (page_sizes.size() < result.pages.size()) {
-            page_sizes.push_back(profile.target);
-        }
-        while (page_profiles.size() < result.pages.size()) {
-            page_profiles.push_back(profile);
+// A row number only has meaning at the width where it was measured.
+struct PreparedBody {
+    flow::VBox boxes;
+    std::map<size_t, size_t> starts; // first row -> source block
+    size_t resumeBlock = 0, resumeByte = 0;
+    size_t first = 0, limit = 0;
+    std::map<std::string, const Block*> notes;
+};
+
+static void
+resume_paragraph(Block& block, size_t byte, std::map<std::string, const Block*>& notes) {
+    const auto prefix = std::string_view(block.text).substr(0, byte);
+    const auto formulas = std::ranges::count(prefix, char(1));
+    block.formulas.erase(block.formulas.begin(), block.formulas.begin() + formulas);
+    for (const auto& link : block.links)
+        if (size_t(link.start) < byte)
+            notes.erase(link.target);
+    auto trim = [cut = static_cast<int>(byte)](auto& spans) {
+        std::erase_if(spans, [cut](const auto& span) { return span.end <= cut; });
+        for (auto& span : spans) {
+            span.start = std::max(0, span.start - cut);
+            span.end -= cut;
         }
     };
+    trim(block.links);
+    trim(block.appearance.spans);
+    block.text.erase(0, byte);
+    block.component.anchor.clear();
+    block.appearance.firstIndent = std::max(0, block.appearance.hangingIndent);
+}
+
+static Layout article_base(const Document& doc, Profile profile) {
+    Layout result{profile.target, {{}}, doc.fonts};
+    result.media = profile.media;
     if (doc.article) {
         auto& paper = result.paper;
         for (const auto& block : doc.blocks) {
@@ -2490,13 +2549,44 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             }
         }
     }
+    return result;
+}
+
+static Layout compose_article(const Document& doc,
+                              Profile profile,
+                              Measurements* cache,
+                              PreparedBody* prepared = nullptr,
+                              flow::Rect measure = {}) {
+    // A paper has one title. Its resolved settings govern the entire page sequence.
+    const auto title = doc.article && !doc.blocks.empty()
+                           ? doc.blocks.front().appearance.resolved(profile.target)
+                           : Appearance{};
+    body_mono = false;
+    auto page =
+        prepared ? PageGeometry(profile, measure)
+                 : PageGeometry(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
+    Layout result = prepared ? Layout{} : article_base(doc, profile);
+    if (prepared)
+        result.pages.emplace_back();
+    const Target origin = profile.target;
+    std::vector<Target> page_sizes{origin};
+    std::vector<Profile> page_profiles{profile};
+    std::vector<Profile> saved_profiles;
+    auto sync_pages = [&] {
+        while (page_sizes.size() < result.pages.size()) {
+            page_sizes.push_back(profile.target);
+        }
+        while (page_profiles.size() < result.pages.size()) {
+            page_profiles.push_back(profile);
+        }
+    };
     int top = profile.margin;
     int after = 0;
     int body_gap = profile.size;
     flow::VBox body;
     auto wide_profile = profile;
     wide_profile.columns = 1;
-    PageGeometry wide(wide_profile, 0);
+    auto wide = prepared ? page : PageGeometry(wide_profile, 0);
     bool spanning = false;
     // Spanning transitions can reuse the gap above an existing footer.
     flow::PageFooter footer{page.bottom, {}};
@@ -2526,33 +2616,42 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         body_gap = profile.size;
     };
     std::map<std::string, const Block*> notes;
-    for (const auto& b : doc.blocks) {
-        if (b.role == Role::footnote) {
-            notes.emplace(b.component.anchor, &b);
+    if (prepared) {
+        notes = std::move(prepared->notes);
+    } else {
+        for (const auto& b : doc.blocks) {
+            if (b.role == Role::footnote)
+                notes.emplace(b.component.anchor, &b);
         }
     }
     size_t caption = 0;
     std::string_view caption_command;
     size_t deferred_panel_caption = doc.blocks.size();
     int previous_break = 0;
-    for (size_t index = 0; index < doc.blocks.size(); ++index) {
+    const auto limit = prepared ? prepared->limit : doc.blocks.size();
+    for (size_t index = prepared ? prepared->first : 0; index < limit; ++index) {
         Block scratch{};
-        Block prepared = resolve_style(doc.blocks[index], profile.target, scratch);
-        if (prepared.text.starts_with("[margin]") && extra_of(prepared.appearance, 78, 0)) {
+        Block listed = resolve_style(doc.blocks[index], profile.target, scratch);
+        if (listed.text.starts_with("[margin]") && extra_of(listed.appearance, 78, 0)) {
             continue;
         }
-        if (prepared.text.starts_with("[margin]")) {
-            prepared.text.erase(0, 8);
-            while (!prepared.text.empty() && prepared.text.front() == ' ') {
-                prepared.text.erase(prepared.text.begin());
+        if (listed.text.starts_with("[margin]")) {
+            listed.text.erase(0, 8);
+            while (!listed.text.empty() && listed.text.front() == ' ') {
+                listed.text.erase(listed.text.begin());
             }
-            if (prepared.text.empty()) {
-                prepared.text = "note";
+            if (listed.text.empty()) {
+                listed.text = "note";
             }
-            prepared.component.anchor = "marginpar";
-            prepared.appearance.size = 7;
+            listed.component.anchor = "marginpar";
+            listed.appearance.size = 7;
         }
-        const Block& block = prepared;
+        if (prepared && (listed.component.command == "geometry" ||
+                         listed.component.command == "restoregeometry"))
+            continue;
+        if (prepared && prepared->resumeByte && index == prepared->resumeBlock)
+            resume_paragraph(listed, prepared->resumeByte, notes);
+        const Block& block = listed;
         if (block.role == Role::footnote) {
             continue;
         }
@@ -2627,6 +2726,8 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             top = profile.margin;
             continue;
         }
+        if (prepared)
+            prepared->starts[body.size()] = index;
         // Carry forced breaks to the next visible block. A trailing request
         // creates no page, and a page request subsumes a column request.
         // At a shared boundary, page outranks column, then avoid and auto.
@@ -2634,7 +2735,8 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         const int boundary = std::max({previous_break, style.breakBefore, style.groupBefore});
         const int after_policy = std::max(style.breakAfter, style.groupAfter);
         previous_break = std::max(0, after_policy - 1);
-        if (block.role == Role::author && !body.size() && !boundary && !previous_break) {
+        if (!prepared && block.role == Role::author && !body.size() && !boundary &&
+            !previous_break) {
             const auto end = author_row(doc, index, page, result, top, after, footer, notes);
             if (end != index) {
                 index = end - 1;
@@ -2652,6 +2754,8 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                 front = false;
             }
         }
+        if (prepared)
+            front = false;
         bool full_width = !front && profile.columns > 1 && block.appearance.columnSpan == 2;
         // A heading immediately introducing a wide object belongs with it.
         // Measure it at that width before balancing the preceding columns.
@@ -2673,7 +2777,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             top = profile.margin;
             after = 0;
         }
-        if (block.component.style == NodeStyle::heading && index + 1 < doc.blocks.size() &&
+        if (block.component.style == NodeStyle::heading && index + 1 < limit &&
             doc.blocks[index + 1].component.panelCount &&
             block.component.command == doc.blocks[index + 1].component.command) {
             deferred_panel_caption = index;
@@ -2941,9 +3045,15 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         }
         place_front_matter(rows, page, result, top, after, footer);
     }
-    flush();
-    if (!notes.empty()) {
+    if (!prepared)
+        flush();
+    if (!prepared && !notes.empty()) {
         throw std::runtime_error("unplaced footnote");
+    }
+    if (prepared) {
+        body.resolve_groups(page.available_height);
+        prepared->boxes = std::move(body);
+        return result;
     }
     if (title.lineNumbers) {
         add_line_numbers(result, page, title.lineNumbers);
@@ -3045,6 +3155,395 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
 
 Layout typeset(const Document& doc, Profile profile) {
     return compose_article(doc, profile, nullptr);
+}
+
+struct flow::LayoutObject::Impl {
+    struct Cursor {
+        size_t block = 0, byte = 0, row = 0;
+        int pinnedWidth = 0;
+        int cachedWidth = 0;
+        size_t cachedRow = 0;
+        auto operator<=>(const Cursor&) const = default;
+    };
+
+    LogicalView view;
+    Profile profile;
+    LayoutNode root;
+    bool whole = false;
+    LayoutStats counters;
+    std::shared_ptr<const BreakToken::Identity> owner = std::make_shared<BreakToken::Identity>();
+    int height = 0;
+
+    struct NodeState {
+        int boundary = 0;
+        std::map<std::string, const Block*> notes;
+        // A null entry is a known geometry rejection at this width.
+        std::map<int, std::unique_ptr<PreparedBody>> widths;
+    };
+
+    std::deque<NodeState> states;
+    std::unique_ptr<PreparedBody> suffix;
+    int suffixWidth = 0;
+    std::vector<Cursor> cursors{{}};
+    std::map<Cursor, size_t> ids;
+
+    explicit Impl(const LogicalView& source) : view(source), profile{} {}
+
+    size_t checkpoint(Cursor cursor) {
+        auto [it, added] = ids.emplace(cursor, cursors.size());
+        if (added)
+            cursors.push_back(cursor);
+        return it->second;
+    }
+
+    size_t group_end(size_t index) const {
+        const auto& blocks = view.document().blocks;
+        const auto& b = blocks[index];
+        size_t end = index + 1;
+        if (b.component.style == NodeStyle::aligned) {
+            while (end < blocks.size() && blocks[end].component.style == NodeStyle::aligned &&
+                   !blocks[end].component.indent)
+                ++end;
+        } else if (b.role == Role::tableHead) {
+            while (end < blocks.size() && blocks[end].role == Role::tableRow &&
+                   blocks[end].component.command == b.component.command)
+                ++end;
+        } else if (b.component.panelCount) {
+            end = index + b.component.panelCount;
+        } else if (b.component.style == NodeStyle::heading && end < blocks.size() &&
+                   !b.component.command.empty() &&
+                   blocks[end].component.command == b.component.command) {
+            const auto& next = blocks[end];
+            if (next.component.panelCount || next.role == Role::tableHead ||
+                next.role == Role::figure || next.component.style == NodeStyle::drawing)
+                end = group_end(end);
+        }
+        return end;
+    }
+
+    void build_tree(std::optional<size_t> block) {
+        const auto& blocks = view.document().blocks;
+        whole = !block;
+        root.first = block.value_or(0);
+        root.limit = block ? group_end(*block) : blocks.size();
+        std::map<std::string, const Block*> notes;
+        for (const auto& b : blocks)
+            if (b.role == Role::footnote)
+                notes.emplace(b.component.anchor, &b);
+        int after = 0;
+        for (size_t i = root.first; i < root.limit;) {
+            const auto& b = blocks[i];
+            if (b.role == Role::footnote || b.component.command == "geometry" ||
+                b.component.command == "restoregeometry") {
+                ++i;
+                continue;
+            }
+            const auto style = b.appearance.resolved(profile.target);
+            auto& state = states.emplace_back();
+            state.boundary = std::max({after, style.breakBefore, style.groupBefore});
+            auto end = group_end(i);
+            auto tail = blocks[end - 1].appearance.resolved(profile.target);
+            // Keep chains have to be resolved together, before fitting a frame.
+            while (end < root.limit && tail.groupKeep == 2) {
+                end = group_end(end);
+                tail = blocks[end - 1].appearance.resolved(profile.target);
+            }
+            after = std::max({0,
+                              tail.breakAfter - 1,
+                              tail.groupAfter - 1,
+                              style.breakAfter - 1,
+                              style.groupAfter - 1});
+            auto& node = root.children.emplace_back(LayoutNode{i, end, {}});
+            for (auto j = i; j < end; ++j) {
+                if (end > i + 1)
+                    node.children.push_back({j, j + 1, {}});
+                if (!is_paragraph(blocks[j]) && blocks[j].role != Role::author)
+                    continue;
+                for (const auto& link : blocks[j].links) {
+                    // Assign the definition to the first citing object once.
+                    if (auto found = notes.find(link.target); found != notes.end())
+                        state.notes.insert(notes.extract(found));
+                }
+            }
+            i = end;
+        }
+        if (!block && !notes.empty())
+            throw std::runtime_error("unplaced footnote");
+    }
+
+    const PreparedBody* measure(size_t index, int width, Cursor cursor) {
+        auto& state = states[index];
+        const auto& node = root.children[index];
+        if (!cursor.byte) {
+            if (auto hit = state.widths.find(width); hit != state.widths.end()) {
+                ++counters.cacheHits;
+                return hit->second.get();
+            }
+        } else if (suffix && suffixWidth == width && suffix->first == node.first &&
+                   suffix->resumeBlock == cursor.block && suffix->resumeByte == cursor.byte) {
+            ++counters.cacheHits;
+            return suffix.get();
+        }
+        ++counters.measurements;
+        auto part = std::make_unique<PreparedBody>();
+        part->first = node.first;
+        part->limit = node.limit;
+        part->resumeBlock = cursor.block;
+        part->resumeByte = cursor.byte;
+        part->notes = state.notes;
+        try {
+            compose_article(view.document(), profile, nullptr, part.get(), {0, 0, width, height});
+        } catch (const FrameFitError&) {
+            ++counters.rejected;
+            part.reset();
+        }
+        if (cursor.byte) {
+            suffixWidth = width;
+            suffix = std::move(part);
+            return suffix.get();
+        }
+        // Tokens retain logical offsets, so evicted rows can be rebuilt.
+        if (state.widths.size() >= 4)
+            state.widths.erase(state.widths.begin());
+        return state.widths.emplace(width, std::move(part)).first->second.get();
+    }
+
+    Cursor locate(const PreparedBody& prepared, size_t end, int width) const {
+        const auto [first, index] = *std::prev(prepared.starts.upper_bound(end));
+        if (first == end)
+            return {index};
+        const auto& block = view.document().blocks[index];
+        const auto prefix = index == prepared.resumeBlock ? prepared.resumeByte : 0;
+        if (is_paragraph(block) && prepared.boxes.source_byte(end))
+            return {index, prefix + prepared.boxes.source_byte(end)};
+        // Pipe tables have one measured box per source row. Composite groups
+        // and note continuations may have width-dependent internal breaks.
+        if (block.role == Role::tableHead && block.component.command.empty() &&
+            !block.appearance.resolved(profile.target).floating)
+            return {index, 0, end - first};
+        return {index, prefix, end - first, width};
+    }
+};
+
+flow::LayoutObject::LayoutObject(
+    const LogicalView& view, Target target, std::optional<size_t> block, int size, int maxHeight)
+    : impl(std::make_unique<Impl>(view)) {
+    if (!view.original() || size < 6 || size > 48)
+        throw std::invalid_argument("expected original view and size of 6..48 pt");
+    impl->profile = resolve(view.document(), target);
+    impl->height = maxHeight ? maxHeight : target.height;
+    if (impl->height < size * 3 || impl->height > target.height)
+        throw std::invalid_argument("invalid fresh frame height");
+    if (block) {
+        const auto& b = view.document().blocks.at(*block);
+        if (b.component.panelIndex > 1 || b.role == Role::tableRow || b.role == Role::footnote ||
+            b.component.command == "geometry" || b.component.command == "restoregeometry")
+            throw std::invalid_argument("select the owning layout object");
+        impl->cursors.front().block = *block;
+    }
+
+    impl->profile.columns = 1;
+    impl->profile.margin = 0;
+    impl->profile.size = size;
+    impl->build_tree(block);
+}
+
+const flow::LayoutNode& flow::LayoutObject::tree() const& {
+    return impl->root;
+}
+
+flow::LayoutStats flow::LayoutObject::stats() const {
+    return impl->counters;
+}
+
+flow::LayoutObject::~LayoutObject() = default;
+flow::LayoutObject::LayoutObject(LayoutObject&&) noexcept = default;
+flow::LayoutObject& flow::LayoutObject::operator=(LayoutObject&&) noexcept = default;
+
+flow::BreakToken flow::LayoutObject::token(size_t id) const {
+    const auto& c = impl->cursors.at(id);
+    BreakToken result;
+    result.owner = impl->owner;
+    result.checkpoint = id;
+    result.source = {c.block, c.byte};
+    result.row = c.row;
+    return result;
+}
+
+flow::Measurement flow::LayoutObject::fit(Constraints constraints,
+                                          const BreakToken& from,
+                                          std::vector<Line>* output) {
+    if ((from.owner || from.checkpoint) && from.owner != impl->owner)
+        throw std::invalid_argument("break token belongs to another layout object");
+    const auto r = constraints.available;
+    const auto target = impl->profile.target;
+    if (r.width < 1 || r.height < 1 || r.height > impl->height || r.x < 0 || r.y < 0 ||
+        r.x > target.width - r.width || r.y > target.height - r.height)
+        throw std::invalid_argument("invalid available rectangle");
+    const auto start = from.checkpoint;
+    const auto cursor = impl->cursors.at(start);
+    const auto& tree = impl->root;
+    if (start && cursor.block == tree.limit)
+        return {SplitStatus::complete, from, 0};
+    const Measurement miss{SplitStatus::no_fit, from, 0};
+    if (r.width < impl->profile.size * 3 || (cursor.pinnedWidth && cursor.pinnedWidth != r.width))
+        return miss;
+
+    struct Segment {
+        size_t at, local, block;
+        const PreparedBody* part;
+    };
+
+    std::vector<Segment> segments;
+    VBox body;
+    int remaining = r.height;
+    auto node = std::ranges::partition_point(
+        tree.children, [&](const auto& child) { return child.limit <= cursor.block; });
+    for (; node != tree.children.end() && remaining >= 0; ++node) {
+        const size_t index = node - tree.children.begin();
+        const int boundary = impl->states[index].boundary;
+        const bool initial = node->first <= cursor.block;
+        const auto* part =
+            body.size() && boundary
+                ? nullptr
+                : impl->measure(index,
+                                r.width,
+                                initial && cursor.cachedWidth != r.width ? cursor : Impl::Cursor{});
+        if (!part) {
+            if (!body.size())
+                return miss;
+            // An unplaceable successor participates in keep/backtracking
+            // decisions but cannot consume any space in this frame.
+            segments.push_back({body.size(), 0, node->first, nullptr});
+            body.request_break(boundary);
+            body.append(Box{{}, r.height + 1, 0, false});
+            break;
+        }
+        if (!part->boxes.size())
+            continue;
+        size_t local = 0;
+        if (initial && cursor.cachedWidth == r.width) {
+            local = cursor.cachedRow;
+        } else if (initial && start) {
+            auto pos = std::ranges::find(
+                part->starts, cursor.block, [](const auto& entry) { return entry.second; });
+            if (pos != part->starts.end())
+                local = pos->first + cursor.row;
+            else if (cursor.block != node->first)
+                return miss;
+        }
+        segments.push_back({body.size(), local, node->first, part});
+        body.append_window(part->boxes, local, remaining, boundary);
+    }
+    const size_t first = 0;
+    const auto end = body.fit(first, r.height, constraints.relaxKeeps && r.height == impl->height);
+    if (!end && body.size())
+        return miss;
+    std::vector<Line> empty;
+    int height = 0;
+    if (end != first)
+        height = body.place(output ? *output : empty,
+                            first,
+                            end,
+                            r.x,
+                            r.y,
+                            r.y + r.height,
+                            r.width,
+                            nullptr,
+                            output != nullptr) -
+                 r.y;
+    if (end < body.size()) {
+        const auto& segment = *std::prev(std::ranges::upper_bound(segments, end, {}, &Segment::at));
+        const auto local = segment.local + end - segment.at;
+        auto next = segment.part ? impl->locate(*segment.part, local, r.width)
+                                 : Impl::Cursor{segment.block};
+        if (segment.part && !segment.part->resumeByte) {
+            next.cachedWidth = r.width;
+            next.cachedRow = local;
+        }
+        return {body.page_start(end) ? SplitStatus::next_page : SplitStatus::next_region,
+                token(impl->checkpoint(next)),
+                height};
+    }
+    return {SplitStatus::complete, token(impl->checkpoint({tree.limit})), height};
+}
+
+flow::Measurement flow::LayoutObject::measure(Constraints space, const BreakToken& from) {
+    return fit(space, from, nullptr);
+}
+
+flow::LayoutFragment flow::LayoutObject::layout(Constraints space, const BreakToken& from) {
+    LayoutFragment fragment{};
+    fragment.result = fit(space, from, &fragment.lines);
+    fragment.begin = from.owner ? from : token(0);
+    fragment.bounds = space.available;
+    fragment.bounds.height = fragment.result.height;
+    return fragment;
+}
+
+struct flow::MeasuredFlow::Impl {
+    std::vector<Rect> frames;
+    LayoutObject root;
+
+    Impl(const LogicalView& view, Target target, int size, int height)
+        : root(view, target, {}, size, height) {}
+};
+
+flow::MeasuredFlow::MeasuredFlow(const LogicalView& view,
+                                 Target target,
+                                 std::span<const Region> frames,
+                                 int size) {
+    resolve(view.document(), target);
+    if (frames.empty() || size < 6 || size > 48)
+        throw std::invalid_argument("expected frames and size of 6..48 pt");
+    int height = 0;
+    for (const auto& frame : frames) {
+        const auto r = frame.bounds;
+        if (!frame.exclusions.empty() || r.width < size * 3 || r.height <= 0 || r.x < 0 ||
+            r.y < 0 || r.x > target.width - r.width || r.y > target.height - r.height)
+            throw std::invalid_argument("expected unobstructed rectangles inside target");
+        height = std::max(height, r.height);
+    }
+    impl = std::make_unique<Impl>(view, target, size, height);
+    for (const auto& frame : frames)
+        impl->frames.push_back(frame.bounds);
+}
+
+flow::MeasuredFlow::~MeasuredFlow() = default;
+
+flow::Slice flow::MeasuredFlow::split(size_t start, size_t region) {
+    auto fragment = impl->root.layout({impl->frames.at(region)}, impl->root.token(start));
+    return {fragment.result.next.checkpoint, fragment.result.status, std::move(fragment.lines)};
+}
+
+Layout flow::MeasuredFlow::paginate() {
+    return impl->root.paginate({impl->root.impl->height, [&](size_t, Position) {
+                                    std::vector<Region> frames;
+                                    for (const auto& r : impl->frames)
+                                        frames.push_back({r, {}});
+                                    return frames;
+                                }});
+}
+
+Layout flow::LayoutObject::paginate(const RegionProvider& provider) {
+    if (!impl->whole || provider.maxHeight != impl->height)
+        throw std::invalid_argument("expected whole view and matching fresh frame height");
+    Layout out = article_base(impl->view.document(), impl->profile);
+    auto cursor = start();
+    schedule(
+        out,
+        provider,
+        true,
+        impl->profile.size,
+        [&] { return cursor.position(); },
+        [&](const Region& region, std::vector<Line>& lines) {
+            auto result = fit({region.bounds}, cursor, &lines);
+            cursor = result.next;
+            return result.status;
+        });
+    bind_reference_returns(out);
+    embed_labels(out);
+    return out;
 }
 
 struct ArticleSession::Impl {

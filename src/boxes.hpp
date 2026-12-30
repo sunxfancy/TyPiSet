@@ -1,10 +1,17 @@
 #pragma once
 #include <algorithm>
 #include <span>
+#include <stdexcept>
 #include <typiset/typiset.hpp>
 #include <vector>
 
 namespace typiset::flow {
+// A different frame can satisfy these geometry constraints. Invalid document
+// errors must still propagate to the caller.
+struct FrameFitError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
 // Horizontal units are 1/1000 pt. Vertical metrics and positioned lines use pt.
 inline int line_height(const Appearance& style, int size, int natural, size_t row = 0) {
     if (style.lineHeight <= 0) {
@@ -105,6 +112,7 @@ struct Box {
     int after = 0;       // Fold into the next gap, never into the final line's height.
 
     bool keepNextInGroup = false;
+    size_t sourceByte = 0; // Paragraph line start before shaping or hyphenation.
 
     bool in_flow() const {
         return !(noteHeight && !height) && (placement == 0 || (placement == 3 && !deferred));
@@ -131,6 +139,8 @@ struct Box {
         }
     }
 };
+
+std::vector<Box> reading_lines(const Block&, int width, int size, const std::vector<FontResource>&);
 
 inline bool fits_fresh_column(std::span<const Box> rows, int available) {
     bool prose = false;
@@ -271,6 +281,27 @@ class VBox {
         rows.push_back(std::move(box));
     }
 
+    // Assemble a frame-local window. Keep one overflow row for fit() to
+    // backtrack over keeps. Header and footer indices belong to the source.
+    void append_window(const VBox& source, size_t first, int& remaining, int boundary) {
+        const auto headerBase = headers.size(), footBase = feet.size();
+        headers.insert(headers.end(), source.headers.begin(), source.headers.end());
+        feet.insert(feet.end(), source.feet.begin(), source.feet.end());
+        request_break(boundary);
+        for (auto i = first; i < source.rows.size() && remaining >= 0; ++i) {
+            auto row = source.rows[i];
+            if (row.repeat)
+                row.repeat += headerBase;
+            if (row.foot)
+                row.foot += footBase;
+            // A lower bound suffices. The fitter includes gaps and repeated material.
+            remaining -= row.height + row.noteHeight;
+            append(std::move(row));
+            if (rows.size() > 1 && rows.back().breakBefore)
+                break;
+        }
+    }
+
     void append_table(std::vector<Box> table,
                       int size,
                       int capacity,
@@ -330,7 +361,7 @@ class VBox {
                 const int need = table[i].height + (i == data ? first_height : headers.back().height) +
                                  (have_foot ? feet.back().height : 0);
                 if (need > capacity) {
-                    throw std::runtime_error("table row group and header exceed column height");
+                    throw FrameFitError("table row group and header exceed column height");
                 }
                 if (i > data) {
                     table[i].repeat = headers.size();
@@ -439,6 +470,10 @@ class VBox {
         return next - 1;
     }
 
+    size_t source_byte(size_t row) const {
+        return rows.at(row).sourceByte;
+    }
+
     size_t size() const {
         return rows.size();
     }
@@ -508,20 +543,23 @@ class VBox {
               int y,
               int bottom,
               int column_width,
-              PageFooter* footer = nullptr) const {
+              PageFooter* footer = nullptr,
+              bool emit = true) const {
         const int leading = first < end ? rows[first].continuationGap : 0;
         int height = leading;
         for (auto i = first; i < end; ++i) {
             const auto& r = rows[i];
             height += r.noteHeight;
             if (r.placement == 1 || (r.placement == 3 && r.deferred)) {
-                r.place(page, x, y);
+                if (emit)
+                    r.place(page, x, y);
                 y += r.height + r.gap;
             }
         }
         if (first < end && rows[first].repeat) {
             const auto& header = headers[rows[first].repeat - 1];
-            header.place(page, x, y);
+            if (emit)
+                header.place(page, x, y);
             y += header.height;
         }
         size_t foot_slot = 0;
@@ -541,7 +579,8 @@ class VBox {
                 continue;
             }
             y += r.extent(!prose);
-            r.place(page, x, y - r.height);
+            if (emit)
+                r.place(page, x, y - r.height);
             prose = true;
         }
         if (foot_slot) {
@@ -550,7 +589,8 @@ class VBox {
             const bool ends = first < end && rows[end - 1].foot == foot_slot;
             if (continues || ends) {
                 // Keep the foot under the last body row on continuation and final pages.
-                foot.place(page, x, y);
+                if (emit)
+                    foot.place(page, x, y);
                 y += foot.height;
             }
         }
@@ -562,7 +602,8 @@ class VBox {
             for (auto i = first; i < end; ++i) {
                 if (rows[i].placement == 2) {
                     cursor += rows[i].gap;
-                    rows[i].place(page, x, cursor);
+                    if (emit)
+                        rows[i].place(page, x, cursor);
                     cursor += rows[i].height;
                 }
             }
@@ -578,6 +619,8 @@ class VBox {
         if (footer) {
             footer->top = std::min(footer->top, top);
         }
+        if (!emit)
+            return bottom;
         // One hairline per column, inside the reserved leading of its first note.
         const auto extent = std::to_string(std::min(64, column_width / 3) * 100);
         Line divider{x, top + 3, 1, "", Face::roman};

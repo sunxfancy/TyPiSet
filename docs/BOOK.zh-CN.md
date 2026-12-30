@@ -1,4 +1,4 @@
-# TYPS v15 · 分块文档与分页索引
+# TYPS v17 · 分块文档与分页索引
 
 [English](BOOK.md) · [C++ 接口](../include/typiset/book.hpp) · [性能测试](../tests/book_benchmark.py)
 
@@ -11,9 +11,35 @@ typiset export demo.typs first.pdf --target 320x600 --format pdf --page 1
 typiset export demo.typs full.pdf --target 361x600 --format pdf
 ~~~
 
-命令行默认写 v15。显式传入的尺寸列表决定哪些版式带索引。省略时使用文档声明的所有版式，无声明时使用 595×842 pt。索引绑定整页尺寸，页码从 1 开始。`indexes` 按行输出尺寸和页数。`--page` 只接受已索引的尺寸，越界或不匹配时报错。单页 PDF 保留页内链接，去掉指向其他页的链接。读者 API 保留原始链接数据。
+命令行默认写 v17。显式传入的尺寸列表决定哪些版式带索引。省略时使用文档声明的所有版式，无声明时使用 595×842 pt。索引绑定整页尺寸，页码从 1 开始。`indexes` 按行输出尺寸和页数。`--page` 只接受已索引的尺寸，越界或不匹配时报错。单页 PDF 保留页内链接，去掉指向其他页的链接。读者 API 保留原始链接数据。
 
 不指定 `--page` 时，导出会读取完整排版数据并重新排版，支持其他尺寸，以及 v1–v14 与 v16 旧文件。独立阅读器不执行 JS 或 SCSS。索引页使用构建时确定的逐页绘制结果，包含图像、表格、公式、字形位置和页码，不需要从前面的分页状态恢复。每增加一个索引尺寸都会增加构建时间和存储量。
+
+## 检索与合并
+
+v15 输入先用 `upgrade` 转换一次。新构建的书已包含索引。跨修订时请显式指定不变的文档标识，并在修改后更新修订号。缺省标识使用确定性内容指纹，内容相同的输入可能合并为一份。显式锚点提供稳定的节点键，无锚点时使用修订内块序号。
+
+~~~sh
+typiset upgrade old.typs converted.typs
+typiset build examples/article.md article.typs --document-id article --revision 1
+typiset merge library.typs converted.typs article.typs
+typiset merge combined.typs library.typs article.typs
+typiset search combined.typs "research"
+~~~
+
+检索按块内字面子串匹配，忽略 ASCII 字母大小写。输出依次为文档标识、修订、节点键、UTF-8 起始字节和结束字节，结束位置不包含在内。每个独立修订只检索一次。范围包括图注等块文本，不含图片 OCR 和公式源码。合并书库可直接检索、继续合并或通过 [C++ 接口](../include/typiset/publication.hpp) 读取对象。导出预排页面和访问编译树仍需使用原书。
+
+## 阅读命中段落
+
+以下命令适用于 v17 单书和合并书库。预览按点计算视口并输出相交行。使用 `--pdf` 对全部选段分页导出。
+
+~~~sh
+typiset read library.typs topic "research" --target 320x600 --top 0
+typiset read library.typs compare "research" --target 840x600 --pdf compare.pdf
+typiset read library.typs evidence "research" --target 595x842 --pdf evidence.pdf
+~~~
+
+主题视图按来源修订分组，比较视图按相同锚点或无锚点命中顺序配对，证据视图列出来源键、字节范围与链接目标。详见[架构设计第 4.1 节](ARCHITECTURE.zh-CN.md)。
 
 ## 内存与持久化
 
@@ -31,13 +57,13 @@ void inspect(const std::filesystem::path& path) {
 ~~~
 
 - `encode_book(ir, doc, targets)` 要求传入同一次构建的 `compile_ir()` 和 `lower_ir()` 结果。`ir()` 恢复完整编译快照，包括 XML 元素顺序、属性、文本、行内节点、已匹配的基础样式、按优先级排序的条件声明、阅读顺序、前缀、可选行内容及样式表页面配置。原始 Sass 变量、选择器源码、JS 和构建回调不打包。若将快照重新交给编译器，外部图像路径等构建输入仍须可用。阅读和重排使用已嵌入的资源。
-- `document()` 或 `decode(bytes)` 恢复用于重排的 `Document`。旧的 `encode(Document)` 保持 v1–v14 行为，并在行内 span 带有颜色或下划线时写入 v16，不具备源树，不能用于无损重写 v15。
+- `document()` 或 `decode(bytes)` 恢复用于重排的 `Document`。旧的 `encode(Document)` 保持 v1–v14 行为，并在行内 span 带有颜色或下划线时写入 v16，不具备源树，不能用于无损重写 v17。 独立重排文档用 v17 保存图片轴点与参考尺寸，用 v18 保存绘图背景。读取时检查前 12 字节，区分 v17 文档标志与书库分块数。需要这些字段的对象清单采用 OB18，其余沿用 OB16。
 - `node()` 和 `flow_line()` 按从零开始的下标查询，各缓存最近一组。`page()` 仅取目标页，遇到嵌入字体时额外装入并缓存文档字体包。`stats()` 统计累计请求字节、解压字节和数据块数，文件系统的预读和缓存可能改变物理 I/O。
 
 ## 文件布局
 
 ~~~text
-header (24 B)  = "TYPS" | u32(15) | u32(count) | u64(directory) | u32(check)
+header (24 B)  = "TYPS" | u32(17) | u32(count) | u64(directory) | u32(check)
 data           = independent Zstandard frames
 directory      = count × [u32(id) | u64(offset) | u32(stored) | u32(raw) | u32(check)]
 manifest       = last frame, id = count - 1
@@ -45,7 +71,7 @@ page chunk ID  = profile.first + physical_page - 1
 entry offset   = directory + 24 × chunk_ID
 ~~~
 
-整数采用小端序。校验使用 32 位 FNV-1a，文件头覆盖前 20 字节，目录项覆盖前 20 字节的哈希与压缩帧哈希的异或。用于发现意外损坏，不提供来源认证。分块顺序依次为每组 128 个 XML 节点、每组 128 条阅读顺序记录、每片 256 KiB 的重排数据、可选字体包、各版式连续排列的页面及最终清单。清单记录节点数、行数、重排数据起点与数量、字体包 ID、页面配置及各版式尺寸、起始块和页数。
+整数采用小端序。校验使用 32 位 FNV-1a，文件头覆盖前 20 字节，目录项覆盖前 20 字节的哈希与压缩帧哈希的异或。用于发现意外损坏，不提供来源认证。分块顺序依次为每组 128 个 XML 节点、每组 128 条阅读顺序记录、出版物帧（键表、对象、清单、检索段与目录）、可选字体包、各版式连续排列的页面及最终清单。清单记录节点数、行数、重排数据起点与数量、字体包 ID、页面配置及各版式尺寸、起始块和页数。
 
 这是可定位文件格式。打开时读取文件头和清单，不扫描整张目录。每个目标页只需要一次定长目录查找和对应的数据帧。暂不支持只有顺序访问能力的实时输入、自动为新尺寸后台制索引或任意书签跨尺寸映射。构建仍完整排版每个索引尺寸。单帧解压上限 32 MiB，完整 IR 上限 128 MiB，重排数据上限 256 MiB，正文上限 8 MiB，单图 RGB 上限 8 MiB，合计 192 MiB。
 
