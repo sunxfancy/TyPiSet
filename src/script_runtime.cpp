@@ -1,3 +1,4 @@
+#include "incremental.hpp"
 #include "compiler_internal.hpp"
 #include "scripts.hpp"
 #include "utf8.hpp"
@@ -392,7 +393,7 @@ Appearance read_style(const Field& fields, unsigned& budget) {
     return css;
 }
 
-DocumentIR read_ir(const Field& result) {
+DocumentIR read_ir(const Field& result, SourceCache* source) {
     DocumentIR ir;
     size_t remaining = 32 * 1024 * 1024;
     unsigned budget = 262144;
@@ -435,6 +436,11 @@ DocumentIR read_ir(const Field& result) {
         auto content = row[2].text(remaining);
         if (!line.node || ir.nodes.at(line.node).text != content) {
             line.payload = std::move(content);
+        } else if (source && line.prefix.empty() && row.count(5) == 5) {
+            const auto& node = ir.nodes.at(line.node);
+            if (node.tag == "p" && node.children.empty() && node.attributes.empty()) {
+                source->prose.emplace(row[4].integer(), line.node);
+            }
         }
     }
     return ir;
@@ -445,7 +451,8 @@ DocumentIR transform(const std::string& input,
                      const std::string& css,
                      const std::string& script,
                      const std::vector<PackageSource>& packages,
-                     const std::filesystem::path& root) {
+                     const std::filesystem::path& root,
+                     SourceCache* source) {
     std::unique_ptr<JSRuntime, decltype(&JS_FreeRuntime)> rt(JS_NewRuntime(), JS_FreeRuntime);
     if (!rt) {
         throw std::bad_alloc();
@@ -554,6 +561,6 @@ DocumentIR transform(const std::string& input,
     if (JS_IsException(result)) {
         fail("document");
     }
-    return read_ir(Field(c, result));
+    return read_ir(Field(c, result), source);
 }
 } // namespace typiset

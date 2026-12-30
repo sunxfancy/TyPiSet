@@ -295,7 +295,12 @@ struct Block {
     Appearance appearance;
     std::vector<LinkSpan> links;
     unsigned sourceLine = 0; // Transient manuscript line, before inline lowering.
-    bool operator==(const Block&) const = default;
+    // Moving a block in the manuscript changes its trace, not its layout or stored content.
+    bool operator==(const Block& other) const {
+        return level == other.level && text == other.text && role == other.role &&
+               formulas == other.formulas && image == other.image && component == other.component &&
+               appearance == other.appearance && links == other.links;
+    }
 };
 
 struct FontGlyph {

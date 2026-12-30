@@ -1,3 +1,4 @@
+#include "book_cache.hpp"
 #include "book_frames.hpp"
 #include <algorithm>
 #include <fstream>
@@ -128,11 +129,12 @@ bool is_book(std::string_view prefix) {
     return entries >= 3 && entries <= book::max_entries;
 }
 
-std::string encode_book(const DocumentIR& ir,
-                        const Document& doc,
-                        std::vector<Target> targets,
-                        std::string id,
-                        std::string revision) {
+static std::string write_book(BookCache* cache,
+                              const DocumentIR& ir,
+                              const Document& doc,
+                              std::vector<Target> targets,
+                              std::string id,
+                              std::string revision) {
     using namespace book;
     validate_ir(ir);
     Manifest m;
@@ -140,6 +142,7 @@ std::string encode_book(const DocumentIR& ir,
     m.nodes = static_cast<unsigned>(ir.nodes.size());
     m.lines = static_cast<unsigned>(ir.flow.size());
     Writer writer;
+    writer.cache = cache ? &cache->frames : nullptr;
     size_t ir_bytes = 0;
     for (unsigned start = 0; start < m.nodes; start += group_size) {
         Record r;
@@ -183,7 +186,14 @@ std::string encode_book(const DocumentIR& ir,
     for (auto target : targets) {
         require(std::ranges::none_of(m.indexes, [&](auto& i) { return i.target == target; }),
                 "duplicate index target");
-        auto pages = layout(doc, target);
+        Layout pages;
+        if (cache && cache->session) {
+            pages = cache->session->reflow(target);
+            cache->reused_measurements += cache->session->reused_paragraphs();
+            cache->reused_plans += cache->session->reused_page_plans();
+        } else {
+            pages = layout(doc, target);
+        }
         m.indexes.push_back(
             {target, writer.next(), static_cast<unsigned>(pages.pages.size()), pages.media});
         for (auto& page : pages.pages) {
@@ -192,7 +202,41 @@ std::string encode_book(const DocumentIR& ir,
             writer.append(r.bytes);
         }
     }
-    return writer.finish(m);
+    auto data = writer.finish(m);
+    if (cache) {
+        cache->frames = std::move(writer.pending);
+    }
+    return data;
+}
+
+std::string encode_book(const DocumentIR& ir,
+                        const Document& doc,
+                        std::vector<Target> targets,
+                        std::string id,
+                        std::string revision) {
+    return write_book(nullptr, ir, doc, std::move(targets), std::move(id), std::move(revision));
+}
+
+std::string incremental_book(const DocumentIR& ir, Document doc,
+                             std::vector<Target> targets, std::string id,
+                             std::string revision, BookCache& cache) {
+    cache.reused_measurements = 0;
+    cache.reused_plans = 0;
+    if (!doc.article) {
+        cache.session.reset();
+        return write_book(&cache, ir, doc, std::move(targets), std::move(id), std::move(revision));
+    }
+
+    // All output sizes share one compiled document and one bounded layout budget.
+    const auto count = targets.empty() ? std::max<size_t>(1, doc.profiles.size()) : targets.size();
+    if (!cache.session || cache.target_count != count) {
+        cache.session.emplace(std::move(doc), 32 * 1024 * 1024, count);
+        cache.target_count = count;
+    } else {
+        cache.session->update_document(std::move(doc));
+    }
+    return write_book(&cache, ir, cache.session->document(), std::move(targets),
+                      std::move(id), std::move(revision));
 }
 
 struct BookReader::Impl {

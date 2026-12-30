@@ -1,5 +1,8 @@
 #include "doi.hpp"
 #include "reading_html.hpp"
+#include "incremental.hpp"
+#include <chrono>
+#include <thread>
 #include "utf8.hpp"
 #include <charconv>
 #include <cstdlib>
@@ -126,6 +129,184 @@ static std::string single_page(typiset::Layout page) {
     // pdf() omits annotations whose destinations are not on this page.
     return typiset::pdf(page);
 }
+
+#ifndef TYPISET_READER_ONLY
+static std::string build_book(const std::vector<fs::path>& argv, typiset::CompileCache* cache) {
+    using namespace typiset;
+    const int argc = static_cast<int>(argv.size());
+    std::vector<Target> targets;
+    std::vector<PackageSource> packages;
+    std::vector<fs::path> fonts;
+    std::vector<fs::path> bold_fonts;
+    std::vector<fs::path> italic_fonts;
+    std::vector<fs::path> bold_italic_fonts;
+    const fs::path* script = nullptr;
+    const fs::path* style = nullptr;
+    std::string numbering, document_id, revision_id;
+    bool source_trace = false;
+    for (int i = 4; i < argc; i += 2) {
+        const auto flag = path_utf8(argv[i]);
+        if (i + 1 == argc) {
+            throw std::runtime_error("missing option value");
+        }
+        if (flag == "--trace" && argv[i + 1] == "source" && !source_trace) {
+            source_trace = true;
+            continue;
+        }
+        if (flag == "--document-id" || flag == "--revision") {
+            auto& value = flag == "--document-id" ? document_id : revision_id;
+            if (!value.empty() || argv[i + 1].empty())
+                throw std::runtime_error("empty or repeated identifier");
+            value = path_utf8(argv[i + 1]);
+            continue;
+        }
+        if (flag == "--index") {
+            targets.push_back(dimensions(argv[i + 1]));
+            continue;
+        }
+        if (flag == "--font") {
+            fonts.emplace_back(argv[i + 1]);
+        } else if (flag == "--font-bold") {
+            bold_fonts.emplace_back(argv[i + 1]);
+        } else if (flag == "--font-bold-italic") {
+            bold_italic_fonts.emplace_back(argv[i + 1]);
+        } else if (flag == "--font-italic") {
+            italic_fonts.emplace_back(argv[i + 1]);
+        } else if (flag == "--package") {
+            auto name = path_utf8(argv[i + 1]);
+            if (!name.ends_with(".mjs")) {
+                throw std::runtime_error(name + ": expected a .mjs package");
+            }
+            packages.push_back({std::move(name), read(argv[i + 1])});
+        } else if (flag == "--bib") {
+            packages.push_back({path_utf8(argv[i + 1]), read(argv[i + 1]), true});
+        } else if (flag == "--line-numbers" && numbering.empty()) {
+            numbering = path_utf8(argv[i + 1]);
+            if (numbering != "continuous" && numbering != "page" && numbering != "none") {
+                throw std::runtime_error("expected --line-numbers page, continuous or none");
+            }
+            continue;
+        } else if (flag == "--style" && !style) {
+            style = &argv[i + 1];
+        } else if (flag == "--script" && !script) {
+            script = &argv[i + 1];
+        } else {
+            throw std::runtime_error("unknown or repeated build flag: " + std::string(flag));
+        }
+        if (fs::exists(argv[3]) && fs::equivalent(argv[i + 1], argv[3])) {
+            throw std::runtime_error("refusing to overwrite build input");
+        }
+    }
+    auto markdown = read(argv[2]);
+    std::string_view content(markdown);
+    if (content.starts_with("\xef\xbb\xbf")) {
+        content.remove_prefix(3);
+    }
+    if (fonts.empty() && (non_ascii(content) || !bold_fonts.empty() || !italic_fonts.empty() ||
+                          !bold_italic_fonts.empty())) {
+        auto face = default_font(argv[0]);
+        if (!face.empty()) {
+            fonts.push_back(std::move(face));
+        }
+    }
+    auto sheet = style ? compile_styles(*style) : Stylesheet{};
+    if (!numbering.empty()) {
+        sheet.css += "\nh1 { typiset-line-numbers: " + numbering + "; }";
+    }
+    const auto manuscript_root = fs::absolute(argv[2]).parent_path();
+    typiset::set_manuscript_root(manuscript_root);
+    const bool plain = cache && !script && packages.empty() &&
+                       sheet.css.find("typiset-js") == std::string::npos;
+    if (cache && !plain) {
+        cache->source = {};
+    }
+    const auto manuscript = source_trace ? markdown : std::string{};
+    auto ir = plain ? incremental_ir(std::move(markdown), cache->source, manuscript_root, sheet)
+                    : compile_ir(std::move(markdown), script ? read(*script) : "",
+                                 sheet, packages, manuscript_root);
+    OutlineScope scope(cache ? &cache->outlines : nullptr);
+    auto doc = cache ? lower_incremental(ir, *cache, manuscript_root, fonts, bold_fonts,
+                                         italic_fonts, bold_italic_fonts)
+                     : lower_ir(ir, manuscript_root, fonts, bold_fonts, italic_fonts,
+                                bold_italic_fonts);
+    if (source_trace)
+        attach_trace(ir, doc, manuscript, path_utf8(argv[2].filename()), script != nullptr);
+    if (cache) {
+        return incremental_book(ir, std::move(doc), std::move(targets), document_id,
+                                revision_id, cache->book);
+    }
+    return encode_book(ir, doc, targets, document_id, revision_id);
+}
+
+static void publish_build(const fs::path& output, const std::string& data) {
+    auto staging = output;
+    staging += ".tmp-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    if (!fs::create_directory(staging)) {
+        throw std::runtime_error("cannot create temporary output directory");
+    }
+    const auto file = staging / "book";
+    std::error_code ignored;
+    try {
+        std::ofstream out(file, std::ios::binary);
+        out.exceptions(std::ios::failbit | std::ios::badbit);
+        out.write(data.data(), static_cast<std::streamsize>(data.size()));
+        out.close();
+        fs::rename(file, output);
+    } catch (...) {
+        fs::remove(file, ignored);
+        fs::remove(staging, ignored);
+        throw;
+    }
+    fs::remove(staging, ignored);
+}
+
+[[noreturn]] static void watch_build(const std::vector<fs::path>& argv,
+                                     const std::vector<fs::path>& inputs) {
+    using namespace std::chrono_literals;
+    typiset::CompileCache cache;
+    auto snapshot = [&] {
+        std::vector<std::pair<fs::file_time_type, std::uintmax_t>> state;
+        for (const auto& path : inputs) {
+            std::error_code error;
+            auto time = fs::last_write_time(path, error);
+            state.emplace_back(time, fs::file_size(path, error));
+        }
+        return state;
+    };
+    auto state = snapshot();
+    for (;;) {
+        try {
+            for (const auto& path : inputs) {
+                if (fs::exists(argv[3]) && fs::equivalent(path, argv[3])) {
+                    throw std::runtime_error("refusing to overwrite build input");
+                }
+            }
+            const auto start = std::chrono::steady_clock::now();
+            auto data = build_book(argv, &cache);
+            const auto elapsed = std::chrono::steady_clock::now() - start;
+            publish_build(argv[3], data);
+            std::cerr << "watch: built " << path_utf8(argv[3])
+                      << " reused_paragraphs=" << cache.reused_paragraphs
+                      << " reused_formulas=" << cache.reused_formulas
+                      << " reused_tree=" << cache.source.reused
+                      << " reused_frames=" << cache.book.frames.reused
+                      << " reused_measurements=" << cache.book.reused_measurements
+                      << " reused_plans=" << cache.book.reused_plans
+                      << " compile_ms=" << std::chrono::duration<double, std::milli>(elapsed).count()
+                      << '\n';
+        } catch (const std::exception& error) {
+            std::cerr << "watch: " << error.what() << '\n';
+        }
+        while (snapshot() == state) {
+            std::this_thread::sleep_for(10ms);
+        }
+        do {
+            state = snapshot();
+            std::this_thread::sleep_for(15ms);
+        } while (snapshot() != state);
+    }
+}
+#endif
 
 int main(int argc, char** args) try {
     // The narrow Windows CRT argv has already lost filenames outside the active
@@ -280,100 +461,36 @@ int main(int argc, char** args) try {
         return 0;
     }
     if (argc >= 4 && argv[1] == "build") {
-        std::vector<Target> targets;
-        std::vector<PackageSource> packages;
-        std::vector<fs::path> fonts;
-        std::vector<fs::path> bold_fonts;
-        std::vector<fs::path> italic_fonts;
-        std::vector<fs::path> bold_italic_fonts;
-        const fs::path* script = nullptr;
-        const fs::path* style = nullptr;
-        std::string numbering, document_id, revision_id;
-        bool source_trace = false;
-        for (int i = 4; i < argc; i += 2) {
+        std::vector<fs::path> inputs{argv[2]};
+        bool watch = false;
+        for (int i = 4; i < argc;) {
             const auto flag = path_utf8(argv[i]);
+            if (flag == "--watch") {
+                if (watch) {
+                    throw std::runtime_error("repeated --watch");
+                }
+                watch = true;
+                argv.erase(argv.begin() + i);
+                --argc;
+                continue;
+            }
             if (i + 1 == argc) {
                 throw std::runtime_error("missing option value");
             }
-            if (flag == "--trace" && argv[i + 1] == "source" && !source_trace) {
-                source_trace = true;
-                continue;
-            } else if (flag == "--document-id" || flag == "--revision") {
-                auto& value = flag == "--document-id" ? document_id : revision_id;
-                if (!value.empty() || argv[i + 1].empty())
-                    throw std::runtime_error("empty or repeated identifier");
-                value = path_utf8(argv[i + 1]);
-                continue;
+            if (flag == "--style" || flag == "--script" || flag == "--package" ||
+                flag == "--bib" || flag == "--font" || flag == "--font-bold" ||
+                flag == "--font-italic" || flag == "--font-bold-italic") {
+                inputs.push_back(argv[i + 1]);
+            } else if (flag != "--trace" && flag != "--index" && flag != "--line-numbers" &&
+                       flag != "--document-id" && flag != "--revision") {
+                throw std::runtime_error("unknown build flag: " + flag);
             }
-            if (flag == "--index") {
-                targets.push_back(dimensions(argv[i + 1]));
-                continue;
-            }
-            if (flag == "--font") {
-                fonts.emplace_back(argv[i + 1]);
-            } else if (flag == "--font-bold") {
-                bold_fonts.emplace_back(argv[i + 1]);
-            } else if (flag == "--font-bold-italic") {
-                bold_italic_fonts.emplace_back(argv[i + 1]);
-            } else if (flag == "--font-italic") {
-                italic_fonts.emplace_back(argv[i + 1]);
-            } else if (flag == "--package") {
-                auto name = path_utf8(argv[i + 1]);
-                if (!name.ends_with(".mjs")) {
-                    throw std::runtime_error(name + ": expected a .mjs package");
-                }
-                packages.push_back({std::move(name), read(argv[i + 1])});
-            } else if (flag == "--bib") {
-                packages.push_back({path_utf8(argv[i + 1]), read(argv[i + 1]), true});
-            } else if (flag == "--line-numbers" && numbering.empty()) {
-                numbering = path_utf8(argv[i + 1]);
-                if (numbering != "continuous" && numbering != "page" && numbering != "none") {
-                    throw std::runtime_error("expected --line-numbers page, continuous or none");
-                }
-                continue;
-            } else if (flag == "--style" && !style) {
-                style = &argv[i + 1];
-            } else if (flag == "--script" && !script) {
-                script = &argv[i + 1];
-            } else {
-                throw std::runtime_error("unknown or repeated build flag: " + std::string(flag));
-            }
-            if (fs::exists(argv[3]) && fs::equivalent(argv[i + 1], argv[3])) {
-                throw std::runtime_error("refusing to overwrite build input");
-            }
+            i += 2;
         }
-        auto markdown = read(argv[2]);
-        std::string_view content(markdown);
-        if (content.starts_with("\xef\xbb\xbf")) {
-            content.remove_prefix(3);
+        if (watch) {
+            watch_build(argv, inputs);
         }
-        if (fonts.empty() && (non_ascii(content) || !bold_fonts.empty() || !italic_fonts.empty() ||
-                              !bold_italic_fonts.empty())) {
-            auto face = default_font(argv[0]);
-            if (!face.empty()) {
-                fonts.push_back(std::move(face));
-            }
-        }
-        auto sheet = style ? compile_styles(*style) : Stylesheet{};
-        if (!numbering.empty()) {
-            sheet.css += "\nh1 { typiset-line-numbers: " + numbering + "; }";
-        }
-        const auto manuscript_root = fs::absolute(argv[2]).parent_path();
-        typiset::set_manuscript_root(manuscript_root);
-        auto ir = compile_ir(source_trace ? markdown : std::move(markdown),
-                             script ? read(*script) : "",
-                             sheet,
-                             packages,
-                             manuscript_root);
-        auto doc = lower_ir(ir,
-                            manuscript_root,
-                            fonts,
-                            bold_fonts,
-                            italic_fonts,
-                            bold_italic_fonts);
-        if (source_trace)
-            attach_trace(ir, doc, markdown, path_utf8(argv[2].filename()), script != nullptr);
-        data = encode_book(ir, doc, targets, document_id, revision_id);
+        data = build_book(argv, nullptr);
     } else
 #endif
         if (argc == 4 && argv[1] == "upgrade") {
@@ -405,7 +522,7 @@ int main(int argc, char** args) try {
     } else {
 #ifndef TYPISET_READER_ONLY
         std::cerr << "typiset init ieee|acm NEW_DIRECTORY\n"
-                  << "typiset build INPUT.md OUTPUT.typs [--document-id ID] [--revision REV] "
+                  << "typiset build INPUT.md OUTPUT.typs [--watch] [--document-id ID] [--revision REV] "
                      "[--font face.ttf] "
                      "[--font-bold bold.ttf] [--font-italic italic.ttf] [--font-bold-italic "
                      "bolditalic.ttf] "
