@@ -61,3 +61,7 @@ aligned.numbered-display { line-height: normal; margin-bottom: 11pt; }
 panels > image { text-align: center; }
 panels > heading { font-weight: normal; margin-top: 12pt; margin-bottom: 16pt; }
 proof > aligned:last-child { margin-bottom: 13pt; }
+
+// Group consecutive inequalities and separate the next lettered item.
+theorem > equation + equation { padding-top: 0; padding-bottom: 0; }
+theorem > equation + p.lettered-item { margin-top: 6pt; }

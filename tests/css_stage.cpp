@@ -486,3 +486,24 @@ TEST_CASE("css: alignment numbering styles the entire display and stops at prose
     const std::vector<int> expected{11, 11, 11, 2, 2};
     CHECK(margins == expected);
 }
+
+TEST_CASE("css: explicit display padding replaces only the corresponding default clearance") {
+    using namespace typiset;
+    auto render = [](const std::string& padding) {
+        Stylesheet sheet;
+        sheet.css = "p {margin-top:0; margin-bottom:0;} equation {font-size:12pt;"
+                    "margin-top:0; margin-bottom:0;" + padding + "}";
+        auto doc = decode(encode(compile("Before\n\n$$\nx=y\n$$\n\nAfter", "", sheet)));
+        return layout(doc, {360, 640}).pages.front();
+    };
+    auto normal = render("");
+    auto top = render("padding-top:0;");
+    auto bottom = render("padding-bottom:0;");
+    auto both = render("padding-top:5pt; padding-bottom:4pt;");
+    REQUIRE(normal.size() >= 3);
+    CHECK(top.at(1).y == normal.at(1).y - 3);
+    CHECK(bottom.at(1).y == normal.at(1).y);
+    CHECK(bottom.at(2).y == normal.at(2).y - 3);
+    CHECK(both.at(1).y == normal.at(1).y + 2);
+    CHECK(both.at(2).y == normal.at(2).y + 3);
+}

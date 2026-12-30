@@ -268,9 +268,15 @@ std::vector<Box> wrap(
             if (i + 1 == cuts.size() && !label.empty()) {
                 line.runs.push_back({double(width - label_width), 0, label});
             }
-            int rise = std::max(size, up) + size / 4;
+            // Explicit outer padding is applied by apply_block_spacing.
+            // Preserve the default clearance at internal line breaks.
+            const int top = i == 1 && b.appearance.paddingTop >= 0 ? 0 : size / 4;
+            const int bottom = i + 1 == cuts.size() && b.appearance.paddingBottom >= 0
+                                   ? 0
+                                   : size / 4;
+            const int rise = std::max(size, up) + top;
             rows.push_back({std::move(line),
-                            rise + std::max(down, size / 4) + size / 4,
+                            rise + std::max(down, size / 4) + bottom,
                             i == 1 ? base / 2 : 0,
                             i + 1 < cuts.size(),
                             rise - size});
