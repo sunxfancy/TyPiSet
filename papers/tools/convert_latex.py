@@ -585,6 +585,36 @@ def convert_math(tex: str) -> str:
                   lambda m: "\\" + m[1] + "{" + sanitize_id(m[2]) + "}", tex.strip())
 
 
+def aligned_limits(tex: str) -> str:
+    """Make display-style bounds explicit for simple extrema in alignment rows."""
+    # The renderer otherwise places these bounds to the right, widening the
+    # row and underestimating its descent. Leave script contexts, stacked
+    # bounds and explicit placement/style commands to the math renderer.
+    depth = 0
+    explicit_style = False
+
+    def apply(match: re.Match) -> str:
+        nonlocal depth, explicit_style
+        token = match[0]
+        if token == "{" or token.startswith(r"\begin{"):
+            depth += 1
+        elif token == "}" or token.startswith(r"\end{"):
+            depth -= 1
+        elif not depth:
+            if token == "&":
+                explicit_style = False
+            elif token in (r"\textstyle", r"\scriptstyle", r"\scriptscriptstyle"):
+                explicit_style = True
+            elif token == r"\displaystyle":
+                explicit_style = False
+            elif not explicit_style and token in (r"\inf", r"\sup", r"\min", r"\max"):
+                if re.match(r"\s*_\s*\{(?!\s*\\substack\b)", tex[match.end():]):
+                    return token + r"\limits"
+        return token
+
+    return re.sub(r"\\(?:begin|end)\{[^{}]+\}|\\(?:[A-Za-z]+|.)|[{}&]", apply, tex)
+
+
 def convert_align(body: str, starred: bool, gather: bool = False, *, single_number: bool = False, label: str = "",
                   eqnarray: bool = False) -> str:
     rows = []
@@ -650,7 +680,7 @@ def convert_align(body: str, starred: bool, gather: bool = False, *, single_numb
         else:
             if (starred or (single_number and index != len(rows) // 2)) and not suppressed:
                 tex += r" \nonumber"
-            lines.append("  " + tex)
+            lines.append("  " + aligned_limits(tex))
     if lines[0].startswith("$$"):
         return "\n\n".join(lines) + "\n"
     return "@align\n" + "\n".join(lines) + "\n"

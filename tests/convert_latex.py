@@ -12,7 +12,7 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from papers.tools.convert_latex import (
-    Figures, fixed_grid, relative_grid, convert_body, convert_inline, expand_macros, flatten_inputs, sanitize_id, sanitize_bib, take_optional, strip_comments,
+    aligned_limits, Figures, fixed_grid, relative_grid, convert_body, convert_inline, expand_macros, flatten_inputs, sanitize_id, sanitize_bib, take_optional, strip_comments,
 )
 
 
@@ -69,6 +69,22 @@ assert "A[^fn1] B[^fn2]" in notes and "[^fn1]: one\n[^fn2]: two" in notes
 assert len({sanitize_id("eq:D_" + symbol) for symbol in ("+", "=", "=*", "<=*")}) == 4
 adjacent = convert_body(r"FP-$4$$_{8,8}$ then \section[Short]{Long}\label{result}", {}, None)
 assert "## Long {#result}" in adjacent and "\n$$\n" not in adjacent
+bounds = convert_body(r"""
+\begin{align}
+a &= \min_{i\in I} a_i + \max_{j} b_j\\
+b &= \inf_{x} f(x) + \sup_{y} g(y)
+\end{align}
+""", {}, None)
+for operator in ("min", "max", "inf", "sup"):
+    assert "\\" + operator + r"\limits_{" in bounds
+explicit = r"\min\nolimits_{x} + \max\limits_{y} + \sup_{\substack{x\\ y}} + \frac{\inf_{z} z}{2}"
+assert aligned_limits(explicit) == explicit
+matrix_bounds = r"\begin{matrix}\min_{i} a_i & \sup_{j} b_j\end{matrix}"
+assert aligned_limits(matrix_bounds) == matrix_bounds
+assert aligned_limits(r"\textstyle \min_{i} a_i & = \max_{j} b_j") == (
+    r"\textstyle \min_{i} a_i & = \max\limits_{j} b_j")
+assert aligned_limits(bounds) == bounds
+assert convert_inline(r"Choose $\min_{i} x_i$.", {}) == r"Choose $\min_{i} x_i$."
 left_aligned = convert_body(r"""
 \begin{align}
 &u \gets x &a \label{step:u}\\
