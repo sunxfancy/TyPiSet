@@ -60,8 +60,11 @@ def index(path, headings=()):
                     offset = 0
                     for i, (prev, span) in enumerate(zip(spans, spans[1:]), 1):
                         offset += len(prev['chars'])
-                        if (headings and prev['font'] != span['font'] and
-                                letters(''.join(c['c'] for c in chars[:offset])) in headings):
+                        if prev['font'] == span['font']:
+                            continue
+                        prefix = ''.join(c['c'] for c in chars[:offset]).strip()
+                        numbered = re.fullmatch(r'(?i)(?:Proof of )?(?:Lemma|Definition|Example|Theorem|Corollary|Proposition|Assumption) \d+(?:\.\d+)*\.', prefix)
+                        if letters(prefix) in headings or numbered:
                             chars = chars[offset:]
                             spans = spans[i:]
                             break
@@ -75,17 +78,21 @@ def index(path, headings=()):
                         lines.append((text, (page.number + 1, x >= page.rect.width / 2, x, y)))
     lookup = defaultdict(list)
     for i, (_, pos) in enumerate(lines):
-        prefix = ''.join(s for s, _ in lines[i:i + 6])[:80]
+        prefix = ''.join(s for s, _ in lines[i:i + 6])[:160]
         lookup[prefix[:4]].append((prefix, pos))
+        if len(prefix) >= 4:
+            lookup[prefix[:3]].append((prefix, pos))
     return lookup
 
 
-def locate(lookup, paragraph):
-    key = letters(paragraph)[:60]
+def locate(lookup, paragraph, length=60):
+    key = letters(paragraph)[:length]
     if len(key) < 8:
         return None
     scores = []
-    for text, pos in lookup[key[:4]]:
+    short = re.match(r'[a-zA-Z]{3}\s', paragraph) and len(key) >= 40
+    for text, pos in lookup.get(key[:3] if short else key[:4], ()):
+        text = text[:length + 20]
         # Citations and formula glyphs can insert letters into a PDF prefix.
         # A heading can repeat the first word of the following paragraph.
         # Do not let a match starting on the next line tie an exact prefix.
@@ -101,7 +108,11 @@ def locate(lookup, paragraph):
         if score >= .75:
             scores.append((score, pos))
     scores.sort(reverse=True)
-    if not scores or len(scores) > 1 and scores[0][0] - scores[1][0] < .05:
+    if len(scores) > 1 and scores[0][0] - scores[1][0] < .05:
+        if length == 60 and len(letters(paragraph)) > length:
+            return locate(lookup, paragraph, 140)
+        return None
+    if not scores:
         return None
     return scores[0][1]
 

@@ -288,3 +288,20 @@ values = " & ".join(["Long method (2024)", ""] + ["95.6"] * 15)
 matrix = convert_table(r"\begin{tabular}{l*{16}{c}}" + row + r"\\" + values + r"\end{tabular}", {}, True)
 assert "widths: 2*" + ",auto" * 15 in matrix
 assert matrix.count("95.6") == 15
+
+from papers.tools.convert_latex import academic_environments, academic_settings
+
+envs = academic_environments(r"""
+\newtheorem{claim}{Lemma}
+\newdefinition{term}{Definition}
+\newtheorem{local}{Theorem}[section]
+% \newtheorem{unused}{Example}
+""")
+assert envs == {"claim": "lemma", "term": "definition"}
+assert "@set lemma scope=document counter=lemma" in academic_settings(envs)
+statements = convert_body(r"""
+\begin{claim}\label{first}Statement.\end{claim}
+\begin{proof}[Proof of Lemma \ref{first}]Immediate.\end{proof}
+""", {}, None, environments=envs)
+assert "@lemma #first\n  Statement." in statements, statements
+assert "@proof !Proof of [#first]\n  Immediate." in statements, statements

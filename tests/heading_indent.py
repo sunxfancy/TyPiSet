@@ -56,3 +56,31 @@ Computed results.[^sample]
             assert len(note_lines) >= 3
             for i, line in enumerate(note_lines):
                 assert abs(line["bbox"][0] - (18 if i == 0 else 30)) < 0.1, line
+
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / "statement.md"
+    output = source.with_suffix(".pdf")
+    book = source.with_suffix(".typs")
+    style = source.with_suffix(".scss")
+    style.write_text("""lemma > heading, proof > heading {
+        typiset-run-in: auto; font-weight: bold;
+    }""")
+    source.write_text("""@article
+@set lemma scope=document counter=lemma
+# Statements
+
+## First
+
+@lemma #fact
+  Distinct objects exist.
+
+@proof !Proof of [#fact]
+  Consider two objects.
+""")
+    subprocess.run([cli, "build", source, book, "--style", style], check=True)
+    subprocess.run([cli, "export", book, output, "--target", "595x842", "--format", "pdf"], check=True)
+    with fitz.open(output) as sample:
+        words = {w[4]: w for w in sample[0].get_text("words")}
+        for title, body in [("Lemma", "Distinct"), ("Proof", "Consider")]:
+            assert abs(words[title][1] - words[body][1]) < 2, words
+            assert words[title][0] < words[body][0], words

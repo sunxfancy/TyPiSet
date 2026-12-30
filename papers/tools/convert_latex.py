@@ -510,6 +510,7 @@ def convert_inline(text: str, macros: dict[str, str]) -> str:
     text = replace_cmd(text, "text", 1, lambda opt, args: args[0])
     text = replace_cmd(text, "mbox", 1, lambda opt, args: args[0])
     text = replace_cmd(text, "mathrm", 1, lambda opt, args: args[0])
+    text = re.sub(r"\{\\it\s+([^{}]+)\}", r"\\textit{\1}", text)
     text = replace_cmd(text, "emph", 1, lambda opt, args: "<i>" + args[0] + "</i>" if "<" not in args[0] else args[0])
     text = replace_cmd(text, "textit", 1, lambda opt, args: "<i>" + args[0] + "</i>" if "<" not in args[0] else args[0])
     text = replace_cmd(text, "textbf", 1, lambda opt, args: "<b>" + args[0] + "</b>" if "<" not in args[0] else args[0])
@@ -1016,7 +1017,41 @@ def convert_algorithmic(block: str, macros: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested: bool = False) -> str:
+def academic_environments(preamble: str) -> dict[str, str]:
+    """Independent document counters declared with standard academic titles."""
+    declarations = re.findall(
+        r"\\new(?:theorem|definition)\s*\{(\w+)\}\s*\{([A-Za-z]+)\}(?!\s*\[)",
+        strip_comments(preamble))
+    supported = {"theorem", "definition", "lemma", "example", "proposition",
+                 "corollary", "assumption"}
+    return {env: title.lower() for env, title in declarations if title.lower() in supported}
+
+
+def academic_settings(environments: dict[str, str]) -> str:
+    return "\n".join(f"@set {kind} scope=document counter={kind}"
+                     for kind in sorted(set(environments.values())))
+
+
+def academic_block(kind, chunk, command, macros, figs):
+    inner = chunk.removeprefix(r"\begin{" + kind + "}").removesuffix(r"\end{" + kind + "}")
+    title, offset = take_optional(inner, 0)
+    inner = inner[offset:].strip()
+    label = re.match(r"\\label\{([^{}]+)\}", inner)
+    head = "@" + command
+    if label:
+        head += " #" + sanitize_id(label[1])
+        inner = inner[label.end():]
+    if title:
+        head += (" !" if command == "proof" else " ") + convert_inline(title, macros)
+    body = convert_body(inner, macros, figs, nested=True).strip()
+    # Package prose is plain text. Drop inline formatting tags only after
+    # conversion so that legacy font switches in formulas stay intact.
+    body = re.sub(r"</?[ib]>", "", body)
+    return head + "\n" + "\n".join("  " + line if line else "" for line in body.splitlines()) + "\n"
+
+
+def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested: bool = False,
+                 *, environments: dict[str, str] | None = None) -> str:
     text = expand_macros(text, macros)
     notes, references = [], []
     if not nested:
@@ -1024,10 +1059,15 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
         text = resolve_item_refs(text)
         text, notes = extract_footnotes(text, macros)
 
+    academic = {**environments, "proof": "proof"} if environments else {}
+    if academic:
+        for command in set(environments.values()):
+            text = re.sub(r"\b" + command.capitalize() + r"[~ ]+(?=\\ref\{)", "", text)
+    extra = "".join("|" + re.escape(name) for name in academic)
     parts: list[tuple[str, str]] = []
     pos = 0
     env = re.compile(
-        r"\\begin\{(algorithm\*?|figure\*?|table\*?|itemize|enumerate|equation\*?|align\*?|gather\*?|verbatim|lstlisting|tcolorbox|quote|displaymath)\}"
+        r"\\begin\{(algorithm\*?|figure\*?|table\*?|itemize|enumerate|equation\*?|align\*?|gather\*?|verbatim|lstlisting|tcolorbox|quote|displaymath" + extra + r")\}"
     )
     fig_i = 0
     while True:
@@ -1052,6 +1092,8 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
         if kind == "text":
             out.append(convert_prose(chunk, macros, in_appendix))
             in_appendix |= bool(re.search(r"\\appendix\b", chunk))
+        elif kind in academic:
+            out.append(academic_block(kind, chunk, academic[kind], macros, figs))
         elif kind.startswith("algorithm"):
             out.append(convert_algorithmic(chunk, macros))
         elif kind.startswith("figure") and figs is not None:

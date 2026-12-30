@@ -492,10 +492,15 @@ void run_in_paper_headings(Document& doc) {
     for (size_t i = 0; i + 1 < blocks.size();) {
         auto& heading = blocks[i];
         auto& next = blocks[i + 1];
+        const bool component = heading.component.style == NodeStyle::heading &&
+                               !heading.component.command.empty() &&
+                               heading.component.command == next.component.command &&
+                               next.component.anchor.empty();
         const bool paragraph = next.level == 0 && next.role == Role::normal &&
-                               next.component.command.empty() && next.image.rgb.empty() &&
-                               next.component.style == NodeStyle::text;
-        if (heading.level < 2 || !engine::extra(heading.appearance, engine::runIn) ||
+                               (component || next.component.command.empty()) && next.image.rgb.empty() &&
+                               (next.component.style == NodeStyle::text ||
+                                (component && next.component.style == NodeStyle::emphasis));
+        if ((!component && heading.level < 2) || !engine::extra(heading.appearance, engine::runIn) ||
             !paragraph || !heading.formulas.empty()) {
             ++i;
             continue;
@@ -524,7 +529,9 @@ void run_in_paper_headings(Document& doc) {
         next.appearance.spans.insert(next.appearance.spans.begin(),
                                      {0, static_cast<int>(title.size()),
                                       heading.appearance.face ? heading.appearance.face : static_cast<int>(Face::italic)});
+        next.links.insert(next.links.begin(), heading.links.begin(), heading.links.end());
         next.text = prefix + next.text;
+        if (component) next.appearance.marginTop = heading.appearance.marginTop;
         next.appearance.firstIndent = 0;
         if (next.component.anchor.empty()) {
             next.component.anchor = heading.component.anchor;

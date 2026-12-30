@@ -53,6 +53,26 @@ Additional prose."""
             self.assertEqual(locate(index(path), "denotes the underlying space"),
                              (1, False, 40, 100))
 
+    def test_numbered_statement(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "statement.pdf"
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                page.insert_text((40, 100), "Lemma 2.", fontname="hebo")
+                x = 40 + pymupdf.get_text_length("Lemma 2.", fontname="hebo")
+                page.insert_text((x, 100), " A collection of sets.")
+                doc.save(path)
+            found = locate(index(path), "A collection of sets.")
+            self.assertAlmostEqual(found[2], x + pymupdf.get_text_length(" "), places=3)
+
+    def test_extended_prefix(self):
+        common = "conditions" * 7
+        one = common + "firstconclusion"
+        two = common + "secondalternative"
+        lookup = {"cond": [(one, 1), (two, 2)]}
+        self.assertEqual(locate(lookup, one), 1)
+        self.assertIsNone(locate(lookup, common))
+
     def test_tolerance(self):
         a = (1, False, 100, 100)
         self.assertTrue(agrees(a, (1, False, 112, 88)))
