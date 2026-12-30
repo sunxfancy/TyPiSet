@@ -3,7 +3,7 @@
 reference { typiset-bib-style: ieee; typiset-bib-names: initials; }
 
 p { typiset-citation-ranges: compact; }
-h1 { font-weight: bold; typiset-folio: header; typiset-paper: ieee; text-align: center; }
+h1 { font-weight: bold; typiset-folio: header; text-align: center; }
 @media (min-width: 540pt) {
   h1 { typiset-running-head: journal; }
   abstract, keywords { column-span: all; }
@@ -30,3 +30,10 @@ h4 { font-size: 9pt; font-weight: normal; font-style: italic; }
   h2 { font-size: 13pt; font-weight: bold; }
   h3 { font-size: 12pt; }
 }
+
+h1 { typiset-affiliations: footnotes; }
+abstract { typiset-label: "Abstract—"; }
+keywords { typiset-label: "Index Terms—"; }
+h2 { text-transform: uppercase; }
+h4, h5, h6 { typiset-numbering: none; }
+h4, h5, h6 { typiset-run-in: auto; font-style: italic; }

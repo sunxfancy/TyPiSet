@@ -1,13 +1,19 @@
 @page letter { size: 612pt 792pt; margin: 72pt; column-count: 1; font-size: 11pt; }
 @page a4 { size: 595pt 842pt; margin: 68pt; column-count: 1; font-size: 11pt; }
 
-h1 { letter-spacing: 1pt; font-size: 11pt; font-weight: bold; margin-top: 31pt; text-align: center; typiset-paper: amsart; margin-bottom: 15pt; }
+h1 { font-size: 11pt; font-weight: bold; margin-top: 31pt; text-align: center; margin-bottom: 15pt; }
 h2 { font-size: 11pt; font-weight: bold; text-align: center; typiset-numbering: decimal; margin-top: 12pt; margin-bottom: 6pt; }
 h3 { font-size: 11pt; font-weight: bold; font-style: italic; text-align: left; }
-author { margin-bottom: 14pt; font-size: 11pt; text-align: center; }
+author { text-transform: uppercase; margin-bottom: 14pt; font-size: 11pt; text-align: center; }
 affiliation { font-size: 10pt; text-align: center; }
 abstract { line-height: 11pt; font-size: 10pt; text-align: justify; margin-left: 36pt; margin-right: 36pt; }
 keywords { font-size: 9pt; }
-p, section > p, subsection > p { text-align: justify; text-indent: 12pt; line-height: 13pt; margin-top: 0; margin-bottom: 0; }
+p, section > p, subsection > p { text-wrap: pretty; hyphens: auto; text-align: justify; text-indent: 12pt; line-height: 13pt; margin-top: 0; margin-bottom: 0; }
 figure > heading, panels > heading, table > heading { font-size: 10pt; }
 reference { margin-top: 1pt; font-size: 10pt; text-indent: 16pt hanging; }
+
+h1 { font-variant-caps: small-caps; }
+abstract { typiset-label: "ABSTRACT. "; }
+keywords { typiset-label: none; }
+h2, h3 { typiset-number-suffix: period; }
+h4, h5, h6 { typiset-run-in: auto; font-style: italic; }

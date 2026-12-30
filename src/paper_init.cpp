@@ -1,4 +1,5 @@
 #include "papers.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
@@ -7,8 +8,9 @@
 namespace typiset {
 void init_paper(std::string_view name, const std::filesystem::path& directory) {
     using namespace paper_source;
-    if (name != "ieee" && name != "acm") {
-        throw std::invalid_argument("expected ieee or acm");
+    const auto starter = std::ranges::find(starters, name, &Starter::name);
+    if (starter == std::end(starters)) {
+        throw std::invalid_argument("unknown manuscript template");
     }
     // Exclusive new folder: never overwrite a manuscript or follow an existing
     // paper.md symlink. A failed write leaves the partial project for inspection.
@@ -21,8 +23,8 @@ void init_paper(std::string_view name, const std::filesystem::path& directory) {
         out.write(content.data(), static_cast<std::streamsize>(content.size()));
         out.close();
     };
-    save("paper.md", name == "ieee" ? starters_ieee_md : starters_acm_md);
-    save("paper.scss", name == "ieee" ? ieee_scss : acm_scss);
+    save("paper.md", starter->source);
+    save("paper.scss", starter->style);
     save("_conference.scss", _conference_scss);
     save("review.js", review_js);
     save("LICENSE.template", paper_source::LICENSE);

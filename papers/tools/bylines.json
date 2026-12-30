@@ -1,0 +1,10 @@
+{
+  "aaai": {"name": "author", "details": "affiliations"},
+  "amsart": {"name": "author", "join": " and "},
+  "article-print": {"name": "author", "details": "date"},
+  "elsarticle": {"name": "author", "details": "affiliation", "keys": ["organization", "addressline", "city", "postcode", "state", "country"]},
+  "neurips": {"name": "author", "separators": ["And", "AND"]},
+  "revtex": {"name": "author", "details": "affiliation", "group": true},
+  "sigconf": {"name": "author", "details": "affiliation", "contact": "email", "parts": ["institution", "city", "state", "country"]},
+  "spconf": {"name": "name", "details": "address"}
+}

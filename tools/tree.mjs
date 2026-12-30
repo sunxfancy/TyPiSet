@@ -550,6 +550,12 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
   }
   function apply(n) {
     compute(n,list);
+    if ((n.tag === 'abstract' || n.tag === 'keywords') && n.style.blockLabel) {
+      const fallback = n.tag === 'abstract' ? (chinese ? '摘要' : 'Abstract')
+                                            : (chinese ? '关键词' : 'Keywords');
+      const label = n.style.fieldLabel ?? fallback;
+      if (label) n.caption = add(n,'field-label',{},label);
+    }
     if((n.tag==='tr'||n.tag==='thead') && n.parent?.tag==='table'){
       for(const key of ['size','color','background','columnSpan','floating','tableRowPadding','tableRuleGap',
                         'inset','insetRight','paddingLeft','paddingRight','paddingTop','paddingBottom',
@@ -651,7 +657,17 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     entries.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
     slots.forEach((slot,i)=>{flow[slot].line=entries[i].line;});
   }
-  const outLines=flow.map(item=>item.line);
+  const outLines=[];
+  for(const {row,line} of flow){
+    const n=row.n;
+    if ((row.prefix === '@abstract ' || row.prefix === '@keywords ') &&
+        (n.style.fieldLabel != null || n.style.blockLabel)) {
+      if (n.caption) outLines.push([n.caption.nodeId,'@field-label ',n.caption.text]);
+      line[1]='@'+n.tag+'-text ';
+      if (!n.style.blockLabel) line[2]=n.style.fieldLabel+line[2];
+    }
+    outLines.push(line);
+  }
   // A blank flow record binds the generated heading to its exact node.
   // User XML can have the same tag and class without becoming this title.
   if(bibliographyTitle)outLines.push([bibliographyTitle.nodeId,'','']);

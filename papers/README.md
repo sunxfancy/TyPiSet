@@ -63,3 +63,7 @@ python papers/tools/layout_compare.py originals rendered comparison.html
 ```
 
 在浏览器打开生成的离线文件。红色来自原版，蓝色来自导出稿，重合的黑色文字会显示为黑色。两侧按同一比例从纸张左上角对齐，可独立切换页码来定位同一段落。先查看标题和作者基线、摘要起点、分栏边界，再检查图表、公式与后续正文的相对位置。预览以灰度图保存，颜色和细节应回到 PDF 核对。文件内含全文预览，请按原文许可使用。
+
+作者与单位的 LaTeX 命令映射在 [bylines.json](tools/bylines.json) 中。新增映射时，`name` 指定姓名命令，`details` 指定单位命令，`contact` 可指定联系信息命令。支持用 `parts` 提取嵌套字段、用 `keys` 去掉键值式单位的字段名、用 `separators` 分隔同一命令中的多位作者。转换器负责保留分组和顺序，字形、栏数和标签由 [SCSS 版式](../examples/CONFERENCE.zh-CN.md#用通用属性组合论文版式) 控制。
+
+正文对照时，应按原稿字族选择字体。后续复测在 Computer Modern 稿件中使用 Latin Modern，在 Times 稿件中对比 Nimbus Roman 和 Liberation Serif。可用 `text-wrap: pretty` 配合 `text-align: justify`，让嵌入字体的西文段落在词间距和断词之间选择换行点。公式的实际高度超过行框时仍会增加行距。

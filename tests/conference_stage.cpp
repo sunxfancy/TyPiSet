@@ -1420,11 +1420,11 @@ TEST_CASE("conference: custom internal link labels resolve to sections, tables a
     }
 }
 
-TEST_CASE("conference: NeurIPS byline grid spans a single body column") {
+TEST_CASE("conference: custom byline grid spans a single body column") {
     using namespace typiset;
     Stylesheet sheet;
     sheet.pages.push_back({{612, 792}, 72, 1, 10});
-    sheet.css = "h1{typiset-paper:neurips;margin-top:24pt;font-size:17pt;}";
+    sheet.css = "h1{margin-top:24pt;font-size:17pt;}author{typiset-author-columns:2;}";
     auto doc = decode(encode(compile("@article\n# Paper\n@author Alice\n@affiliation East\n"
                                      "@author Bob\n@affiliation West\n@abstract Summary\n## Start\nText",
                                      "", sheet)));
@@ -1444,11 +1444,53 @@ TEST_CASE("conference: print abstract keeps opening space above its caption") {
     using namespace typiset;
     Stylesheet sheet;
     sheet.pages.push_back({{612, 792}, 72, 1, 10});
-    sheet.css = "h1{typiset-paper:article-print;} abstract{margin-top:24pt;}";
+    sheet.css = "abstract{typiset-label-display:block;margin-top:0;} abstract > field-label{margin-top:24pt;}";
     auto doc = decode(encode(compile("@article\n# Paper\n@abstract Summary\n## Start\nText",
                                      "", sheet)));
     CHECK(doc.blocks.at(1).text == "Abstract");
     CHECK(doc.blocks.at(1).appearance.marginTop == 24);
     CHECK(doc.blocks.at(2).text == "Summary");
     CHECK(doc.blocks.at(2).appearance.marginTop == 0);
+}
+
+TEST_CASE("conference: inline math fits the requested baseline until it exceeds the strut") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 72, 1, 10});
+    sheet.css = "p{line-height:12pt;margin-top:0;margin-bottom:0;}";
+    auto doc = compile("@article\n# Title\nFirst $x$\n\nSecond", "", sheet);
+    auto& formula = doc.blocks.at(1).formulas.at(0);
+    formula.ascent = 1000;
+    formula.descent = 200;
+    auto page = layout(doc, {612, 792}).pages.front();
+    CHECK(page.at(2).y - page.at(1).y == 12);
+    formula.descent = 500;
+    page = layout(doc, {612, 792}).pages.front();
+    CHECK(page.at(2).y - page.at(1).y == 16);
+}
+
+TEST_CASE("conference: arbitrary labels, author grid and title rules compose without a preset") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 72, 1, 10});
+    sheet.css = R"(h1 { typiset-rule-above: 2pt; typiset-rule-above-gap: 8pt; }
+        abstract { typiset-label: "Overview"; typiset-label-display: block; }
+        abstract > field-label { font-size: 13pt; margin-bottom: 3pt; }
+        keywords { typiset-label: "Tags — "; }
+        h2 { typiset-number-suffix: period; }
+        author { typiset-author-columns: 3; typiset-author-min-width: 120pt; })";
+    auto doc = decode(encode(compile("@article\n# Example\n@author A\n@author B\n@author C\n"
+                                     "@abstract Summary\n@keywords Data\n## Prompts\nFigure 1",
+                                     "", sheet)));
+    CHECK(doc.blocks.at(4).text == "Overview");
+    CHECK(doc.blocks.at(4).appearance.size == 13);
+    CHECK(doc.blocks.at(5).text == "Summary");
+    CHECK(doc.blocks.at(6).text == "Tags — Data");
+    CHECK(doc.blocks.at(7).text == "1. Prompts");
+    CHECK(doc.blocks.at(7).appearance.columnSpan == 0);
+    CHECK(doc.blocks.at(8).text == "Figure 1");
+    auto page = layout(doc, {612, 792}).pages.front();
+    CHECK(page.front().y == 64);
+    CHECK(page.at(2).y == page.at(4).y);
+    CHECK(page.at(2).x < page.at(4).x);
 }

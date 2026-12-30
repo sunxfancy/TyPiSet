@@ -132,3 +132,5 @@ from papers.tools.convert_latex import convert_table
 
 table = convert_table(r"\begin{tabular}{cc}Name & Value\\A & \textbf{High}\\\end{tabular}", {}, False)
 assert "| A | High |" in table, table
+assert bylines(r"\person{A}\lab{Test}", {"name": "person", "details": "lab"}) == [
+    "@author A", "@affiliation Test"]

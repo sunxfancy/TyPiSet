@@ -1,4 +1,6 @@
 """Read author and institution groups from common LaTeX conference classes."""
+import json
+from pathlib import Path
 import re
 import unicodedata
 
@@ -28,8 +30,16 @@ def clean(value):
     return convert_inline(value, {}).replace("\ue010", "{").replace("\ue011", "}")
 
 
-def bylines(source, venue):
+SCHEMAS = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
+
+
+def bylines(source, schema):
     """Return article fields in document order, retaining shared affiliations."""
+    if isinstance(schema, str):
+        schema = SCHEMAS[schema]
+    name = schema["name"]
+    details = schema.get("details")
+    commands = "|".join(re.escape(c) for c in (name, details, schema.get("contact")) if c)
     source = strip_comments(source)
     result = []
 
@@ -38,11 +48,11 @@ def bylines(source, venue):
         if value:
             result.append(f"@{tag} {value}")
 
-    if venue == "revtex":
+    if schema.get("group"):
         groups = []
         authors, institutions = [], []
-        for kind, value in fields(source, "author|affiliation"):
-            if kind == "author":
+        for kind, value in fields(source, commands):
+            if kind == name:
                 if institutions:
                     groups.append((authors, institutions))
                     authors, institutions = [], []
@@ -69,9 +79,10 @@ def bylines(source, venue):
             institutions = [f"$^{{{i}}}$ {value}" for i, value in enumerate(unique, 1)]
         result.append("@author " + ", ".join(authors))
         result.extend("@affiliation " + inst for inst in institutions)
-    elif venue == "neurips":
-        for _, group in fields(source, "author"):
-            for person in re.split(r"\\(?:And|AND)\b", group):
+    elif "separators" in schema:
+        separators = "|".join(map(re.escape, schema["separators"]))
+        for _, group in fields(source, commands):
+            for person in re.split(r"\\(?:" + separators + r")\b", group):
                 lines = [v.strip() for v in person.split(r"\\") if v.strip()]
                 if not lines:
                     continue
@@ -81,40 +92,32 @@ def bylines(source, venue):
                 emit("author", name)
                 for line in lines:
                     emit("affiliation", line)
-    elif venue == "sigconf":
-        for kind, value in fields(source, "author|affiliation|email"):
-            if kind == "affiliation":
-                parts = list(fields(value, "institution|city|state|country"))
-                for _, part in parts or [(kind, value)]:
-                    emit("affiliation", part)
-            else:
-                emit("author" if kind == "author" else "affiliation", value)
-    elif venue in ("aaai", "spconf", "elsarticle", "article-print"):
-        commands = {"aaai": "author|affiliations", "spconf": "name|address",
-                    "elsarticle": "author|affiliation", "article-print": "author|date"}
-        for kind, value in fields(source, commands[venue]):
-            if kind in ("name", "author"):
+    elif "join" in schema:
+        names = [clean(value) for kind, value in fields(source, commands) if kind == name]
+        if names:
+            result.append("@author " + schema["join"].join(names))
+    else:
+        parts = "|".join(map(re.escape, schema.get("parts", [])))
+        keys = "|".join(map(re.escape, schema.get("keys", [])))
+        for kind, value in fields(source, commands):
+            if kind == name:
                 emit("author", value)
                 continue
-            if venue == "elsarticle":
-                value = re.sub(r"\b(?:organization|addressline|city|postcode|state|country)\s*=\s*", "", value)
-            for line in value.split(r"\\"):
-                if line != r"\today":
-                    emit("affiliation", line)
-    elif venue == "amsart":
-        names = [clean(value) for _, value in fields(source, "author")]
-        if names:
-            result.append("@author " + " and ".join(names).upper())
+            if kind == details and keys:
+                value = re.sub(r"\b(?:" + keys + r")\s*=\s*", "", value)
+            nested = list(fields(value, parts)) if parts and kind == details else []
+            for _, group in nested or [(kind, value)]:
+                for line in group.split(r"\\"):
+                    if line.strip() != r"\today":
+                        emit("affiliation", line)
     return result
 
 
 if __name__ == "__main__":
     import argparse
-    from pathlib import Path
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("venue", choices=("aaai", "amsart", "article-print", "elsarticle",
-                                          "neurips", "revtex", "sigconf", "spconf"))
+    parser.add_argument("venue", choices=sorted(SCHEMAS))
     parser.add_argument("source", type=Path)
     args = parser.parse_args()
     for field in bylines(args.source.read_text(encoding="utf-8"), args.venue):

@@ -1,3 +1,4 @@
+import {bibStyles} from '../packages/bibliography.mjs';
 const hooks = new Map();
 function check(ok,msg){if(!ok)throw Error(msg);}
 export function style(name,fn){
@@ -233,7 +234,9 @@ export function rules(css) {
       check(key !== 'typiset-bib-style' || !alternatives, 'Bibliography style must be static');
       check(key !== 'typiset-bib-names' || !alternatives, 'Bibliography names must be static');
       check(key !== 'typiset-numbering' || !alternatives, 'Section labels must be static');
-      check(key !== 'typiset-paper' || !alternatives, 'Paper style must be static');
+      check(!alternatives || !['typiset-label','typiset-label-display','typiset-run-in',
+        'typiset-number-suffix','typiset-affiliations','typiset-appendix-position'].includes(key),
+        'Structural styles must be static');
       check(key !== 'text-transform' || !alternatives, 'Text transform must be static');
       const decls = key === 'typiset-js' ? [{key,value}] : declarations(key, value);
       for (const decl of decls) for (const bounds of alternatives || [null]) for (const sel of selectors) {
@@ -465,7 +468,7 @@ const properties = [
   {key:'borderWidth', name:'border-width', min:0, max:16},
   {key:'borderColor', inherit:false},
   {key:'wordSpacing', name:'word-spacing', min:0, max:20000, inherit:true},
-  {key:'paper', inherit:false},
+  {key:'reserved53', inherit:false},
   {key:'protrusion', inherit:true},
   {key:'expansion', inherit:true},
   {key:'tracking', inherit:true},
@@ -496,7 +499,18 @@ const properties = [
   {key:'figureHeightPercent', inherit:false},
   {key:'captionStyle', inherit:true},
   {key:'figureOriginAlign', inherit:false},
-  {key:'captionFont', inherit:true}
+  {key:'captionFont', inherit:true},
+  {key:'authorColumns', inherit:false},
+  {key:'authorMinWidth', name:'typiset-author-min-width', min:1, max:512},
+  {key:'ruleAbove', name:'typiset-rule-above', min:0, max:16},
+  {key:'ruleBelow', name:'typiset-rule-below', min:0, max:16},
+  {key:'ruleAboveGap', name:'typiset-rule-above-gap', min:0, max:256},
+  {key:'ruleBelowGap', name:'typiset-rule-below-gap', min:0, max:256},
+  {key:'smallCaps', inherit:true},
+  {key:'runIn', inherit:false},
+  {key:'numberPeriod', inherit:false},
+  {key:'affiliationNotes', inherit:false},
+  {key:'appendixAfterReferences', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -569,6 +583,15 @@ function declarations(k,v) {
   return [declaration(k, v)];
 }
 
+const choices = new Map([
+  ['typiset-label-display', ['blockLabel','inline','block']],
+  ['font-variant-caps', ['smallCaps','normal','small-caps']],
+  ['typiset-run-in', ['runIn','none','auto']],
+  ['typiset-number-suffix', ['numberPeriod','none','period']],
+  ['typiset-affiliations', ['affiliationNotes','inline','footnotes']],
+  ['typiset-appendix-position', ['appendixAfterReferences','source','after-references']]
+]);
+
 function declaration(k,v) {
   if (k === 'orphans' || k === 'widows') {
     check(/^[1-9]\d{0,2}$/.test(v) && Number(v) <= 255, 'Invalid ' + k + ' line count');
@@ -633,8 +656,8 @@ function declaration(k,v) {
     if (value >= 0) return {key:'bibOrder',value};
   }
   if (k === 'typiset-bib-style') {
-    const value = ['default', 'ieee', 'acm'].indexOf(v);
-    if (value >= 0) return {key:'bibStyle',value};
+    const value = bibStyles[v];
+    if (Number.isInteger(value) && value >= 0 && value <= 2) return {key:'bibStyle',value};
   }
   if (k === 'typiset-bib-names') {
     const value = ['source', 'initials', 'full'].indexOf(v);
@@ -652,10 +675,16 @@ function declaration(k,v) {
     const value = ['auto', 'none', 'header'].indexOf(v);
     if (value >= 0) return {key:'folio',value};
   }
-  if (k === 'typiset-paper') {
-    const value = ['default', 'acm', 'ieee', 'revtex', 'amsart', 'neurips', 'aaai', 'elsarticle', 'spconf', 'article-print'].indexOf(v);
-    if (value >= 0) return {key:'paper',value};
+  if (k === 'typiset-label') {
+    const literal = /^"([^"\x00-\x1f]*)"$/.exec(v);
+    check(literal || v === 'none' || v === 'auto', 'Invalid field label');
+    return {key:'fieldLabel',value:literal ? literal[1] : v === 'none' ? '' : null};
   }
+  if (k === 'typiset-author-columns' && /^(?:[1-9]|1[0-2])$/.test(v))
+    return {key:'authorColumns',value:Number(v)};
+  const choice = choices.get(k);
+  if (choice && (choice[1] === v || choice[2] === v))
+    return {key:choice[0],value:Number(choice[2] === v)};
   if (k === 'panel-weight' && /^(?:[1-9]\d?|100)$/.test(v))
     return {key:'panelWeight',value:Number(v)};
   if (k === 'panel-columns' && /^(auto|[1-8])$/.test(v))
@@ -868,6 +897,7 @@ export function compute(n,list) {
   const inherits = key => {
     if(note && ['size','firstIndent','hangingIndent'].includes(key))return false;
     if (key === 'transform') return true;
+    if (key === 'fieldLabel' || key === 'blockLabel') return false;
     return byKey.get(key).inherit ||
       ((key==='columnSpan' || key==='floating' || key==='panelColumns' || key==='panelAlign') && n.parent.packageGroup && !n.inline);
   };

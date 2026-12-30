@@ -533,6 +533,20 @@ markdown;
         result = subprocess.run([cli, "build", source, book], capture_output=True)
         assert result.returncode != 0 and b"rotate" in result.stderr, result.stderr
 
+    # The parser and the wire format share the same panel limit.
+    for count in (7, 12, 13):
+        rows = "".join(f"  profile.png | #part{i} Label{i} | width=10%\n" for i in range(count))
+        source.write_text("@import figures\n@article\n@page 612 792 45 1 10\n# Test\n"
+                          f"See [#part{count - 1}].\n@panels #grid Group\n" + rows, encoding="utf8")
+        result = subprocess.run([cli, "build", source, book], capture_output=True)
+        if count > 12:
+            assert result.returncode and b"panels" in result.stderr, result.stderr
+        else:
+            assert not result.returncode, result.stderr
+            with export("612x792", "panel-limit.pdf") as doc:
+                assert sum(len(page.get_image_info()) for page in doc) == count
+                assert doc[0].search_for("Figure 1" + chr(96 + count)), doc[0].get_text()
+
     # Compare relative distances so font metrics and page origins cancel.
     source.write_text("""@import figures
 @article

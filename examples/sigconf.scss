@@ -1,6 +1,6 @@
 @use "conference" with ($body: 9pt, $gap: 24pt, $inset: 54pt, $title: 17pt, $indent: 9pt);
 @include conference.paper(79pt 54pt 72pt);
-h1 { typiset-paper: acm; margin-top: 0; margin-bottom: 10pt; line-height: 20pt; letter-spacing: 0.32pt; }
+h1 { margin-top: 0; margin-bottom: 10pt; line-height: 20pt; letter-spacing: 0.32pt; }
 author { font-size: 11pt; margin-bottom: 1pt; }
 affiliation { font-size: 9pt; font-style: normal; margin-top: 0; margin-bottom: 0; line-height: 11pt; }
 abstract, keywords { font-size: 9pt; line-height: 11pt; }
@@ -19,3 +19,9 @@ table { font-size: 7pt; line-height: 8pt; }
 @media (min-width: 540pt) {
   publication + section > h2 { break-before: column; }
 }
+
+h1 { typiset-appendix-position: after-references; font-variant-caps: small-caps; }
+author { typiset-author-columns: 3; typiset-author-min-width: 144pt; }
+abstract { typiset-label: "Abstract  "; }
+keywords { typiset-label: "Keywords  "; }
+h4, h5, h6 { typiset-run-in: auto; font-style: italic; }

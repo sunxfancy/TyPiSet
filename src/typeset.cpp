@@ -150,6 +150,16 @@ void paint_inline_line(Box& row, const Block& b, size_t source, std::string_view
     row.line = {};
 }
 
+// A specified baseline already reserves space for ordinary descenders.
+// Only add external clearance when the formula exceeds the text box.
+static void fit_inline_math(int& up, int& down, int size, int leading,
+                            const Formula& formula, double scale) {
+    const int ascent = int(std::ceil(scale * formula.ascent));
+    const int descent = int(std::ceil(scale * formula.descent));
+    up = std::max(up, ascent + (!leading || ascent > size));
+    down = std::max(down, descent + (!leading || descent > leading - size));
+}
+
 #include "unicode_wrap.hpp"
 
 thread_local bool body_mono = false;
@@ -492,8 +502,7 @@ std::vector<Box> wrap(
                     if (i + 1 < source_length) {
                         x += b.appearance.letterSpacing / 1000.;
                     }
-                    up = std::max(up, static_cast<int>(std::ceil(scale * f.ascent)) + 1);
-                    down = std::max(down, static_cast<int>(std::ceil(scale * f.descent)) + 1);
+                    fit_inline_math(up, down, size, b.appearance.lineHeight ? height : 0, f, scale);
                     ++i;
                 } else if (b.appearance.letterSpacing) {
                     auto current = at(offset + i);
@@ -2088,9 +2097,9 @@ static size_t author_row(const Document& doc,
     const auto& blocks = doc.blocks;
     const int gap = page.column_gap;
     // The byline grid is independent of the number of body columns.
-    const int venue = blocks.front().appearance.paper;
-    const int requested = venue == 5 ? 2 : venue == 1 ? 3 : venue == 3 ? 1 : page.profile.columns;
-    const int measure = (venue == 1 ? 16 : 18) * page.profile.size;
+    const auto byline = blocks[first].appearance.resolved(page.profile.target);
+    const int requested = engine::extra(byline, engine::authorColumns, page.profile.columns);
+    const int measure = engine::extra(byline, engine::authorMinWidth, 18 * page.profile.size);
     const int count = std::clamp((page.content_width + gap) / (measure + gap), 1, requested);
     size_t end = first;
     std::vector<size_t> starts;
@@ -3053,18 +3062,22 @@ static Layout compose_article(const Document& doc,
             top += style.marginTop;
             rows.front().gap = 0;
         }
-        const bool title_rules = title_start && title.paper == 5 && page.content_width >= 300;
+        const int above = engine::extra(title, engine::ruleAbove);
+        const int below = engine::extra(title, engine::ruleBelow);
+        const int before_gap = engine::extra(title, engine::ruleAboveGap);
+        const int after_gap = engine::extra(title, engine::ruleBelowGap);
         auto rule = [&](int y, int thickness) {
             Line bar{page.left(result.pages.size()), y, 1, "", Face::roman};
             bar.runs.push_back({0, 1, "0 0 " + std::to_string(page.content_width) + " " +
                                       std::to_string(thickness) + " re f"});
             result.pages.back().push_back(std::move(bar));
         };
-        if (title_rules && top >= 13) rule(top - 13, 4);
+        if (title_start && above && top >= above + before_gap)
+            rule(top - before_gap, above);
         place_front_matter(rows, page, result, top, after, footer);
-        if (title_rules && result.pages.size() == 1 && top + 17 < page.bottom) {
-            rule(top + 16, 1);
-            after = std::max(20, after);
+        if (title_start && below && result.pages.size() == 1 && top + after_gap + below <= page.bottom) {
+            rule(top + after_gap + below, below);
+            after = std::max(after_gap + below, after);
         }
     }
     if (!prepared)

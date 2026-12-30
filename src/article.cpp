@@ -4,6 +4,7 @@
 #include <set>
 #include <stdexcept>
 #include "compiler_internal.hpp"
+#include "hyphen.hpp"
 
 namespace typiset {
 static std::string alphabetic_section(int n) {
@@ -189,7 +190,8 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
     std::map<std::string, SectionRef> section_refs;
     std::array<std::string, 7> section_path;
     const bool roman_headings = bibliography_heading.sectionLabel == 1;
-    const int paper = blocks.front().appearance.paper;
+    const bool notes_by_author = engine::extra(blocks.front().appearance, engine::affiliationNotes);
+    const bool append_last = engine::extra(blocks.front().appearance, engine::appendixAfterReferences);
     bool body = false;
     std::vector<Block> result;
     const std::map<std::string, Role> tags = {{"@author", Role::author},
@@ -224,29 +226,22 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                 result.push_back(std::move(b));
                 continue;
             }
+            if (!body && tag == "@field-label" && !b.text.empty()) {
+                b.level = 2;
+                result.push_back(std::move(b));
+                continue;
+            }
+            const bool custom = tag == "@abstract-text" || tag == "@keywords-text";
+            if (custom)
+                tag.resize(tag.size() - 5);
             if (body || !tags.contains(tag) || b.text.empty()) {
                 throw std::runtime_error("unknown or misplaced front matter: " + tag);
             }
             b.role = tags.at(tag);
-            if (b.role == Role::abstract) {
-                const char* label = chinese ? "摘要："
-                                    : paper == 1 ? "Abstract  "
-                                    : paper == 2 ? "Abstract—"
-                                    : paper == 3 ? ""
-                                    : paper == 4 ? "ABSTRACT. "
-                                    : paper >= 5 && paper <= 9 ? ""
-                                                 : "Abstract.  ";
-                b.text = std::string(label) + b.text;
-            }
-            if (b.role == Role::keywords) {
-                const char* label = chinese ? "关键词："
-                                    : paper == 1 ? "Keywords  "
-                                    : paper == 2 ? "Index Terms—"
-                                    : paper == 8 ? "Index Terms—"
-                                    : paper == 3 || paper == 4 ? ""
-                                                 : "Keywords: ";
-                b.text = std::string(label) + b.text;
-            }
+            if (!custom && b.role == Role::abstract)
+                b.text.insert(0, chinese ? "摘要：" : "Abstract.  ");
+            if (!custom && b.role == Role::keywords)
+                b.text.insert(0, chinese ? "关键词：" : "Keywords: ");
         } else if (b.level != 1) {
             if (b.level >= 2) {
                 body = true;
@@ -271,21 +266,9 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                     section_refs.emplace(id, SectionRef{number, appendix});
                 }
                 if (!label.empty()) {
-                    const bool dotted = (paper == 4 || paper == 7 || paper == 8) &&
+                    const bool dotted = engine::extra(b.appearance, engine::numberPeriod) &&
                                         !appendix && !label.ends_with('.');
                     b.text = label + (dotted ? ". " : "   ") + b.text;
-                }
-                if ((paper == 2 || paper == 3) && b.level == 2 && !appendix) {
-                    bool anchor = false;
-                    for (char& c : b.text) {
-                        if (c == '\x07') {
-                            anchor = true;
-                        } else if (c == '\x08') {
-                            anchor = false;
-                        } else if (!anchor && c >= 'a' && c <= 'z') {
-                            c = static_cast<char>(c - 'a' + 'A');
-                        }
-                    }
                 }
             }
         }
@@ -359,20 +342,9 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         if (cursor) {
             b.text = resolved + b.text.substr(cursor);
         }
-        if (paper >= 5 && paper <= 9 && b.role == Role::abstract) {
-            Block heading{2, chinese ? "摘要" : paper == 8 ? "ABSTRACT" : "Abstract"};
-            heading.appearance.size = paper == 5 ? 12 : paper == 7 ? 9 : 10;
-            heading.appearance.face = int(Face::bold);
-            heading.appearance.alignment = paper == 7 ? 1 : 2;
-            // Apply the abstract's opening space before its heading.
-            heading.appearance.marginTop = std::max(0, b.appearance.marginTop);
-            b.appearance.marginTop = 0;
-            heading.appearance.marginBottom = paper == 5 ? 11 : paper == 9 ? 1 : 6;
-            result.push_back(std::move(heading));
-        }
         result.push_back(std::move(b));
     }
-    if (paper == 2) {
+    if (notes_by_author) {
         std::vector<Block> collapsed;
         collapsed.reserve(result.size());
         for (size_t i = 0; i < result.size();) {
@@ -428,9 +400,10 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         }
         result = std::move(collapsed);
     }
+    const auto reference_start = result.size();
     if (!order.empty()) {
         result.push_back({2, chinese ? "参考文献"
-                                     : (roman_headings || paper == 2 || paper == 3) ? "REFERENCES" : "References"});
+                                     : (roman_headings) ? "REFERENCES" : "References"});
         result.back().appearance = bibliography_heading;
     }
     for (auto& key : order) {
@@ -501,88 +474,18 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         resolved.append(block.text, cursor);
         block.text = std::move(resolved);
     }
-    if (paper == 1) {
-        auto refs_at = std::find_if(result.begin(), result.end(), [](const Block& b) {
-            return b.level == 2 && (b.text == "References" || b.text == "REFERENCES");
+    if (append_last && reference_start < result.size()) {
+        auto refs = result.begin() + static_cast<std::ptrdiff_t>(reference_start);
+        auto appendix = std::find_if(result.begin(), refs, [](const Block& block) {
+            return block.level == 2 && block.appearance.sectionLabel == 4;
         });
-        auto app_at = std::find_if(result.begin(), result.end(), [](const Block& b) {
-            return b.level == 2 && b.text.starts_with("Appendix ");
-        });
-        if (refs_at != result.end() && app_at != result.end() && app_at < refs_at) {
-            std::vector<Block> appendix(std::make_move_iterator(app_at),
-                                        std::make_move_iterator(refs_at));
-            result.erase(app_at, refs_at);
-            result.insert(result.end(),
-                          std::make_move_iterator(appendix.begin()),
-                          std::make_move_iterator(appendix.end()));
-        }
-        for (auto& block : result) {
-            if (block.role == Role::tableHead || block.role == Role::tableRow ||
-                (block.component.style == NodeStyle::heading &&
-                 block.component.command.find("table") != std::string::npos)) {
-                block.appearance.columnSpan = 2;
-            }
-        }
-        bool prompts = false;
-        for (auto& block : result) {
-            if (block.level == 2 && block.text.find("Prompts") != std::string::npos) {
-                prompts = true;
-            } else if (block.level == 2 && prompts &&
-                       block.text.find("Prompts") == std::string::npos &&
-                       !block.text.starts_with("Appendix ")) {
-                // Later appendix sections keep the prompt listing in one column
-                // until a new top-level appendix heading starts.
-            }
-            if (block.level == 2 && block.text.starts_with("Appendix ") &&
-                block.text.find("Prompts") == std::string::npos && prompts) {
-                prompts = block.text.find("Prompt") != std::string::npos;
-            }
-            if (prompts) {
-                block.appearance.columnSpan = 2;
-            }
-        }
-    }
-    if (paper == 2) {
-        for (auto& block : result) {
-            if (block.component.style == NodeStyle::code || block.level == 1) {
-                continue;
-            }
-            auto replace = [&](std::string_view from, std::string_view to) {
-                size_t at = 0;
-                while ((at = block.text.find(from, at)) != std::string::npos) {
-                    block.text.replace(at, from.size(), to);
-                    at += to.size();
-                }
-            };
-            replace("Figures ", "Figs. ");
-            replace("Figure ", "Fig. ");
-        }
-        bool supplement = false;
-        for (auto& block : result) {
-            if (block.level == 2 && block.appearance.sectionLabel == 4) {
-                supplement = true;
-            }
-            if (supplement && block.role != Role::reference && block.level != 2) {
-                block.appearance.columnSpan = 2;
-            }
-            if (supplement && block.level == 2 && block.text != "References" &&
-                !block.text.starts_with("REFERENCES")) {
-                block.appearance.columnSpan = 2;
-            }
-            if (block.level == 2 && (block.text == "References" || block.text == "REFERENCES")) {
-                supplement = false;
-            }
-        }
+        std::rotate(appendix, refs, result.end());
     }
     blocks = std::move(result);
 }
 
 void run_in_paper_headings(Document& doc) {
     if (doc.blocks.empty()) {
-        return;
-    }
-    const int paper = doc.blocks.front().appearance.paper;
-    if (paper < 1 || paper > 8) {
         return;
     }
     auto& blocks = doc.blocks;
@@ -592,24 +495,12 @@ void run_in_paper_headings(Document& doc) {
         const bool paragraph = next.level == 0 && next.role == Role::normal &&
                                next.component.command.empty() && next.image.rgb.empty() &&
                                next.component.style == NodeStyle::text;
-        if (heading.level < 4 || !paragraph || !heading.formulas.empty()) {
+        if (heading.level < 2 || !engine::extra(heading.appearance, engine::runIn) ||
+            !paragraph || !heading.formulas.empty()) {
             ++i;
             continue;
         }
         std::string title = heading.text;
-        if (paper == 2 || paper == 3) {
-            size_t at = 0;
-            while (at < title.size() &&
-                   ((title[at] >= '0' && title[at] <= '9') || title[at] == '.')) {
-                ++at;
-            }
-            while (at < title.size() && title[at] == ' ') {
-                ++at;
-            }
-            if (at > 0 && at < title.size()) {
-                title.erase(0, at);
-            }
-        }
         while (!title.empty() && title.back() == ' ') {
             title.pop_back();
         }
@@ -632,7 +523,7 @@ void run_in_paper_headings(Document& doc) {
         }
         next.appearance.spans.insert(next.appearance.spans.begin(),
                                      {0, static_cast<int>(title.size()),
-                                      static_cast<int>(Face::italic)});
+                                      heading.appearance.face ? heading.appearance.face : static_cast<int>(Face::italic)});
         next.text = prefix + next.text;
         next.appearance.firstIndent = 0;
         if (next.component.anchor.empty()) {

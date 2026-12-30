@@ -166,7 +166,6 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::borderWidth, &Appearance::borderWidth, 0, 16, 0},
     {CssDeclaration::borderColor, &Appearance::borderColor, 0, 0xffffff, -1},
     {CssDeclaration::wordSpacing, &Appearance::wordSpacing, 0, 20000, 0},
-    {CssDeclaration::paper, &Appearance::paper, 0, 9, 0},
 };
 
 struct ExtraSpec {
@@ -174,6 +173,7 @@ struct ExtraSpec {
 };
 
 constexpr ExtraSpec extra_specs[] = {
+    {53, 0, 9}, // Reserved legacy declaration. Keep old documents readable.
     {54, 0, 1000}, {55, 0, 40}, {56, 0, 500}, {57, 0, 1}, {58, 0, 2},
     {59, 0, 42}, {60, 0, 0xffffff}, {61, 0, 1}, {62, 0, 1}, {63, 0, 1},
     {64, 0, 144}, {65, 0, 100}, {66, 0, 1}, {67, 0, 100}, {68, 0, 2000},
@@ -181,6 +181,8 @@ constexpr ExtraSpec extra_specs[] = {
     {74, 0, 1}, {75, 0, 0xffffff}, {76, 0, 1}, {77, 0, 1}, {78, 0, 1},
     {79, 0, 1}, {80, 0, 2000}, {81, 0, 100}, {82, 0, 3}, {83, 1, 3},
     {84, 0, 3},
+    {85, 1, 12}, {86, 1, 512}, {87, 0, 16}, {88, 0, 16}, {89, 0, 256}, {90, 0, 256},
+    {91, 0, 1}, {92, 0, 1}, {93, 0, 1}, {94, 0, 1}, {95, 0, 1},
 };
 
 const ExtraSpec* extra_property(CssDeclaration d) {
@@ -441,7 +443,7 @@ static void validate_impl(const Document& d, bool detached) {
                            r.declaration.property != CssDeclaration::borderWidth &&
                            r.declaration.property != CssDeclaration::borderColor &&
                            r.declaration.property != CssDeclaration::wordSpacing &&
-                           (id < 54 || id > 84);
+                           (id < 53 || id > 95);
                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||

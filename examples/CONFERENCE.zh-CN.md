@@ -532,3 +532,28 @@ python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifIt
 ### 让说明文字紧跟浮动表格
 
 使用 `table#results { float: auto; break-after: avoid; }`，在空间允许时将表格和后面的说明放在一起。两者移至下一栏或下一页时，说明不会提前到表格之前填补空白。后文可以独立阅读时可省略 `break-after`。
+
+## 用通用属性组合论文版式
+
+在 SCSS 中直接声明版式。编译器不需要知道期刊或会议名称。下面的示例可保存为任意文件名，供 `--style` 加载。
+
+```scss
+@page print { size: 612pt 792pt; margin: 72pt; column-count: 1; font-size: 10pt; }
+h1 { font-size: 16pt; margin-top: 20pt; margin-bottom: 18pt;
+     typiset-rule-above: 2pt; typiset-rule-above-gap: 8pt;
+     typiset-rule-below: 1pt; typiset-rule-below-gap: 6pt; }
+author { typiset-author-columns: 3; typiset-author-min-width: 120pt; }
+abstract { typiset-label: "内容提要"; typiset-label-display: block; }
+abstract > field-label { font-size: 12pt; font-weight: bold; text-align: center;
+                         margin-top: 18pt; margin-bottom: 6pt; }
+keywords { typiset-label: "主题词："; }
+h2 { typiset-number-suffix: period; }
+h4 { typiset-run-in: auto; font-style: italic; }
+```
+
+- 作者区的栏数独立于正文。可指定 1 至 12 栏，当前宽度不足时按最小栏宽自动减少。若需合并署名并把单位移入脚注，在 `h1` 上设置 `typiset-affiliations: footnotes`。
+- `typiset-label` 支持双引号字符串、`auto` 和 `none`。标签默认同行，设为 `block` 后可通过 `field-label` 单独设置字形、对齐和间距。
+- `h1 { typiset-appendix-position: after-references; }` 将通过 `typiset-numbering: appendix` 标记的附录放到文献后。跨栏用 `column-span: all` 绑定到元素或章节 ID。
+- 标签内容、标签位置、编号后缀、署名合并、附录位置和行内标题影响文档结构，须在媒体查询之外声明。作者栏数与标题横线可按设备宽度覆盖。
+- 旧模板需把 `typiset-paper` 替换为对应示例中的独立声明。旧文件的编号保留用于解码，不再触发模板行为。要应用新版样式，请从源稿重新构建。
+- 新建可用 `typiset init` 初始化的模板时，在 `examples/starters/` 添加 Markdown，在 `examples/` 添加同名 SCSS，重新构建编译器即可。直接使用 `--style` 无需重新构建。

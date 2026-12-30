@@ -532,3 +532,25 @@ Build [chapters.md](chapters.md) with `--bib chapters.bib` and either conference
 ### Keep an explanation with a floating table
 
 Use `table#results { float: auto; break-after: avoid; }` to keep the following explanation with the table when space permits. If the pair moves to the next column or page, the explanation cannot move ahead of the table to fill the gap. Omit `break-after` when the following prose can be read independently.
+
+## Compose a print style
+
+Pass any SCSS file to `--style`. The layout engine does not consult a venue name.
+
+```scss
+@page print { size: 612pt 792pt; margin: 72pt; column-count: 1; font-size: 10pt; }
+h1 { font-size: 16pt; margin-top: 20pt; margin-bottom: 18pt;
+     typiset-rule-above: 2pt; typiset-rule-above-gap: 8pt;
+     typiset-rule-below: 1pt; typiset-rule-below-gap: 6pt; }
+author { typiset-author-columns: 3; typiset-author-min-width: 120pt; }
+abstract { typiset-label: "Overview"; typiset-label-display: block; }
+abstract > field-label { font-size: 12pt; font-weight: bold; text-align: center;
+                         margin-top: 18pt; margin-bottom: 6pt; }
+keywords { typiset-label: "Topics — "; }
+h2 { typiset-number-suffix: period; }
+h4 { typiset-run-in: auto; font-style: italic; }
+```
+
+Author grids support 1–12 columns and adapt to available width. Set `typiset-affiliations: footnotes` on the title to consolidate authors. Labels accept double-quoted text, `auto` or `none`. Use `typiset-appendix-position: after-references` on the title to move sections marked by `typiset-numbering: appendix` after the bibliography. Specify spans with selectors and `column-span`. Keep structural declarations outside media queries. Author columns and rule dimensions can respond to the target width.
+
+Replace the former `typiset-paper` declaration with the independent properties in the corresponding example. Older documents retain their legacy field for decoding only. Rebuild from source to apply the new style. To bundle an init template, pair `examples/starters/NAME.md` with `examples/NAME.scss` and rebuild.
