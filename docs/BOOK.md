@@ -25,9 +25,38 @@ typiset build examples/article.md article.typs --document-id article --revision 
 typiset merge library.typs converted.typs article.typs
 typiset merge combined.typs library.typs article.typs
 typiset search combined.typs "research"
+typiset shelves combined.typs
+typiset search combined.typs "research" --shelf 0 --shelf 1
 ~~~
 
+Run `shelves` to list local shelf numbers, child shelves and direct members. The last shelf is the root. Repeat `--shelf` to search the union of subtrees in publication order. Each revision appears once even when shelves overlap. Omitting the option searches the entire publication. Check shelf numbers again after merging.
+
 Search matches literal substrings within a block, folding ASCII case. Output columns are document ID, revision, node key, start and exclusive end in UTF-8 bytes. Every unique revision is searched once. Search covers block text, including captions, without OCR or formula source indexing. Merged libraries support search, further merging and [C++ object access](../include/typiset/publication.hpp). Page export and compiler-tree access use the original single book.
+
+New libraries support up to 16384 distinct revisions subject to the 8 MiB root and one million frame limits. Up to 256 revisions use `TYPSNAP2`. Larger outputs use `TYPSNAP5` and require an updated reader. Existing `TYPSNAP3` and `TYPSNAP4` libraries can still be read and merged. All three segmented formats store a list between the revision and shelf tables with one entry per 256 revisions in order. Each entry is the first physical frame ID plus one, or zero for no bitmap.
+
+`TYPSNAP3` uses one `INV6` frame per indexed shard. `TYPSNAP4` splits each indexed shard into 128 consecutive `IPG6` frames ordered by hash bucket. Each page starts with the four-byte tag and zero-based shard and page numbers (two little-endian u32 fields). Each group of eight revisions contributes 512 bytes in order, or 504 bytes on the last page. The `IPG7` pages in `TYPSNAP5` keep the header layout and page boundaries and store each bucket’s group bytes together. Only pages needed by queries passing shelf and trigram filters are loaded. Each expanded page occupies up to 16 KiB plus its 12-byte header and stays cached until the reader closes.
+
+New revisions with at least 4096 bytes of block text contribute to an inverted six-byte gram bitmap. In v17 and `TYPSNAP2`, an unreferenced frame immediately before the root directory denotes the optional `INV6` frame. Each group of eight revisions occupies 65528 bytes, one byte per hash bucket with earlier revisions in the low bits. Queries of at least six UTF-8 bytes load and cache applicable bitmap frames on demand. The reader intersects postings for consecutive six-byte windows in the first 64 bytes. Collisions produce extra candidates that require exact verification. Shorter queries use the trigram filter alone. Merging remaps bits and copies compressed objects without parsing bodies. Missing columns from older libraries or small revisions act as all ones.
+
+The standard search segment is `BLK1`. The tag precedes a positive varint block count. Revisions below 32 KiB of text or containing one block use direct text verification. Otherwise whole blocks accumulate into groups of at least 8 KiB except for the final group. Each group stores its exclusive block end and a 1024-byte trigram filter. Literal search or KMP verifies candidates within each original block, reading only the frames covering text and skipping separate attachments.
+
+Long Chinese revisions may use `HOT1`, which requires an updated reader. Revisions of at least 64 KiB with at least half their UTF-8 bytes in U+3400–4DBF or U+4E00–9FFF qualify. Rank single Han characters and overlapping within-block pairs separately by descending frequency and then descending code point sequence. Consider at most eight per category with at least 64 occurrences. Reserve at most 7% of source bytes for shared block lengths and postings. Singles may use up to three quarters of the remaining budget after overhead. Skip whole lists that do not fit. If none fit, keep `BLK1`.
+
+After the block count, `HOT1` stores the term count, length table byte size, block byte lengths and term entries. Each entry contains the first scalar plus one (1 for a single), the final scalar, the posting byte size and positive gaps between global UTF-8 start offsets from an initial -1. All integers use positive varints. Exact listed queries map directly to block offsets. Other queries verify the source using group filters of 512 bytes for trigrams and 256 bytes for six-byte windows, starting only at UTF-8 scalar boundaries. Each reader caches up to 16 expanded hot segments within 2 MiB.
+
+The reader still supports old `POS1` positions. Merging retains old segments. Rebuild from source for full savings. Duplicate revisions must agree on compressed source objects, manifest, keys and trigram filter. The first derived search segment wins.
+
+## Search benchmark
+
+Run a Release build from the source root. With no arguments the benchmark samples the English architecture document to generate 64 KiB per synthetic book and merges shelves of 16 into libraries of 16, 128 and 1024 books. The `--large` run uses 10000 books of 16 KiB each and measures the first shelf on a separate reader before searching the whole library. Alternatively pass a publication and query strings. On the same reader, first_ms captures the first run of each query including any lazy index load. first_bytes and first_expanded give logical read and expanded byte counts for that run. median_ms covers the next 11 runs. merge_ms includes reading and encoding but excludes writing the output file. Opening is timed separately and queries exclude terminal output. In this benchmark limit=0 visits every hit. The last run supplies frame counts and logical bytes read including node keys. The OS file cache may be warm.
+
+~~~sh
+cmake --build build --target typiset_search_bench
+build/typiset_search_bench
+build/typiset_search_bench --large
+build/typiset_search_bench combined.typs "research" "index"
+~~~
 
 ## Read matching passages
 
