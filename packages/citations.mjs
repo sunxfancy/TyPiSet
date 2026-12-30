@@ -56,7 +56,7 @@ function capitaliseName(name, enabled) {
 
 function citeAuthors(record, key, locale, extra, narrative) {
   const alias = extra.alias || extra.aliases?.get(key);
-  if (alias) return alias;
+  if (alias && !extra.skipAlias) return alias;
   const full = extra.full || extra.fullFirst && !extra.seen?.has(key);
   if (full && narrative && record.people?.length) {
     const names = record.people.map(({given, family, suffix}) =>
@@ -77,7 +77,8 @@ export function cite(records, style, key, narrative = false, locale = 'en', part
   const record = records.find(item => item.key === key);
   if (!record) throw Error('Undefined citation ' + key);
   const full = extra.full || extra.fullFirst && !extra.seen?.has(key);
-  const authors = citeAuthors(record, key, locale, extra, narrative);
+  const authorExtra = part === 'author' ? {...extra, skipAlias: true} : extra;
+  const authors = citeAuthors(record, key, locale, authorExtra, narrative);
   const shown = authors;
   const [open, close] = brackets(extra);
   if (part === 'author' || part === 'year') {

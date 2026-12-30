@@ -104,6 +104,15 @@ int main() try {
                          {bib});
     expect(contains(alias, "(LP, 1984)"), "citation alias");
 
+    auto authorOnly = compile("@article\n@cite-style author-year\n@cite-alias knuth1984 LP\n# Coverage\n"
+                              "Author-only [@knuth1984 author].",
+                              "",
+                              {},
+                              {},
+                              {bib});
+    expect(contains(authorOnly, "Author-only Knuth") && !contains(authorOnly, "Author-only LP"),
+           "author-only citation keeps the family name");
+
     auto compressed = compile("@article\n@cite-style numeric-compressed\n# Coverage\n"
                               "See [@hopper1952; @knuth1984; @knuth1997].",
                               "",
