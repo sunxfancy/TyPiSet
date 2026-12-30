@@ -472,3 +472,13 @@ In `@table`, `table { table-rule-gap: 4pt; }` adds 4 pt on each side of each `--
 ### Different widths in one panel row
 
 Use `panels > image#full { panel-weight: 2; }` to give the overview twice the space of each unstyled sibling. Weights are integers from 1 to 100 and default to 1. After reserving gutters, each row divides its available width by weight. The image's `width=80%` then applies inside that space. A single-column panel uses the whole slot. See [sampling windows](panel-grid.md) with [IEEE](ieee-weighted.scss) or [ACM](acm-weighted.scss). Use an updated reader for weighted panels.
+
+### Check native PDFs with embedded fonts
+
+Run the optional check below from the repository root with Python and PyMuPDF installed. It builds the IEEE and ACM papers and twelve examples in print and narrow formats. It checks embedded fonts, extractable page text, internal destinations and indexed rendering. Supply a font family covering the examples. The files are native PDF exports. Raster comparisons are used only for testing.
+
+```sh
+python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifItalic.ttf build/portable --reader build-reader/typiset
+```
+
+Omit `--reader` to use the compiler executable for export. On Visual Studio builds use the configuration directory and `typiset.exe`.

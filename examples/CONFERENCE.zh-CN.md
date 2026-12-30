@@ -472,3 +472,13 @@ JavaScript 解析器可调用 `readTableGroups(id)` 获取与数据列一一对�
 ### 同行子图使用不同宽度
 
 用 `panels > image#full { panel-weight: 2; }` 给总览图分配两倍于普通子图的空间。权重取 1 至 100 的整数，默认为 1。每行先扣除图间距，再按权重分配空间。图像的 `width=80%` 在分配后的位置内生效。单列时每张图独占一行。参见[采样窗口](panel-grid.md)与 [IEEE](ieee-weighted.scss)、[ACM](acm-weighted.scss) 样式。请使用新版阅读器打开带权重的子图。
+
+### 检查嵌入字体的原生 PDF
+
+安装 Python 和 PyMuPDF 后，可在仓库根目录运行以下可选检查。它会用 IEEE 和 ACM 两套模板生成论文与十二个示例的印刷版及窄屏版，检查嵌入字体、每页文本提取、内部跳转及分页索引渲染。请选择覆盖示例字符的字体。输出文件均为原生 PDF，像素比较仅用于测试。
+
+```sh
+python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifItalic.ttf build/portable --reader build-reader/typiset
+```
+
+省略 `--reader` 时使用编译器程序导出。使用 Visual Studio 构建时，请在路径中补上配置目录和 `typiset.exe` 文件名。
