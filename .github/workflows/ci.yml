@@ -2,6 +2,9 @@ name: Build and test
 on: [push, pull_request]
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 jobs:
   test:
     strategy:
@@ -16,7 +19,7 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install pymupdf==1.26.7 pikepdf pypdfium2
       - run: cmake -P tests/fonts.cmake
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTYPISET_TEST_FONT=test-fonts/NotoSerifSC.ttf -DTYPISET_SCRIPT_FONTS=test-fonts -DTYPISET_CFF_FONTS=test-fonts
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTYPISET_TEST_FONT="test-fonts/NotoSerifSC.ttf" -DTYPISET_SCRIPT_FONTS=test-fonts -DTYPISET_CFF_FONTS=test-fonts
       - run: cmake --build build --config Release --parallel 4
       - run: ctest --test-dir build -C Release --output-on-failure
       - run: cmake -P examples/render.cmake
