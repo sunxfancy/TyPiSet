@@ -908,7 +908,13 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     for (let t = 0; t < 8; t++) {
       const ang = t * Math.PI / 4;
       push(draw, ['grid', cx, cy, Math.round(cx + radius * Math.cos(ang)), Math.round(cy - radius * Math.sin(ang))]);
-      push(draw, ['text', Math.round(cx + (radius + 14) * Math.cos(ang)), Math.round(cy - (radius + 14) * Math.sin(ang)), 28, String(t * 45)]);
+      let tx = Math.round(cx + (radius + 18) * Math.cos(ang));
+      let ty = Math.round(cy - (radius + 18) * Math.sin(ang));
+      if (t === 6) {
+        tx = cx - 34;
+        ty = cy + radius + 16;
+      }
+      push(draw, ['text', tx, ty, 28, String(t * 45)]);
     }
     for (let k = 1; k <= 3; k++)
       push(draw, ['text', cx + Math.round(radius * k / 3), cy + 10, 24, String(k)]);
@@ -928,8 +934,16 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
         prev = pt;
       }
     }
-    if (labels.xlabel) push(draw, ['text', 200, 208, 160, labels.xlabel]);
-    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(width, height, fitCanvas(draw, width, height))];
+    if (labels.ylabel) push(draw, ['text', 14, cy, 52, labels.ylabel]);
+    if (labels.xlabel) push(draw, ['text', 200, 222, 80, labels.xlabel]);
+    const polarLegends = legendNames.length ? legendNames : [];
+    polarLegends.forEach((name, j) => {
+      dashLine(draw, 56 + j * 88, 8, 72 + j * 88, 8, lineStyle);
+      push(draw, ['text', 108 + j * 88, 12, 72, name]);
+    });
+    const polarHeight = labels.xlabel || polarLegends.length ? Math.max(height, 228) : height;
+    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
+            n.drawing(width, polarHeight, fitCanvas(draw, width, polarHeight))];
   }
 
   if (kind === 'smith') {

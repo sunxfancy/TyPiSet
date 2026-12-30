@@ -37,7 +37,11 @@ function logAxis(values, start, end) {
     high = Math.ceil(high);
   }
   const count = narrow ? 4 : Math.min(5, high - low);
-  const position = exponent => Math.round(start + (end - start) * (exponent - low) / (high - low));
+  const position = exponent => {
+    const span = high - low || 1;
+    const t = (exponent - low) / span;
+    return Math.round(start + (end - start) * (0.06 + 0.88 * t));
+  };
   const ticks = Array.from({length: count + 1}, (_, i) => {
     const exponent = low + (narrow ? i * (high - low) / count : Math.round(i * (high - low) / count));
     const label = !narrow && Math.abs(exponent) > 3 ? '1e' + exponent
@@ -419,13 +423,14 @@ function extendedChart(kind, input, n) {
       push(draw, ['grid', pos, 16, pos, 158]);
       push(draw, ['text', pos, 174, 48, label]);
     }
+    const logYAxis = meta.scale === 'log-y' || meta.scale === 'log-log';
     for (const [pos, label] of yAx.ticks) {
       push(draw, ['grid', 64, pos, 368, pos]);
-      push(draw, ['text', 29, pos, 54, label]);
+      push(draw, ['text', 36, pos, 48, label]);
     }
     push(draw, ['line', 64, 16, 64, 158], ['line', 64, 158, 368, 158]);
     if (meta.xlabel) push(draw, ['text', 216, height - 8, 80, meta.xlabel]);
-    if (meta.ylabel) push(draw, ['text', 18, 14, 70, meta.ylabel]);
+    if (meta.ylabel) push(draw, ['text', logYAxis ? 20 : 18, logYAxis ? 78 : 14, 56, meta.ylabel]);
     ys.forEach((v, i) => markAt(draw, xAx.project(xs[i]), yAx.project(v), meta.mark));
     if (meta.fit) {
       const xmin = Math.min(...xs), xmax = Math.max(...xs);
@@ -507,6 +512,22 @@ function extendedChart(kind, input, n) {
           if (!j) push(draw, ['text', mid, 158, Math.floor(pitch) - 3, labels[i]]);
         });
       });
+    }
+    if (meta.fit && (kind === 'line' || kind === 'smooth') && series[0]?.length >= 2) {
+      const row = series[0];
+      const xnums = labels.map((lab, i) => {
+        const v = Number(lab);
+        return Number.isFinite(v) ? v : i;
+      });
+      const npts = row.length;
+      const sx = xnums.reduce((s, x) => s + x, 0), sy = row.reduce((s, y) => s + y, 0);
+      const sxx = xnums.reduce((s, x) => s + x * x, 0), sxy = xnums.reduce((s, x, i) => s + x * row[i], 0);
+      const den = npts * sxx - sx * sx;
+      if (den) {
+        const slope = (npts * sxy - sx * sy) / den, intercept = (sy - slope * sx) / npts;
+        const y0 = slope * xnums[0] + intercept, y1 = slope * xnums.at(-1) + intercept;
+        dash(draw, x(0), y(y0), x(npts - 1), y(y1), 'dashed');
+      }
     }
   }
 
