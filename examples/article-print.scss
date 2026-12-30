@@ -30,3 +30,9 @@ theorem > heading, proposition > heading, definition > heading, corollary > head
     margin-top: 8pt;
     font-weight: bold;
 }
+
+// Keep consecutive rows within one display closer than separate displays.
+example > aligned + aligned { line-height: 15pt; }
+example > p { font-style: italic; }
+lemma { break-inside: avoid; }
+proof > p + aligned + p { margin-top: 10pt; }
