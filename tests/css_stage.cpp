@@ -287,6 +287,67 @@ TEST_CASE("css: habitual shorthands, aliases, relative units and paint survive T
     CHECK(encode(doc) == encode(decode(encode(doc))));
 }
 
+TEST_CASE("css: tables, listings and aligned rows carry box paint into layout") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{360, 640}, 24, 1, 12});
+    sheet.css = R"(
+        table { margin-left: 12pt; margin-right: 18pt; background-color: #eef5ff;
+                text-decoration: underline; }
+        code { letter-spacing: 2pt; background-color: #eef5ff; }
+        aligned { margin-left: 10pt; background-color: #eef5ff; text-decoration: underline; }
+    )";
+    const auto table = layout(compile("| Left | Right |\n| --- | --- |\n| alpha | beta |", "", sheet),
+                              {360, 640});
+    bool table_text = false, table_fill = false, table_rule = false;
+    int table_x = 1000;
+    for (const auto& line : table.pages.front()) {
+        if (line.text == "alpha" || (!line.runs.empty() && line.runs.front().content == "alpha")) {
+            table_text = true;
+            table_x = std::min(table_x, line.x);
+        }
+        if (line.color == 0xeef5ff) {
+            table_fill = true;
+        }
+        if (line.runs.size() == 1 && line.runs.front().scale == .01 && line.color != 0xeef5ff) {
+            table_rule = true;
+        }
+    }
+    CHECK(table_text);
+    CHECK(table_fill);
+    CHECK(table_rule);
+    CHECK(table_x >= 24 + 12);
+
+    const auto code =
+        layout(compile("@import listings\n\n:::code\nABCD\n:::", "", sheet), {360, 640});
+    bool tracked = false, code_fill = false;
+    for (const auto& line : code.pages.front()) {
+        if (line.face == Face::mono && line.runs.size() >= 4) {
+            tracked = line.runs[1].offset > line.size * 0.6 + 1;
+        }
+        if (line.color == 0xeef5ff) {
+            code_fill = true;
+        }
+    }
+    CHECK(tracked);
+    CHECK(code_fill);
+
+    const auto aligned = layout(
+        compile("@import align\n\n@align\n  a &= b\n", "", sheet), {360, 640});
+    bool aligned_fill = false, aligned_shift = false;
+    for (const auto& line : aligned.pages.front()) {
+        if (line.color == 0xeef5ff) {
+            aligned_fill = true;
+        }
+        if (!line.runs.empty() && line.runs.front().scale > 0 && line.x >= 24 + 10) {
+            aligned_shift = true;
+        }
+    }
+    CHECK(aligned_fill);
+    CHECK(aligned_shift);
+    CHECK(pdf(table).find("0.933333 0.960784 1.000000") != std::string::npos);
+}
+
 TEST_CASE("css: unsupported paint and relative values still fail closed") {
     using namespace typiset;
     for (const auto* css : {"p { border: none; }",
