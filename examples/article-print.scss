@@ -58,3 +58,14 @@ p.list-continuation + p.list-continuation { margin-top: 6pt; }
 p.list-continuation + ul > li:first-child,
 p.list-continuation + ol > li:first-child { margin-top: 8pt; }
 equation + p.list-continuation + equation { margin-top: 0; margin-bottom: 0; }
+
+// A subsection following prose needs clearance above its heading.
+p + subsection > h3 { margin-top: 15pt; }
+theorem > heading { font-weight: normal; margin-top: 6pt; }
+
+// Separate displays from their surrounding text, keeping proof rows compact.
+proof > aligned + aligned { line-height: 14pt; }
+align > aligned, proof > aligned.numbered-display { margin-top: 15pt; margin-bottom: 15pt; }
+align > aligned.numbered-display { margin-top: 3pt; margin-bottom: 0; }
+remark > aligned + p + equation { margin-top: 11pt; margin-bottom: 12pt; }
+equation + equation { margin-top: 10pt; margin-bottom: 10pt; }
