@@ -51,8 +51,7 @@ constexpr int widths[4][95] = {
 
 bool framed_listing_unicode(std::string_view text) {
     for (size_t pos = 0; pos < text.size();) {
-        const unsigned cp = next_utf8(text, pos);
-        if (cp > 127 && cp != 0xb7) {
+        if (next_utf8(text, pos) > 127) {
             return true;
         }
     }
@@ -602,7 +601,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
             if (framed_listing_unicode(b.text)) {
                 auto rows = unicode_wrap(
                     b, std::max(width - inset, int(b.text.size()) * size * 2), base, size,
-                    Face::roman, false, false, fonts);
+                    Face::mono, false, false, fonts);
                 for (auto& row : rows) {
                     row.line.x += inset;
                 }

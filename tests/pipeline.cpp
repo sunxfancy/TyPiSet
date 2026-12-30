@@ -763,6 +763,32 @@ loop halt start
     CHECK(styledMono);
 }
 
+TEST_CASE("framed listings with showspaces use shaped mono lines") {
+    auto d = compile(R"(@import listings
+@article
+# T
+:::code [language=python style=boxed frame=single showspaces=true emph=add]
+def add(a, b):
+    return a + b
+:::)");
+    const auto pages = layout(decode(encode(d)), {700, 900});
+    bool framed = false;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (line.text.size() >= 4 && line.text.front() == '|' && line.text.find("def") != std::string::npos) {
+                framed = true;
+                CHECK(line.runs.size() > 1);
+                for (const auto& run : line.runs) {
+                    if (run.content.find("add") != std::string::npos) {
+                        CHECK(run.face == int(Face::bold));
+                    }
+                }
+            }
+        }
+    }
+    CHECK(framed);
+}
+
 TEST_CASE("listing emph identifiers stay bold in framed listings") {
     auto d = compile(R"(@import listings
 @article

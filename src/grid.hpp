@@ -66,16 +66,21 @@ std::string meta_value(std::string_view payload, std::string_view key) {
 
 // The outer rules are heavier than the header and group separators.
 void brace(Box& box, int x, int top, int bottom) {
-    if (bottom - top < 4) {
+    const int span = bottom - top;
+    if (span < 4) {
         return;
     }
-    const int height = (bottom - top) * 100;
+    const int height = span * 100;
     const int mid = height / 2;
+    const int tip = std::max(60, height / 14);
+    const int arm = std::max(80, height / 5);
+    const int mid_lo = std::max(tip + 30, mid - arm);
+    const int mid_hi = std::min(height - tip - 30, mid + arm);
     // Path units are hundredths of a point, matching the table rules.
     Line line{x, bottom, 1, "", Face::roman};
-    auto path = "0 0 m 250 80 l 250 " + std::to_string(mid - 120) + " l 550 " +
-                std::to_string(mid) + " l 250 " + std::to_string(mid + 120) + " l 250 " +
-                std::to_string(height - 80) + " l 0 " + std::to_string(height) + " l 90 w S";
+    auto path = "0 0 m 250 " + std::to_string(tip) + " l 250 " + std::to_string(mid_lo) +
+                " l 550 " + std::to_string(mid) + " l 250 " + std::to_string(mid_hi) + " l 250 " +
+                std::to_string(height - tip) + " l 0 " + std::to_string(height) + " l 90 w S";
     line.runs.push_back({0, .01, path});
     box.children.push_back(std::move(line));
 }
@@ -732,8 +737,8 @@ Box group(std::vector<Row>& rows,
             if (!row.cells[c].span || row.cells[c].delim <= 0) {
                 continue;
             }
-            const int span = std::max(row.cells[c].span, size_t(row.cells[c].delim));
-            const size_t last_row = std::min(rows.size(), i + size_t(span));
+            const int extent = std::max(row.cells[c].delim, int(row.cells[c].span));
+            const size_t last_row = std::min(rows.size(), i + size_t(extent));
             brace(box, edges[c + 1] - 6, content_top(i), offsets[last_row]);
         }
     }
