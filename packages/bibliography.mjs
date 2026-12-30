@@ -286,7 +286,7 @@ export function readBib(source) {
     if (type === 'set') {
       fields.author ||= fields.editor || 'Set';
       authors ||= '{' + fields.author + '}';
-      fields.title ||= fields.entryset || key;
+      fields.title ||= 'Set';
       fields.year ||= 'n.d.';
     }
     if (type === 'online' || type === 'manual' || type === 'patent' || type === 'booklet')
@@ -309,6 +309,12 @@ export function readBib(source) {
     const record = {...fields, type, key, people, editorNames, editedBook,
                     familyNames:people.map(p=>p.family)};
     records.push(record);
+  }
+  const byKey = new Map(records.map(record => [record.key, record]));
+  for (const record of records) {
+    if (record.type !== 'set' || !record.entryset) continue;
+    record.members = record.entryset.split(/[\s,]+/).filter(Boolean)
+      .map(key => byKey.get(key)).filter(Boolean);
   }
   return records;
 }
@@ -426,7 +432,7 @@ export function formatBib(r, chinese = false, mode = 0, style = 0) {
     r.type === 'inproceedings' ? r.booktitle :
     r.type === 'techreport' || r.type === 'report' ? [r.institution, r.number || r.type].filter(Boolean).join(', ') :
     r.type === 'patent' ? [r.holder, r.number, r.address].filter(Boolean).join(', ') :
-    r.type === 'set' ? r.entryset :
+    r.type === 'set' ? '' :
     r.howpublished || r.publisher;
   const words = chinese
     ? {software:'软件', dataset:'数据集', version:'版本 ', accessed:'访问日期 ', separator:'，', stop:'。'}
@@ -466,9 +472,13 @@ export function formatBib(r, chinese = false, mode = 0, style = 0) {
   const related = r.related
     ? (chinese ? '相关文献 ' : 'Related ') + r.related + (r.relatedtype ? ' (' + r.relatedtype + ')' : '')
     : '';
+  const members = r.type === 'set' && r.members?.length
+    ? r.members.map(member => formatBib(member, chinese, mode, style)).join(' ')
+    : '';
   const set = r.entryset && r.type !== 'set' ? (chinese ? ' belongs to ' : 'In set ') + r.entryset : '';
   return [...head, sentence(r.note), sentence(r.addendum), sentence(r.annotation),
           extras.length ? sentence(extras.join(words.separator)) : '', sentence(related), sentence(set),
+          members,
           ...links, r.urldate && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
     .filter(Boolean).join(' ');
 }

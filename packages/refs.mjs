@@ -1,4 +1,4 @@
-import {abbreviateName, joinList, label, pageWord, pluralize, t} from './i18n.mjs';
+import {abbreviateName, catalogKey, joinList, label, pageWord, pluralize, t} from './i18n.mjs';
 
 // A group is an inline list of existing anchors, not a second counter system.
 
@@ -10,9 +10,15 @@ function compare(a, b) {
   return a.parts.length - b.parts.length;
 }
 
+function customName(name, names) {
+  if (!name || !names) return null;
+  return names.get(name) || names.get(name.toLowerCase()) || null;
+}
+
 function displayName(name, locale, {abbr = false, names} = {}) {
-  const custom = names?.get(name) || names?.get(name.toLowerCase());
-  let shown = custom?.name || label(locale, name);
+  const key = catalogKey(locale, name);
+  const custom = customName(name, names) || customName(key, names);
+  let shown = custom?.name || label(locale, key);
   if (abbr) shown = custom?.abbr || abbreviateName(shown);
   return shown;
 }
@@ -22,11 +28,14 @@ function formatGroup(group, render, locale, options = {}) {
   if (items.length === 1) {
     const raw = items[0].label;
     if (!name) return render(items[0].id, raw);
-    const custom = options.names?.get(name) || options.names?.get(name.toLowerCase());
-    return render(items[0].id, custom ? raw.replace(name, displayName(name, locale, options)) : raw);
+    const key = catalogKey(locale, name);
+    const custom = customName(name, options.names) || customName(key, options.names);
+    const shown = custom ? displayName(name, locale, options) : null;
+    return render(items[0].id, shown ? raw.replace(name, shown) : raw);
   }
-  const custom = options.names?.get(name) || options.names?.get(String(name).toLowerCase());
-  const shown = custom ? displayName(name, locale, options) : name;
+  const key = catalogKey(locale, name);
+  const custom = customName(name, options.names) || customName(key, options.names);
+  const shown = custom ? displayName(name, locale, options) : label(locale, key);
   items.sort(compare);
   const fragments = [];
   for (let i = 0; i < items.length;) {
@@ -97,7 +106,8 @@ export function expandInline(source, {labels, render, locale, literalTitles, tit
       if (!labels.has(id)) throw Error('unknown anchor ' + id);
       const labelText = labels.get(id);
       const match = parseLabel(labelText, literalTitles?.has(id));
-      const custom = match && (names?.get(match[1]) || names?.get(match[1].toLowerCase()));
+      const key = match && catalogKey(locale, match[1]);
+      const custom = match && (customName(match[1], names) || customName(key, names));
       const shown = custom
         ? displayName(match[1], locale, {names}) + ' ' + match[2]
         : labelText;
@@ -113,8 +123,9 @@ export function explicitRange(from, to, labels, render, locale, literalTitles, n
   if (!a || !b || a[1] !== b[1]) {
     return joinList(locale, [render(from, left), render(to, right)]);
   }
-  const custom = names?.get(a[1]) || names?.get(a[1].toLowerCase());
-  const shown = custom ? displayName(a[1], locale, {names}) : a[1];
+  const key = catalogKey(locale, a[1]);
+  const custom = customName(a[1], names) || customName(key, names);
+  const shown = custom ? displayName(a[1], locale, {names}) : label(locale, key);
   const plural = pluralize(locale, shown);
   return render(from, plural + ' ' + a[2]) + '-' + render(to, b[2]);
 }

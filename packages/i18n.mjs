@@ -86,6 +86,19 @@ export function label(locale, name) {
   return catalogs[resolveLocale(locale)][name] ?? name;
 }
 
+export function catalogKey(locale, name) {
+  const lang = resolveLocale(locale);
+  if (!name) return name;
+  if (Object.hasOwn(catalogs.en, name) || Object.hasOwn(catalogs[lang], name)) return name;
+  const trimmed = name.trim();
+  for (const table of [catalogs[lang], catalogs.en]) {
+    for (const [key, value] of Object.entries(table)) {
+      if (value === name || value.trim() === trimmed) return key;
+    }
+  }
+  return name;
+}
+
 export function heading(locale, reference, title) {
   if (!title) return reference;
   return resolveLocale(locale) === 'zh-CN' ? reference + '  ' + title : reference + '. ' + title;
