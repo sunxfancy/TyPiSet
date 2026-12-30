@@ -137,7 +137,7 @@ int main() {
         check_contains("@import chemistry\n@reaction N2 + O2 <--> 2 NO", "longleftrightarrow");
         check_contains("@theoremname proposition Claim\n@proposition\n  P.", "Claim");
         check_contains("@theoremname corollary Note\n@corollary\n  C.", "Note");
-        check_contains("@theoremname proof Argument\n@proof\n  Body.", "Argument");
+        check_contains("@theoremname proof Argument\n@proof\n  Body.", "Argument.");
         check_contains("@import align\nSee \\eqref{v}.\n@align Move\n  #v x &= 1", "eqref");
         check_contains("@import align\n@mathfont Font\n  mathbb R", "mathbb");
         check_contains("@import units\n@unit \\gram", "mathrm");

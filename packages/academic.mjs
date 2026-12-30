@@ -129,7 +129,10 @@ export default {
   definition:make('definition','Definition','definition'),
   example:make('example','Example','example'),
   remark:make('remark','Remark',false),
-  proof:{...make('proof','Proof',false), parse:(input,node)=>parse(input,node,true)},
+  proof: named('proof', {
+    label: 'Proof', counter: false, style: 'text', scope: 'section',
+    parse: (input, node) => parse(input, node, true)
+  }),
   theoremstar:star('theorem','Theorem','emphasis'),
   lemmastar:star('lemma','Lemma','emphasis'),
   corollarystar:star('corollary','Corollary','emphasis'),
