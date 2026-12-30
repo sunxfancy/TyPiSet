@@ -349,7 +349,7 @@ function parseExtended({title, body, reference, locale}, n) {
   const titleRows = titles || (origin === null ? ['day'] :
     unit === 'hour' ? ['day', 'hour'] : unit === 'month' ? ['year', 'month'] :
     unit === 'week' ? ['month', 'week'] : ['month', 'day']);
-  const noteBand = extras.some(item => item.kind === 'note') ? 14 : 0;
+  const noteBand = extras.some(item => item.kind === 'note') ? 22 : 0;
   const header = 18 + titleRows.length * 16 + noteBand;
   const rowH = 24;
   const rows = [];
@@ -422,7 +422,7 @@ function parseExtended({title, body, reference, locale}, n) {
     const t = resolveAt(extra.at);
     if (t < 0 || t > end) throw Error('Mark outside the schedule');
     if (extra.kind === 'vline') emit(d, ['line', x(t), header, x(t), bottom]);
-    else emit(d, ['text', x(t), header - 6, 70, extra.text]);
+    else emit(d, ['text', x(t), header - 16, 70, extra.text]);
   }
   for (const band of groups) {
     const members = tasks.slice(band.from, band.to);
@@ -451,8 +451,8 @@ function parseExtended({title, body, reference, locale}, n) {
     if (tip > join) emit(d, ['arrow', target, join, target, tip]);
     else emit(d, ['line', target, join, target, y(task.row) - 6]);
     if (task.link && task.link !== 'fs') {
-      const clear = task.milestone ? target : Math.max(target, x(task.end));
-      emit(d, ['text', Math.min(384, clear + 16), y(task.row) - 9, 22, task.link]);
+      const clear = task.milestone ? target + 8 : Math.max(target, x(task.end));
+      emit(d, ['text', Math.min(384, clear + 18), y(task.row), 22, task.link]);
     }
   }
   rows.forEach((line, idx) => {

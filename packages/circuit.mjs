@@ -469,8 +469,13 @@ function extendedParse({title,body,reference,form,locale}, n){
     const hub=()=>point(0,0);
     const ringStroke=()=>ring.forEach((p,i)=>line(hub()[0]+p[0], hub()[1]+p[1],
       hub()[0]+ring[(i+1)%ring.length][0], hub()[1]+ring[(i+1)%ring.length][1]));
-    line(a,b,...point(-16,0)); line(...point(16,0),c,e);
     const k=part.kind;
+    let leadL=16, leadR=16;
+    if(k==='C'||k==='cvar'){ leadL=3; leadR=3; }
+    else if(k==='cpol'){ leadL=3; leadR=11; }
+    else if(['D','zener','schottky','led','photoD','varicap','tvs'].includes(k)){ leadL=10; leadR=k==='varicap'?12:10; }
+    else if(k==='tunnel'){ leadL=13; leadR=10; }
+    line(a,b,...point(-leadL,0)); line(...point(leadR,0),c,e);
     if(k==='C'||k==='cvar'||k==='cpol'){
       stroke(-3,-12,-3,12);
       if(k==='cpol'){

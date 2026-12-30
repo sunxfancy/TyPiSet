@@ -417,7 +417,7 @@ function drawTiming(rows,d){
                        'Signals require the same 1-16 time slots'):
                        'Signals require the same 1-16 time units');
     length=span;
-    const pitch=marks.length||overlays.length?42:33;
+    const pitch=marks.length?52:overlays.length?42:33;
     const top=marks.length?56:28;
     const y=top+i*pitch, x=j=>Math.round(74+j*320/length);
     if(!i && grid) for(let j=0;j<=Math.ceil(length);j++){
@@ -515,15 +515,17 @@ function drawTiming(rows,d){
     const idx=signals.findIndex(s=>s.name===mk.name);
     if(idx<0) throw Error('Mark names an unknown signal');
     if(mk.slot<0 || mk.slot>=length) throw Error('Mark slot is out of range');
-    const pitch=42, top=56;
+    const pitch=52, top=56;
     const y=top+idx*pitch, x=Math.round(74+(mk.slot+0.5)*320/length);
-    d.push(['text',Math.min(372,x+24),y-16,48,mk.text]);
-    d.push(['line',x,y-11,x,y-2]);
+    const above=idx>0 ? top+(idx-1)*pitch+17 : 28;
+    const markY=Math.round((above + (overlays.some(item=>item.name===mk.name)?y-12:y) ) / 2);
+    d.push(['text',Math.min(372,x+28),markY,48,mk.text]);
+    d.push(['line',x,markY+8,x,y-13]);
   }
   for(const ov of overlays){
     const idx=signals.findIndex(s=>s.name===ov.name);
     if(idx<0) throw Error('Overlay names an unknown signal');
-    const pitch=42, top=40;
+    const pitch=marks.length?52:42, top=marks.length?56:28;
     const y=top+idx*pitch;
     let cursor=0;
     const bits=ov.bits;
@@ -537,7 +539,7 @@ function drawTiming(rows,d){
     }
   }
   if(d.length>512) throw Error('Drawing exceeds 512 items');
-  const pitch=marks.length||overlays.length?42:33;
+  const pitch=marks.length?52:overlays.length?42:33;
   const top=marks.length?56:28;
   return top-6+signals.length*pitch+10;
 }
