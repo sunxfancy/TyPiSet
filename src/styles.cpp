@@ -357,20 +357,29 @@ Stylesheet parse(std::string css) {
             textheight = std::stoi(values.at("lines")) * (font + font / 3);
         }
         int scale = 1000;
-        if (values.contains("scale")) {
-            scale = static_cast<int>(std::lround(std::stod(values.at("scale")) * 1000));
+        if (values.contains("scale") || values.contains("ratio")) {
+            scale = static_cast<int>(std::lround(
+                std::stod(values.contains("scale") ? values.at("scale") : values.at("ratio")) *
+                1000));
         }
-        if (values.contains("hscale")) {
-            textwidth = textwidth < 0 ? page_w * std::stod(values.at("hscale"))
-                                      : textwidth;
+        if (values.contains("hscale") && !values.contains("textwidth") && !values.contains("width")) {
+            textwidth = static_cast<int>(std::lround(page_w * std::stod(values.at("hscale"))));
+        }
+        if (values.contains("vscale") && textheight < 0) {
+            textheight = static_cast<int>(std::lround(page_h * std::stod(values.at("vscale"))));
         }
         const bool explicit_width = values.contains("textwidth") || values.contains("width");
         const bool explicit_sides = margins.edges[1] >= 0 && margins.edges[3] >= 0;
+        const bool explicit_vertical = margins.edges[0] >= 0 && margins.edges[2] >= 0;
+        bool scaled_width = false;
+        bool scaled_height = false;
         if (textwidth > 0 && scale != 1000) {
             textwidth = textwidth * scale / 1000;
+            scaled_width = true;
         }
         if (textheight > 0 && scale != 1000) {
             textheight = textheight * scale / 1000;
+            scaled_height = true;
         }
         if (textwidth < 0 && margins.edges[1] >= 0 && margins.edges[3] >= 0) {
             textwidth = page_w - margins.edges[1] - margins.edges[3];
@@ -378,11 +387,20 @@ Stylesheet parse(std::string css) {
         if (textheight < 0 && margins.edges[0] >= 0 && margins.edges[2] >= 0) {
             textheight = page_h - margins.edges[0] - margins.edges[2];
         }
+        if (!scaled_width && textwidth > 0 && scale != 1000) {
+            textwidth = textwidth * scale / 1000;
+            scaled_width = true;
+        }
+        if (!scaled_height && textheight > 0 && scale != 1000) {
+            textheight = textheight * scale / 1000;
+            scaled_height = true;
+        }
         const bool centering = flag("centering") || flag("hcentering") || !values.contains("asymmetric");
         const bool geometry_keys =
             values.contains("textwidth") || values.contains("textheight") ||
             values.contains("width") || values.contains("height") || values.contains("scale") ||
-            values.contains("hscale") || values.contains("vscale") || values.contains("lines") ||
+            values.contains("ratio") || values.contains("hscale") || values.contains("vscale") ||
+            values.contains("lines") ||
             values.contains("includemp") || values.contains("includeall") ||
             values.contains("includehead") || values.contains("includefoot") ||
             values.contains("includeheadfoot") || values.contains("centering") ||
@@ -447,6 +465,36 @@ Stylesheet parse(std::string css) {
         }
         if (geometry_keys && textheight > 0) {
             complete_pair(margins.edges[0], margins.edges[2], page_h, textheight, center_v);
+        }
+        // Explicit margins otherwise hide a ratio or an explicit centering key.
+        // A named left margin still wins when the recount only sets width and scale.
+        auto fit_explicit = [&](int& start, int& end, int paper, int body, bool center) {
+            if (body <= 0 || start < 0 || end < 0 || paper - start - end == body) {
+                return;
+            }
+            if (center) {
+                const int rest = std::max(0, paper - body);
+                start = rest / 2;
+                end = rest - start;
+            } else {
+                end = std::max(0, paper - start - body);
+            }
+        };
+        const bool ratio_key = values.contains("scale") || values.contains("ratio") ||
+                               values.contains("hscale") || values.contains("vscale");
+        if (explicit_sides && textwidth > 0 &&
+            (ratio_key || values.contains("centering") || values.contains("hcentering") ||
+             values.contains("asymmetric"))) {
+            const bool center = (values.contains("centering") || values.contains("hcentering")) &&
+                                (flag("centering") || flag("hcentering"));
+            fit_explicit(margins.edges[3], margins.edges[1], page_w, textwidth, center);
+        }
+        if (explicit_vertical && textheight > 0 &&
+            (ratio_key || values.contains("centering") || values.contains("vcentering") ||
+             values.contains("asymmetric"))) {
+            const bool center = (values.contains("centering") || values.contains("vcentering")) &&
+                                (flag("centering") || flag("vcentering"));
+            fit_explicit(margins.edges[0], margins.edges[2], page_h, textheight, center);
         }
         (void)centering;
         const int head = length_or("headheight", 12) + length_or("headsep", 8);

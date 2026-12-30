@@ -238,6 +238,8 @@ function parseAtom(v){
   if(Object.hasOwn(namedColors,v))return namedColors[v];
   if(/^#[\da-f]{3}$/.test(v))return parseInt(v.slice(1).replace(/./g,'$&$&'),16);
   if(/^#[\da-f]{6}$/.test(v))return parseInt(v.slice(1),16);
+  let html=/^html\(?#?([\da-f]{6})\)?$/.exec(v);
+  if(html)return parseInt(html[1],16);
   let m=/^rgb\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v);
   if(m){
     const nums=m.slice(1).map(Number);
