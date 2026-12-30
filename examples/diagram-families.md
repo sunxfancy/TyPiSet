@@ -706,3 +706,173 @@ Each figure places one catalogue family so the symbol can be checked on its own.
   Q11.b -- A
   Q11.c -- GND
   Q11.e -- VCC
+
+@circuit #source7 Photovoltaic module and double-zero sources
+  IN -- pvmodule PM1 -- MID -- ioosource OO2 -- OUT
+  OUT -- voosource OO1 -- GND
+
+@circuit #probe2 Voltage probe, power probe and current loop
+  IN -- qvprobe QV1 -- MID -- qpprobe QP2 -- OUT
+  OUT -- iloop IL1 -- GND
+
+@circuit #misc5 Open barrier, wiggly bulb and neon lamp
+  IN -- openbarrier OB1 -- MID -- wbulb WB1 -- OUT
+  OUT -- neonlampcc NL1 -- GND
+
+@circuit #diode6 GTO and PUT
+  IN -- gto GT1 -- MID -- put PU1 -- OUT
+
+@circuit #jump2 Open and closed solder jumpers
+  IN -- osjumper SJ1 -- MID -- csjumper SJ2 -- OUT
+
+@circuit #rf14 Optical fiber and bare antenna
+  IN -- fiber FB1 -- MID -- bareantenna BA1 -- OUT
+
+@circuit #block8 DSP, FFT and detector
+  IN -- dsp DS1 -- MID -- fft FF1 -- OUT
+  OUT -- detector DT1 -- GND
+
+@circuit #block9 Saturation, sigmoid and phase shifter
+  IN -- saturation ST1 -- MID -- sigmoid SG2 -- OUT
+  OUT -- phaseshifter PS1 -- GND
+
+@circuit #block10 DC converter, camera and TV set
+  IN -- sdcdc DC4 -- MID -- camera CM1 -- OUT
+  OUT -- tvset TV3 -- GND
+
+@circuit #misc6 AC and DC symbols and match
+  IN -- acsymbol AC1 -- MID -- dcsymbol DC3 -- OUT
+  OUT -- match MH1 -- GND
+
+@circuit #gate6 IEEE and and or gates
+  place ieeeand G14 at 120 90 l=G14
+  place ieeeor G15 at 270 90 l=G15
+  G14.a -- IN
+  G14.b -- A
+  G14.y -- MID
+  G15.a -- MID
+  G15.b -- B
+  G15.y -- OUT
+
+@circuit #tran11 Graphene FET, Schottky NPN and double-gate MOS
+  place ngfet Q12 at 90 110 l=Q12
+  place schottkynpn Q13 at 200 110 l=Q13
+  place dgmos Q14 at 310 110 l=Q14
+  Q12.g -- IN
+  Q12.d -- VCC
+  Q12.s -- GND
+  Q13.b -- A
+  Q13.c -- VCC
+  Q13.e -- GND
+  Q14.g -- B
+  Q14.g2 -- MID
+  Q14.d -- VCC
+  Q14.s -- GND
+
+@circuit #amp4 Plain and EN amplifiers
+  place plainamp U12 at 120 100 l=U12
+  place enamp U13 at 280 100 l=U13
+  U12.+ -- IN
+  U12.- -- GND
+  U12.out -- MID
+  U13.+ -- MID
+  U13.- -- GND
+  U13.out -- OUT
+
+@circuit #source8 Transformer and three-winding sources
+  IN -- oosourcetrans OT1 -- MID -- ooosource OT2 -- OUT
+  OUT -- oosourceatrans OT3 -- GND
+
+@circuit #sound3 Tailless microphone, IEC plug and socket
+  IN -- tlmic TM1 -- MID -- iecplug IP1 -- OUT
+  OUT -- iecsocket IS1 -- GND
+
+@circuit #block11 DC to AC, AC to AC and three-phase converters
+  IN -- sdcac CV2 -- MID -- sacac CV3 -- OUT
+  OUT -- tacdc CV4 -- GND
+
+@circuit #block12 Pi and T attenuators and bias-T
+  IN -- piattenuator AT1 -- MID -- tattenuator AT2 -- OUT
+  OUT -- biast BT1 -- GND
+
+@circuit #block13 Generators and sine table
+  IN -- bgenerator BG1 -- MID -- qgenerator QG1 -- OUT
+  OUT -- sinetable SL1 -- GND
+
+@circuit #block14 Register, comparison and variable phase shifter
+  IN -- register RG1 -- MID -- allornothing AN1 -- OUT
+  OUT -- vphaseshifter VP1 -- GND
+
+@circuit #block15 Clock generator, variable pi attenuator and VGA
+  IN -- cgenerator CG1 -- MID -- vpiattenuator AT3 -- OUT
+  OUT -- vamp VG1 -- GND
+
+@circuit #rf15 Generic splitter
+  place genericsplitter GS1 at 200 100 l=GS1
+  GS1.in -- IN
+  GS1.o1 -- OUT
+  GS1.o2 -- GND
+
+@circuit #tran12 IGFET, depletion IGFET and T-gate MOS
+  place nfet Q15 at 90 110 l=Q15
+  place pfet Q16 at 200 110 l=Q16
+  place tnmosd Q17 at 310 110 l=Q17
+  Q15.g -- IN
+  Q15.d -- VCC
+  Q15.s -- GND
+  Q16.g -- A
+  Q16.d -- GND
+  Q16.s -- VCC
+  Q17.g -- B
+  Q17.d -- VCC
+  Q17.s -- GND
+
+@circuit #tran13 Depletion P-IGFET and graphene P-FET
+  place nfetd Q18 at 110 110 l=Q18
+  place pfetd Q19 at 220 110 l=Q19
+  place pgfet Q20 at 320 110 l=Q20
+  Q18.g -- IN
+  Q18.d -- VCC
+  Q18.s -- GND
+  Q19.g -- A
+  Q19.d -- GND
+  Q19.s -- VCC
+  Q20.g -- B
+  Q20.d -- VCC
+  Q20.s -- GND
+
+@circuit #gate7 Circle inverter and IEEE NAND
+  place circleinv G16 at 110 90 l=G16
+  place ieeenand G17 at 270 90 l=G17
+  G16.in -- IN
+  G16.out -- MID
+  G17.a -- MID
+  G17.b -- A
+  G17.y -- OUT
+
+@circuit #gate8 IEEE NOR and XOR
+  place ieeenor G18 at 120 90 l=G18
+  place ieeexor G19 at 280 90 l=G19
+  G18.a -- IN
+  G18.b -- A
+  G18.y -- MID
+  G19.a -- MID
+  G19.b -- B
+  G19.y -- OUT
+
+@circuit #tube4 Multi-anode tube
+  place matube V2 at 200 120 l=V2
+  V2.a1 -- IN
+  V2.a2 -- A
+  V2.g -- B
+  V2.k -- GND
+
+@circuit #tube5 Photocathode
+  IN -- photocatode PC1 -- OUT
+
+@circuit #rf16 Bare receive and transmit antennas and clock wedge
+  IN -- barerxantenna RX2 -- MID -- baretxantenna TX2 -- OUT
+  OUT -- clockwedge CW1 -- GND
+
+@circuit #misc7 Square source alias and cogged cute switch
+  IN -- sqv VS3 -- MID -- cogsw CS2 -- OUT

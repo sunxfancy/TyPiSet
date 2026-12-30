@@ -107,6 +107,15 @@ CHECK(circuit("IN -- thyristor TH1 -- OUT\n  OUT -- EGND").blocks.at(1).text.fin
     CHECK(circuit("IN -- vco VC1 -- OUT\n  IN -- bulb BL1 -- GND").blocks.at(1).text.find("VC1") != std::string::npos);
     CHECK(circuit("place dipchip U10 at 120 90 l=U10\n  U10.p1 -- IN\n  U10.p3 -- OUT").blocks.at(1).text.find("U10") != std::string::npos);
     CHECK(circuit("place photopnp Q10 at 120 110 l=Q10\n  Q10.b -- IN\n  Q10.e -- VCC\n  Q10.c -- GND").blocks.at(1).text.find("Q10") != std::string::npos);
+    CHECK(circuit("IN -- pvmodule PM1 -- MID -- gto GT1 -- OUT\n  OUT -- fiber FB1 -- GND").blocks.at(1).text.find("PM1") != std::string::npos);
+    CHECK(circuit("IN -- dsp DS1 -- MID -- fft FF1 -- OUT\n  IN -- camera CM1 -- GND").blocks.at(1).text.find("DS1") != std::string::npos);
+    CHECK(circuit("place ieeeand G14 at 120 90 l=G14\n  G14.a -- IN\n  G14.y -- OUT").blocks.at(1).text.find("G14") != std::string::npos);
+    CHECK(circuit("place ngfet Q12 at 120 110 l=Q12\n  Q12.g -- IN\n  Q12.d -- VCC\n  Q12.s -- GND").blocks.at(1).text.find("Q12") != std::string::npos);
+    CHECK(circuit("IN -- oosourcetrans OT1 -- MID -- sdcac CV2 -- OUT\n  OUT -- register RG1 -- GND").blocks.at(1).text.find("OT1") != std::string::npos);
+    CHECK(circuit("IN -- piattenuator AT1 -- MID -- tlmic TM1 -- OUT\n  IN -- sqv VS3 -- GND").blocks.at(1).text.find("AT1") != std::string::npos);
+    CHECK(circuit("place nfet Q15 at 120 110 l=Q15\n  Q15.g -- IN\n  Q15.d -- VCC\n  Q15.s -- GND").blocks.at(1).text.find("Q15") != std::string::npos);
+    CHECK(circuit("place ieeenand G17 at 160 90 l=G17\n  G17.a -- IN\n  G17.y -- OUT").blocks.at(1).text.find("G17") != std::string::npos);
+    CHECK(circuit("place matube V2 at 140 110 l=V2\n  V2.a1 -- IN\n  V2.k -- GND").blocks.at(1).text.find("V2") != std::string::npos);
     CHECK(sequence("instance Cache\n  bias Cache 8\n  Client -> Cache: ping").blocks.at(1).text.find("Cache +8") != std::string::npos);
 }
 
