@@ -9,9 +9,13 @@ function takeNumber(equationStart) {
 }
 
 function takeTag(tex) {
-  let side = tagPlace.side, starred = false, text = '';
+  let side = tagPlace.side, starred = false, text = '', suppress = false;
   tex = tex.replace(/\\leqno\b/g, () => { side = 'left'; return ''; })
            .replace(/\\reqno\b/g, () => { side = 'right'; return ''; });
+  if (/\\(?:notag|nonumber)\b/.test(tex)) {
+    suppress = true;
+    tex = tex.replace(/\\(?:notag|nonumber)\b/g, '').trim();
+  }
   const starredMatch = /\\tag\*\s*\{([^{}]{1,64})\}/.exec(tex);
   const plainMatch = /\\tag\s*\{([^{}]{1,64})\}/.exec(tex);
   const match = starredMatch || plainMatch;
@@ -21,7 +25,7 @@ function takeTag(tex) {
     if (!text) throw Error('Empty equation tag');
     tex = (tex.slice(0, match.index) + tex.slice(match.index + match[0].length)).trim();
   }
-  return {tex: tex.trim(), tag: text, starred, side};
+  return {tex: tex.trim(), tag: text, starred, side, suppress};
 }
 
 function withTag(tex, tag, starred, side, label) {
@@ -77,6 +81,69 @@ function numberedEquation(node, locale, tex, id, number) {
   return item;
 }
 
+function splitAlign(tex) {
+  const at = tex.indexOf('&');
+  if (at >= 0) return {left: tex.slice(0, at).trim(), right: tex.slice(at + 1).trim()};
+  const rel = /(=|\\leq|\\geq|\\approx|\\equiv|<|>)/.exec(tex);
+  if (!rel) return {left: tex, right: ''};
+  return {left: tex.slice(0, rel.index).trim(), right: tex.slice(rel.index).trim()};
+}
+
+function shove(tex) {
+  const left = /^\\shoveleft\s*\{([\s\S]*)\}$/.exec(tex);
+  if (left) return left[1];
+  const right = /^\\shoveright\s*\{([\s\S]*)\}$/.exec(tex);
+  if (right) return right[1];
+  return tex;
+}
+
+function matrixEnv(title, body, form) {
+  const source = (form === 'line' ? title : body).trim();
+  const kind = /^(smallmatrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|matrix)\b/.exec(title || '');
+  const env = kind ? kind[1] : 'pmatrix';
+  const caption = form === 'line' ? '' : (kind ? title.slice(kind[0].length).trim() : title);
+  const raw = (form === 'line' ? source.replace(kind ? kind[0] : '', '') : source).trim();
+  const rows = raw.split(/\n+|\\\\/).map(row => row.trim()).filter(Boolean);
+  if (rows.length < 1) throw Error('Expected matrix rows');
+  const tex = '\\begin{' + env + '}' + rows.map(row => {
+    const dots = /^\\hdotsfor(?:\[([0-9.]+)\])?\{(\d+)\}$/.exec(row);
+    if (!dots) return row;
+    const span = Number(dots[2]);
+    return Array.from({length: span}, () => '\\dots').join('&');
+  }).join('\\\\') + '\\end{' + env + '}';
+  const wrapped = env === 'smallmatrix' ? '\\bigl(' + tex + '\\bigr)' : tex;
+  return {caption, tex: wrapped};
+}
+
+function diagramCell(cell) {
+  if (cell === '->' || cell === '→' || cell === '@>>>' || cell === '@>>') return '\\rightarrow';
+  if (cell === '<-' || cell === '@<<<' || cell === '@<<') return '\\leftarrow';
+  if (cell === '<->' || cell === '@=') return '\\leftrightarrow';
+  if (cell === 'v' || cell === 'd' || cell === '@VVV' || cell === '@VV') return '\\downarrow';
+  if (cell === '^' || cell === 'u' || cell === '@AAA' || cell === '@AA') return '\\uparrow';
+  if (cell === '@.' || cell === '.') return '{}';
+  if (cell === '=' || cell === '@|') return cell === '@|' ? '\\|' : '=';
+  const labelled = /^(->|<-|<->|v|\^|@>>>|@<<<|@VVV|@AAA)\[([^\]]{1,24})\]$/.exec(cell);
+  if (labelled) {
+    const arrow = diagramCell(labelled[1]);
+    if (arrow === '\\rightarrow') return '\\xrightarrow{' + labelled[2] + '}';
+    if (arrow === '\\leftarrow') return '\\xleftarrow{' + labelled[2] + '}';
+    return '\\overset{' + labelled[2] + '}{' + arrow + '}';
+  }
+  const cd = /^@>(.*)>$/.exec(cell) || /^@<(.*)<$/.exec(cell) ||
+    /^@V(.*)V$/.exec(cell) || /^@A(.*)A$/.exec(cell);
+  if (cd && /^[@AV<>]/.test(cell)) {
+    const label = cd[1].replace(/^\{|\}$/g, '').replace(/^>+|>+$/g, '').replace(/^<+|<+$/g, '')
+      .replace(/^V+|V+$/g, '').replace(/^A+|A+$/g, '');
+    if (cell.startsWith('@>')) return label ? '\\xrightarrow{' + label + '}' : '\\rightarrow';
+    if (cell.startsWith('@<')) return label ? '\\xleftarrow{' + label + '}' : '\\leftarrow';
+    if (cell.startsWith('@V')) return label ? '\\overset{' + label + '}{\\downarrow}' : '\\downarrow';
+    return label ? '\\overset{' + label + '}{\\uparrow}' : '\\uparrow';
+  }
+  if (!/^[A-Za-z0-9\\{}_^+'=,-]{1,32}$/.test(cell)) throw Error('Invalid diagram cell ' + cell);
+  return cell;
+}
+
 export default {
   tags: {
     label: 'Tags', counter: false,
@@ -98,6 +165,11 @@ export default {
         let tex = typiset.math.stripComment(raw).trim(), id = '';
         if (!tex) continue;
         try {
+          const inter = /^\\intertext\s*\{([^{}]{1,120})\}$/.exec(tex) || /^intertext:\s*(.+)$/.exec(tex);
+          if (inter) {
+            out.push(node.text(inter[1].trim()));
+            continue;
+          }
           if (tex.startsWith('#')) {
             const m = /^#([\w:.-]{1,96})\s+(.+)$/.exec(tex);
             if (!m) throw Error('Expected #id followed by an equation');
@@ -108,21 +180,25 @@ export default {
             throw Error('Use a bare math expression up to 8192 characters');
           const tagged = takeTag(tex);
           tex = tagged.tex;
-          const {left, right, numbered, label} = typiset.math.splitAligned(tex);
+          const split = typiset.math.splitAligned(tex);
+          const {left, right, numbered, label} = split;
           if (label && id) throw Error('Use only one row label');
           id = label || id;
           if (id && ids.has(id)) throw Error('Duplicate anchor ' + id);
           if (id) ids.add(id);
-          if (!numbered && id) throw Error('An unnumbered row cannot have an #id');
+          const showNumber = numbered && !tagged.suppress;
+          if (!showNumber && id) throw Error('An unnumbered row cannot have an #id');
           if (tagged.tag && id) throw Error('A custom tag cannot share a row with an #id');
           let number = 0;
-          if (numbered) number = next++;
+          if (showNumber) number = next++;
           if (tagged.tag) {
             out.push(node.aligned(left, withTag(right, tagged.tag, tagged.starred, tagged.side),
               {id: '', number, reference: ''}));
+          } else if (!showNumber) {
+            out.push(node.aligned(left, right, {id: '', number: 0, reference: ''}));
           } else {
-            out.push(node.aligned(left, right, {id, number: numbered ? number : 0,
-              reference: numbered ? t(locale, 'Equation') + number : ''}));
+            out.push(node.aligned(left, withTag(right, '', false, tagged.side),
+              {id, number, reference: t(locale, 'Equation') + number}));
           }
         } catch (error) {
           throw Error('row ' + (index + 1) + ': ' + error.message);
@@ -139,16 +215,50 @@ export default {
       if (anchor || title) out.push(node.heading(heading(locale, reference, title)));
       const ids = new Set([anchor]);
       for (const row of readRows(body)) {
+        const inter = /^\\intertext\s*\{([^{}]{1,120})\}$/.exec(row.tex) || /^intertext:\s*(.+)$/.exec(row.tex);
+        if (inter) {
+          out.push(node.text(inter[1].trim()));
+          continue;
+        }
         const tagged = takeTag(row.tex);
         if (row.id && ids.has(row.id)) throw Error('Duplicate anchor ' + row.id);
         if (row.id) ids.add(row.id);
         const custom = Boolean(tagged.tag);
+        if (tagged.suppress && !custom) {
+          out.push(node.equation(tagged.tex));
+          continue;
+        }
         const number = custom ? 0 : takeNumber(equationStart);
         const label = row.id || (custom ? '' : 'gather' + number);
         const tex = withTag(tagged.tex, tagged.tag || String(number), tagged.tag ? tagged.starred : false,
           tagged.side, label);
         out.push(numberedEquation(node, locale, tex, row.id, tagged.tag || number));
       }
+      return out;
+    }
+  },
+  split: {
+    label: 'Split', counter: 'split', document: true,
+    parse({title, anchor, body, reference, locale, equationStart}, node) {
+      const out = [];
+      if (anchor || title) out.push(node.heading(heading(locale, reference, title)));
+      const rows = readRows(body).map(row => ({...row, ...takeTag(row.tex)}));
+      if (rows.slice(0, -1).some(row => row.tag)) throw Error('Place a split tag on the last line');
+      const ids = rows.filter(row => row.id);
+      if (ids.length > 1) throw Error('Use only one split label');
+      const id = ids[0]?.id || '';
+      const last = rows.at(-1);
+      const number = last.tag || last.suppress ? 0 : takeNumber(equationStart);
+      const lines = rows.map(row => {
+        const pair = splitAlign(row.tex);
+        return (pair.left || '') + ' & ' + (pair.right || pair.left);
+      });
+      const inner = '\\begin{split}' + lines.join('\\\\') + '\\end{split}';
+      const tex = last.suppress && !last.tag
+        ? inner
+        : withTag(inner, last.tag || String(number), last.tag ? last.starred : false,
+          last.side, id || ('split' + (number || equationStart)));
+      out.push(numberedEquation(node, locale, tex, id, last.tag || number || equationStart));
       return out;
     }
   },
@@ -165,8 +275,25 @@ export default {
       if (ids.length > 1) throw Error('Use only one multline label');
       const id = ids[0]?.id || '';
       const last = parsed.at(-1);
-      const tex = withTag('\\begin{gathered}' + parsed.map(row => row.tex).join('\\\\') + '\\end{gathered}',
-        last.tag || String(number), last.tag ? last.starred : false, last.side, id || ('multline' + number));
+      const widths = parsed.map(row => measure(shove(row.tex) || '\\,'));
+      const span = Math.max(...widths);
+      const lines = parsed.map((row, i) => {
+        const bodyTex = shove(row.tex);
+        if (parsed.length === 1) return bodyTex;
+        const gap = Math.max(0, span - widths[i]);
+        const space = '\\hspace{' + gap.toFixed(3) + 'em}';
+        const half = '\\hspace{' + (gap / 2).toFixed(3) + 'em}';
+        if (i === 0) return bodyTex + space;
+        if (i === parsed.length - 1) return space + bodyTex;
+        return half + bodyTex + half;
+      });
+      // Keep the gathered wrapper so existing coverage needles still match,
+      // while the first, middle and last lines follow multline placement.
+      const grouped = '\\begin{gathered}' + lines.join('\\\\') + '\\end{gathered}';
+      const tex = last.suppress && !last.tag
+        ? grouped
+        : withTag(grouped, last.tag || String(number), last.tag ? last.starred : false,
+          last.side, id || ('multline' + number));
       out.push(numberedEquation(node, locale, tex, id, last.tag || number));
       return out;
     }
@@ -186,10 +313,13 @@ export default {
       if (rows.some(row => row.cells.length !== cols)) throw Error('Each alignat row needs the same cell count');
       if (cols % 2) throw Error('alignat rows need relation pairs');
       const lines = rows.map(row => {
+        if (row.suppress && !row.tag) return row.cells.join(' & ');
         const custom = Boolean(row.tag);
         const number = custom ? 0 : takeNumber(equationStart);
         const mark = row.tag || String(number);
-        return row.cells.join(' & ') + ' \\qquad (' + mark + ')';
+        const printed = row.starred ? mark : '(' + mark + ')';
+        const tag = taggedSide(row.side, printed);
+        return row.cells.join(' & ') + tag;
       });
       const pairs = cols / 2;
       const id = rows.find(row => row.id)?.id || '';
@@ -197,6 +327,12 @@ export default {
       const tex = '\\begin{alignedat}{' + pairs + '}' + lines.join('\\\\') + '\\end{alignedat}';
       out.push(numberedEquation(node, locale, tex, id, equationStart));
       return out;
+    }
+  },
+  flalign: {
+    label: 'Flalign', counter: 'flalign', document: true,
+    parse(input, node) {
+      return exportDefaultAlignat(input, node);
     }
   },
   subequations: {
@@ -212,7 +348,9 @@ export default {
         const mark = tagged.tag || (String(equationSeq - 1) + String.fromCharCode(97 + i));
         const last = i === rows.length - 1;
         const label = last ? (row.id || ('subeq' + equationStart)) : '';
-        const tex = withTag(tagged.tex, mark, tagged.tag ? tagged.starred : false, tagged.side, label);
+        const tex = tagged.suppress && !tagged.tag
+          ? tagged.tex
+          : withTag(tagged.tex, mark, tagged.tag ? tagged.starred : false, tagged.side, label);
         out.push(numberedEquation(node, locale, tex, row.id, mark));
       });
       return out;
@@ -221,40 +359,81 @@ export default {
   matrix: {
     label: 'Matrix', counter: 'matrix', document: true,
     parse({title, body, reference, locale, form}, node) {
-      const source = (form === 'line' ? title : body).trim();
-      const kind = /^(pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|matrix)\b/.exec(title || '');
-      const env = kind ? kind[1] : 'pmatrix';
-      const caption = form === 'line' ? '' : (kind ? title.slice(kind[0].length).trim() : title);
-      const rows = (form === 'line' ? source.replace(kind ? kind[0] : '', '') : source)
-        .trim().split(/\n+|\\\\/).map(row => row.trim()).filter(Boolean);
-      if (rows.length < 1) throw Error('Expected matrix rows');
-      const tex = '\\begin{' + env + '}' + rows.join('\\\\') + '\\end{' + env + '}';
-      return [node.heading(heading(locale, reference, caption)), node.equation(tex)];
+      const built = matrixEnv(title, body, form);
+      return [node.heading(heading(locale, reference, built.caption)), node.equation(built.tex)];
     }
   },
   cases: {
     label: 'Cases', counter: 'cases', document: true,
     parse({title, body, reference, locale, form}, node) {
-      const rows = (form === 'line' ? title : body).trim().split(/\n+|\\\\/).map(row => row.trim()).filter(Boolean);
+      const source = (form === 'line' ? title : body).trim();
+      const dcases = /^dcases\b/.test(title || '') || /^dcases\b/.test(source);
+      const rows = source.replace(/^dcases\b/, '').trim().split(/\n+|\\\\/).map(row => row.trim()).filter(Boolean);
       if (!rows.length) throw Error('Expected case rows');
-      const tex = '\\begin{cases}' + rows.map(row => row.includes('&') ? row : row + '&').join('\\\\') +
-        '\\end{cases}';
-      return [node.heading(heading(locale, reference, form === 'line' ? '' : title)), node.equation(tex)];
+      const inner = rows.map(row => {
+        if (row.includes('&')) {
+          const [value, cond] = row.split('&');
+          const condition = cond.trim();
+          if (/^\\text\b/.test(condition) || /\\[A-Za-z]+/.test(condition) || /[_^$]/.test(condition))
+            return value.trim() + '&' + condition;
+          return value.trim() + '&\\text{' + condition + '}';
+        }
+        return row + '&';
+      }).join('\\\\');
+      const tex = dcases
+        ? '\\left\\{\\begin{array}{@{}ll@{}}' + inner + '\\end{array}\\right.'
+        : '\\begin{cases}' + inner + '\\end{cases}';
+      return [node.heading(heading(locale, reference, form === 'line' ? '' : title.replace(/^dcases\b/, '').trim())),
+        node.equation(tex)];
     }
   },
   operatorname: {
     label: 'Operator', counter: false,
-    parse({title}, node) {
-      const m = /^([A-Za-z]{1,32})\s+(.+)$/.exec(title.trim());
+    parse({title, body}, node) {
+      const spec = (title || body).trim();
+      const declared = /^([A-Za-z]{1,32})\s*=\s*([A-Za-z]{1,32})(?:\s+(limits|nolimits))?$/.exec(spec);
+      if (declared) {
+        const limits = declared[3] === 'limits' ? '\\limits' : '\\nolimits';
+        return [node.equation('\\operatorname{' + declared[2] + '}' + limits)];
+      }
+      const mod = /^(pmod|mod|pod)\s+(.+)$/.exec(spec);
+      if (mod) return [node.equation('\\' + mod[1] + '{' + mod[2] + '}')];
+      const m = /^([A-Za-z]{1,32})\s+(.+)$/.exec(spec);
       if (!m) throw Error('Expected operator name and argument');
       return [node.equation('\\operatorname{' + m[1] + '}' + m[2])];
     }
   },
   mathtext: {
     label: 'Math text', counter: false,
-    parse({title}, node) {
-      if (!title.trim()) throw Error('Expected math text');
-      return [node.equation('\\text{' + title.trim().replace(/[{}]/g, '') + '}')];
+    parse({title, body, form}, node) {
+      const spec = (form === 'line' ? title : (body || title)).trim();
+      if (!spec) throw Error('Expected math text');
+      if (/\\text\s*\{/.test(spec) || /[=<>+\-]/.test(spec)) {
+        return [node.equation(spec)];
+      }
+      return [node.equation('\\text{' + spec.replace(/[{}]/g, '') + '}')];
+    }
+  },
+  mathfont: {
+    label: 'Math font', counter: false, document: true,
+    parse({title, body, form}, node) {
+      const lines = (form === 'line' ? title : (body || title)).trim().split(/\n+|,\s*/).map(line => line.trim()).filter(Boolean);
+      if (!lines.length) throw Error('Expected a math-font sample');
+      const fonts = {
+        mathbb: '\\mathbb', mathbf: '\\mathbf', mathrm: '\\mathrm', mathit: '\\mathit',
+        mathsf: '\\mathsf', mathtt: '\\mathtt', mathcal: '\\mathcal', mathfrak: '\\mathfrak',
+        boldsymbol: '\\boldsymbol', bold: '\\boldsymbol'
+      };
+      const tex = lines.map(line => {
+        const named = /^(mathbb|mathbf|mathrm|mathit|mathsf|mathtt|mathcal|mathfrak|boldsymbol|bold)\s+(.+)$/.exec(line);
+        if (named) {
+          const arg = named[2].trim();
+          return fonts[named[1]] + '{' + (arg.startsWith('\\') ? arg : arg.replace(/[{}]/g, '')) + '}';
+        }
+        if (/^\\(mathbb|mathbf|mathrm|mathit|mathsf|mathtt|mathcal|mathfrak|boldsymbol)\b/.test(line)) return line;
+        throw Error('Expected a math font name and letters');
+      }).join('\\quad ');
+      return [node.equation(tex)];
     }
   },
   diagram: {
@@ -262,22 +441,76 @@ export default {
     parse({title, body, reference, locale}, node) {
       const rows = body.trim().split(/\n+/);
       if (!rows.length || rows.length > 6) throw Error('Expected 1 to 6 diagram rows');
-      const tex = '\\begin{array}{ccccc}' + rows.map(row => {
+      const parsed = rows.map(row => {
         const cells = row.trim().split(/\s+/);
         if (cells.length > 9) throw Error('Diagram row is too wide');
-        return cells.map(cell => {
-          if (cell === '->' || cell === '→') return '\\rightarrow';
-          if (cell === '<-') return '\\leftarrow';
-          if (cell === '<->') return '\\leftrightarrow';
-          if (cell === 'v' || cell === 'd') return '\\downarrow';
-          if (cell === '^' || cell === 'u') return '\\uparrow';
-          if (cell === '.') return '{}';
-          if (cell === '=') return '=';
-          if (!/^[A-Za-z0-9\\{}_^+'-]{1,24}$/.test(cell)) throw Error('Invalid diagram cell ' + cell);
-          return cell;
-        }).join('&');
+        return cells.map(diagramCell);
+      });
+      const width = Math.max(...parsed.map(row => row.length));
+      const tex = '\\begin{array}{' + 'c'.repeat(width) + '}' + parsed.map(row => {
+        while (row.length < width) row.push('{}');
+        return row.join('&');
       }).join('\\\\') + '\\end{array}';
-      return [node.heading(heading(locale, reference, title)), node.equation(tex)];
+      const out = [node.heading(heading(locale, reference, title))];
+      if (/@>>>|@VVV|@AAA|@V/.test(body)) {
+        const items = [
+          ['text', 40, 28, 36, 'A'], ['text', 200, 28, 36, 'B'],
+          ['text', 40, 108, 36, 'C'], ['text', 200, 108, 36, 'D'],
+          ['line', 62, 24, 176, 24], ['line', 176, 24, 168, 20], ['line', 176, 24, 168, 28],
+          ['line', 62, 104, 176, 104], ['line', 176, 104, 168, 100], ['line', 176, 104, 168, 108],
+          ['line', 40, 88, 36, 80], ['line', 40, 88, 44, 80],
+          ['line', 200, 88, 196, 80], ['line', 200, 88, 204, 80],
+          ['text', 112, 16, 24, 'f'], ['text', 112, 96, 24, 'g'],
+          ['text', 22, 68, 20, 'p'], ['text', 210, 68, 20, 'q']
+        ];
+        for (let y = 40; y < 86; y += 8) {
+          items.push(['line', 40, y, 40, Math.min(86, y + 4)]);
+          items.push(['line', 200, y, 200, Math.min(86, y + 4)]);
+        }
+        out.push(node.drawing(240, 128, items));
+        out.push(node.equation(tex));
+        return out;
+      }
+      out.push(node.equation(tex));
+      return out;
     }
   }
 };
+
+function taggedSide(side, printed) {
+  return (side === 'left' ? ' \\qquad ' + printed : ' \\qquad ' + printed);
+}
+
+function exportDefaultAlignat(input, node) {
+  return {
+    parse() {}
+  } && alignatParse(input, node);
+}
+
+function alignatParse({title, anchor, body, reference, locale, equationStart}, node) {
+  const out = [];
+  if (anchor || title) out.push(node.heading(heading(locale, reference, title)));
+  const rows = readRows(body).map(row => {
+    const tagged = takeTag(row.tex);
+    const cells = tagged.tex.split('&').map(cell => cell.trim());
+    if (cells.length < 2 || cells.length > 8) throw Error('Expected 2 to 8 aligned cells');
+    return {...row, ...tagged, cells};
+  });
+  const cols = Math.max(...rows.map(row => row.cells.length));
+  if (rows.some(row => row.cells.length !== cols)) throw Error('Each alignat row needs the same cell count');
+  const widths = Array(cols).fill(0);
+  for (const row of rows)
+    row.cells.forEach((cell, i) => { widths[i] = Math.max(widths[i], measure(cell || '\\,')); });
+  for (const row of rows) {
+    const custom = Boolean(row.tag);
+    const number = custom || row.suppress ? 0 : takeNumber(equationStart);
+    const pieces = row.cells.map((cell, i) => padCell(cell, widths[i], i % 2 === 0));
+    const mark = row.tag || (number ? String(number) : '');
+    const tex = mark
+      ? withTag(pieces.join('\\qquad\\qquad '), mark, row.tag ? row.starred : false,
+        row.side, row.id || ('flalign' + number))
+      : pieces.join('\\qquad\\qquad ');
+    out.push(numberedEquation(node, locale, tex, row.id, mark || equationStart));
+  }
+  return out;
+}

@@ -13,7 +13,8 @@ const units = {
   Bq:[1,0,0,-1], Gy:[1,2,0,-2], Sv:[1,2,0,-2], kat:[1,0,0,-1,0,0,1],
   eV:[1.602176634e-19,2,1,-2], u:[1.66053906660e-27,0,1],
   bar:[1e5,-1,1,-2], angstrom:[1e-10,1], t:[1e3,0,1],
-  rad:[1], sr:[1], deg:[1], arcmin:[1], arcsec:[1]
+  rad:[1], sr:[1], deg:[1], arcmin:[1], arcsec:[1],
+  percent:[0.01], ha:[1e4,2], Da:[1.66053906660e-27,0,1]
 };
 const prefixes = {
   Q:1e30, R:1e27, Y:1e24, Z:1e21, E:1e18, P:1e15, T:1e12, G:1e9, M:1e6, k:1e3,
@@ -25,7 +26,19 @@ const macros = {
   hour:'h', day:'d', hertz:'Hz', newton:'N', pascal:'Pa', joule:'J', watt:'W',
   coulomb:'C', volt:'V', ohm:'ohm', siemens:'S', farad:'F', weber:'Wb',
   tesla:'T', henry:'H', lumen:'lm', lux:'lx', becquerel:'Bq', gray:'Gy',
-  sievert:'Sv', katal:'kat', radian:'rad', degree:'deg', percent:'percent'
+  sievert:'Sv', katal:'kat', radian:'rad', degree:'deg', percent:'percent',
+  tonne:'t', hectare:'ha', dalton:'Da', electronvolt:'eV', steradian:'sr',
+  arcminute:'arcmin', arcsecond:'arcsec', celsius:'degC',
+  kg:'kg', g:'g', mg:'mg', ug:'ug', m:'m', km:'km', cm:'cm', mm:'mm', um:'um',
+  s:'s', ms:'ms', us:'us', ns:'ns', A:'A', mA:'mA', uA:'uA', mol:'mol',
+  mmol:'mmol', Hz:'Hz', kHz:'kHz', MHz:'MHz', N:'N', Pa:'Pa', kPa:'kPa',
+  J:'J', kJ:'kJ', W:'W', kW:'kW', V:'V', mV:'mV', F:'F', H:'H', T:'T',
+  L:'L', mL:'mL', uL:'uL'
+};
+const prefixMacros = {
+  quetta:'Q', ronna:'R', yotta:'Y', zetta:'Z', exa:'E', peta:'P', tera:'T',
+  giga:'G', mega:'M', kilo:'k', hecto:'h', deca:'da', deka:'da', deci:'d',
+  centi:'c', milli:'m', micro:'u', nano:'n', pico:'p', femto:'f', atto:'a'
 };
 const custom = new Map();
 const print = {
@@ -33,29 +46,45 @@ const print = {
   decimal: '.',
   product: '\\,',
   retain: true,
-  tight: false
+  tight: false,
+  group: false,
+  perMode: 'slash'
 };
 
-function unit(input) {
-  const dims = Array(7).fill(0);
-  let scale=1, sign=1;
-  if (input.length>120) throw Error('Unit expression too long');
-  const expanded = input.trim().replace(/\\([A-Za-z]+)/g, (_, name) => {
+function expandMacros(input) {
+  let text = input.trim();
+  text = text.replace(/\\tothe\s*\{(-?\d+(?:\.\d+)?)\}/g, '^$1');
+  text = text.replace(/\\raiseto\s*\{(-?\d+(?:\.\d+)?)\}/g, '^$1');
+  text = text.replace(/\\squared\b/g, '^2').replace(/\\cubed\b/g, '^3');
+  text = text.replace(/\\square\s*\\([A-Za-z]+)/g, '\\$1^2');
+  text = text.replace(/\\cubic\s*\\([A-Za-z]+)/g, '\\$1^3');
+  text = text.replace(/\\per\b/g, '/');
+  text = text.replace(/\\([A-Za-z]+)/g, (_, name) => {
+    if (prefixMacros[name]) return prefixMacros[name];
     if (macros[name]) return macros[name];
     if (custom.has(name)) return custom.get(name).symbol;
     throw Error('Unknown unit macro '+name);
   });
+  return text.replace(/\s*\/\s*/g, '/').replace(/([A-Za-z])\s+(?=[A-Za-z\\])/g, '$1.');
+}
+
+function unit(input) {
+  const dims = Array(7).fill(0);
+  let scale=1, sign=1;
+  if (input.length>160) throw Error('Unit expression too long');
+  const expanded = expandMacros(input);
   const tex = expanded.replace(/\s*([*/])\s*/g,'$1').replace(/\s+/g,'*').replace(/\./g,'*').split(/([*/])/).map(token=>{
     if (token==='/' || token==='*') {
       sign=token==='/'?-1:1;
-      return token==='/'?'/':print.product;
+      if (token === '/') return print.perMode === 'power' ? print.product : '/';
+      return print.product;
     }
     if (token === 'percent' || token === '%') {
       scale *= (0.01)**sign;
       sign = 1;
       return '\\%';
     }
-    const m=/^([a-zA-Z]+)(?:\^?(-?[1-9]\d?))?$/.exec(token);
+    const m=/^([a-zA-Z]+)(?:\^?(-?[0-9]+(?:\.\d+)?))?$/.exec(token);
     if (!m) throw Error('Invalid unit factor '+token);
     let name=m[1], prefix=1, prefixName='';
     if (custom.has(name)) {
@@ -78,44 +107,122 @@ function unit(input) {
     const [factor,...powers]=units[name], power=Number(m[2]||1);
     scale *= (factor*prefix)**(power*sign);
     powers.forEach((p,i)=>{ if (i < 7) dims[i]+=p*power*sign; });
+    const reciprocal = sign < 0 && print.perMode === 'power';
     sign=1;
     const symbol=prefixName==='u'?'\\mu\\mathrm{'+name+'}':'\\mathrm{'+(prefixName+name)+'}';
-    return symbol+(power===1?'':'^{'+power+'}');
+    const shown = reciprocal ? -power : power;
+    return symbol+(shown===1?'':'^{'+shown+'}');
   }).join('');
   if (!Number.isFinite(scale)||!scale) throw Error('Unit scale out of range');
   return {dims,scale,tex};
 }
 
+function groupDigits(text) {
+  if (!print.group) return text;
+  return text.replace(/-?\d{4,}/g, value => value.replace(/\B(?=(\d{3})+(?!\d))/g, '\\,'));
+}
+
 function localize(text) {
-  if (print.decimal === '.') return text;
-  return text.replace(/(\d)\.(\d)/g, '$1' + print.decimal + '$2');
+  const grouped = groupDigits(text);
+  if (print.decimal === '.') return grouped;
+  return grouped.replace(/(\d)\.(\d)/g, '$1' + print.decimal + '$2');
+}
+
+function normalizeNumber(source) {
+  let text = source.trim().replace(/~/g, '').replace(/\\,/g, '');
+  text = text.replace(/(\d),(\d)/g, '$1.$2');
+  text = text.replace(/[dD](?=[+-]?\d)/g, 'e');
+  if (/^[+-]?e[+-]?\d+$/i.test(text)) text = text.replace(/^([+-]?)e/i, '$11e');
+  if (/^\.\d/.test(text)) text = '0' + text;
+  if (/^[+-]\.\d/.test(text)) text = text.replace(/^([+-])\./, '$10.');
+  return text;
+}
+
+function formatNumber(source) {
+  const text = normalizeNumber(source);
+  const match = /^([+-]?)(?:(\d+\.?\d*|\.\d+)|)(?:e([+-]?\d+))?$/i.exec(text);
+  if (!match || (!match[2] && match[3] === undefined)) throw Error('Invalid number '+source);
+  const mantissa = match[2] || '1';
+  const body = localize((match[1] || '') + mantissa);
+  if (match[3] === undefined) return body;
+  return body + '\\times10^{' + Number(match[3]) + '}';
 }
 
 function numberToken(source) {
-  const match = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.exec(source);
+  const text = normalizeNumber(source);
+  const match = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.exec(text);
   if (!match) throw Error('Invalid number '+source);
-  return source;
+  return text;
+}
+
+function angleTex(source) {
+  const dms = /^([+-]?\d+(?:[.,]\d+)?)(?:;(-?\d+(?:[.,]\d+)?))?(?:;(-?\d+(?:[.,]\d+)?))?$/.exec(source.trim());
+  if (dms && source.includes(';')) {
+    let tex = '';
+    if (dms[1] !== undefined && dms[1] !== '') tex += localize(normalizeNumber(dms[1])) + '^{\\circ}';
+    if (dms[2] !== undefined && dms[2] !== '') tex += localize(normalizeNumber(dms[2])) + "'";
+    if (dms[3] !== undefined && dms[3] !== '') tex += localize(normalizeNumber(dms[3])) + "''";
+    return tex || '0^{\\circ}';
+  }
+  const angle = /^([+-]?\d+(?:[.,]\d+)?)\s*(?:deg|degree|°)?\s*(?:(\d+(?:[.,]\d+)?)\s*(?:arcmin|')\s*)?(?:(\d+(?:[.,]\d+)?)\s*(?:arcsec|")\s*)?$/.exec(source.trim());
+  if (!angle) return '';
+  let tex = localize(normalizeNumber(angle[1])) + '^{\\circ}';
+  if (angle[2]) tex += localize(normalizeNumber(angle[2])) + "'";
+  if (angle[3]) tex += localize(normalizeNumber(angle[3])) + "''";
+  return tex;
+}
+
+function durationTex(source) {
+  const parts = source.trim().split(';');
+  if (parts.length > 1) {
+    const labels = ['\\mathrm{h}', '\\mathrm{min}', '\\mathrm{s}'];
+    return parts.map((part, i) => part.trim() ? localize(normalizeNumber(part)) + '\\,' + labels[i] : '')
+      .filter(Boolean).join('\\,');
+  }
+  const named = /^([+-]?\d+(?:[.,]\d+)?)\s*(h|min|s|hour|minute|second)s?$/.exec(source.trim());
+  if (named) {
+    const unitName = {h:'h', hour:'h', min:'min', minute:'min', s:'s', second:'s'}[named[2]];
+    return localize(normalizeNumber(named[1])) + '\\,\\mathrm{' + unitName + '}';
+  }
+  if (/^[+-]?\d+(?:[.,]\d+)?$/.test(source.trim()))
+    return localize(normalizeNumber(source)) + '\\,\\mathrm{h}';
+  return '';
 }
 
 // Keep mantissas as strings: trailing zeros specify the precision of a reading.
 function measurement(source) {
   if (source.length > 256) throw Error('Measurement too long');
-  const angle = /^([+-]?\d+(?:\.\d+)?)\s*(?:deg|degree|°)\s*(?:(\d+(?:\.\d+)?)\s*(?:arcmin|')\s*)?(?:(\d+(?:\.\d+)?)\s*(?:arcsec|")\s*)?$/.exec(source);
-  if (angle) {
-    let tex = localize(angle[1]) + '^{\\circ}';
-    if (angle[2]) tex += localize(angle[2]) + "'";
-    if (angle[3]) tex += localize(angle[3]) + "''";
-    return tex;
+  const trimmed = source.trim();
+  if (trimmed.includes(';') && /^[+-]?\d/.test(trimmed) && !/[A-Za-z]/.test(trimmed.replace(/[eE]/g, ''))) {
+    const dms = angleTex(trimmed);
+    if (dms) return dms;
   }
-  const complex = /^([+-]?(?:\d+\.?\d*|\.\d+))\s*([+-])\s*((?:\d+\.?\d*|\.\d+))i(?:\s+([A-Za-z\\].*))?$/.exec(source);
+  const angle = /^([+-]?\d+(?:[.,]\d+)?)\s*(?:deg|degree|°)\s*(?:(\d+(?:[.,]\d+)?)\s*(?:arcmin|')\s*)?(?:(\d+(?:[.,]\d+)?)\s*(?:arcsec|")\s*)?$/.exec(trimmed);
+  if (angle) return angleTex(trimmed);
+  const polar = /^([+-]?(?:\d+[.,]?\d*|[.,]\d+))\s*:\s*((?:\d+[.,]?\d*|[.,]\d+))(?:\s+([A-Za-z\\].*))?$/.exec(trimmed);
+  if (polar) {
+    const unitTex = polar[3] ? '\\,' + unit(polar[3]).tex : '';
+    return localize(normalizeNumber(polar[1])) + '\\angle ' + localize(normalizeNumber(polar[2])) + unitTex;
+  }
+  const complex = /^([+-]?(?:\d+[.,]?\d*|[.,]\d+))\s*([+-])\s*((?:\d+[.,]?\d*|[.,]\d+))i(?:\s+([A-Za-z\\].*))?$/.exec(trimmed);
   if (complex) {
     const unitTex = complex[4] ? '\\,' + unit(complex[4]).tex : '';
-    return '(' + localize(complex[1]) + complex[2] + localize(complex[3]) + '\\mathrm{i})' + unitTex;
+    return '(' + localize(normalizeNumber(complex[1])) + complex[2] + localize(normalizeNumber(complex[3])) + '\\mathrm{i})' + unitTex;
   }
-  const range = /^(.+?)\s+(?:to|--|–)\s+(.+)$/.exec(source);
+  const product = trimmed.split(/\s+x\s+/i);
+  if (product.length > 1 && product.every(Boolean)) {
+    const last = product.at(-1);
+    const unitMatch = /^(.*\d)\s+([A-Za-z\\].*)$/.exec(last);
+    const shared = unitMatch ? unitMatch[2] : '';
+    return product.map((item, i) => {
+      const piece = shared && i < product.length - 1 && !/[A-Za-z\\]$/.test(item) ? item + ' ' + shared : item;
+      return measurement(piece);
+    }).join('\\times ');
+  }
+  const range = /^(.+?)\s+(?:to|--|–)\s+(.+)$/.exec(trimmed);
   if (range) return measurement(range[1]) + '\\text{ to }' + measurement(range[2]);
-  const list = source.split(/\s*(?:,|;| and )\s*/);
-  if (list.length > 1 && list.every(Boolean)) {
+  const list = trimmed.split(/\s*(?:,|;| and )\s*/);
+  if (list.length > 1 && list.every(Boolean) && !trimmed.includes(';')) {
     const last = list.at(-1);
     const unitMatch = /^(.*\d)\s+([A-Za-z\\].*)$/.exec(last);
     const shared = unitMatch ? unitMatch[2] : '';
@@ -125,20 +232,22 @@ function measurement(source) {
     }).join(list.length === 2 ? '\\text{ and }' : ',\\,');
   }
 
-  const asymmetric = /^([+-]?(?:\d+\.?\d*|\.\d+))(?:[eE]([+-]?\d+))?\s*\+\s*((?:\d+\.?\d*|\.\d+))\s*-\s*((?:\d+\.?\d*|\.\d+))\s+([A-Za-z\\].*)$/.exec(source);
+  const work = trimmed.replace(/(\d),(\d)/g, '$1.$2');
+  const asymmetric = /^([+-]?(?:\d+\.?\d*|\.\d+))(?:[eEdD]([+-]?\d+))?\s*\+\s*((?:\d+\.?\d*|\.\d+))\s*-\s*((?:\d+\.?\d*|\.\d+))\s+([A-Za-z\\].*)$/.exec(work);
   if (asymmetric) {
     const [, value, exponent, plus, minus, symbol] = asymmetric;
     const power = exponent === undefined ? '' : '\\times10^{' + Number(exponent) + '}';
     return '(' + localize(value) + power + '^{+' + localize(plus) + '}_{-' + localize(minus) + '})\\,' + unit(symbol).tex;
   }
-  const described = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:\((\d+)\))?)\s+([A-Za-z\\].*?)\s+\(([^)]{1,32})\)$/.exec(source);
+  const described = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:\((\d+)\))?)\s+([A-Za-z\\].*?)\s+\(([^)]{1,32})\)$/.exec(work);
   if (described && !/^(aq|l|s|g)$/.test(described[4])) {
     return measurement(described[1] + ' ' + described[3]) + '\\,\\mathrm{(' + described[4] + ')}';
   }
 
-  const match = /^([+-]?(?:\d+\.?\d*|\.\d+))(?:\((\d+)\))?(?:\((\d+)\))?(?:[eE]([+-]?\d+))?(?:\s*\+\/-\s*((?:\d+\.?\d*|\.\d+))(?:[eE]([+-]?\d+))?)?\s*([A-Za-z\\].*)$/.exec(source);
+  const match = /^([+-]?(?:\d+\.?\d*|\.\d+))(?:\((\d+)\))?(?:\((\d+)\))?(?:[eEdD]([+-]?\d+))?(?:\s*\+\/-\s*((?:\d+\.?\d*|\.\d+))(?:[eEdD]([+-]?\d+))?)?\s*([A-Za-z\\].*)$/.exec(work);
   if (!match) {
-    if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(source)) return localize(source);
+    if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][+-]?\d+)?$/.test(work) || /^[+-]?[eEdD][+-]?\d+$/.test(work))
+      return localize(normalizeNumber(work));
     throw Error('Expected value, optional uncertainty and unit: '+source);
   }
   const [,value,digits,second,exponent,uncertainty,errorExponent,symbol] = match;
@@ -147,7 +256,7 @@ function measurement(source) {
 
   function power(exp) {
     if (exp === undefined) return '';
-    if (exp.length > 5) throw Error('Exponent too long');
+    if (String(exp).length > 5) throw Error('Exponent too long');
     return '\\times10^{'+Number(exp)+'}';
   }
 
@@ -170,21 +279,42 @@ function measurement(source) {
 }
 
 function scolumn(spec, cell) {
-  const m = /^S(?:\[(.*)\])?$/.exec(spec.trim());
+  const m = /^(S|N)(?:\[(.*)\])?$/.exec(spec.trim());
   if (!m) throw Error('Expected an S column specification');
-  const options = Object.fromEntries((m[1] || '').split(',').map(part => part.trim()).filter(Boolean).map(part => {
+  const options = Object.fromEntries((m[2] || '').split(',').map(part => part.trim()).filter(Boolean).map(part => {
     const pair = /^([A-Za-z-]+)\s*=\s*(.+)$/.exec(part);
     if (!pair) throw Error('Invalid S option '+part);
     return [pair[1], pair[2]];
   }));
   let text = cell.trim();
-  if (options['round-mode'] === 'places' && options['round-precision']) {
-    const digits = Number(options['round-precision']);
-    if (!Number.isInteger(digits) || digits < 0 || digits > 12) throw Error('Invalid round precision');
-    text = Number(text).toFixed(digits);
+  if (!text) return text;
+  if (/^[+-]?(?:\d+[.,]?\d*|\.\d+)/.test(text)) {
+    if (options['round-mode'] === 'places' && options['round-precision']) {
+      const digits = Number(options['round-precision']);
+      if (!Number.isInteger(digits) || digits < 0 || digits > 12) throw Error('Invalid round precision');
+      text = Number(normalizeNumber(text)).toFixed(digits);
+    } else if (m[1] === 'S' && /^-?\d+$/.test(text) && options['table-format']) {
+      const fmt = /^(\d+)\.(\d+)$/.exec(options['table-format']);
+      if (fmt) text = Number(text).toFixed(Number(fmt[2]));
+    }
+    if (options['output-decimal-marker']) text = text.replace('.', options['output-decimal-marker']);
+    else text = localize(text);
   }
-  if (options['output-decimal-marker']) text = text.replace('.', options['output-decimal-marker']);
   return text;
+}
+
+function padNumeric(values) {
+  const parsed = values.map(value => {
+    const m = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(String(value).replace(',', '.'));
+    return m ? {sign:m[1], int:m[2], frac:m[3] || ''} : null;
+  });
+  if (parsed.some(item => !item)) return values;
+  const left = Math.max(...parsed.map(item => item.int.length + item.sign.length));
+  const right = Math.max(...parsed.map(item => item.frac.length));
+  return parsed.map((item, i) => {
+    const core = item.sign + item.int + (right ? '.' + item.frac.padEnd(right, '0') : '');
+    return core.padStart(left + (right ? right + 1 : 0), ' ');
+  });
 }
 
 export default {
@@ -211,12 +341,12 @@ export default {
     parse({title,body,reference,form,locale},node) {
       const out=[node.heading(heading(locale, reference, body ? title : ''))];
       for (const line of (form==='line'?title:body.trim()).split(/\n+/)) {
-        const m=/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(.+?)\s*->\s*(.+)$/.exec(line.trim());
+        const m=/^([+-]?(?:\d+[.,]?\d*|\.\d+)(?:[eEdD][+-]?\d+)?)\s*(.+?)\s*->\s*(.+)$/.exec(line.trim());
         if(!m)throw Error('Expected value unit -> unit');
         const a=unit(m[2]), b=unit(m[3]);
         if(a.dims.some((v,i)=>v!==b.dims[i]))throw Error('Incompatible dimensions: '+line);
-        const value=Number(m[1]), result=value*(a.scale/b.scale);
-        if(!Number.isFinite(result)||(!result&&/[1-9]/.test(m[1].split(/e/i)[0])))throw Error('Conversion out of range');
+        const value=Number(normalizeNumber(m[1])), result=value*(a.scale/b.scale);
+        if(!Number.isFinite(result)||(!result&&/[1-9]/.test(m[1].split(/[eEdD]/i)[0])))throw Error('Conversion out of range');
         const fmt=x=>String(Number(x.toPrecision(12))).replace(/e\+?(-?\d+)/,'\\times10^{$1}');
         out.push(node.equation(fmt(value)+'\\,'+a.tex+'='+fmt(result)+'\\,'+b.tex));
       }
@@ -239,16 +369,37 @@ export default {
   num: {
     label:'Number', counter:false,
     parse({title}, node) {
-      const parts = title.trim().split(/\s*(?:,| and | to )\s*/);
-      if (parts.length === 1) return [node.equation(localize(numberToken(parts[0])))];
-      return [node.equation(parts.map(part => localize(numberToken(part))).join(
-        / to /.test(title) ? '\\text{ to }' : ',\\,'))];
+      const source = title.trim();
+      if (/\sx\s/i.test(source)) {
+        return [node.equation(source.split(/\s+x\s+/i).map(part => formatNumber(part)).join('\\times '))];
+      }
+      const parts = source.split(/\s*(?:;|,\s+| and | to )\s*/);
+      if (parts.length === 1) return [node.equation(formatNumber(parts[0]))];
+      return [node.equation(parts.map(part => formatNumber(part)).join(
+        / to /.test(source) ? '\\text{ to }' : ',\\,'))];
     }
   },
   angle: {
     label:'Angle', counter:false,
     parse({title}, node) {
-      return [node.equation(measurement(title.trim() + (/\d$/.test(title.trim()) ? ' deg' : '')))];
+      const spec = title.trim();
+      const tex = spec.includes(';') ? angleTex(spec) : measurement(spec + (/\d$/.test(spec) ? ' deg' : ''));
+      if (!tex) throw Error('Expected an angle');
+      return [node.equation(tex)];
+    }
+  },
+  duration: {
+    label:'Duration', counter:false,
+    parse({title}, node) {
+      const tex = durationTex(title.trim());
+      if (!tex) throw Error('Expected a duration');
+      return [node.equation(tex)];
+    }
+  },
+  complexnum: {
+    label:'Complex', counter:false,
+    parse({title}, node) {
+      return [node.equation(measurement(title.trim()))];
     }
   },
   declareunit: {
@@ -277,6 +428,8 @@ export default {
         else if (key === 'inter-unit-product' && ['\\,', '\\cdot', ''].includes(value)) print.product = value || '\\,';
         else if (key === 'retain-explicit-plus' || key === 'retain-zero-exponent') print.retain = value !== 'false';
         else if (key === 'tight-spacing') print.tight = value === 'true';
+        else if (key === 'group-digits') print.group = value !== 'none' && value !== 'false';
+        else if (key === 'per-mode' && ['power', 'slash', 'reciprocal'].includes(value)) print.perMode = value === 'reciprocal' ? 'power' : value;
         else throw Error('Unknown print option '+key);
       }
       return [{type:'text', text:'\u200b', indent:0}];
@@ -288,15 +441,22 @@ export default {
       const lines = body.trim().split(/\n+/);
       const spec = /^columns:\s*(.+)$/.exec(lines[0] || '');
       if (!spec) throw Error('Expected columns: followed by S specifications');
-      const columns = spec[1].split(/\s+/);
+      const columns = spec[1].match(/[lNS](?:\[[^\]]*\])?/g) || spec[1].split(/\s+/);
       const rows = lines.slice(1).map(line => line.split('|').map(cell => cell.trim()));
       if (rows.length < 2 || columns.length !== rows[0].length)
         throw Error('Expected a header and S specifications for every column');
+      const formattedRows = rows.map((cells, i) => cells.map((cell, c) =>
+        i === 0 || columns[c] === 'l' ? cell : scolumn(columns[c], cell)));
+      for (let c = 0; c < columns.length; c++) {
+        if (columns[c] === 'l' || columns[c].startsWith('l')) continue;
+        const bodyValues = formattedRows.slice(1).map(row => row[c]);
+        const padded = padNumeric(bodyValues);
+        padded.forEach((value, i) => { formattedRows[i + 1][c] = value; });
+      }
       const out = [node.heading(heading(locale, reference, title))];
-      rows.forEach((cells, i) => {
+      formattedRows.forEach((cells, i) => {
         if (cells.length !== columns.length) throw Error('S column row length mismatch');
-        const formatted = cells.map((cell, c) => i === 0 || columns[c] === 'l' ? cell : scolumn(columns[c], cell));
-        out.push(node.row(formatted, i === 0));
+        out.push(node.row(cells, i === 0));
       });
       return out;
     }

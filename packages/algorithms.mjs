@@ -4,15 +4,15 @@ const catalog = [];
 const state = {
   layout: 'plain',
   language: 'english',
-  keywords: false,
+  keywords: true,
   custom: new Set()
 };
 
 const languages = {
   english: {
-   ifs: ['if', 'else', 'elseif', 'switch', 'case', 'otherwise'],
+    ifs: ['if', 'else', 'elseif', 'switch', 'case', 'otherwise'],
     loops: ['for', 'while', 'repeat', 'foreach', 'until'],
-    ends: ['end', 'endif', 'endfor', 'endwhile', 'endswitch', 'until']
+    ends: ['end', 'endif', 'endfor', 'endwhile', 'endswitch', 'until', 'endfunction', 'endprocedure']
   },
   french: {
     ifs: ['si', 'sinon', 'sinonsi', 'selon', 'cas', 'autre'],
@@ -34,13 +34,21 @@ function words() {
   };
 }
 
+function splitComment(code) {
+  const slash = code.search(/\s\/\/\s|\s\/\/$/);
+  if (slash >= 0) return {code: code.slice(0, slash).trim(), comment: code.slice(slash).replace(/^\s*\/\/\s*/, '').trim()};
+  const block = /\/\*\s*([\s\S]*?)\s*\*\//.exec(code);
+  if (block) return {code: (code.slice(0, block.index) + code.slice(block.index + block[0].length)).trim(), comment: block[1].trim()};
+  if (code.startsWith('//')) return {code: '', comment: code.replace(/^\/\/\s*/, '')};
+  return {code, comment: ''};
+}
+
 function styleCode(code) {
-  if (!state.keywords) return {text: code, keyword: false};
-  const token = code.split(/\s+/, 1)[0].replace(/:$/, '').toLowerCase();
+  if (!state.keywords) return code;
   const {keys} = words();
-  if (!keys.has(token)) return {text: code, keyword: false};
-  const rest = code.slice(code.split(/\s+/, 1)[0].length);
-  return {text: '$\\mathbf{' + token + '}$' + rest, keyword: true};
+  return code.replace(/\b([A-Za-z][A-Za-z0-9]*)\b/g, token => {
+    return keys.has(token.toLowerCase()) ? '$\\mathbf{' + token + '}$' : token;
+  });
 }
 
 function frame(kind) {
@@ -52,17 +60,18 @@ function frame(kind) {
   }
   if (kind === 'boxed') {
     return [
-      {draw: true, items: [['box', 0, 0, 400, 20], ['text', 200, 10, 380, 'boxed']], height: 20},
-      {draw: true, items: [['box', 0, 0, 400, 12]], height: 12, after: true}
+      {draw: true, items: [['box', 0, 0, 400, 18]], height: 20},
+      {draw: true, items: [['box', 0, 0, 400, 14]], height: 16, after: true}
     ];
   }
   return [];
 }
 
 function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) {
-  const out = [n.heading(heading(locale, reference, title))];
-  catalog.push(reference + (title ? '. ' + title : ''));
   const layout = /^(boxed|ruled|plain)\b/.exec(title || '');
+  const headingTitle = layout ? title.slice(layout[0].length).trim() : title;
+  const out = [n.heading(heading(locale, reference, headingTitle))];
+  catalog.push(reference + (headingTitle ? '. ' + headingTitle : ''));
   const kind = layout ? layout[1] : state.layout;
   for (const piece of frame(kind)) {
     if (!piece.after) out.push(n.drawing(400, piece.height, piece.items));
@@ -93,28 +102,30 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
       depth = 0;
       continue;
     }
-    const [, space, code] = /^( *)(?:- )?(.+)$/.exec(line);
+    const [, space, rawLine] = /^( *)(?:- )?(.+)$/.exec(line);
     const d = space.length / 2;
-    if (!Number.isInteger(d) || d > depth + 1 || d > 7 || code.includes('\t'))
+    if (!Number.isInteger(d) || d > depth + 1 || d > 7 || rawLine.includes('\t'))
       throw Error('Use two spaces per nesting level at body line ' + (i + 1));
-    if (code.startsWith('//')) {
-      out.push(n.emphasis(code, d + 1));
+    const split = splitComment(rawLine);
+    if (!split.code && split.comment) {
+      out.push(n.emphasis('/* ' + split.comment + ' */', d + 1));
       continue;
     }
     depth = d;
-    const tag = /^#([\w:.-]{1,96}) +(\S.*)$/.exec(code);
-    if (code.startsWith('#') && (!tag || tag[2].startsWith('//')))
+    const tag = /^#([\w:.-]{1,96}) +(\S.*)$/.exec(split.code);
+    if (split.code.startsWith('#') && (!tag || tag[2].startsWith('//')))
       throw Error('Expected #id followed by a step at body line ' + (i + 1));
-    const raw = tag ? tag[2] : code;
+    const raw = tag ? tag[2] : split.code;
     const styled = styleCode(raw);
-    const row = n.step(++step + '.  ' + styled.text, d + 1);
+    const comment = split.comment ? '  /* ' + split.comment + ' */' : '';
+    const row = n.step(++step + '.  ' + styled + comment, d + 1);
     out.push(tag ? {...row, id: tag[1], reference: stepReference(locale, reference, step)} : row);
   }
   if (!step) throw Error('Expected at least one step');
   for (const piece of frame(kind)) {
     if (piece.after) out.push(n.drawing(400, piece.height, piece.items));
   }
-  if (kindLabel) out[0] = n.heading(heading(locale, reference, title));
+  if (kindLabel) out[0] = n.heading(heading(locale, reference, headingTitle));
   if (anchor) catalog[catalog.length - 1] += '';
   return out;
 }
@@ -145,7 +156,8 @@ export default {
     parse({title, reference, locale}, n) {
       const out = [n.heading(heading(locale, reference || 'List of algorithms', title))];
       if (!catalog.length) out.push(n.text('No algorithms yet.'));
-      for (const item of catalog) out.push(n.text(item));
+      for (const [index, item] of catalog.entries())
+        out.push(n.text((index + 1) + '.  ' + item));
       return out;
     }
   },
