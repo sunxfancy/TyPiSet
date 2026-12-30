@@ -8,6 +8,27 @@ from paragraph_positions import agrees, index, line_indexes, locate, paragraphs,
 
 
 class PositionTests(unittest.TestCase):
+    def test_alphabetic_marker_keeps_its_own_origin(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "items.pdf"
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                page.insert_text((90, 100), "(iii) Ordered subsets occur here.")
+                page.insert_text((96, 120), "(a) Another item follows.")
+                doc.save(path)
+            full, prose = line_indexes(path)
+            self.assertIsNone(locate(full, "Ordered subsets occur here."))
+            self.assertEqual(locate(prose, "Ordered subsets occur here.")[2:], (90, 100))
+            self.assertEqual(locate(prose, "Another item follows.")[2:], (96, 120))
+
+    def test_long_repeated_start_requires_exact_context(self):
+        text = "Let the two distributions have finite second moments."
+        key = "letthetwodistributionshavefinitesecondmoments"
+        lookup = {"lett": [(key + "anentirelydifferentresult", 1),
+                           (key + "theproofusesconvexity", 2)]}
+        self.assertEqual(repeated_start(lookup, text, "The proof uses convexity."), 2)
+        self.assertIsNone(repeated_start(lookup, text, "The proof uses continuity."))
+
     def test_repeated_start_requires_unique_context(self):
         text = "Refer to the details."
         following = "The following argument establishes uniqueness."

@@ -1584,3 +1584,21 @@ TEST_CASE("conference: column-fill auto keeps short final text in the first colu
     CHECK(sequential > 0);
     CHECK(sequential < 306);
 }
+
+TEST_CASE("conference: compact math leading shares clearance across successive baselines") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 72, 1, 10});
+    sheet.css = "p { line-height:12pt; margin-top:0; margin-bottom:0; typiset-math-leading:compact; }";
+    auto doc = decode(encode(compile("@article\n# Title\nFirst $x$\n\nSecond $y$", "", sheet)));
+    auto& first = doc.blocks.at(1).formulas.at(0);
+    auto& second = doc.blocks.at(2).formulas.at(0);
+    first.descent = 400;
+    second.ascent = 800;
+    auto page = layout(doc, {612, 792}).pages.front();
+    CHECK(page.at(2).y - page.at(1).y == 12);
+    first.descent = 600;
+    second.ascent = 1100;
+    page = layout(doc, {612, 792}).pages.front();
+    CHECK(page.at(2).y - page.at(1).y >= 17);
+}
