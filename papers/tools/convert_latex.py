@@ -135,9 +135,38 @@ def sanitize_id(label: str) -> str:
 
 
 def expand_macros(text: str, macros: dict[str, str]) -> str:
-    for name, value in sorted(macros.items(), key=lambda kv: -len(kv[0])):
-        text = re.sub(rf"\\{name}(?![A-Za-z])", lambda _m, v=value: v, text)
-    return text
+    if not macros:
+        return text
+    # Resolve aliases independently of declaration order. Reject recursive
+    # references and bound the size of expanded definitions.
+    token = re.compile(r"\\([A-Za-z]+|.)")
+    resolved = {}
+
+    def resolve(name, stack):
+        if name in stack:
+            raise ValueError(f"Recursive macro {name}")
+        if name not in macros:
+            return "\\" + name
+        if name not in resolved:
+            if len(stack) >= 64:
+                raise ValueError("Macro nesting exceeds 64 levels")
+            definition = macros[name]
+            size = len(token.sub("", definition))
+            if size > 65536:
+                raise ValueError(f"Macro {name} exceeds 65536 characters")
+
+            def substitute(match):
+                nonlocal size
+                value = resolve(match[1], stack + (name,))
+                size += len(value)
+                if size > 65536:
+                    raise ValueError(f"Macro {name} expands beyond 65536 characters")
+                return value
+
+            resolved[name] = token.sub(substitute, definition)
+        return resolved[name]
+
+    return token.sub(lambda m: resolve(m[1], ()), text)
 
 
 def flatten_inputs(text: str, base: Path, root: Path | None = None) -> str:
@@ -352,17 +381,22 @@ def extract_graphics(block: str) -> list[tuple[str, str]]:
 
 
 def convert_inline(text: str, macros: dict[str, str]) -> str:
+    text = expand_macros(text, macros)
     slots: list[str] = []
+    marker = "\ue000"
+    while marker in text:
+        marker = chr(ord(marker) + 1)
 
     def keep(match: re.Match) -> str:
         slots.append(match.group(0))
-        return f"@@MATH{len(slots) - 1}@@"
+        return f"{marker}{len(slots) - 1}{marker}"
 
-    text = re.sub(r"\$\$[\s\S]*?\$\$", keep, text)
-    text = re.sub(r"\\\[[\s\S]*?\\\]", keep, text)
-    text = re.sub(r"\\\([\s\S]*?\\\)", keep, text)
-    text = re.sub(r"(?<!\\)\$[^$\n]+\$", keep, text)
-    text = expand_macros(text, macros)
+    text = re.sub(
+        r"\\eqref\s*\{([^{}]+)\}",
+        lambda m: r"\eqref{" + sanitize_id(m[1]) + "}", text)
+    text = re.sub(
+        r"\\eqref\{[^{}]+\}|\\\$|\$\$.*?\$\$|\\\[.*?\\\]|\\\(.*?\\\)|\$(?:\\.|[^$\\])+\$",
+        keep, text, flags=re.S)
     text = text.replace("``", '"').replace("''", '"')
     text = text.replace("---", "—").replace("--", "–")
     text = text.replace("~", " ")
@@ -394,10 +428,7 @@ def convert_inline(text: str, macros: dict[str, str]) -> str:
         return "[#" + sanitize_id(args[0]) + "]"
 
     text = replace_cmd(text, "hyperref", 1, lambda opt, args: args[0])
-    for cmd in ("ref", "autoref", "cref", "Cref", "subref", "pageref", "eqref"):
-        # eqref stays as \eqref when it is an equation; handled later if still present
-        if cmd == "eqref":
-            continue
+    for cmd in ("ref", "autoref", "cref", "Cref", "subref", "pageref"):
         text = replace_cmd(text, cmd, 1, ref)
 
     def href(opt, args):
@@ -438,17 +469,36 @@ def convert_inline(text: str, macros: dict[str, str]) -> str:
     text = re.sub(r"\\(?:IEEEraisesectionheading|IEEEPARstart)\{([^}]*)\}\{([^}]*)\}", r"\1\2", text)
     text = text.replace("{", "").replace("}", "")
     text = re.sub(r"[ \t]+", " ", text)
-    for i, slot in enumerate(slots):
-        text = text.replace(f"@@MATH{i}@@", slot)
+    if slots:
+        text = re.sub(rf"{marker}([0-9]+){marker}", lambda m: slots[int(m[1])], text)
     return text.strip()
 
 
 def convert_math(tex: str) -> str:
     tex = tex.replace("\\allowbreak", "")
     tex = tex.replace("\\degree", "^{\\circ}")
-    tex = tex.replace("\\%", "\\%")
-    tex = re.sub(r"\\label\{[^}]+\}", "", tex)
-    return tex.strip()
+    return re.sub(r"\\(label|eqref)\s*\{([^{}]+)\}",
+                  lambda m: "\\" + m[1] + "{" + sanitize_id(m[2]) + "}", tex.strip())
+
+
+def convert_align(body: str, starred: bool) -> str:
+    rows = []
+    start = depth = 0
+    # A matrix or a braced subexpression may have its own row breaks.
+    for match in re.finditer(r"\\(?:begin|end)\{[^{}]+\}|\\\\\*?(?:\[[^\]]*\])?|\\.|[{}]", body):
+        token = match[0]
+        if token.startswith(r"\\") and depth == 0:
+            rows.append(body[start:match.start()])
+            start = match.end()
+        elif token == "{" or token.startswith(r"\begin{"):
+            depth += 1
+        elif token == "}" or token.startswith(r"\end{"):
+            depth -= 1
+    rows.append(body[start:])
+    suffix = r" \nonumber" if starred else ""
+    return "@align\n" + "".join(
+        "  " + convert_math(row).replace("\n", " ") + suffix + "\n"
+        for row in rows if row.strip())
 
 
 def split_cells(row: str) -> list[str]:
@@ -657,12 +707,11 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
             inner = re.sub(r"\\begin\{(?:itemize|enumerate)\}(?:\[[^\]]*\])?", "", chunk)
             out.append(convert_list(inner, macros, kind == "enumerate"))
         elif kind.startswith("equation") or kind in ("align", "align*", "displaymath"):
-            body = re.sub(r"\\begin\{[^}]+\}|\\end\{[^}]+\}", "", chunk)
-            labels = re.findall(r"\\label\{([^}]+)\}", body)
-            math = convert_math(body)
-            if labels and "align" not in kind:
-                math = math + f" \\label{{{sanitize_id(labels[0])}}}"
-            out.append("$$\n" + math + "\n$$\n")
+            body = chunk.removeprefix(r"\begin{" + kind + "}").removesuffix(r"\end{" + kind + "}")
+            if kind.startswith("align"):
+                out.append(convert_align(body, kind.endswith("*")))
+            else:
+                out.append("$$\n" + convert_math(body) + "\n$$\n")
         elif kind in ("verbatim", "lstlisting"):
             body = re.sub(r"\\begin\{[^}]+\}|\\end\{[^}]+\}", "", chunk).strip("\n")
             out.append(":::code Listing\n" + body + "\n:::\n")
@@ -705,15 +754,10 @@ def convert_prose(text: str, macros: dict[str, str]) -> str:
         heading,
         text,
     )
-    # display math
-    text = re.sub(r"\\\[(.*?)\\\]", lambda m: "\n$$\n" + convert_math(m.group(1)) + "\n$$\n", text, flags=re.S)
-    text = re.sub(r"\$\$(.*?)\$\$", lambda m: "\n$$\n" + convert_math(m.group(1)) + "\n$$\n", text, flags=re.S)
-
-    # attach labels that immediately follow headings
-    lines_out = []
-    pending_label = None
-    raw_lines = text.splitlines()
-    # simpler: convert paragraph by paragraph
+    # Separate displays from adjacent prose before inline formatting.
+    text = re.sub(r"\\\[(.*?)\\\]|(?<!\\)\$\$(.*?)\$\$",
+                  lambda m: "\n\n$$\n" + convert_math(m[1] if m[1] is not None else m[2]) + "\n$$\n\n",
+                  text, flags=re.S)
     blocks = re.split(r"\n\s*\n", text)
     rendered = []
     for block in blocks:
@@ -726,21 +770,7 @@ def convert_prose(text: str, macros: dict[str, str]) -> str:
         if block.startswith("$$"):
             rendered.append(block)
             continue
-        # keep inline math, convert the rest, and keep a space beside formulas
-        pieces = re.split(r"(\$[^$]+\$)", block)
-        conv = []
-        for piece in pieces:
-            if piece.startswith("$") and piece.endswith("$") and len(piece) > 1:
-                conv.append(piece.replace("\\allowbreak", ""))
-            else:
-                converted = convert_inline(piece.replace("\n", " "), macros)
-                if piece[:1].isspace() and converted and not converted.startswith(" "):
-                    converted = " " + converted
-                if piece[-1:].isspace() and converted and not converted.endswith(" "):
-                    converted = converted + " "
-                conv.append(converted)
-        para = "".join(conv).strip()
-        para = re.sub(r"\s+", " ", para)
+        para = convert_inline(block.replace("\n", " ").replace(r"\allowbreak", ""), macros)
         if para:
             rendered.append(para)
     return "\n\n".join(rendered) + ("\n" if rendered else "")
@@ -751,8 +781,6 @@ def sanitize_bib(src: Path, dest: Path, extra: Path | None = None) -> None:
     if extra and extra.exists():
         text += read(extra) + "\n"
     text += read(src)
-    text = text.replace("year={n.d.}", "year={2024}")
-    text = text.replace("year = {n.d.}", "year={2024}")
     # Drop oversized abstract/keyword fields that are unused by the presets.
     text = re.sub(r"\n\s*abstract\s*=\s*\{(?:[^{}]|\{[^{}]*\})*\},?", "\n", text, flags=re.I)
     text = re.sub(r"\n\s*keywords\s*=\s*\{(?:[^{}]|\{[^{}]*\})*\},?", "\n", text, flags=re.I)
@@ -800,6 +828,7 @@ def write_acm() -> None:
         "Our project code and data are available at https://github.com/brave-experiments/AgentStop."
     )
     md = f"""@import figures
+@import align
 @import tables
 @import listings
 @article
@@ -909,6 +938,7 @@ def write_ieee() -> None:
     for name, aff, email in authors:
         bylines.append(f"@author {name}\n@affiliation {aff}\n@affiliation {email}")
     md = f"""@import figures
+@import align
 @import tables
 @article
 
