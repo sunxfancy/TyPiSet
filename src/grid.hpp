@@ -68,11 +68,13 @@ void brace(Box& box, int x, int top, int bottom) {
     if (bottom - top < 4) {
         return;
     }
-    const int height = bottom - top;
+    const int height = (bottom - top) * 100;
     const int mid = height / 2;
-    Line line{x, top, 1, "", Face::roman};
-    auto path = "0 0 m 4 " + std::to_string(mid - 2) + " l 4 " + std::to_string(mid + 2) +
-                " l 0 " + std::to_string(height) + " l 120 w S";
+    // Path units are hundredths of a point, matching the table rules.
+    Line line{x, bottom, 1, "", Face::roman};
+    auto path = "0 0 m 250 80 l 250 " + std::to_string(mid - 120) + " l 550 " +
+                std::to_string(mid) + " l 250 " + std::to_string(mid + 120) + " l 250 " +
+                std::to_string(height - 80) + " l 0 " + std::to_string(height) + " l 90 w S";
     line.runs.push_back({0, .01, path});
     box.children.push_back(std::move(line));
 }
