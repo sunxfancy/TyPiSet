@@ -1000,8 +1000,7 @@ inline void apply_shorthands(std::string& text, int locale) {
         }
         return;
     }
-    const bool french = locale == 6 || text.find("aujourd") != std::string::npos;
-    if (!french) {
+    if (locale != 6) {
         return;
     }
     replace_all("<<", "«");
