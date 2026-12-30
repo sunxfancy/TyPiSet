@@ -382,3 +382,13 @@ assert "[§methods]" in resolve_wide_refs("## Methods {#methods}\n([#methods])",
 
 heading_note = convert_body(r"\section{A title\footnote{Explanation.}}\label{main}", {}, None)
 assert "## A title[^fn1] {#main}" in heading_note and "[^fn1]: Explanation." in heading_note
+
+resized = convert_body(r"""\begin{table}
+\caption{Measured data}
+\resizebox{.9\linewidth}{!}{
+\begin{tabular}{ll}
+Method & Value \\
+A long method name & 3 \\
+\end{tabular}}
+\end{table}""", {}, None)
+assert "  fit: natural\n  width: 90%" in resized, resized

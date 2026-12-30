@@ -427,6 +427,10 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 
 在 `table` 上设置 `font-size` 和 `color` 可同时控制 Markdown 管道表格和 `@table`。后者还可通过 `table > thead` 和 `table > tr` 区分重复表头与数据行。自动列宽使用当前页面实际生效的字号计算。用 [IEEE](ieee-table-type.scss) 或 [ACM](acm-table-type.scss) 样式编译[校准读数](auto-columns.md)，窄屏下可见较小的字号和蓝色表头。含表格条件样式的存档请用新版阅读器打开。
 
+### 按内容分配列宽
+
+在自动分列的 `@table` 开头写 `fit: natural`，可搭配 `width: 90%` 设置整表宽度。各列按正文中最宽单元格的宽度比例分配空间，表头允许换行，按最长单词预留宽度。字号仍由样式表控制。使用此选项时请省略 `widths:`。
+
 ### 分组表头
 
 在可选的 `widths:` 之后、列名 `Batch | Mean | P95 | Mean | P95` 之前写 `groups: Input | Serial | > | Parallel | >`。每个 `>` 让左侧组名向右多占一列。分隔符与列数须和数据一致。两层表头在跨页时一起重复。可用 `table > thead` 设置两层表头，或用 `table > thead:first-of-type` 单独设置组名。`auto` 根据下层列名和数据计算列宽。图表读取下层列名，可用组名区分同名列。参见[耗时对比与柱状图](grouped-table.md)。分组表头需要新版阅读器。

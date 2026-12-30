@@ -729,6 +729,14 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
     # Split oversized tables into panels, repeating the row heading.
     if width < 2:
         return ""
+    # Only a resizebox enclosing the outer tabular controls the whole grid.
+    resize = re.search(r"\\resizebox\*?\s*\{\s*(\d*\.?\d+)?\s*\\(linewidth|columnwidth|textwidth)\s*\}"
+                       r"\s*\{\s*!\s*\}\s*\{\s*$", block[:opening])
+    target = None
+    if resize and resize[2] in ("linewidth", "textwidth" if wide else "columnwidth"):
+        percent = round(float(resize[1] or 1) * 100)
+        if 1 <= percent <= 100:
+            target = percent
     panel_count = (width - 1 + 14) // 15
     step = (width - 1 + panel_count - 1) // panel_count
     panels = []
@@ -736,7 +744,9 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
         lines = [head if start == 1 else "@table " + cap + " (continued)"]
         # A compacted result matrix has many short numeric tracks and a
         # longer method label. Give that label two shares of flexible space.
-        if original_width > width and panel_count == 1:
+        if target is not None and panel_count == 1:
+            lines.extend(["  fit: natural", f"  width: {target}%"])
+        elif original_width > width and panel_count == 1:
             numeric = [row for row in rows if row[0] and
                        sum(bool(re.fullmatch(r"[+-]?\d+(?:\.\d+)?%?", cell))
                            for cell in row[1:]) > (width - 1) / 2]
