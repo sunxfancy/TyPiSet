@@ -33,9 +33,11 @@ theorem > heading, proposition > heading, definition > heading, corollary > head
 }
 
 // Keep consecutive rows within one display closer than separate displays.
-example > aligned + aligned { line-height: 15pt; }
+example > aligned + aligned, remark > aligned + aligned { line-height: 15pt; margin-bottom: 6pt; }
 example > p { font-style: italic; }
-lemma { break-inside: avoid; }
+lemma { break-inside: avoid; break-after: avoid; }
+remark > aligned { margin-top: 10pt; margin-bottom: 10pt; }
+algorithm > step { line-height: 14pt; margin-top: 0; margin-bottom: 0; }
 proof > p + aligned + p { margin-top: 10pt; }
 
 // Continue at the text edge of a hanging list item, including after a display.
