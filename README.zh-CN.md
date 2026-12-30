@@ -10,6 +10,20 @@ TyPiSet 是用 C++20 编写的文档编译器与排版引擎。`.typs` 文件保
 
 构建入口见 [CMakeLists.txt](CMakeLists.txt)，[模块说明](cmake/README.zh-CN.md) 列出各项配置的维护位置。写作语法见 [TyPiSet Markdown](docs/MARKDOWN.zh-CN.md)，其余手册集中在 [docs](docs/README.zh-CN.md)。
 
+## 监听修改并增量编译
+
+```sh
+typiset build paper.md paper.typs --watch
+```
+
+保存 Markdown 或命令行指定的样式、脚本、包、参考文献和字体文件时自动重编。编译失败会保留上次成功的输出，修正后自动重试。按 Ctrl+C 停止。间接引用的文件（如图片或 Sass 导入）不会单独触发构建。
+
+仅修改独立单行正文时，监听进程可以直接更新文档树中的文本节点。支持以英文字母或常用汉字开头、仅含字母、汉字、数字、空格和部分标点的段落。结构、样式或带标记的内容变更会重新解析。使用脚本、外部包或复杂指令时也会完整解析。
+
+日志中的 `reused_tree` 表示是否复用文档树，`reused_paragraphs` 和 `reused_formulas` 统计复用的不同文本和公式，`reused_frames` 统计复用的压缩数据块。文章按输出尺寸分别缓存段落测量和分页计划，所有尺寸共用 32 MiB 的排版缓存预算。`reused_measurements` 和 `reused_plans` 分别统计本次构建在所有尺寸复用的测量和分页计划总数。修改字体资源会清空排版缓存。每次仍会解析引用、生成页面并写出完整文件。退出后缓存释放。
+
+日志中的 `compile_ms` 从读取构建输入计时至生成完整的 TYPS 数据，不含监听等待和写入输出文件的时间。运行 `python3 tests/watch_benchmark.py build/typiset` 可复测双尺寸文章的热编译和保存到输出的耗时中位数。脚本逐次核对增量和全量输出。
+
 ## CFF 字体与整簇回退
 
 [字体样张](examples/outlines.md) 使用思源黑体 CN 和 Source Serif 4。第二个 e 带下加点，第三个同时带下加点和重音。思源黑体缺少下加点，排版器会将基字与附标一起交给 Source Serif 4。以下命令可在 Windows 包根目录运行。

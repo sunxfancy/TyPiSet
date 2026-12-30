@@ -1,3 +1,4 @@
+#include "incremental.hpp"
 #include "equation_syntax.hpp"
 #include "inline_math.hpp"
 #include <algorithm>
@@ -198,6 +199,11 @@ std::string apply_tag(std::string tex, const EquationTag& tag) {
 } // namespace
 
 void prepare_math(Document& doc) {
+    CompileCache scratch;
+    prepare_math(doc, nullptr, scratch);
+}
+
+void prepare_math(Document& doc, const CompileCache* previous, CompileCache& current) {
     Labels labels;
     auto register_label = [&](const std::string& name, std::string number, Block& block) {
         if (!labels.emplace(name, Equation{std::move(number), &block}).second) {
@@ -205,7 +211,7 @@ void prepare_math(Document& doc) {
         }
     };
     int equation_number = 0;
-    std::map<std::pair<bool, std::string>, Formula> cache;
+    auto& cache = current.formulas;
     size_t bytes = 0;
     for (auto& b : doc.blocks) {
         if (b.component.style == NodeStyle::code) {
@@ -214,6 +220,13 @@ void prepare_math(Document& doc) {
         auto append = [&](const std::string& src, bool display, int number = 0) {
             auto id = std::make_pair(display, src);
             auto found = cache.find(id);
+            if (previous && found == cache.end()) {
+                auto old = previous->formulas.find(id);
+                if (old != previous->formulas.end()) {
+                    found = cache.emplace(id, old->second).first;
+                    ++current.reused_formulas;
+                }
+            }
             if (found == cache.end()) {
                 auto tex = src;
                 std::string colour;
@@ -296,6 +309,26 @@ void prepare_math(Document& doc) {
             s = "\x01";
             continue;
         }
+        InlineText* parsed = nullptr;
+        if (previous) {
+            auto [entry, fresh] = current.paragraphs.try_emplace(s);
+            parsed = &entry->second;
+            if (fresh) {
+                auto old = previous->paragraphs.find(s);
+                if (old != previous->paragraphs.end()) {
+                    *parsed = old->second;
+                    fresh = false;
+                    ++current.reused_paragraphs;
+                }
+            }
+            if (!fresh) {
+                for (const auto& tex : parsed->expressions) {
+                    append(tex, false);
+                }
+                s = parsed->text;
+                continue;
+            }
+        }
         std::string out;
         for (size_t i = 0; i < s.size();) {
             std::string_view tail(s.data() + i, s.size() - i);
@@ -310,9 +343,16 @@ void prepare_math(Document& doc) {
                 continue;
             }
             const auto start = i + delimiter;
-            append(s.substr(start, end - start), false);
+            auto tex = s.substr(start, end - start);
+            append(tex, false);
+            if (parsed) {
+                parsed->expressions.push_back(std::move(tex));
+            }
             out += '\x01';
             i = end + delimiter;
+        }
+        if (parsed) {
+            parsed->text = out;
         }
         s = std::move(out);
     }
