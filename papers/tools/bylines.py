@@ -33,8 +33,8 @@ def clean(value):
 SCHEMAS = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
 
 
-def bylines(source, schema):
-    """Return article fields in document order, retaining shared affiliations."""
+def bylines(source, schema, *, notes=None):
+    """Return article fields. Pass a list to collect author notes for the body end."""
     if isinstance(schema, str):
         schema = SCHEMAS[schema]
     name = schema["name"]
@@ -43,8 +43,22 @@ def bylines(source, schema):
     source = strip_comments(source)
     result = []
 
+    def author(value):
+        if notes is None:
+            return clean(value)
+
+        def thanks(opt, args):
+            text = clean(args[0])
+            if not text:
+                return ""
+            marker = f"[^thanks{len(notes) + 1}]"
+            notes.append(f"{marker}: {text}")
+            return marker
+
+        return clean(replace_cmd(value, "thanks", 1, thanks))
+
     def emit(tag, value):
-        value = clean(value)
+        value = author(value) if tag == "author" else clean(value)
         if value:
             result.append(f"@{tag} {value}")
 
@@ -56,7 +70,7 @@ def bylines(source, schema):
                 if institutions:
                     groups.append((authors, institutions))
                     authors, institutions = [], []
-                authors.append(clean(value))
+                authors.append(author(value))
             else:
                 institutions.append(clean(value))
         if authors:
@@ -93,7 +107,7 @@ def bylines(source, schema):
                 for line in lines:
                     emit("affiliation", line)
     elif "join" in schema:
-        names = [clean(value) for kind, value in fields(source, commands) if kind == name]
+        names = [author(value) for kind, value in fields(source, commands) if kind == name]
         if names:
             result.append("@author " + schema["join"].join(names))
     else:
@@ -120,5 +134,9 @@ if __name__ == "__main__":
     parser.add_argument("venue", choices=sorted(SCHEMAS))
     parser.add_argument("source", type=Path)
     args = parser.parse_args()
-    for field in bylines(args.source.read_text(encoding="utf-8"), args.venue):
+    notes = []
+    for field in bylines(args.source.read_text(encoding="utf-8"), args.venue, notes=notes):
         print(field)
+    for note in notes:
+        print()
+        print(note)

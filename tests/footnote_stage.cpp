@@ -267,3 +267,25 @@ TEST_CASE("footnotes: a figure caption keeps the first callout and its note toge
     CHECK(calls == 2);
     CHECK(notes == 1);
 }
+
+TEST_CASE("footnotes: author, abstract and prose share the footer in source order") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{420, 420}, 24, 1, 10});
+    auto doc = decode(encode(compile(
+        "@article\n# Test\n@author Alice[^a]\n@abstract Summary[^b].\n"
+        "## Introduction\nBody[^c].\n\n[^a]: First.\n\n[^b]: Second.\n\n[^c]: Third.",
+        "", sheet)));
+    auto out = layout(doc, {420, 420});
+    REQUIRE(out.pages.size() == 1);
+    int a = 0, b = 0, c = 0;
+    for (const auto& line : out.pages.front()) {
+        if (line.anchor == "fn:a") a = line.y;
+        if (line.anchor == "fn:b") b = line.y;
+        if (line.anchor == "fn:c") c = line.y;
+    }
+    CHECK(a > 0);
+    CHECK(b >= a + 8);
+    CHECK(c >= b + 8);
+    CHECK(c <= 396);
+}

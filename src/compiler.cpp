@@ -36,7 +36,7 @@ void lower_footnotes(Document& doc) {
 
     std::map<std::string, Note> definitions;
     auto eligible = [](const Block& b) {
-        return (b.role == Role::normal || b.role == Role::author) && !b.level &&
+        return (b.role == Role::normal || b.role == Role::author || b.role == Role::abstract) && !b.level &&
                b.component.command.empty();
     };
     auto key = [](const std::string& text, size_t start, size_t end) {

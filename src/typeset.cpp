@@ -1813,24 +1813,25 @@ void place_front_matter(const std::vector<Box>& rows,
                         int& after,
                         flow::PageFooter& footer) {
     for (auto& row : rows) {
-        if (row.height > page.available_height) {
+        if (row.height + row.noteHeight > page.available_height) {
             throw std::runtime_error("front matter too tall");
         }
         if (top != page.profile.margin) {
             top += std::max(row.gap, after);
         }
-        if (top + row.height > page.bottom) {
+        if (top + row.height + row.noteHeight > footer.top) {
             result.pages.emplace_back();
             top = page.profile.margin;
+            footer = {page.bottom, {}};
         }
         row.place(result.pages.back(), page.left(result.pages.size()), top);
         top += row.height;
         after = row.after;
         if (!row.notes.empty()) {
-            int note_top = page.bottom - row.noteHeight;
-            if (note_top < top) {
-                throw std::runtime_error("front matter footnotes overlap the byline");
-            }
+            const int limit = footer.top;
+            const int note_top = limit - row.noteHeight;
+            const auto previous = footer.lines.size();
+            const auto first = result.pages.back().size();
             const auto extent = std::to_string(std::min(64, page.content_width / 3) * 100);
             Line divider{page.left(result.pages.size()), note_top + 3, 1, "", Face::roman};
             divider.runs.push_back(
@@ -1841,7 +1842,10 @@ void place_front_matter(const std::vector<Box>& rows,
                 line.y += note_top;
                 result.pages.back().push_back(std::move(line));
             }
-            footer.top = std::min(footer.top, note_top);
+            footer.top = note_top;
+            for (size_t i = first; i < result.pages.back().size(); ++i)
+                footer.lines.push_back(i);
+            footer.stack(result.pages.back(), previous, limit, page.bottom);
         }
     }
 }
@@ -3062,7 +3066,7 @@ static Layout compose_article(const Document& doc,
             return rows;
         };
         auto rows = measure();
-        if (is_paragraph(block) || block.role == Role::author) {
+        if (is_paragraph(block) || block.role == Role::author || block.role == Role::abstract) {
             if (title.lineNumbers && is_paragraph(block) &&
                 (block.formulas.empty() || !block.formulas.front().display)) {
                 for (auto& row : rows) {
@@ -3354,7 +3358,8 @@ struct flow::LayoutObject::Impl {
             for (auto j = i; j < end; ++j) {
                 if (end > i + 1)
                     node.children.push_back({j, j + 1, {}});
-                if (!is_paragraph(blocks[j]) && blocks[j].role != Role::author)
+                if (!is_paragraph(blocks[j]) && blocks[j].role != Role::author &&
+                    blocks[j].role != Role::abstract && blocks[j].role != Role::figure)
                     continue;
                 for (const auto& link : blocks[j].links) {
                     // Assign the definition to the first citing object once.

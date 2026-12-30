@@ -808,7 +808,7 @@ def resolve_wide_refs(text: str) -> str:
     return re.sub(r"\[#([\w.-]+)\]", resolve, text)
 
 
-def extract_footnotes(text: str, macros: dict[str, str]) -> tuple[str, list[tuple[str, str]]]:
+def extract_footnotes(text: str, macros: dict[str, str], *, prefix: str = "fn") -> tuple[str, list[tuple[str, str]]]:
     """Number notes once, before a document is split into environments."""
     notes = []
     pending = []
@@ -820,7 +820,7 @@ def extract_footnotes(text: str, macros: dict[str, str]) -> tuple[str, list[tupl
         kind = match[1]
         if kind == "mark":
             out.append(text[pos:match.start()])
-            out.append(f"[^fn{len(notes)+1}]")
+            out.append(f"[^{prefix}{len(notes)+1}]")
             pos = match.end()
             pending.append(len(notes))
             notes.append(None)
@@ -834,13 +834,13 @@ def extract_footnotes(text: str, macros: dict[str, str]) -> tuple[str, list[tupl
         else:
             index = len(notes)
             notes.append(None)
-            out.append(f"[^fn{index+1}]")
-        notes[index] = (f"fn{index+1}", convert_inline(body, macros))
+            out.append(f"[^{prefix}{index+1}]")
+        notes[index] = (f"{prefix}{index+1}", convert_inline(body, macros))
         pos = end
     out.append(text[pos:])
     result = "".join(out)
     for index in pending:
-        result = result.replace(f"[^fn{index+1}]", r"\footnotemark")
+        result = result.replace(f"[^{prefix}{index+1}]", r"\footnotemark")
     return result, [note for note in notes if note is not None]
 
 

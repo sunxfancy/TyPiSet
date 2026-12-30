@@ -652,7 +652,7 @@ static void validate_impl(const Document& d, bool detached) {
     // Resolve forward references only after collecting the complete anchor set.
     for (const auto& b : d.blocks) {
         for (const auto& link : b.links) {
-            if (((b.role == Role::normal || b.role == Role::author) && !b.level &&
+            if (((b.role == Role::normal || b.role == Role::author || b.role == Role::abstract) && !b.level &&
                  b.component.command.empty()) ||
                 (b.role == Role::figure && !b.component.panelCount)) {
                 footnotes.erase(link.target);

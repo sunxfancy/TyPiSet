@@ -160,3 +160,14 @@ table = convert_table(r"\begin{tabular}{cc}Name & Value\\A & \textbf{High}\\\end
 assert "| A | High |" in table, table
 assert bylines(r"\person{A}\lab{Test}", {"name": "person", "details": "lab"}) == [
     "@author A", "@affiliation Test"]
+
+notes = []
+assert bylines(r"\author{Alice\thanks{First.}\\East\And Bob\thanks{Second.}\\West}",
+               {"name": "author", "separators": ["And"]}, notes=notes) == [
+    "@author Alice[^thanks1]", "@affiliation East", "@author Bob[^thanks2]", "@affiliation West"]
+assert notes == ["[^thanks1]: First.", "[^thanks2]: Second."]
+
+from papers.tools.convert_latex import extract_footnotes
+
+summary, definitions = extract_footnotes(r"Abstract.\footnote{Code.}", {}, prefix="summary")
+assert summary == "Abstract.[^summary1]" and definitions == [("summary1", "Code.")]

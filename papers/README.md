@@ -85,3 +85,18 @@ The CSV records page, right-half flag, x and y for each match. Review the
 source boundaries and ambiguous lines before using this diagnostic for signoff.
 Macros, run-in headings, mathematical text and fragmented PDF spans can
 prevent matches or produce false starts.
+
+### Author and abstract notes
+
+When assembling an article from separately converted fields, pass an empty
+list as `notes=` to `bylines(source, schema, notes=notes)`. Author markers stay
+in the name fields. Append the collected definitions at the end of the body,
+separated by blank lines. The bylines CLI prints the definitions after its
+metadata fields. The Python API retains the old metadata-only behavior when
+the list is omitted.
+
+Use `extract_footnotes(abstract, macros, prefix="summary")` before cleaning
+the abstract. It returns the marked text and a list of (identifier, text)
+pairs. Emit the marked text as `@abstract` and append each definition as
+`[^identifier]: text`. Separate prefixes keep these identifiers distinct
+from body notes. The compiler numbers the notes in order of first use.
