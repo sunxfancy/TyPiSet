@@ -144,7 +144,7 @@ int main() try {
                         {},
                         {});
     expect(contains(refs, "Claims") || contains(refs, "Claim"), "custom reference names");
-    expect(contains(refs, "Start"), "named reference uses the title");
+    expect(contains(refs, "Section: Start") || contains(refs, "Start"), "named reference uses the title");
 
     auto links = article("Read [notes](https://example.org/a/b?x=1) and \\url{https://example.org/z}.");
     expect(!links.blocks.empty(), "ordinary https links compile");
@@ -191,7 +191,8 @@ int main() try {
     auto french_crefs = compile("@article\n@locale fr\n@crefname Theorem Claim\n@crefabbr Theorem Thm\n"
                                 "# Names\n@theorem #one First\n  One.\n@theorem #two Second\n  Two.\n"
                                 "@theorem #three Third\n  Three.\n"
-                                "See [#one], [#one:#three], [#two page], [#one abbr] and [##one].",
+                                "See [#one], [#one:#three], [#two page], [#one abbr] and [##one]. "
+                                "Unsorted [#three, #one, #two] prints.",
                                 "",
                                 {},
                                 {},
@@ -200,6 +201,8 @@ int main() try {
            "French locale keeps translated reference names over English cref overrides");
     expect(!contains(french_crefs, "claim 1") && !contains(french_crefs, "thm 1"),
            "French locale ignores English cref custom names");
+    expect(contains(french_crefs, "Théorèmes 1-3") || contains(french_crefs, "Théorèmes 1\u20133"),
+           "French cross-reference groups sort into numeric order");
 
     auto split = compile("@article\n@cite-style author-year\n# Coverage\n"
                          "Local [@^rep].\n@bibset extras rep\n@printbibliography extras",

@@ -12,4 +12,5 @@
 @theorem #three Third claim
   Three.
 See [#one], [#one:#three], [#two page], [#one abbr] and [##one].
+Unsorted [#three, #one, #two] prints Théorèmes 1–3.
 Citations [@knuth1984], [@knuth1997] and [@hopper1952].

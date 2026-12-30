@@ -114,8 +114,7 @@ export function namedReference(id, labels, titles, render, locale = 'en') {
   } else if (title && kind && title !== kind) {
     shown = kind + ': ' + title;
   } else if (title) {
-    const section = locale === 'fr' ? 'Section' : locale === 'de' ? 'Abschnitt' : 'Section';
-    shown = section + ' ' + title;
+    shown = label(locale, 'Section') + ': ' + title;
   }
   return render(id, shown);
 }

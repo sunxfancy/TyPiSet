@@ -35,8 +35,10 @@ The laboratory report is cited locally as [@^labreport].
   Body of the second claim.
 @theorem #three Third claim
   Body of the third claim.
-[##one] opens the paragraph. Later the text refers to [#one], [#one abbr], [#one:#three], and [#one, #two, #three].
+[##one] opens the paragraph in sentence case. Mid-sentence [#one] stays lowercase.
+The text also uses [#one abbr], [#one:#three], and [#one, #two, #three].
 The first claim is on [#one page].
+Jump to the \href{#claims}{claims section} or read [#claims name].
 
 ## Forms
 @textfield email Address
