@@ -61,7 +61,11 @@ def paragraphs(body):
 
 
 def index(path, headings=(), titles=()):
-    lines = []
+    return line_indexes(path, headings, titles)[0]
+
+
+def line_indexes(path, headings=(), titles=()):
+    lines, prose = [], []
     with pymupdf.open(path) as doc:
         for page in doc:
             for block in page.get_text('rawdict', flags=0)['blocks']:
@@ -87,11 +91,25 @@ def index(path, headings=(), titles=()):
                     # Math outlines carry invisible TeX for copy/paste.
                     # Exclude it from prose matching, retaining the original
                     # origin even when a formula starts the paragraph.
-                    text = letters(''.join(c['c'] for span in spans if span.get('alpha') != 0
-                                           for c in span['chars']))
+                    visible = [(span['font'].split('+')[-1], ''.join(c['c'] for c in span['chars']))
+                               for span in spans if span.get('alpha') != 0]
+                    text = letters(''.join(value for _, value in visible))
                     if text:
                         x, y = next(c['origin'] for c in chars if not c['c'].isspace())
-                        lines.append((text, (page.number + 1, x >= page.rect.width / 2, x, y)))
+                        pos = (page.number + 1, x >= page.rect.width / 2, x, y)
+                        lines.append((text, pos))
+                        # Source prose omits inline math. Keep the original
+                        # line origin even if its first span was a formula.
+                        plain = letters(''.join(value for font, value in visible
+                                                if not re.fullmatch(
+                                                    r'(?:CMMI|CMSY|CMEX|MSBM|MSAM|EUSM)\d+', font)))
+                        if plain:
+                            prose.append((plain, pos))
+    full = prefixes(lines, titles)
+    return full, prefixes(prose, titles) if prose != lines else None
+
+
+def prefixes(lines, titles):
     lookup = defaultdict(list)
     for i, (line, pos) in enumerate(lines):
         # A standalone section title can repeat the opening words of the
@@ -166,7 +184,7 @@ def compare(source, original, rendered, writer):
         headings.add("proof")
     titles = {letters(h) for h in re.findall(
         r'\\(?:section|subsection|subsubsection)\*?\{([^{}]+)\}', body) if letters(h)}
-    indexes = [index(folder / (source.stem + '.pdf'), headings, titles)
+    indexes = [line_indexes(folder / (source.stem + '.pdf'), headings, titles)
                for folder in (original, rendered)]
     used = [set(), set()]
     total = matched = passed = 0
@@ -174,10 +192,12 @@ def compare(source, original, rendered, writer):
     for text in parts:
         total += 1
         pair = []
-        for lookup, seen in zip(indexes, used):
+        for (lookup, plain), seen in zip(indexes, used):
             pos = locate(lookup, text)
             if pos is None and total < len(parts):
                 pos = repeated_start(lookup, text, parts[total])
+            if pos is None and plain:
+                pos = locate(plain, text)
             pair.append(None if pos in seen else pos)
             seen.add(pos)
         matched += all(pair)

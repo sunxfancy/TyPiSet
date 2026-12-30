@@ -1,5 +1,5 @@
-@page letter { size: 612pt 792pt; margin: 72pt; column-count: 1; font-size: 10pt; }
-@page a4 { size: 595pt 842pt; margin: 72pt; column-count: 1; font-size: 10pt; }
+@page letter { size: 612pt 792pt; margin: 72pt 72pt 60pt 72pt; column-count: 1; font-size: 10pt; }
+@page a4 { size: 595pt 842pt; margin: 72pt 72pt 60pt 72pt; column-count: 1; font-size: 10pt; }
 h1 { font-size: 17pt; font-weight: normal; margin-top: 35pt; margin-bottom: 12pt; text-align: center; }
 author { font-size: 12pt; margin-bottom: 8pt; }
 affiliation { font-size: 12pt; font-style: normal; margin-bottom: 21pt; }
@@ -13,3 +13,18 @@ reference { margin-top: 1pt; font-size: 9pt; line-height: 10pt; text-indent: 12p
 abstract { typiset-label-display: block; margin-top: 0; }
 abstract > field-label { font-size: 10pt; font-weight: bold; text-align: center; margin-top: 0pt; margin-bottom: 1pt; }
 aligned { line-height: normal; }
+
+ul > li, ol > li {
+    margin-left: 15pt;
+    text-indent: 10pt hanging;
+    margin-bottom: 6pt;
+    line-height: 12pt;
+}
+p + p { margin-top: 6pt; }
+equation + p { margin-top: 12pt; }
+example > heading, remark > heading, lemma > heading, proof > heading,
+theorem > heading, proposition > heading, definition > heading, corollary > heading {
+    typiset-run-in: auto;
+    margin-top: 8pt;
+    font-weight: bold;
+}

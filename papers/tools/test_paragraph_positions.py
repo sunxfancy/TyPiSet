@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 import pymupdf
-from paragraph_positions import agrees, index, locate, paragraphs, repeated_start
+from paragraph_positions import agrees, index, line_indexes, locate, paragraphs, repeated_start
 
 
 class PositionTests(unittest.TestCase):
@@ -126,6 +126,20 @@ Additional prose."""
             found = locate(index(path, {"proof"}), "The first sentence")
             self.assertAlmostEqual(found[2], x + pymupdf.get_text_length("  ", fontsize=10), places=3)
             self.assertEqual(found[3], 100)
+
+    def test_math_font_fallback_preserves_formula_origin(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "prefix.pdf"
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                page.insert_text((40, 100), "xy", fontname="cour")
+                page.insert_text((53.2, 100), " The next sentence.")
+                font = next(f for f in page.get_fonts() if f[3] == "Courier")
+                doc.xref_set_key(font[0], "BaseFont", "/CMMI10")
+                doc.save(path)
+            full, prose = line_indexes(path)
+            self.assertIsNone(locate(full, "The next sentence."))
+            self.assertEqual(locate(prose, "The next sentence.")[2:], (40, 100))
 
     def test_invisible_formula_source(self):
         with tempfile.TemporaryDirectory() as folder:

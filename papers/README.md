@@ -78,7 +78,10 @@ Run `python papers/tools/test_paragraph_positions.py` for the matcher tests.
 
 The denominator comes from the source, including unresolved starts. The tool
 compares normalized English prefixes against PDF lines without using position
-to choose a match. It rejects ambiguous or reused starts. A pass requires the
+to choose a match. For unresolved prefixes it also tries the text without
+TeX math alphabet spans, since the LaTeX prose omits inline formulas. This
+keeps the first visible formula's origin when it starts a line. Ambiguous
+or reused starts remain failures. A pass requires the
 same page and horizontal half (a column proxy for these one- and two-column
 papers), with both the first non-space glyph’s x and baseline y within 12 PDF points.
 The CSV records page, right-half flag, x and y for each match. Review the
