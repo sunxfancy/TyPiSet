@@ -45,7 +45,9 @@ const print = {
   locale: 'en',
   decimal: '.',
   product: '\\,',
-  retain: true,
+  explicitPlus: true,
+  retainMantissa: true,
+  retainZeroExponent: true,
   tight: false,
   group: false,
   perMode: 'slash'
@@ -167,10 +169,12 @@ function formatNumber(source) {
   if (!match || (!match[2] && match[3] === undefined)) throw Error('Invalid number '+source);
   const mantissa = match[2] || '1';
   let sign = match[1] || '';
-  if (print.retain && /^\+/.test(raw) && !sign) sign = '+';
+  if (print.explicitPlus && /^\+/.test(raw) && !sign) sign = '+';
   const body = localize(sign + mantissa);
   if (match[3] === undefined) return body;
-  return body + '\\times10^{' + Number(match[3]) + '}';
+  const exponent = Number(match[3]);
+  if (exponent === 0 && !print.retainZeroExponent) return body;
+  return body + '\\times10^{' + exponent + '}';
 }
 
 function numberToken(source) {
@@ -309,7 +313,7 @@ function measurement(source) {
     return places ? padded.slice(0,-places)+'.'+padded.slice(-places) : padded;
   }
 
-  let tex = print.retain ? value : String(Number(value));
+  let tex = print.retainMantissa ? value : String(Number(value));
   if (digits) {
     tex += '\\pm '+place(digits);
     if (second) tex += '\\pm '+place(second);
@@ -475,7 +479,8 @@ export default {
           print.decimal = value === 'en' ? '.' : ',';
         } else if (key === 'output-decimal-marker' && ['.', ','].includes(value)) print.decimal = value;
         else if (key === 'inter-unit-product' && ['\\,', '\\cdot', ''].includes(value)) print.product = value || '\\,';
-        else if (key === 'retain-explicit-plus' || key === 'retain-zero-exponent') print.retain = value !== 'false';
+        else if (key === 'retain-explicit-plus') print.explicitPlus = value !== 'false';
+        else if (key === 'retain-zero-exponent') print.retainZeroExponent = value !== 'false';
         else if (key === 'tight-spacing') print.tight = value === 'true';
         else if (key === 'group-digits') print.group = value !== 'none' && value !== 'false';
         else if (key === 'per-mode' && ['power', 'slash', 'reciprocal'].includes(value)) print.perMode = value === 'reciprocal' ? 'power' : value;
