@@ -385,14 +385,31 @@ function extendedChart(kind, input, n) {
       dash(draw, X(xmin), Y(slope * xmin + intercept), X(xmax), Y(slope * xmax + intercept), 'dashed');
     }
   } else {
-    const stacked = kind === 'stacked' || kind === 'area';
+    const stacked = kind === 'stacked';
     const totals = labels.map((_, i) => series.reduce((s, row) => s + row[i], 0));
     const y = drawAxes(draw, labels, stacked ? totals : all, meta, height);
     const pitch = 348 / labels.length;
     const x = i => Math.round(46 + (i + 0.5) * pitch);
     const styles = ['solid', 'dashed', 'dotted'];
     const marks = ['circle', 'square', 'diamond'];
-    if (stacked) {
+    if (kind === 'area') {
+      series.forEach((row, j) => {
+        for (let i = 1; i < row.length; i++) {
+          const x0 = x(i - 1), x1 = x(i), y0 = y(row[i - 1]), y1 = y(row[i]), base = y(0);
+          const steps = Math.max(4, Math.round((x1 - x0) / 6));
+          for (let s = 0; s < steps && draw.length < 500; s++) {
+            const t = (s + 0.5) / steps;
+            const px = Math.round(x0 + (x1 - x0) * t);
+            const py = Math.round(y0 + (y1 - y0) * t);
+            push(draw, ['fill', px, Math.min(py, base), px + 1, Math.max(py, base)]);
+          }
+          dash(draw, x0, y0, x1, y1, meta.cycle ? styles[j % 3] : meta.style);
+        }
+        row.forEach((value, i) => {
+          if (!j) push(draw, ['text', x(i), 158, Math.floor(pitch) - 3, labels[i]]);
+        });
+      });
+    } else if (stacked) {
       labels.forEach((_, i) => {
         let acc = 0;
         series.forEach((row, j) => {

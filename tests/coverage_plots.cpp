@@ -47,7 +47,9 @@ TEST_CASE("gantt accepts hour slots nested groups extra links and marks") {
     CHECK(ops.find("Hardware") != std::string::npos);
     CHECK(ops.find("Board") != std::string::npos);
     CHECK(ops.find("50%") != std::string::npos);
+    CHECK(ops.find("Layout") != std::string::npos);
     CHECK(ops.find("Standup") != std::string::npos);
+    CHECK(ops.find("03-04") != std::string::npos);
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  group Empty\n  end"); }));
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  start 2026-03-04\n  A: 1h ss after Missing"); }));
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  unit fortnight\n  A: 1d"); }));
@@ -101,8 +103,9 @@ TEST_CASE("plot types log axes polar smith mesh and interruptions") {
               .find("box") != std::string::npos);
     CHECK(drawing_of(compile("@import plot\n@plot\n  3d\n  x: -1..1\n  y: -1..1\n  x^2+y^2"))
               .find("line") != std::string::npos);
-    auto logs = compile("@import plot\n@plot\n  log xy\n  x: 10..100\n  y: 1..4\n  log10(x)");
-    CHECK(drawing_of(logs).find("grid") != std::string::npos);
+    auto logs = compile("@import plot\n@plot\n  log xy\n  x: 10..100\n  y: 1..2\n  log10(x)");
+    CHECK(drawing_of(logs).find(" 1") != std::string::npos);
+    CHECK(drawing_of(logs).find(" 2") != std::string::npos);
     auto gap = compile("@import plot\n@plot\n  x: 0..4\n  break: 1..2\n  exp(-x)");
     CHECK(drawing_of(gap).find("line") != std::string::npos);
     CHECK(rejects([] { compile("@import plot\n@plot\n  log y\n  coordinates: (1,0) (2,1)"); }));
@@ -155,6 +158,8 @@ TEST_CASE("charts add titles legends ticks extra series and plot families") {
     CHECK(drawing_of(compile("@import charts\n@stacked\n  A: 1\n  B: 2")).find("fill") !=
           std::string::npos);
     CHECK(drawing_of(compile("@import charts\n@area\n  A: 1\n  B: 2")).find("fill") !=
+          std::string::npos);
+    CHECK(drawing_of(compile("@import charts\n@area\n  A: 1\n  B: 2")).find("line") !=
           std::string::npos);
     CHECK(drawing_of(compile("@import charts\n@smooth\n  A: 1\n  B: 3\n  C: 2")).find("line") !=
           std::string::npos);

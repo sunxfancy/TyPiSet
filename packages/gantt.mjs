@@ -182,12 +182,12 @@ function slotOf(ms, origin, unit) {
   return (ms - origin) / unitMs(unit);
 }
 
-function formatSlot(ms, unit, titles) {
-  const date = new Date(ms);
-  const iso = date.toISOString();
-  if (titles.includes('hour') || unit === 'hour') return iso.slice(11, 16);
-  if (unit === 'month') return months[date.getUTCMonth()] + ' ' + iso.slice(2, 4);
-  if (unit === 'week') return iso.slice(5, 10);
+function formatTitle(ms, row) {
+  const iso = new Date(ms).toISOString();
+  if (row === 'year') return iso.slice(0, 4);
+  if (row === 'month') return months[new Date(ms).getUTCMonth()];
+  if (row === 'week') return 'W' + String(Math.ceil(new Date(ms).getUTCDate() / 7));
+  if (row === 'hour') return iso.slice(11, 16);
   return iso.slice(5, 10);
 }
 
@@ -321,26 +321,36 @@ function parseExtended({title, body, reference, locale}, n) {
   const titleRows = titles || (origin === null ? ['day'] :
     unit === 'hour' ? ['day', 'hour'] : unit === 'month' ? ['year', 'month'] :
     unit === 'week' ? ['month', 'week'] : ['month', 'day']);
-  const header = 12 + titleRows.length * 12;
-  const rowH = 24;
+  const noteBand = extras.some(item => item.kind === 'note') ? 14 : 0;
+  const header = 16 + titleRows.length * 14 + noteBand;
+  const rowH = 22;
+  const rows = [];
+  const opened = new Set();
+  for (const task of tasks) {
+    for (const band of groups) {
+      if (band.from === task.row && !opened.has(band)) {
+        rows.push({kind: 'group', band});
+        opened.add(band);
+      }
+    }
+    rows.push({kind: 'task', task});
+  }
   const d = [];
-  const bottom = header + 8 + tasks.length * rowH;
-  const x = t => Math.round(110 + 268 * t / Math.max(1e-6, end));
-  const y = row => header + 12 + row * rowH;
-  const ticks = Math.min(8, Math.max(1, Math.ceil(end)));
+  const leftPad = 128;
+  const bottom = header + 10 + rows.length * rowH;
+  const x = t => Math.round(leftPad + 250 * t / Math.max(1e-6, end));
+  const yLine = row => header + 12 + row * rowH;
+  const y = row => yLine(rows.findIndex(line => line.kind === 'task' && line.task.row === row));
+  const ticks = Math.min(6, Math.max(1, Math.ceil(end)));
   const showRules = vrules === null ? true : vrules !== 'off';
   for (let i = 0; i <= ticks; i++) {
     const t = ticks ? i * end / ticks : 0;
     const ms = origin === null ? null : origin + t * unitMs(unit);
     titleRows.forEach((row, idx) => {
-      let label;
-      if (origin === null) label = row === 'hour' ? String(Math.round(t)) : 'D' + (Math.round(t) + 1);
-      else if (row === 'year') label = new Date(ms).toISOString().slice(0, 4);
-      else if (row === 'month') label = months[new Date(ms).getUTCMonth()];
-      else if (row === 'week') label = 'W' + String(Math.ceil(new Date(ms).getUTCDate() / 7));
-      else if (row === 'hour') label = new Date(ms).toISOString().slice(11, 16);
-      else label = formatSlot(ms, 'day', titleRows);
-      emit(d, ['text', x(t), 10 + idx * 12, 48, label]);
+      const label = origin === null
+        ? (row === 'hour' ? String(Math.round(t)) : 'D' + (Math.round(t) + 1))
+        : formatTitle(ms, row);
+      emit(d, ['text', x(t), 12 + idx * 14, 44, label]);
     });
     if (showRules) emit(d, ['grid', x(t), header, x(t), bottom]);
   }
@@ -360,7 +370,7 @@ function parseExtended({title, body, reference, locale}, n) {
     const t = resolveAt(extra.at);
     if (t < 0 || t > end) throw Error('Mark outside the schedule');
     if (extra.kind === 'vline') emit(d, ['line', x(t), header, x(t), bottom]);
-    else emit(d, ['text', x(t), header + 8, 70, extra.text]);
+    else emit(d, ['text', x(t), header - 6, 70, extra.text]);
   }
   for (const task of tasks) {
     if (!task.dependencies.length) continue;
@@ -386,14 +396,17 @@ function parseExtended({title, body, reference, locale}, n) {
     const right = x(Math.max(...members.map(task => task.end)));
     const top = y(members[0].row) - 10 - band.depth * 2;
     const base = y(members.at(-1).row) + 10 + band.depth * 2;
-    emit(d, ['box', Math.max(108, left - band.depth * 2), Math.max(header, top),
+    emit(d, ['box', Math.max(leftPad - 8, left - band.depth * 2), Math.max(header, top),
              Math.max(left + 1, right + band.depth * 2), Math.min(bottom, base)]);
-    emit(d, ['text', Math.round((left + right) / 2), Math.max(header + 6, top + 7), 80, band.name]);
   }
+  rows.forEach((line, idx) => {
+    if (line.kind === 'group')
+      emit(d, ['text', 28 + line.band.depth * 14, yLine(idx), 70, line.band.name]);
+  });
   for (const task of tasks) {
     const cy = y(task.row), cx = x(task.start), stop = Math.max(cx + 1, x(task.end));
     const shown = task.caption || task.name;
-    if (labelMode === 'left') emit(d, ['text', 51, cy, 96, shown]);
+    emit(d, ['text', 78, cy, 88, shown]);
     if (task.milestone) emit(d, ['diamond', cx - 6, cy - 6, cx + 6, cy + 6]);
     else if (task.progress === null) {
       emit(d, [barStyle === 'box' ? 'box' : 'fill', cx, cy - 6, stop, cy + 6]);
@@ -402,10 +415,10 @@ function parseExtended({title, body, reference, locale}, n) {
       emit(d, ['box', cx, cy - 6, stop, cy + 6]);
       if (task.progress) emit(d, ['fill', cx, cy - 6, Math.max(cx + 1, done), cy + 6]);
       if (labelMode === 'progress')
-        emit(d, ['text', Math.round((cx + stop) / 2), cy, 40, String(task.progress) + '%']);
+        emit(d, ['text', Math.min(390, stop + 16), cy, 36, String(task.progress) + '%']);
     }
     if (labelMode === 'bar' && !task.milestone)
-      emit(d, ['text', Math.round((cx + stop) / 2), cy, Math.max(24, stop - cx), shown]);
+      emit(d, ['text', Math.round((cx + stop) / 2), cy - 10, Math.max(24, stop - cx), shown]);
   }
   if (!d.length) throw Error('Empty schedule drawing');
   const height = Math.min(2000, bottom + 4);

@@ -228,6 +228,19 @@ function parseCoordList(text) {
   return points;
 }
 
+function logTicks(min, max) {
+  const ticks = [];
+  const lo = Math.floor(Math.log10(Math.max(min, 1e-12)));
+  const hi = Math.ceil(Math.log10(Math.max(max, 1e-12)));
+  for (let exp = lo; exp <= hi; exp++) {
+    for (const mant of [1, 2, 5]) {
+      const value = Number((mant * 10 ** exp).toPrecision(10));
+      if (value >= min * 0.999 && value <= max * 1.001) ticks.push(value);
+    }
+  }
+  return ticks.length ? ticks : [min, max];
+}
+
 function niceTicks(min, max, count = 4) {
   if (min === max) {
     min -= 1;
@@ -573,7 +586,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     throw Error('Expected a function, coordinates or file data');
   if (curves.length > 8) throw Error('Expected at most 8 series');
 
-  const left = 52, right = 380, top = 32, bottom = 182;
+  const left = 52, right = 380, top = 44, bottom = 182;
   const width = 400, height = labels.xlabel || fit ? 220 : 208;
   const draw = [];
   const fmt = v => String(Number(Number(v).toPrecision(4)));
@@ -667,10 +680,15 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   }
   const xScale = niceTicks(logX ? Math.log10(Math.max(xMin, 1e-12)) : xMin, logX ? Math.log10(xMax) : xMax);
   const yScale = niceTicks(logY ? Math.log10(Math.max(yMin, 1e-12)) : yMin, logY ? Math.log10(yMax) : yMax);
+  const broken = domainBreaks.reduce((sum, [lo, hi]) => sum + Math.max(0, hi - lo), 0);
   const X = v => {
-    const t = logX ? Math.log10(v) : v;
-    const lo = logX ? Math.log10(Math.max(xMin, 1e-12)) : (ranges.x ? xMin : xScale.low);
-    const hi = logX ? Math.log10(xMax) : (ranges.x ? xMax : xScale.high);
+    if (domainBreaks.some(([lo, hi]) => v > lo && v < hi)) return NaN;
+    let shifted = v;
+    for (const [lo, hi] of domainBreaks) if (v >= hi) shifted -= hi - lo;
+    const t = logX ? Math.log10(shifted) : shifted;
+    const rawLo = logX ? Math.log10(Math.max(xMin, 1e-12)) : (ranges.x ? xMin : xScale.low);
+    const rawHi = logX ? Math.log10(xMax) : (ranges.x ? xMax : xScale.high);
+    const lo = rawLo, hi = rawHi - (logX ? 0 : broken);
     return left + (right - left) * (t - lo) / ((hi - lo) || 1);
   };
   const Y = (v, axis = 1) => {
@@ -685,13 +703,13 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     return bottom - (bottom - top) * (t - lo) / ((hi - lo) || 1);
   };
 
-  const xTickVals = ticksX || (logX ? xScale.ticks.map(v => 10 ** v) : xScale.ticks);
-  const yTickVals = ticksY || (logY ? yScale.ticks.map(v => 10 ** v) : yScale.ticks);
+  const xTickVals = ticksX || (logX ? logTicks(xMin, xMax) : xScale.ticks);
+  const yTickVals = ticksY || (logY ? logTicks(yMin, yMax) : yScale.ticks);
   for (const raw of xTickVals.slice(0, 8)) {
     const value = Number(raw);
     const label = Number.isFinite(value) ? fmt(value) : raw;
     const x = Number.isFinite(value) ? X(value) : left;
-    if (x >= left - 1 && x <= right + 1) {
+    if (Number.isFinite(x) && x >= left - 1 && x <= right + 1) {
       push(draw, ['grid', Math.round(x), top, Math.round(x), bottom]);
       push(draw, ['text', Math.round(x), 196, 42, label]);
     }
@@ -708,13 +726,13 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   push(draw, ['line', left, top, left, bottom], ['line', left, bottom, right, bottom]);
   if (axisBox) push(draw, ['line', right, top, right, bottom], ['line', left, top, right, top]);
   if (ysRight.length) push(draw, ['line', right, top, right, bottom]);
-  for (const [lo, hi] of domainBreaks) {
-    const xa = Math.round(X(lo)), xb = Math.round(X(hi));
-    push(draw, ['line', xa, bottom - 4, xa, bottom + 4], ['line', xb, bottom - 4, xb, bottom + 4]);
-    push(draw, ['line', xa, bottom, xb, bottom]);
+  for (const [lo] of domainBreaks) {
+    const xa = Math.round(X(lo));
+    if (!Number.isFinite(xa)) continue;
+    push(draw, ['line', xa, bottom - 5, xa - 3, bottom + 5], ['line', xa + 3, bottom - 5, xa + 6, bottom + 5]);
   }
   if (labels.xlabel) push(draw, ['text', 214, 210, 160, labels.xlabel]);
-  if (labels.ylabel) push(draw, ['text', 118, 20, 90, labels.ylabel]);
+  if (labels.ylabel) push(draw, ['text', 118, 36, 90, labels.ylabel]);
   if (labels.zlabel) push(draw, ['text', 300, 20, 90, labels.zlabel]);
 
   if (kind === 'quiver' && quiver) {
@@ -791,12 +809,13 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       }
       const mapped = [];
       for (const [x, y] of pts) {
-        if (!Number.isFinite(x) || !Number.isFinite(y) || (logX && !(x > 0)) || (logY && !(y > 0))) {
+        if (!Number.isFinite(x) || !Number.isFinite(y) || (logX && !(x > 0)) || (logY && !(y > 0)) ||
+            domainBreaks.some(([lo, hi]) => x > lo && x < hi)) {
           mapped.push(null);
           continue;
         }
         let px = X(x), py = Y(y, curve.axis);
-        if (clip && (px < left || px > right || py < top || py > bottom)) {
+        if (!Number.isFinite(px) || clip && (px < left || px > right || py < top || py > bottom)) {
           mapped.push(null);
           continue;
         }
@@ -829,7 +848,8 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
           if (kind === 'const' || kind === 'constant') {
             dashLine(draw, p[0], p[1], q[0], p[1], style);
             dashLine(draw, q[0], p[1], q[0], q[1], style);
-          } else dashLine(draw, p[0], p[1], q[0], q[1], style);
+          } else if (!domainBreaks.some(([lo, hi]) => Math.min(p[2], q[2]) < hi && Math.max(p[2], q[2]) > lo))
+            dashLine(draw, p[0], p[1], q[0], q[1], style);
         }
         if (mk !== 'none' && (kind === 'linear' || kind === 'smooth' || mark !== 'circle' || curves.length > 1)) {
           const stride = Math.max(1, Math.ceil(mapped.length / 12));
@@ -842,15 +862,19 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
           if (vis.length) polyFill(draw, vis.map(p => [p[0], p[1]]), bottom);
         }
       }
-      const legend = curve.name;
-      push(draw, ['text', 70 + (j % 4) * 80, 12 + Math.floor(j / 4) * 10, 76, legend]);
     }
   }
+
+  const legends = [];
+  curves.forEach(curve => {
+    if (!legends.includes(curve.name)) legends.push(curve.name);
+  });
+  legends.forEach((name, j) => push(draw, ['text', 70 + j * 90, 14, 84, name]));
 
   if (fit && curves[0]) {
     const {slope, intercept} = linearFit(curves[0].points);
     dashLine(draw, X(xMin), Y(slope * xMin + intercept), X(xMax), Y(slope * xMax + intercept), 'dashed');
-    push(draw, ['text', 300, 12, 90, 'fit ' + fmt(slope) + 'x+' + fmt(intercept)]);
+    push(draw, ['text', 320, 28, 96, 'fit ' + fmt(slope) + 'x+' + fmt(intercept)]);
   }
   for (const spec of errors) {
     const parts = spec.split(/[,\s]+/).map(Number);

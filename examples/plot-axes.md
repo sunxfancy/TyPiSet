@@ -21,7 +21,6 @@
   ylabel: amplitude
   coordinates: (0,0.1) (1,0.8) (2,1.1) (3,0.7) (4,0.2)
   from #samples: Time -> Amplitude
-  file: #samples: Time -> Amplitude
   mark: square
   treatment: outline
   style: dashed
@@ -59,7 +58,7 @@
 @plot #logresp Log response
   log xy
   x: 10..100
-  y: 1..4
+  y: 1..2
   log10(x)
 
 @plot #gap Interrupted decay
