@@ -81,7 +81,10 @@ int main() {
         check_contains("@import units\n@angle 12.5", "circ");
         check_contains("@import units\n@unit kohm", "ohm");
         check_contains("@import units\n@declareunit thou = mm\n@unit thou", "mathrm");
-        check_contains("@import units\n@measure\n  1.25 +0.02 -0.01 V", "1.25");
+        check_contains("@import units\n@measure\n  1.25 +0.02 -0.01 V", "^{+0.02}_{-0.01}");
+        check_contains("@import align\n@operatorname lim = Lim limits\n  _{n \\to \\infty}",
+                       "\\operatorname{lim}");
+        check_contains("@import chemistry\n@ce H\\bond{1}C\\bond{2}C", "\\text{-}");
         check_contains("@import units\n@measure\n  4.2 V (rms)", "rms");
         check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");
         check_contains("@import units\n@sisetup locale=de\n@measure\n  12.5 V", "12,5");

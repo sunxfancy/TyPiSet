@@ -1,0 +1,111 @@
+@article
+@page 700 900 48 1 12
+# Algorithm Layouts and Keywords
+@author Coverage Notes
+
+## Standalone routines
+A procedure and a function stand outside an algorithm float. Input and output lines, a caption, line numbers and a line label are present.
+
+@keywordset english
+
+@procedure scan(items)
+  for item in items
+    visit(item)
+  endfor
+
+@function first(items)
+  if items is empty
+    return none
+  else
+    return items[0]
+  endif
+
+## Comments, conditionals, switch and loops
+Inline comments print on a Remark line under the step. Conditionals, switches, loops and end keywords are bold.
+
+@algorithmstyle ruled
+
+@algorithm #walk Walk the list
+  input: items
+  output: kept items
+  #start for item in items
+    if item > 0  // keep the item
+      keep(item)
+    elseif item < 0
+      flag(item)
+    else
+      drop(item)
+    endif
+  endfor
+  switch kind
+    case ready
+      start()
+    otherwise
+      wait()
+  endswitch
+  while remaining
+    step()
+  endwhile
+  foreach value in items
+    visit(value)
+  endfor
+  repeat
+    poll()
+  until done
+
+See [#start].
+
+## Boxed and plain layouts
+The boxed layout draws a frame. The plain layout keeps the caption without rules.
+
+@algorithmstyle boxed
+
+@algorithm Boxed search
+  layout: boxed
+  if ready
+    go
+  endif
+
+@algorithmstyle plain
+
+@algorithm Plain search
+  layout: plain
+  while open
+    advance
+  endwhile
+
+## Languages and custom keywords
+French keywords and a custom halt word are bold. Step text can include math.
+
+@keywordset french
+
+@algorithm Marche
+  language: french
+  keywords: on
+  si pret
+    aller
+  sinon
+    attendre
+  finsi
+
+@keywordset german
+
+@algorithm Zaehlen
+  language: german
+  keywords: on
+  fuer item in liste
+    besuche(item)
+  endefuer
+
+@keywordset english
+@keywordset custom halt, visit, return, set
+
+@algorithm Custom words
+  visit(item)
+  halt
+  set $x = 1$
+  if $n > 0$
+    return $n$
+  endif
+
+@listofalgorithms

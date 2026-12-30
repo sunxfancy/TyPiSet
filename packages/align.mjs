@@ -373,8 +373,8 @@ export default {
         return row + '&';
       }).join('\\\\');
       const tex = dcases
-        ? '\\left\\{\\begin{array}{@{}ll@{}}' + inner + '\\end{array}\\right.'
-        : '\\begin{cases}' + inner + '\\end{cases}';
+        ? '\\displaystyle\\left\\{\\begin{array}{@{}l@{}l@{}}' + inner + '\\end{array}\\right.'
+        : '\\displaystyle\\begin{cases}' + inner + '\\end{cases}';
       return [node.heading(heading(locale, reference, form === 'line' ? '' : title.replace(/^dcases\b/, '').trim())),
         node.equation(tex)];
     }
@@ -383,11 +383,11 @@ export default {
     label: 'Operator', counter: false,
     parse({title, body}, node) {
       const spec = (title || body).trim();
-      const tail = title ? (body || '').trim().replace(/\s+/g, '') : '';
+      const tail = title ? (body || '').trim() : '';
       const declared = /^([A-Za-z]{1,32})\s*=\s*([A-Za-z]{1,32})(?:\s+(limits|nolimits))?$/.exec(spec);
       if (declared) {
-        const core = '\\mathop{\\mathrm{' + declared[2] + '}}';
-        const limits = declared[3] === 'limits' ? '\\limits' : '\\nolimits';
+        const core = '\\operatorname{' + declared[1] + '}';
+        const limits = declared[3] === 'nolimits' ? '' : '\\limits';
         return [node.equation(core + limits + tail)];
       }
       const mod = /^(pmod|mod|pod)\s+(.+)$/.exec(spec);

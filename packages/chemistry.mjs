@@ -121,7 +121,8 @@ function molecule(input, totals) {
       const namedBond = take(/^\\bond\{([^{}]{1,8})\}/);
       if (namedBond) {
         const kind = /^\\bond\{([^{}]{1,8})\}$/.exec(namedBond)[1];
-        tex += kind === '#' || kind === '3' ? '\\equiv ' : kind === '=' || kind === '2' ? '=' : kind === '...' ? '\\cdots ' : '-';
+        tex += kind === '#' || kind === '3' ? '\\equiv ' : kind === '=' || kind === '2' ? '=' :
+          kind === '1' || kind === '-' ? '\\text{-}' : kind === '...' ? '\\cdots ' : '-';
         loose = true;
         continue;
       }

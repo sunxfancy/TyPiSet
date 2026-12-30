@@ -66,9 +66,10 @@ function frame(kind) {
 }
 
 function boxedRail(n, kind, height = 14) {
-  const items = [['line', 8, 0, 8, height], ['line', 392, 0, 392, height]];
-  if (kind === 'top') items.unshift(['line', 8, 0, 392, 0]);
-  if (kind === 'bottom') items.push(['line', 8, height, 392, height]);
+  const left = 6, right = 394;
+  const items = [['line', left, 0, left, height], ['line', right, 0, right, height]];
+  if (kind === 'top') items.unshift(['line', left, 0, right, 0], ['line', left, 2, right, 2]);
+  if (kind === 'bottom') items.push(['line', left, height, right, height], ['line', left, height - 2, right, height - 2]);
   return n.drawing(400, height, items);
 }
 

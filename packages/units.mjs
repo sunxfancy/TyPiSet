@@ -265,11 +265,11 @@ function measurement(source) {
   }
 
   const work = trimmed.replace(/(\d),(\d)/g, '$1.$2');
-  const asymmetric = /^([+-]?(?:\d+\.?\d*|\.\d+))(?:[eEdD]([+-]?\d+))?\s*\+\s*((?:\d+\.?\d*|\.\d+))\s*-\s*((?:\d+\.?\d*|\.\d+))\s+([A-Za-z\\].*)$/.exec(work);
+  const asymmetric = /^([+-]?(?:\d+\.?\d*|\.\d+))(?:[eEdD]([+-]?\d+))?\s*\+\s*((?:\d+\.?\d*|\.\d+))\s*[-−]\s*((?:\d+\.?\d*|\.\d+))\s+([A-Za-z\\].*)$/.exec(work);
   if (asymmetric) {
     const [, value, exponent, plus, minus, symbol] = asymmetric;
     const power = exponent === undefined ? '' : '\\times10^{' + Number(exponent) + '}';
-    return '(' + localize(value) + power + '^{+' + localize(plus) + '}_{-' + localize(minus) + '})\\,' + unit(symbol).tex;
+    return localize(value) + power + '^{+' + localize(plus) + '}_{-' + localize(minus) + '}\\,' + unit(symbol).tex;
   }
   const described = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:\((\d+)\))?)\s+([A-Za-z\\].*?)\s+\(([^)]{1,32})\)$/.exec(work);
   if (described && !/^(aq|l|s|g)$/.test(described[4])) {
@@ -336,7 +336,7 @@ function scolumn(spec, cell) {
   let text = cell.trim();
   if (!text) return text;
   if (/^[+-]?(?:\d+[.,]?\d*|\.\d+)/.test(text)) {
-    if (options['round-mode'] === 'places' && options['round-precision']) {
+    if (options['round-mode'] === 'places' && options['round-precision'] !== undefined) {
       const digits = Number(options['round-precision']);
       if (!Number.isInteger(digits) || digits < 0 || digits > 12) throw Error('Invalid round precision');
       text = Number(normalizeNumber(text)).toFixed(digits);
