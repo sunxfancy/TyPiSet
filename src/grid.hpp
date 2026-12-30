@@ -573,7 +573,8 @@ Row measure(const Block& b,
         }
         auto align = types.empty() ? meta_value(row_payload, "ct") : std::string(types);
         if (align.size() > col) {
-            content.appearance.alignment = align[col] == 'c' ? 2 : align[col] == 'r' ? 3 : 1;
+            const char mode = align[col];
+            content.appearance.alignment = mode == 'c' ? 2 : mode == 'r' ? 3 : 1;
         }
         int wrap_room = room;
         if (cell.spanWidth > 0) {

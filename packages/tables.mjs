@@ -17,25 +17,6 @@ export function stripMarks(value) {
   return text;
 }
 
-function padNumeric(values) {
-  const parsed = values.map(value => {
-    const m = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(String(stripMarks(value)).replace(',', '.'));
-    return m ? {sign: m[1], int: m[2], frac: m[3] || ''} : null;
-  });
-  if (parsed.some(item => !item)) return values;
-  const left = Math.max(...parsed.map(item => item.int.length + item.sign.length));
-  const right = Math.max(...parsed.map(item => item.frac.length));
-  return parsed.map(item => {
-    const core = item.sign + item.int + (right ? '.' + item.frac.padEnd(right, '0') : '');
-    return core.padStart(left + (right ? right + 1 : 0), ' ');
-  });
-}
-
-function columnTypes(types, cols) {
-  if (types) return types;
-  return 'l'.repeat(cols);
-}
-
 // A '^' cell repeats the value above it. Charts read the expanded table.
 export function expandSpans(rows) {
   const out = rows.map(row => row.map(stripMarks));
@@ -135,7 +116,6 @@ export default {
       let cols = 0, rule = false, joined = [], partial = '', ruleWidth = '';
       let pendingRule = null;
       const bodyNotes = [];
-      const dataRows = [];
       for (let [i, line] of lines.entries()) {
         const cmid = /^(?:---|\\cmidrule)\s*(?:\{?\s*([1-9]\d?)\s*-\s*([1-9]\d?)\s*\}?)?$/.exec(line.trim());
         const widthRule = /^(?:\\(?:top|mid|bottom)rule|rulewidth)\s*(?:([1-9]\d{0,2}))?$/.exec(line.trim());
@@ -233,7 +213,7 @@ export default {
           if (target) meta.push('tw=' + target);
           const types = columns || (spec ? widths.map(w => /^[lcrpXN]$/.test(w) ? w : 'l').join('') : '');
           if (types && /[crpXN]/.test(types)) {
-            meta.push('ct=' + types.replaceAll('*', 'l').replaceAll('X', 'l').replaceAll('p', 'l').replaceAll('N', 'r'));
+            meta.push('ct=' + types.replaceAll('*', 'l').replaceAll('X', 'l').replaceAll('p', 'l'));
           }
           if (head) meta.push('ch=' + head.replaceAll('|', '\u200c').replaceAll(',', '\u200c'));
           if (foot) meta.push('ft=' + foot.replaceAll('|', '\u200c'));
@@ -243,19 +223,10 @@ export default {
             cooked[0] = mark(pack(meta)) + lead;
           }
         }
-        if (header) out.push(n.row(cooked, header, header ? track : grid));
-        else dataRows.push({cooked, grid});
+        out.push(n.row(cooked, header, header ? track : grid));
         rule = false;
       }
       if (rule || pendingRule) throw Error('Missing data row after group rule');
-      const types = columnTypes(columns, cols);
-      for (let c = 0; c < types.length; c++) {
-        if (types[c] !== 'N') continue;
-        const column = dataRows.map(row => row.cooked[c]);
-        const padded = padNumeric(column);
-        for (let r = 0; r < dataRows.length; r++) dataRows[r].cooked[c] = padded[r];
-      }
-      for (const row of dataRows) out.push(n.row(row.cooked, false, row.grid));
       if (out.length < 3) throw Error('Missing data rows');
       if (firsthead) {
         const headerIndex = out.findIndex(row => row.type === 'thead' && row.grid !== 'labels');
