@@ -59,6 +59,8 @@ A hydrate with a centred dot, and single, double and triple bonds.
 @ce HC#CH
 @ce H\bond{1}C\bond{2}C\bond{3}CH
 @ce O=O
+@ce H\bond{...}O
+@ce C#N
 
 ## Arrows, conditions, precipitates and gases
 Forward, reverse, equilibrium and harpoon arrows, conditions above the arrow, and precipitate or gas marks.

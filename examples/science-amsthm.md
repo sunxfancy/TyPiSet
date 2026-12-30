@@ -58,6 +58,12 @@ Lemmas use an independent counter. Theorems keep the shared theorem counter. Num
 @corollarystar [Immediate]
   A starred corollary has no number.
 
+@example #trial Trial step
+  A numbered example uses the example counter.
+
+@remarkstar [Hint]
+  A starred remark has no number.
+
 ## Styles
 Plain style uses an emphasised body. Definition style uses upright text. Remark style uses an italic heading and upright body.
 

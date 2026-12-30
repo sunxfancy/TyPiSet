@@ -146,6 +146,10 @@ Every matrix delimiter, a small matrix, a dotted row, piecewise cases, operator 
 @mathtext x = 0 \text{ if and only if } x \ge 0
 @mathtext a \stackrel{\mathrm{def}}{=} b
 
+$$
+\binom{n}{k} = \frac{n!}{k!(n-k)!}
+$$
+
 ## Commutative diagrams
 A labelled square uses horizontal arrows and dashed vertical arrows.
 

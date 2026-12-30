@@ -80,6 +80,8 @@ See line [#gate] in [#boxed].
 
 @algorithm Ruled refill
   layout: ruled
+  input: batch
+  output: filled
   for item in batch
     refill(item)
   endfor

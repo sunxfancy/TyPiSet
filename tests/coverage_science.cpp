@@ -100,6 +100,12 @@ int main() {
         check_contains("@corollarystar [Note]\n  Fast.", "Corollary");
         check_contains(R"($$\boxed{x}$$)", "\\boxed");
         check_contains("@import chemistry\n@ce O=O", "=");
+        check_contains("@import units\n@qty 100 pm", "mathrm");
+        check_contains("@import units\n@qty 2.5 angstrom", "\\AA");
+        check_contains("@import chemistry\n@ce C#N", "#");
+        check_contains("@example #x\n  Step.", "Example");
+        check_contains("@remarkstar [Note]\n  Hint.", "Remark");
+        check_contains("@import align\n$$\n\\binom{n}{k}\n$$", "binom");
         check_contains("@import chemistry\n@ce ^{235}U", "235");
         check_contains("@import units\n@measure\n  4.2 V (rms)", "rms");
         check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");

@@ -49,12 +49,16 @@ Literal products, named macros, prefixes and a declared unit.
 @unit angstrom
 @unit nm
 @unit kohm
+@unit pm
+@unit \percent
 @declareunit thou = 0.0254 mm
 @unit thou
 @qty 1.25 kg
 @qty 0.5(1) nm
 @qty 60 Hz
 @qty 12.5 %
+@qty 100 pm
+@qty 2.5 angstrom
 @complexnum 3+4i ohm
 
 ## Quantities and uncertainty
