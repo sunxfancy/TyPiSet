@@ -148,6 +148,11 @@ int main() try {
 
     auto links = article("Read [notes](https://example.org/a/b?x=1) and \\url{https://example.org/z}.");
     expect(!links.blocks.empty(), "ordinary https links compile");
+    auto internal = compile("@article\n# Test\n## Claims {#claims}\n"
+                              "Jump \\href{#claims}{claims section}.",
+                              "", {}, {}, {});
+    expect(contains(internal, "claims section") && !contains(internal, "\\href"),
+           "internal href links expand to the label text");
     expect(rejects([&] { article("Read [bad](http://example.org/a)."); }), "http is rejected");
     expect(rejects([&] { article("Read [bad](javascript:alert(1))."); }), "javascript is rejected");
     expect(rejects([&] {

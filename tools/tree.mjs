@@ -324,8 +324,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
           span = span.replace(/\\url\{(https:\/\/[^{}]+)\}/g, (_, href) => {
             check(safeHttps(href), 'line '+at+': invalid external link');
             return hyperlink(href, {href});
-          }).replace(/\\href\{(https:\/\/[^{}]+|#)\}\{([^{}]+)\}/g, (_, href, label) =>
-            hyperlink(label, {href: href === '#' ? href : href}));
+          }).replace(/\\href\{(https:\/\/[^{}]+|#[\w:.-]{1,96})\}\{([^{}]+)\}/g, (_, href, label) =>
+            hyperlink(label, {href}));
           span = expandRefs(span, {labels, render, locale, literalTitles, titles, names});
           return expandCitations(span, {
             citationStyle, bibliography, locale, render, options: citeOptions, aliases, seen,
