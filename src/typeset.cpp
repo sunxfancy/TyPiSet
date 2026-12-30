@@ -484,6 +484,17 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
     Box result{{}, int(std::ceil(scale * drawing.height)), base / 2, false};
     std::ostringstream path;
     path.imbue(std::locale::classic());
+    auto rgb = [&](int color, const char* fallback) {
+        if (color < 0) {
+            return std::string(fallback);
+        }
+        std::ostringstream out;
+        out.setf(std::ios::fixed);
+        out.precision(3);
+        out << ((color >> 16) & 255) / 255.0 << ' ' << ((color >> 8) & 255) / 255.0 << ' '
+            << (color & 255) / 255.0 << ' ';
+        return out.str();
+    };
     for (auto& [op, x, y, u, v, label] : drawing.items) {
         if (op == "text" && non_ascii(label)) {
             Block temp{0, label};
@@ -523,24 +534,28 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
                 {left + dx, int(y * scale) + size / 3, size, label, Face::roman});
             continue;
         }
-        auto rgb = [&](int color, const char* fallback) {
-            if (color < 0) {
-                return std::string(fallback);
-            }
-            std::ostringstream out;
-            out.setf(std::ios::fixed);
-            out.precision(3);
-            out << ((color >> 16) & 255) / 255.0 << ' ' << ((color >> 8) & 255) / 255.0 << ' '
-                << (color & 255) / 255.0 << ' ';
-            return out.str();
-        };
         path << (op == "grid" ? "0.82 G 0.6 w "
                               : rgb(b.appearance.color, "0.09 0.24 0.36 ") + "RG 1.45 w ");
-        if (op == "fill" || op == "box") {
+        if (op == "rgbfill") {
+            const auto& spec = label;
+            const auto comma = spec.find(',');
+            const auto comma2 = spec.find(',', comma + 1);
+            const double r = std::stoi(spec.substr(0, comma)) / 255.;
+            const double g = std::stoi(spec.substr(comma + 1, comma2 - comma - 1)) / 255.;
+            const double bch = std::stoi(spec.substr(comma2 + 1)) / 255.;
+            path << r << ' ' << g << ' ' << bch << " rg " << x << " " << -v << " " << u - x << " "
+                 << v - y << " re f ";
+        } else if (op == "fill" || op == "box") {
             path << (op == "fill" ? rgb(b.appearance.color, "0.07 0.42 0.53 ") + "rg "
                                   : rgb(extra_of(b.appearance, 40, -1), "0.93 0.97 0.98 ") + "rg ")
                  << x << " " << -v << " " << u - x << " " << v - y << " re "
                  << (op == "fill" ? "f " : "B ");
+        } else if (op == "circle") {
+            const double cx = (x + u) / 2.;
+            const double cy = -(y + v) / 2.;
+            const double radius = std::max(0.5, std::min(u - x, v - y) / 2.);
+            path << (rgb(b.appearance.color, "0.07 0.42 0.53 ") + "rg ") << cx << " " << cy << " "
+                 << radius << " 0 360 arc f ";
         } else if (op == "diamond") {
             int mx = (x + u) / 2;
             int my = -(y + v) / 2;
@@ -562,6 +577,18 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
         backdrop.drawWidth = std::max(1, int((drawing.frameR - drawing.frameL) * scale));
         backdrop.drawHeight = std::max(1, int((drawing.frameB - drawing.frameT) * scale));
         result.children.insert(result.children.begin(), std::move(backdrop));
+    }
+    if (!b.image.rgb.empty() && drawing.hasFrame) {
+        const int fl = left + int(std::lround(drawing.frameL * scale));
+        const int ft = int(std::lround(drawing.frameT * scale));
+        const int fr = left + int(std::lround(drawing.frameR * scale));
+        const int fb = int(std::lround(drawing.frameB * scale));
+        std::ostringstream frame;
+        frame.imbue(std::locale::classic());
+        frame << rgb(b.appearance.color, "0.09 0.24 0.36 ") << "RG 1.45 w " << fl << " " << -ft
+              << " m " << fr << " " << -ft << " l " << fr << " " << -fb << " l " << fl << " "
+              << -fb << " l " << fl << " " << -ft << " l S ";
+        path << frame.str();
     }
     Line layer{left, 0, base, "", Face::roman};
     layer.runs.push_back({0, scale, path.str()});

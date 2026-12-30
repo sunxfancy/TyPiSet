@@ -393,19 +393,23 @@ function catmullRom(points, samples = 6) {
   return dense;
 }
 
-function shadeCell(draw, x0, y0, x1, y1, density) {
+function heatColor(t) {
+  const u = Math.max(0, Math.min(1, t));
+  const r = Math.round(32 + 200 * u);
+  const g = Math.round(70 + 150 * Math.pow(u, 0.65));
+  const b = Math.round(210 - 170 * u);
+  return [r, g, b];
+}
+
+function colorCell(draw, x0, y0, x1, y1, density) {
   const left = Math.round(Math.min(x0, x1)), right = Math.round(Math.max(x0, x1));
   const top = Math.round(Math.min(y0, y1)), bot = Math.round(Math.max(y0, y1));
-  if (density < 0.25) {
-    push(draw, ['box', left, top, Math.max(left + 1, right), Math.max(top + 1, bot)]);
-  } else if (density < 0.5) {
-    hatch(draw, left, top, right, bot, 0.2);
-  } else if (density < 0.75) {
-    push(draw, ['fill', left, top, Math.max(left + 1, right), Math.max(top + 1, bot)]);
-  } else {
-    push(draw, ['fill', left, top, Math.max(left + 1, right), Math.max(top + 1, bot)]);
-    push(draw, ['diamond', left + 1, top + 1, Math.max(left + 2, right - 1), Math.max(top + 2, bot - 1)]);
-  }
+  const [r, g, b] = heatColor(density);
+  push(draw, ['rgbfill', left, top, Math.max(left + 1, right), Math.max(top + 1, bot), `${r},${g},${b}`]);
+}
+
+function shadeCell(draw, x0, y0, x1, y1, density) {
+  colorCell(draw, x0, y0, x1, y1, density);
 }
 
 function marker(draw, x, y, kind, r = 3) {
@@ -413,7 +417,8 @@ function marker(draw, x, y, kind, r = 3) {
   if (kind === 'none') return;
   if (kind === 'square' || kind === 'box') push(draw, ['box', x - r, y - r, x + r, y + r]);
   else if (kind === 'diamond') push(draw, ['diamond', x - r, y - r, x + r, y + r]);
-  else push(draw, ['fill', x - r, y - r, x + r, y + r]);
+  else if (kind === 'dot') push(draw, ['circle', x - 1, y - 1, x + 1, y + 1]);
+  else push(draw, ['circle', x - r, y - r, x + r, y + r]);
 }
 
 function hatch(draw, x0, y0, x1, y1, density) {
@@ -1077,7 +1082,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     for (const [j, curve] of curves.entries()) {
       const axis2 = curve.axis === 2;
       const style = axis2 ? 'dashed' : (cycle ? styles[j % 3] : lineStyle);
-      const mk = axis2 ? 'diamond' : (cycle ? marks[j % 3] : mark);
+      const mk = axis2 ? 'diamond' : (cycle || (kind === 'tieline' && curves.length > 1) ? marks[j % 3] : mark);
       const ink = axis2 ? 'box' : (cycle ? cycleInks[j % cycleInks.length] : (colourInk[colour] || 'line'));
       const pts = curve.points.map((p, i) => [p[0], kind === 'stacked' ? stacked[j][i] : p[1]]);
       if (kind === 'smooth' && pts.length >= 3) {
@@ -1164,7 +1169,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
           } else if (!domainBreaks.some(([lo, hi]) => Math.min(p[2], q[2]) < hi && Math.max(p[2], q[2]) > lo))
             dashLine(draw, p[0], p[1], q[0], q[1], style, ink);
         }
-        if (mk !== 'none' && (kind === 'linear' || kind === 'smooth' || mark !== 'circle' || curves.length > 1)) {
+        if (mk !== 'none' && (kind === 'linear' || kind === 'smooth' || kind === 'const' || kind === 'constant')) {
           const stride = Math.max(1, Math.ceil(mapped.length / 12));
           mapped.forEach((p, idx) => {
             if (p && idx % stride === 0) marker(draw, p[0], p[1], treatment === 'dot' ? 'circle' : mk, 3);
@@ -1184,7 +1189,8 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     const axis2 = curves[j]?.axis === 2;
     const ink = axis2 ? 'box' : (cycle ? cycleInks[j % cycleInks.length] : (colourInk[colour] || 'line'));
     const style = axis2 ? 'dashed' : (cycle ? ['solid', 'dashed', 'dotted'][j % 3] : lineStyle);
-    const mk = axis2 ? 'diamond' : (cycle ? ['circle', 'square', 'diamond'][j % 3] : mark);
+    const mk = axis2 ? 'diamond' : (cycle || (kind === 'tieline' && curves.length > 1)
+      ? ['circle', 'square', 'diamond'][j % 3] : mark);
     dashLine(draw, 58 + j * 90, 14, 74 + j * 90, 14, style, ink);
     marker(draw, 66 + j * 90, 14, mk, 3);
     push(draw, ['text', 112 + j * 90, 14, 70, name]);
@@ -1367,7 +1373,20 @@ function parse3d(input, n) {
     return [Math.round(70 + 220 * u + 70 * v), Math.round(170 - 90 * w - 40 * v)];
   };
   const draw = [];
+  const fmt3d = v => String(Number(Number(v).toPrecision(4)));
   push(draw, ['line', 70, 170, 290, 170], ['line', 70, 170, 140, 130], ['line', 70, 170, 70, 70]);
+  for (const tick of niceTicks(xr[0], xr[1]).ticks.slice(0, 5)) {
+    const p = project(tick, yr[0], z0);
+    push(draw, ['text', Math.round(p[0]), Math.round(p[1]) + 10, 36, fmt3d(tick)]);
+  }
+  for (const tick of niceTicks(yr[0], yr[1]).ticks.slice(0, 5)) {
+    const p = project(xr[0], tick, z0);
+    push(draw, ['text', Math.round(p[0]) - 18, Math.round(p[1]), 36, fmt3d(tick)]);
+  }
+  for (const tick of niceTicks(z0, z1).ticks.slice(0, 5)) {
+    const p = project(xr[0], yr[0], tick);
+    push(draw, ['text', Math.round(p[0]) - 20, Math.round(p[1]), 36, fmt3d(tick)]);
+  }
   for (let j = 0; j <= ny; j++) {
     for (let i = 0; i < nx; i++) {
       const a = samples[j * (nx + 1) + i], b = samples[j * (nx + 1) + i + 1];

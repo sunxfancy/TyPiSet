@@ -67,15 +67,36 @@ struct Drawing {
                     label.size() > 128) {
                     bad();
                 }
+            } else if (op == "rgbfill") {
+                if (!(line >> v) || v < 0 || v > height || !std::getline(line >> std::ws, label)) {
+                    bad();
+                }
+                const auto comma = label.find(',');
+                const auto comma2 = label.find(',', comma == std::string::npos ? 0 : comma + 1);
+                if (comma == std::string::npos || comma2 == std::string::npos || label.find(',', comma2 + 1) !=
+                                                                                  std::string::npos) {
+                    bad();
+                }
+                const size_t channels[] = {0, comma + 1, comma2 + 1};
+                for (size_t at : channels) {
+                    const size_t end = at == 0 ? comma : (at == comma + 1 ? comma2 : label.size());
+                    const int channel = std::stoi(label.substr(at, end - at));
+                    if (channel < 0 || channel > 255) {
+                        bad();
+                    }
+                }
             } else {
                 if (op != "line" && op != "grid" && op != "arrow" && op != "fill" && op != "box" &&
-                    op != "diamond") {
+                    op != "diamond" && op != "circle") {
                     bad();
                 }
                 if (!(line >> v) || line >> extra || u < 0 || u > width || v < 0 || v > height) {
                     bad();
                 }
                 if (op == "arrow" && (x != u || v <= y)) {
+                    bad();
+                }
+                if (op == "circle" && (u <= x || v <= y || (u - x) > width || (v - y) > height)) {
                     bad();
                 }
             }
