@@ -111,6 +111,15 @@ export function label(locale, name) {
   return catalogs[resolveLocale(locale)][name] ?? name;
 }
 
+export function hasCatalogLabel(name) {
+  if (!name) return false;
+  if (Object.hasOwn(catalogs.en, name)) return true;
+  for (const table of Object.values(catalogs)) {
+    if (Object.hasOwn(table, name)) return true;
+  }
+  return false;
+}
+
 export function catalogKey(locale, name) {
   const lang = resolveLocale(locale);
   if (!name) return name;

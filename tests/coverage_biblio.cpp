@@ -188,6 +188,19 @@ int main() try {
                           {});
     expect(contains(french, "Théorème") || contains(french, "Theor"), "additional locale labels");
 
+    auto french_crefs = compile("@article\n@locale fr\n@crefname Theorem Claim\n@crefabbr Theorem Thm\n"
+                                "# Names\n@theorem #one First\n  One.\n@theorem #two Second\n  Two.\n"
+                                "@theorem #three Third\n  Three.\n"
+                                "See [#one], [#one:#three], [#two page], [#one abbr] and [##one].",
+                                "",
+                                {},
+                                {},
+                                {});
+    expect(contains(french_crefs, "Théorème") && contains(french_crefs, "théor."),
+           "French locale keeps translated reference names over English cref overrides");
+    expect(!contains(french_crefs, "claim 1") && !contains(french_crefs, "thm 1"),
+           "French locale ignores English cref custom names");
+
     auto split = compile("@article\n@cite-style author-year\n# Coverage\n"
                          "Local [@^rep].\n@bibset extras rep\n@printbibliography extras",
                          "",

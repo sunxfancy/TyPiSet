@@ -1,0 +1,15 @@
+@article
+@cite-style numeric-compressed
+@locale fr
+@crefname Theorem Claim
+@crefabbr Theorem Thm
+@page 595 842 50 1 12
+# Names
+@theorem #one First claim
+  One.
+@theorem #two Second claim
+  Two.
+@theorem #three Third claim
+  Three.
+See [#one], [#one:#three], [#two page], [#one abbr] and [##one].
+Citations [@knuth1984], [@knuth1997] and [@hopper1952].

@@ -1,4 +1,4 @@
-import {abbreviateName, catalogKey, joinList, label, pageWord, pluralize, t} from './i18n.mjs';
+import {abbreviateName, catalogKey, hasCatalogLabel, joinList, label, pageWord, pluralize, t} from './i18n.mjs';
 
 // A group is an inline list of existing anchors, not a second counter system.
 
@@ -22,9 +22,14 @@ function english(locale) {
 function displayName(name, locale, {abbr = false, names, sentence = false, customOnlyLower = false} = {}) {
   const key = catalogKey(locale, name);
   const custom = customName(name, names) || customName(key, names);
-  let shown = custom?.name || label(locale, key);
-  if (abbr) shown = custom?.abbr || abbreviateName(shown, locale, key);
-  const shouldLower = !sentence && (
+  // English @crefname/@crefabbr override catalog labels; other locales keep translations.
+  const preferLocalized = !english(locale) && custom && hasCatalogLabel(key);
+  let shown = custom?.name && !preferLocalized ? custom.name : label(locale, key);
+  if (abbr) {
+    shown = custom?.abbr && !preferLocalized ? custom.abbr
+      : abbreviateName(label(locale, key), locale, key);
+  }
+  const shouldLower = !sentence && !preferLocalized && (
     (!english(locale) && shown) ||
     (customOnlyLower && custom && english(locale))
   );
@@ -47,13 +52,7 @@ function formatGroup(group, render, locale, options = {}) {
       return render(items[0].id, options.sentence ? capital(text, locale) : text);
     return render(items[0].id, raw);
   }
-  const key = catalogKey(locale, name);
-  const custom = customName(name, options.names) || customName(key, options.names);
-  let shown = custom ? displayName(name, locale, options) : label(locale, key);
-  if (!options.sentence && !english(locale) && shown)
-    shown = shown[0].toLowerCase() + shown.slice(1);
-  if (!options.sentence && custom && english(locale) && shown)
-    shown = shown[0].toLowerCase() + shown.slice(1);
+  let shown = displayName(name, locale, options);
   if (options.sentence) shown = capital(shown, locale);
   items.sort(compare);
   const fragments = [];
@@ -162,11 +161,7 @@ export function explicitRange(from, to, labels, render, locale, literalTitles, n
   if (!a || !b || a[1] !== b[1]) {
     return joinList(locale, [render(from, left), render(to, right)]);
   }
-  const key = catalogKey(locale, a[1]);
-  const custom = customName(a[1], names) || customName(key, names);
-  let shown = custom ? displayName(a[1], locale, {names, customOnlyLower: true}) : label(locale, key);
-  if (!english(locale) && shown) shown = shown[0].toLowerCase() + shown.slice(1);
-  if (custom && english(locale) && shown) shown = shown[0].toLowerCase() + shown.slice(1);
+  const shown = displayName(a[1], locale, {names, customOnlyLower: true});
   const plural = pluralize(locale, shown);
   return render(from, plural + ' ' + a[2]) + '-' + render(to, b[2]);
 }
