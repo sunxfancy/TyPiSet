@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <map>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace typiset {
@@ -163,22 +164,36 @@ void link_reference(Block& block) {
 }
 
 void lower_inline_markers(Block& b) {
-    if (b.text.find_first_of("\x02\x03\x04\x05\x06\x07\x08") == b.text.npos) {
+    if (b.text.find_first_of("\x02\x03\x04\x05\x06\x07\x08\x11\x12") == b.text.npos) {
         return;
     }
     std::string clean;
-    int face = 0;
+    int face = -1;
     int begin = 0;
+    int span_color = -1;
+    int span_decoration = 0;
     int link_start = -1;
     std::string target;
     for (size_t i = 0; i < b.text.size(); ++i) {
         char c = b.text[i];
-        if (c == 2 && !face && i + 1 < b.text.size()) {
+        if (c == 2 && face < 0 && i + 1 < b.text.size()) {
             face = b.text[++i] - '0';
             begin = int(clean.size());
-        } else if (c == 3 && face) {
-            b.appearance.spans.push_back({begin, int(clean.size()), face});
-            face = 0;
+            span_color = -1;
+            span_decoration = 0;
+        } else if (c == 3 && face >= 0) {
+            b.appearance.spans.push_back({begin, int(clean.size()), face, span_color, span_decoration});
+            face = -1;
+        } else if (c == 0x11 && face < 0 && i + 8 < b.text.size()) {
+            face = b.text[++i] - '0';
+            const auto hex = b.text.substr(i + 1, 6);
+            i += 7;
+            span_decoration = b.text[i] - '0';
+            span_color = hex == "------" ? -1 : std::stoi(hex, nullptr, 16);
+            begin = int(clean.size());
+        } else if (c == 0x12 && face >= 0) {
+            b.appearance.spans.push_back({begin, int(clean.size()), face, span_color, span_decoration});
+            face = -1;
         } else if (c == 4 || c == 7) {
             // Target/key markers are independent of inline face changes.
             const auto end = b.text.find(char(c + 1), i + 1);
@@ -217,7 +232,7 @@ void lower_inline_markers(Block& b) {
     if (link_start >= 0) {
         throw std::runtime_error("unclosed link");
     }
-    if (face) {
+    if (face >= 0) {
         throw std::runtime_error("unclosed inline style");
     }
     b.text = std::move(clean);

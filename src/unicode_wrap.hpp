@@ -321,7 +321,8 @@ std::vector<Box> unicode_wrap(const Block& b,
     // discretionary breaks use the language-aware breaker below.
     const int hanging = code ? 0 : continuation_indent(b.appearance, ref, base, width, size);
     std::vector<size_t> breaks;
-    if (b.appearance.balance && !code && !single_line && count <= 65536 && !rtl) {
+    if (b.appearance.balance && !b.appearance.whiteSpace && !code && !single_line && count <= 65536 &&
+        !rtl) {
         std::string markers;
         markers.reserve(count);
         int space = -1;
@@ -333,7 +334,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                 if (space >= 0 && space != unit.advance * size) {
                     break;
                 }
-                space = unit.advance * size;
+                space = unit.advance * size + b.appearance.wordSpacing;
             }
             markers += unit.cp == ' ' ? ' ' : 'x';
         }
@@ -345,12 +346,16 @@ std::vector<Box> unicode_wrap(const Block& b,
                 (width - indent) * 1000,
                 (width - hanging) * 1000,
                 space,
-                [&](size_t i) { return units[i].advance * size; },
+                [&](size_t i) {
+                    return units[i].advance * size +
+                           (units[i].cp == ' ' ? b.appearance.wordSpacing : 0);
+                },
                 b.appearance.balance == 2,
                 b.appearance.hyphens);
         }
     }
-    if (b.appearance.hyphens && !rtl && !single_line && !code && breaks.empty()) {
+    if (b.appearance.hyphens && !b.appearance.whiteSpace && !rtl && !single_line && !code &&
+        breaks.empty()) {
         const auto marks = english::opportunities(b);
         std::vector<cjk::Unit> expanded;
         expanded.reserve(count);
@@ -369,7 +374,8 @@ std::vector<Box> unicode_wrap(const Block& b,
     std::vector<Box> rows;
     size_t link = 0;
     for (size_t start = 0; start < count;) {
-        if ((!code && units[start].cp == ' ') || cjk::discretionary(units[start].cp)) {
+        if ((b.appearance.whiteSpace != 2 && !code && units[start].cp == ' ') ||
+            cjk::discretionary(units[start].cp)) {
             ++start;
             continue;
         }
@@ -381,11 +387,18 @@ std::vector<Box> unicode_wrap(const Block& b,
         const double limit = width - inset;
         const bool justify = !code && justify_text(b, centered, ref);
         auto tracking = [&](size_t i) {
-            return i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1 : 0.;
+            double extra = i > start ? b.appearance.letterSpacing / 1000. : 0.;
+            if (i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp)) {
+                extra += size * .1;
+            }
+            return extra;
         };
         auto measure = [&](size_t i) {
             const auto& u = units[i];
             double w = u.advance * (size / 1000.);
+            if (u.cp == ' ') {
+                w += b.appearance.wordSpacing / 1000.;
+            }
             return u.font < 0 ? std::min(limit, w) : w;
         };
         size_t scan = start;
@@ -401,7 +414,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                 continue;
             }
             if (!code && cp == ' ') {
-                used += measure(scan);
+                used += tracking(scan) + measure(scan);
                 continue;
             }
             if (visible > start) {
@@ -423,7 +436,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             double hang = justify && width >= 8 * size && cjk::hangs(cp)
                               ? std::min(size * .35, measure(scan) * .4)
                               : 0.;
-            if (used > limit + hang + 1e-7) {
+            if (!b.appearance.whiteSpace && used > limit + hang + 1e-7) {
                 break;
             }
             visible = scan + 1;
@@ -434,8 +447,8 @@ std::vector<Box> unicode_wrap(const Block& b,
         if (scan == start) {
             throw std::runtime_error("column too narrow for a Unicode character");
         }
-        size_t next = scan;
-        if (scan < planned) {
+        size_t next = b.appearance.whiteSpace ? planned : scan;
+        if (!b.appearance.whiteSpace && scan < planned) {
             if (preferred > start) {
                 next = preferred;
             } else if (separator > start) {
@@ -457,7 +470,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             --next;
         }
         size_t end = next;
-        if (!code) {
+        if (!code && b.appearance.whiteSpace != 2) {
             while (end > start && units[end - 1].cp == ' ') {
                 --end;
             }
@@ -580,6 +593,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         const int gap = code || !rows.empty() ? 0 : (b.level ? base : base / 2);
         rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
+        paint_inline_line(rows.back(), b, units[start].byte, rows.back().line.text, size);
         start = next;
     }
     if (!code) {
