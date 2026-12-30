@@ -9,7 +9,7 @@
 
 ## Axis environment, coordinates and files
 
-[#axis] is an axis environment with a coordinate list. [#file] reads the named sample table. [#expr] evaluates `y^2` on those rows. [#pts] reads the manuscript sidecar `pts.txt` beside this page. [#ptsraw] plots amplitude from that file without an expression. [#ptsExpr] reads `pts.txt` and applies `y^2`.
+[#axis] is an axis environment with a coordinate list. [#file] reads the named sample table. [#expr] evaluates `y^2` on those rows. [#fileTable] uses `file: #samples: Time -> Amplitude` like `from #samples`. [#pts] reads the manuscript sidecar `pts.txt` beside this page. [#ptsraw] plots amplitude from that file without an expression. [#ptsExpr] reads `pts.txt` and applies `y^2`.
 
 @table #samples Oscillator samples
   Time | Amplitude | Current
@@ -72,9 +72,17 @@
   legend: y squared
   mark: circle
 
+@plot #fileTable File table spec
+  file: #samples: Time -> Amplitude
+  mark: circle
+  xlabel: time
+  ylabel: amplitude
+  legend: file table
+  axis: box
+
 ## Dual ordinates, colours and named styles
 
-[#dual] puts amplitude on the left axis and current on the right. [#crimson] and [#navy] paint different stroke colours. [#styles], [#marks] and [#dense] use named style sets. [#cycle] cycles marks, dashes and inks.
+[#dual] puts amplitude on the left axis and current on the right. [#crimson], [#navy] and [#green] paint different stroke colours. [#styles], [#marks] and [#dense] use named style sets. [#cycle] cycles marks, dashes and inks.
 
 @plot #dual Voltage and current
   xlabel: time
@@ -98,6 +106,11 @@
   coordinates: (0,0.9) (1,0.3) (2,0.7) (3,0.2)
   legend: navy
 
+@plot #green Green stroke
+  color: green
+  coordinates: (0,0.3) (1,0.9) (2,0.6) (3,1.0)
+  legend: green
+
 @plot #styles Named report style
   style: report
   coordinates: (0,0.5) (1,1.2) (2,0.8) (3,1.1)
@@ -115,6 +128,7 @@
 
 @plot #dense Named dense style
   style: dense
+  scale: 1.15
   coordinates: (0,0.3) (1,0.9) (2,0.5) (3,1.1)
   xlabel: x
   ylabel: y
@@ -313,6 +327,14 @@
   ylabel: y
   legend: clip off
 
+@plot #clipOn Clipped domain
+  x: 0..2
+  coordinates: (0,0.2) (1,0.8) (2,0.5) (3,1.2)
+  xlabel: x
+  ylabel: y
+  legend: clip on
+  axis: box
+
 @plot #slice Domain exclusion
   x: 0..6.28
   sin(x)
@@ -357,6 +379,14 @@
   0.5*x^2
   xlabel: x
   ylabel: growth
+
+@plot #sine Full sine curve
+  x: 0..6.28
+  sin(x)
+  xlabel: x
+  ylabel: sin(x)
+  axis: box
+  legend: sine
 
 @histogram #chartHist Chart histogram
   xlabel: runtime

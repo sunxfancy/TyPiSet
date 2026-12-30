@@ -141,6 +141,16 @@ TEST_CASE("plot expressions file rows matrix quiver histogram and patches") {
     CHECK(sym_draw.find("peak") != std::string::npos);
     CHECK(sym_draw.find("low") != std::string::npos);
     CHECK(sym_draw.find("1.5") == std::string::npos);
+    auto symOrder = compile("@import plot\n@plot\n  coordinates: (0,low) (1,peak)\n  "
+                            "symbolic y: low, peak");
+    CHECK(drawing_of(symOrder).find("peak") != std::string::npos);
+    auto fileTbl = compile("@import tables\n@import plot\n@table #t Samples\n  X | Y\n  "
+                           "0 | 1\n  1 | 2\n@plot\n  file: #t: X -> Y");
+    CHECK(drawing_of(fileTbl).find("line") != std::string::npos);
+    auto green = compile("@import plot\n@plot\n  color: green\n  coordinates: (0,1) (1,2)");
+    CHECK(drawing_of(green).find("22,163,74") != std::string::npos);
+    auto clipped = compile("@import plot\n@plot\n  x: 0..2\n  coordinates: (0,1) (1,2) (3,3)");
+    CHECK(drawing_of(clipped).find("line") != std::string::npos);
     auto styled = compile("@import plot\n@axis Trace\n  style: scientific\n  "
                           "coordinates: (0,1) (1,2) (2,1)\n  legend: samples");
     CHECK(drawing_of(styled).find("samples") != std::string::npos);

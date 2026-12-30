@@ -1200,7 +1200,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       const y = Y(c);
       push(draw, ['fill', Math.round(x0) + 1, Math.round(y), Math.round(x1) - 1, bottom]);
       const aBin = hist.lo + (hist.hi - hist.lo) * i / hist.bins, bBin = hist.lo + (hist.hi - hist.lo) * (i + 1) / hist.bins;
-      push(draw, ['text', Math.round((x0 + x1) / 2), 196, Math.max(36, Math.round(x1 - x0) - 2), fmt(aBin) + '-' + fmt(bBin)]);
+      push(draw, ['text', Math.round((x0 + x1) / 2), bottom + 14, Math.max(36, Math.round(x1 - x0) - 2), fmt(aBin) + '-' + fmt(bBin)]);
     });
   } else if (kind === 'boxplot') {
     curves.forEach((curve, j) => {
