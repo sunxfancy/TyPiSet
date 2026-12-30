@@ -143,7 +143,30 @@ function markAt(draw, x, y, kind) {
   if (kind === 'none') return;
   if (kind === 'square' || kind === 'box') push(draw, ['box', x - 3, y - 3, x + 3, y + 3]);
   else if (kind === 'diamond') push(draw, ['diamond', x - 4, y - 4, x + 4, y + 4]);
+  else if (kind === 'circle' || kind === 'dot') push(draw, ['circle', x - 3, y - 3, x + 3, y + 3]);
   else push(draw, ['fill', x - 3, y - 3, x + 3, y + 3]);
+}
+
+function catmullRom(points, samples = 5) {
+  if (points.length < 3) return points;
+  const dense = [];
+  const at = i => points[Math.max(0, Math.min(points.length - 1, i))];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    if (![p0, p1, p2, p3].every(p => p && Number.isFinite(p[0]) && Number.isFinite(p[1]))) {
+      dense.push(p1);
+      continue;
+    }
+    for (let s = 0; s < samples; s++) {
+      const t = s / samples, t2 = t * t, t3 = t2 * t;
+      dense.push([
+        0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+      ]);
+    }
+  }
+  dense.push(points.at(-1));
+  return dense;
 }
 
 function parseNumber(token) {
@@ -364,12 +387,22 @@ function extendedChart(kind, input, n) {
     });
     const xs = vecs.flatMap(v => [v[0], v[0] + v[2]]);
     const ys = vecs.flatMap(v => [v[1], v[1] + v[3]]);
-    const xmin = Math.min(...xs), xmax = Math.max(...xs), ymin = Math.min(...ys), ymax = Math.max(...ys);
-    const X = x => Math.round(64 + 300 * (x - xmin) / ((xmax - xmin) || 1));
-    const Y = y => Math.round(158 - 130 * (y - ymin) / ((ymax - ymin) || 1));
-    push(draw, ['line', 64, 28, 64, 158], ['line', 64, 158, 368, 158]);
+    const xAx = numericAxis(xs, 64, 368);
+    const yAx = numericAxis(ys, 158, 16);
+    for (const [pos, label] of xAx.ticks) {
+      push(draw, ['grid', pos, 16, pos, 158]);
+      push(draw, ['text', pos, 174, 48, label]);
+    }
+    for (const [pos, label] of yAx.ticks) {
+      push(draw, ['grid', 64, pos, 368, pos]);
+      push(draw, ['text', 29, pos, 54, label]);
+    }
+    push(draw, ['line', 64, 16, 64, 158], ['line', 64, 158, 368, 158]);
+    if (meta.xlabel) push(draw, ['text', 216, height - 8, 80, meta.xlabel]);
+    if (meta.ylabel) push(draw, ['text', 18, 14, 70, meta.ylabel]);
     for (const [x, y, u, v] of vecs) {
-      const x0 = X(x), y0 = Y(y), x1 = X(x + u), y1 = Y(y + v);
+      const x0 = xAx.project(x), y0 = yAx.project(y), x1 = xAx.project(x + u), y1 = yAx.project(y + v);
+      push(draw, ['circle', x0 - 2, y0 - 2, x0 + 2, y0 + 2]);
       push(draw, ['line', x0, y0, x1, y1]);
       const ang = Math.atan2(y0 - y1, x1 - x0);
       push(draw, ['line', x1, y1, Math.round(x1 - 6 * Math.cos(ang - 0.4)), Math.round(y1 + 6 * Math.sin(ang - 0.4))]);
@@ -452,10 +485,14 @@ function extendedChart(kind, input, n) {
               dash(draw, x(i), y(row[i - 1]), x(i), y(row[i]), style);
             } else if (kind === 'comb') dash(draw, x(i - 1), y(0), x(i - 1), y(row[i - 1]), style);
             else if (kind === 'smooth') {
-              const midX = (x(i - 1) + x(i)) / 2, midY = (y(row[i - 1]) + y(row[i])) / 2;
-              dash(draw, x(i - 1), y(row[i - 1]), midX, midY, style);
-              dash(draw, midX, midY, x(i), y(row[i]), style);
+              /* catmullRom drawn once per series below */
             } else dash(draw, x(i - 1), y(row[i - 1]), x(i), y(row[i]), style);
+          }
+          if (kind === 'smooth') {
+            const pts = row.map((value, idx) => [x(idx), y(value)]);
+            const dense = catmullRom(pts, 5);
+            for (let k = 1; k < dense.length; k++)
+              dash(draw, dense[k - 1][0], dense[k - 1][1], dense[k][0], dense[k][1], style);
           }
           if (kind === 'comb') dash(draw, x(row.length - 1), y(0), x(row.length - 1), y(row.at(-1)), style);
         }
