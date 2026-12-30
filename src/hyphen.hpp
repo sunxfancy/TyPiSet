@@ -1030,13 +1030,27 @@ inline void apply_shorthands(std::string& text, int locale) {
         std::string thin = std::string("\xc2\xa0") + mark;
         replace_all(from, thin);
         std::string bare(1, mark);
-        for (size_t at = 0; (at = text.find(bare, at)) != std::string::npos;) {
-            if (at == 0 || text[at - 1] != '\xa0') {
+        int depth = 0;
+        bool in_link = false;
+        for (size_t at = 0; at < text.size();) {
+            const unsigned char ch = static_cast<unsigned char>(text[at]);
+            if (ch == 0x04) {
+                in_link = true;
+            } else if (ch == 0x06) {
+                in_link = false;
+            } else if (text[at] == '[') {
+                ++depth;
+            } else if (text[at] == ']' && depth > 0) {
+                --depth;
+            }
+            const bool url_colon = mark == ':' && text.compare(at + 1, 2, "//") == 0;
+            if (!in_link && depth == 0 && !url_colon && text.compare(at, bare.size(), bare) == 0 &&
+                (at == 0 || static_cast<unsigned char>(text[at - 1]) != 0xa0)) {
                 text.replace(at, 1, thin);
                 at += thin.size();
-            } else {
-                at += 1;
+                continue;
             }
+            ++at;
         }
     }
 }
