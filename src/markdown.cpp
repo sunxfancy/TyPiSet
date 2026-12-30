@@ -417,9 +417,11 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
     int locale = 1;
     int figure = 0;
     size_t remaining = 192 * 1024 * 1024;
+    int title_bib_order = 0;
     if (!ir.nodes.empty()) {
         locale = engine::extra(ir.nodes.front().css, engine::locale, 1);
         chinese = locale == 3 || locale == 4;
+        title_bib_order = ir.nodes.front().css.bibOrder;
     }
     try {
         while (lines.next(line)) {
@@ -564,6 +566,13 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                         level ? std::string(trim(std::string_view(line).substr(level))) : line;
                     doc.blocks.push_back({static_cast<int>(level), std::move(text)});
                     doc.blocks.back().appearance = look;
+                    if (level == 1) {
+                        if (look.bibOrder) {
+                            title_bib_order = look.bibOrder;
+                        } else if (title_bib_order && !doc.blocks.back().appearance.bibOrder) {
+                            doc.blocks.back().appearance.bibOrder = title_bib_order;
+                        }
+                    }
                     if (doc.blocks.back().text.starts_with("[margin]")) {
                         engine::set_extra(doc.blocks.back().appearance, engine::marginPar, 48);
                     }
@@ -580,7 +589,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                                  error.what());
     }
     if (doc.article) {
-        prepare_article(doc, chinese, bibliography_heading);
+        prepare_article(doc, chinese, bibliography_heading, title_bib_order);
     }
     if (locale > 1 && locale != 3) {
         for (auto& block : doc.blocks) {

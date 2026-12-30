@@ -528,6 +528,9 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     for(const child of n.children)apply(child);
   }
   apply(root);
+  const title = root.children.find(child => child.tag === 'h1');
+  if (!root.style.bibOrder && title?.style.bibOrder)
+    root.style.bibOrder = title.style.bibOrder;
   void emit.map(line=>line());
   const setMembersOnly=new Set();
   if(works.size){

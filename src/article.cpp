@@ -121,7 +121,7 @@ class SectionNumbers {
 };
 } // namespace
 
-void prepare_article(Document& doc, bool chinese, const Appearance& bibliography_heading) {
+void prepare_article(Document& doc, bool chinese, const Appearance& bibliography_heading, int title_bib_order) {
     auto& blocks = doc.blocks;
     bool author_year = !blocks.empty() && blocks.front().text == "@cite-style author-year" &&
                        blocks.front().level == 0;
@@ -148,13 +148,17 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
     }
     // For author order the compiler emits reference rows in sorted order.
     // Reserve numbers only for cited keys, before resolving forward links.
-    if (blocks.front().appearance.bibOrder != 0) {
+    const int bib_order =
+        blocks.front().appearance.bibOrder ? blocks.front().appearance.bibOrder : title_bib_order;
+    if (bib_order != 0) {
         std::set<std::string> cited;
         std::vector<std::string> keys;
         for (const auto& block : blocks) {
             const auto& text = block.text;
-            if (block.level == 0 && block.component.command.empty() && text.starts_with("@ref ")) {
-                keys.push_back(text.substr(5, text.find(' ', 5) - 5));
+            if (block.level == 0 && block.component.command.empty() &&
+                (text.starts_with("@ref ") || text.starts_with("@ref-skip-order "))) {
+                const size_t start = text.starts_with("@ref-skip-order ") ? 16 : 5;
+                keys.push_back(text.substr(start, text.find(' ', start) - start));
                 continue;
             }
             if (block.component.style == NodeStyle::code) {
