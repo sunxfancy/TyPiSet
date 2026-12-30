@@ -439,3 +439,21 @@ TEST_CASE("css: aligned bottom spacing applies once after the last row") {
     };
     CHECK(measure(17) - measure(2) == 15);
 }
+
+TEST_CASE("css: lettered items can resume indentation after a display") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "equation + p { text-indent:0; } equation + p.lettered-item { text-indent:12pt; }";
+    const auto doc = decode(encode(compile(
+        "@article\n# Paper\n@theorem\n  (a) First.\n\n  $$\n  x=y\n  $$\n\n"
+        "  (b) Second.\n\n  $$\n  y=z\n  $$\n\n  where z is positive.",
+        "", sheet)));
+    int checked = 0;
+    for (const auto& block : doc.blocks) {
+        if (block.text == "(b) Second." || block.text == "where z is positive.") {
+            CHECK(block.appearance.firstIndent == (block.text.front() == '(' ? 12 : 0));
+            ++checked;
+        }
+    }
+    CHECK(checked == 2);
+}

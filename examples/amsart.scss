@@ -29,6 +29,7 @@ theorem > heading, corollary > heading { font-weight: normal; }
 remark > heading, proof > heading { typiset-run-in: auto; margin-top: 7pt; }
 equation { margin-top: 5pt; margin-bottom: 5pt; }
 equation + p, proof > aligned + p { text-indent: 0; }
+equation + p.lettered-item { text-indent: 12pt; }
 p { typiset-expansion: 15; }
 
 p, proof, lemma, theorem, definition, example, proposition, corollary,

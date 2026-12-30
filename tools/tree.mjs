@@ -114,6 +114,9 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       const attrs=part.sub?{id:part.sub,ref:part.sub}:{};
       if(part.highlight)attrs.class='highlight';
       const n=add(env,part.kind==='text'||part.kind==='emphasis'?'p':part.kind,attrs,text);
+      // A parenthesized item after a display starts a new paragraph.
+      if(n.tag==='p' && /^\([a-z]\)\s+/i.test(text))
+        attrs.class=[attrs.class,'lettered-item'].filter(Boolean).join(' ');
       rows.push({n,prefix:part.prefix,at,opaque:part.opaque,packageNode:true});continue;
     }
     if(!text.startsWith('|'))table=false;
