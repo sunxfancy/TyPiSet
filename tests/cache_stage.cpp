@@ -19,9 +19,28 @@ TEST_CASE("reader: cached page revisits avoid IO and preserve target isolation")
         CHECK(pdf(book.page(a, 1)) == pdf(first));
         CHECK(book.stats().page_hits == 1);
         CHECK(book.stats().bytes_read == cold.bytes_read);
-        book.set_page_cache_bytes(0);
+        CHECK(book.stats().bytes_expanded == cold.bytes_expanded);
+        CHECK(cold.cached_pages == 2);
+        CHECK(cold.cached_page_bytes > 0);
+        book.set_page_cache_bytes(cold.cached_page_bytes - 1);
+        CHECK(book.stats().cached_pages == 1);
         CHECK(pdf(book.page(a, 1)) == pdf(first));
-        CHECK(book.stats().bytes_read > cold.bytes_read);
+        CHECK(book.stats().page_hits == 2);
+        CHECK(book.stats().bytes_read == cold.bytes_read);
+        const auto payload = book.stats().cached_page_bytes;
+        book.set_page_cache_bytes(payload - 1);
+        CHECK(book.stats().cached_pages == 0);
+        CHECK(pdf(book.page(a, 1)) == pdf(first));
+        CHECK(book.stats().cached_page_bytes == 0);
+        book.set_page_cache_bytes(payload);
+        CHECK(pdf(book.page(a, 1)) == pdf(first));
+        CHECK(book.stats().cached_page_bytes == payload);
+        book.set_page_cache_bytes(0);
+        CHECK(book.stats().cached_pages == 0);
+        const auto before = book.stats().chunks;
+        CHECK(pdf(book.page(a, 1)) == pdf(first));
+        CHECK(book.stats().chunks == before + 1);
+        CHECK(book.stats().cached_page_bytes == 0);
     }
     std::filesystem::remove(path);
 }

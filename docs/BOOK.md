@@ -71,3 +71,7 @@ Append `--dual --font NotoSerif.ttf` to the 5000-block command. Each single-page
 |---|---:|---:|---:|---:|
 | 300×420 | 4018 | 14.81 ms | 2.01 ms | 10377 |
 | 240×360 | 5736 | 14.03 ms | 1.71 ms | 7731 |
+
+### Page cache
+
+Each reader retains up to 32 recently used page records within a default 4 MiB budget across all indexed sizes. `set_page_cache_bytes(0)` clears and disables retention. Hits decode directly from cached bytes. Returned layouts remain independent after eviction. `stats().page_hits` counts cumulative hits. `cached_pages` and `cached_page_bytes` describe current uncompressed display lists, excluding fonts, container overhead and returned layouts. Rebuild C++ clients for the extended `BookIO` structure.

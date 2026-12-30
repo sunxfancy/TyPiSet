@@ -4,6 +4,7 @@
 #include "utf8.hpp"
 #include <bit>
 #include <cmath>
+#include <functional>
 #include <stdexcept>
 #include <type_traits>
 
@@ -20,6 +21,12 @@ constexpr unsigned group_size = 128;
 // One field definition serves both directions. Bound allocation before resize.
 class Record {
     bool reading = false;
+    const std::string* borrowed = nullptr;
+
+    const std::string& input() const {
+        return borrowed ? *borrowed : bytes;
+    }
+
     size_t pos = 0;
     size_t budget = 64 * 1024 * 1024;
 
@@ -30,10 +37,10 @@ class Record {
 
     void field(unsigned& n) {
         if (reading) {
-            require(bytes.size() - pos >= 4, "truncated book field");
+            require(input().size() - pos >= 4, "truncated book field");
             n = 0;
             for (int j = 0; j < 32; j += 8) {
-                n |= unsigned(static_cast<unsigned char>(bytes[pos++])) << j;
+                n |= unsigned(static_cast<unsigned char>(input()[pos++])) << j;
             }
         } else {
             for (int j = 0; j < 32; j += 8) {
@@ -71,8 +78,8 @@ class Record {
         require(n <= max_chunk);
         reserve(n);
         if (reading) {
-            require(n <= bytes.size() - pos, "truncated book string");
-            v.assign(bytes, pos, n);
+            require(n <= input().size() - pos, "truncated book string");
+            v.assign(input(), pos, n);
             pos += n;
         } else {
             bytes += v;
@@ -83,6 +90,10 @@ class Record {
     std::string bytes;
     Record() = default;
 
+    // The caller keeps the cached record alive until decoding finishes.
+    explicit Record(std::reference_wrapper<const std::string> data)
+        : reading(true), borrowed(&data.get()) {}
+
     explicit Record(std::string data) : reading(true), bytes(std::move(data)) {}
 
     template <class... T> void operator()(T&... v) {
@@ -90,7 +101,7 @@ class Record {
     }
 
     void finish() const {
-        require(!reading || pos == bytes.size(), "trailing book data");
+        require(!reading || pos == input().size(), "trailing book data");
     }
 
     template <class T, class F> void list(std::vector<T>& items, unsigned limit, F visit) {
@@ -99,7 +110,7 @@ class Record {
         require(n <= limit);
         reserve(sizeof(T) * n);
         if (reading) {
-            require(n <= (bytes.size() - pos) / 4);
+            require(n <= (input().size() - pos) / 4);
             items.resize(n);
         }
         for (auto& item : items) {

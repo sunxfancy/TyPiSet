@@ -336,7 +336,10 @@ BookReader::BookReader(BookReader&&) noexcept = default;
 BookReader& BookReader::operator=(BookReader&&) noexcept = default;
 
 BookIO BookReader::stats() const {
-    return impl->reader.stats;
+    auto stats = impl->reader.stats;
+    stats.cached_pages = impl->recent.size();
+    stats.cached_page_bytes = impl->retained;
+    return stats;
 }
 
 std::vector<PageIndex> BookReader::indexes() const {
@@ -431,7 +434,7 @@ Layout BookReader::page(Target t, unsigned number) {
             recent.splice(recent.begin(), recent, hit);
             ++reader.stats.page_hits;
         }
-        Record r(cached ? recent.front().bytes : reader.chunk(id));
+        Record r = cached ? Record(std::cref(recent.front().bytes)) : Record(reader.chunk(id));
         r.page(result.pages.front());
         r.finish();
         bool uses_fonts = false;

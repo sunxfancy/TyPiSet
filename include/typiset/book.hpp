@@ -12,6 +12,8 @@ struct PageIndex {
 
 struct BookIO {
     uint64_t bytes_read = 0, bytes_expanded = 0, chunks = 0, page_hits = 0;
+    // Current display-list payloads only, excluding fonts and caller-owned layouts.
+    size_t cached_pages = 0, cached_page_bytes = 0;
 };
 
 // v15 preserves the build snapshot and a reflowable document. Indexed targets
