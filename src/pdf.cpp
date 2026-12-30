@@ -49,11 +49,17 @@ std::string pdf(const Layout& doc) {
     std::vector<pdf_fonts::Coverage> coverage(doc.fonts.size());
     // Use an existing subset for the nonpainting TeX layer when possible.
     int mathFont = -1;
+    int carrierAdvance = 0;
+    std::string carrierCode;
     for (size_t i = 0; i < doc.fonts.size(); ++i) {
-        if (std::ranges::any_of(doc.fonts[i].glyphs, [](const auto& g) {
-                return g.codepoint == '?' && g.advance > 0;
-            })) {
+        const auto& glyphs = doc.fonts[i].glyphs;
+        auto glyph = std::find_if(glyphs.begin(), glyphs.end(), [](const auto& g) {
+            return g.codepoint == '?' && g.advance > 0;
+        });
+        if (glyph != glyphs.end()) {
             mathFont = int(i);
+            carrierAdvance = glyph->advance;
+            pdf_fonts::hex16(carrierCode, unsigned(glyph - glyphs.begin() + 1));
             break;
         }
     }
@@ -249,8 +255,49 @@ std::string pdf(const Layout& doc) {
             // A visual RTL line often starts with the logical suffix (e.g. "!").
             // Put the replacement on one cluster that does not match that suffix,
             // preserving paint order and the original ToUnicode fallback.
+            auto beginLogicalText = [&]() {
+                stream += "/Span << /ActualText <FEFF";
+                for (size_t pos = 0; pos < line.text.size();) {
+                    unsigned cp = next_utf8(line.text, pos);
+                    pdf_fonts::utf16(stream, cp == 1 ? 0xfffc : cp);
+                }
+                stream += "> >> BDC\n";
+            };
             auto anchor = line.runs.begin();
-            if (line.bidi && !line.runs.empty()) {
+            const bool mixedMath =
+                line.bidi && !line.text.empty() && mathFont >= 0 && line.size > 0 &&
+                std::ranges::any_of(line.runs,
+                                    [](const Run& run) { return !run.mathSource.empty(); });
+            if (mixedMath) {
+                // PDFium can reverse the replacement if it is attached to an
+                // RTL glyph. Give it an independent nonpainting text object.
+                // Match the number of Unicode scalars. Stretching a single
+                // glyph across a column can merge adjacent lines in PDFium.
+                std::string code;
+                size_t count = 0;
+                for (size_t pos = 0; pos < line.text.size();) {
+                    next_utf8(line.text, pos);
+                    code += carrierCode;
+                    ++count;
+                }
+                double extent = 0;
+                for (const auto& part : line.runs) {
+                    extent =
+                        std::max(extent,
+                                 part.offset + std::max(part.mathWidth,
+                                                        double(part.advance) * line.size / 1000.));
+                }
+                const double stretch =
+                    100000. * std::max(1., extent) / (line.size * double(carrierAdvance) * count);
+                beginLogicalText();
+                stream += "q BT /U" + to_string(mathFont) + " " + to_string(line.size) +
+                          " Tf 3 Tr " + to_string(stretch) + " Tz " + to_string(line.x) + " " +
+                          to_string(doc.target.height - line.y) + " Td <" + code +
+                          "> Tj ET Q EMC\n";
+                // An empty ActualText span leaks the first painted character
+                // in PDFium. End the logical line with a normal space instead.
+                stream += "/Span << /ActualText <FEFF0020> >> BDC\n";
+            } else if (line.bidi && !line.runs.empty()) {
                 auto candidate = std::find_if(anchor, line.runs.end(), [&](const Run& r) {
                     return r.scale == 0 && r.content.find_first_not_of(" ") != std::string::npos &&
                            !line.text.ends_with(r.content);
@@ -264,17 +311,12 @@ std::string pdf(const Layout& doc) {
             }
             for (auto it = line.runs.begin(); it != line.runs.end(); ++it) {
                 const auto& run = *it;
-                if (line.bidi && it == anchor) {
+                if (line.bidi && !mixedMath && it == anchor) {
                     if (it != line.runs.begin()) {
                         stream += "EMC\n";
                     }
-                    stream += "/Span << /ActualText <FEFF";
-                    for (size_t pos = 0; pos < line.text.size();) {
-                        unsigned cp = next_utf8(line.text, pos);
-                        pdf_fonts::utf16(stream, cp == 1 ? 0xfffc : cp);
-                    }
-                    stream += "> >> BDC\n";
-                } else if (line.bidi && it == anchor + 1) {
+                    beginLogicalText();
+                } else if (line.bidi && !mixedMath && it == anchor + 1) {
                     stream += "EMC\n/Span << /ActualText <FEFF> >> BDC\n";
                 }
                 if (run.scale == 0) {

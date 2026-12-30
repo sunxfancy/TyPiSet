@@ -8,6 +8,11 @@ try:
 except ImportError:
     sys.exit(77)
 
+try:
+    import pypdfium2 as pdfium
+except ImportError:
+    pdfium = None
+
 cli, examples, fonts = map(Path, sys.argv[1:])
 with tempfile.TemporaryDirectory() as tmp:
     for name in ("ieee", "acm"):
@@ -211,3 +216,8 @@ with tempfile.TemporaryDirectory() as tmp:
                     expected = doc[0].get_pixmap().digest
                 else:
                     assert doc[0].get_pixmap().digest == expected
+
+            if pdfium is not None:
+                with pdfium.PdfDocument(str(pdf)) as doc:
+                    extracted = " ".join(doc[0].get_textpage().get_text_bounded().split())
+                    assert extracted == text, (target, extracted, text)
