@@ -536,9 +536,9 @@ std::vector<Box> unicode_wrap(const Block& b,
         // and use actual glyph offsets instead of PDF word-space adjustments.
         double stretch = 0;
         if (bound > 0 && used > 0) {
-            if (used > limit) {
+            if (used > limit && track == 0) {
                 glyph_scale = std::max(1.0 - bound, limit / used);
-            } else if (justify && next < count) {
+            } else if (justify && next < count && used < limit) {
                 glyph_scale = std::min(1.0 + bound, limit / used);
             }
             used *= glyph_scale;

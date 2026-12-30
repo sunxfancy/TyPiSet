@@ -50,12 +50,17 @@ constexpr int widths[4][95] = {
      500, 500, 389, 389, 278, 556, 444, 667, 500, 444, 389, 348, 220, 348, 570}};
 
 int advance(Face face, char c) {
+    if (face == Face::mono) {
+        return 600;
+    }
     return widths[static_cast<int>(face) - 1][c - 32];
 }
 
 using namespace flow;
 using Fonts = std::vector<FontResource>;
 #include "unicode_wrap.hpp"
+
+thread_local bool body_mono = false;
 
 int extra_of(const Appearance& style, int property, int fallback = 0) {
     int value = fallback;
@@ -81,7 +86,7 @@ std::vector<Box> wrap(
                       : (b.component.style == NodeStyle::emphasis || b.role == Role::affiliation ||
                          b.role == Role::keywords)
                           ? Face::italic
-                          : Face::roman;
+                          : (body_mono ? Face::mono : Face::roman);
     int size = base;
     if (b.level == 1) {
         size = 2 * base;
@@ -254,9 +259,9 @@ std::vector<Box> wrap(
         }
         double scale = 1;
         if (bound > 0 && used > 0) {
-            if (used > limit) {
+            if (used > limit && track == 0) {
                 scale = std::max(1.0 - bound, double(limit) / used);
-            } else if (justify_text(b, centered, ref) && start < text.size()) {
+            } else if (justify_text(b, centered, ref) && start < text.size() && used < limit) {
                 scale = std::min(1.0 + bound, double(limit) / used);
             }
         }
@@ -721,6 +726,11 @@ block_boxes(const Block& b, int width, int base, int capacity, bool last, const 
                   << (fill & 255) / 255.0 << " rg 0 " << -row.height << ' ' << width << ' '
                   << row.height << " re f";
             box.runs.push_back({0, 1, paint.str()});
+            if (row.children.empty()) {
+                Line text = row.line;
+                text.y = text.size + row.rise;
+                row.children.push_back(std::move(text));
+            }
             row.children.insert(row.children.begin(), std::move(box));
         }
         if (b.component.anchor == "marginpar") {
@@ -1509,6 +1519,15 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     const auto title = doc.article && !doc.blocks.empty()
                            ? doc.blocks.front().appearance.resolved(profile.target)
                            : Appearance{};
+    body_mono = false;
+    if (!doc.article && doc.fonts.empty()) {
+        for (const auto& block : doc.blocks) {
+            if (extra_of(block.appearance, 41) || extra_of(block.appearance, 44)) {
+                body_mono = true;
+                break;
+            }
+        }
+    }
     PageGeometry page(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
     Layout result{profile.target, {{}}, doc.fonts};
     result.media = profile.media;
@@ -1902,11 +1921,11 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             if (line.anchor != "marginpar") {
                 continue;
             }
-            line.x = sided && n % 2 == 1 ? 4
-                                         : profile.target.width - profile.right_margin() + 4;
-            if (line.x + note_width > profile.target.width) {
-                line.x = std::max(2, profile.target.width - note_width - 2);
-            }
+            line.size = std::min(line.size, 7);
+            line.face = Face::italic;
+            const int estimate = std::max(note_width, int(line.text.size()) * line.size * 3 / 5);
+            line.x = sided && n % 2 == 1 ? 2 : profile.target.width - estimate - 2;
+            line.x = std::clamp(line.x, 2, std::max(2, profile.target.width - estimate - 2));
             line.color = line.color < 0 ? 0x555555 : line.color;
             line.anchor.clear();
         }

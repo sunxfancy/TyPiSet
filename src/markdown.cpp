@@ -560,6 +560,9 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                         level ? std::string(trim(std::string_view(line).substr(level))) : line;
                     doc.blocks.push_back({static_cast<int>(level), std::move(text)});
                     doc.blocks.back().appearance = look;
+                    if (doc.blocks.back().text.starts_with("[margin]")) {
+                        engine::set_extra(doc.blocks.back().appearance, engine::marginPar, 48);
+                    }
                 }
                 paragraph = token.kind == Kind::paragraph;
                 break;
