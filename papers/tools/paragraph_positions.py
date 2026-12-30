@@ -13,6 +13,11 @@ from pathlib import Path
 
 import pymupdf
 
+if __package__:
+    from .latex_items import item_labels
+else:
+    from latex_items import item_labels
+
 
 def letters(text):
     return re.sub('[^a-z]', '', unicodedata.normalize('NFKC', text).lower())
@@ -40,6 +45,22 @@ def paragraphs(body):
     body = re.sub(r'\\begin\{((?:figure|table)\*?)\}.*?\\end\{\1\}', r'\\relax ', body, flags=re.S)
     # Preserve explicit blank lines before removing inline commands or displays.
     body = re.sub(r'\n[ \t]*\n', r'\n\n', body)
+    # List references can distinguish otherwise identical sentence starts.
+    # Hold the printed labels until after testing for body prose so a bare
+    # reference such as "(iii)" cannot create an extra paragraph.
+    labels = item_labels(body)
+    markers = {}
+
+    def keep_item(match):
+        label = labels.get(match[1])
+        if not label:
+            return match[0]
+        token = f"\ue000{len(markers)}\ue001"
+        markers[token] = label
+        return token
+
+    if labels:
+        body = re.sub(r'\\ref\{([^{}]+)\}', keep_item, body)
     body = re.sub(r'(?<!\n)\n(?!\n)', ' ', body)
     body = re.sub(r'\\(?:label|bibliography|bibliographystyle|input|include|vspace|'
                   r'footnotetext|footnote|(?:[cp]?[Cc]ite|ref|eqref)\w*)\*?(?:\[[^]]*\])*'
@@ -57,6 +78,8 @@ def paragraphs(body):
         part = re.sub(r'\\\(.*?\\\)', ' ', part, flags=re.S)
         part = re.sub(r'\\[a-zA-Z]+\*?|[{}]', '', part)
         if re.search('[a-zA-Z]{2}', part):
+            if markers:
+                part = re.sub(r'\ue000\d+\ue001', lambda m: markers.get(m[0], m[0]), part)
             yield ' '.join(part.split())
 
 

@@ -8,6 +8,26 @@ from paragraph_positions import agrees, index, line_indexes, locate, paragraphs,
 
 
 class PositionTests(unittest.TestCase):
+    def test_list_references_disambiguate_repeated_starts(self):
+        source = r"""\begin{enumerate}[(a)]
+\item\label{one} Left branch.
+\item\label{two} Right branch.
+\end{enumerate}
+For case \ref{two}, the rule."""
+        text = list(paragraphs(source))[-1]
+        self.assertEqual(text, "For case (b), the rule.")
+        lookup = {"forc": [("forcaseatherule", 1), ("forcasebtherule", 2)]}
+        self.assertEqual(locate(lookup, text), 2)
+
+    def test_bare_roman_reference_is_not_body_prose(self):
+        source = r"""\ref{second}
+
+\begin{enumerate}[\upshape (i)]
+\item First.
+\item\label{second} Second.
+\end{enumerate}"""
+        self.assertEqual(list(paragraphs(source)), ["First.", "Second."])
+
     def test_item_title_before_display_beats_similar_prose(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "list.pdf"

@@ -78,7 +78,10 @@ Run `python papers/tools/test_paragraph_positions.py` for the matcher tests.
 
 The denominator comes from the source, including unresolved starts. The tool
 compares normalized English prefixes against PDF lines without using position
-to choose a match. For unresolved prefixes it also tries the text without
+to choose a match. It resolves references to simple numbered list items
+from the source so that sentences referring to different items remain
+distinguishable. A standalone reference does not count as a paragraph.
+For unresolved prefixes it also tries the text without
 TeX math alphabet spans, since the LaTeX prose omits inline formulas. This
 keeps the first visible formula's origin when it starts a line. Ambiguous
 or reused starts remain failures. A pass requires the
