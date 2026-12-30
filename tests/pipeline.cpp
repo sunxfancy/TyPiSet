@@ -734,6 +734,7 @@ TEST_CASE("grouped title references preserve numeric suffixes and author order")
     auto xml = compile("See [#a, #b].\n<note id=\"a\">Version 1</note>\n"
                        "<note id=\"b\">Version 2</note>");
     CHECK(xml.blocks.at(0).text == "See Version 1 and Version 2.");
+#ifdef TYPISET_TEST_FONT
     auto zh = compile("@article zh-CN\n# Study\nSee [#b, #a].\n## Trial 1 {#a}\nA\n"
                       "## Trial 2 {#b}\nB",
                       "",
@@ -743,6 +744,7 @@ TEST_CASE("grouped title references preserve numeric suffixes and author order")
                       {TYPISET_TEST_FONT});
     CHECK(zh.blocks.at(1).text == "See Trial 2\u3001Trial 1.");
     CHECK(zh.blocks.at(1).links.size() == 2);
+#endif
     auto bytes = encode(d);
     CHECK(encode(decode(bytes)) == bytes);
 }
