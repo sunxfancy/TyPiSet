@@ -892,3 +892,27 @@ markdown;
                 for i, page in enumerate(doc):
                     with export(target, "merged-page.pdf", "--page", str(i+1)) as one:
                         assert page.get_pixmap().digest == one[0].get_pixmap().digest
+
+    for venue in ("ieee", "acm"):
+        subprocess.run([cli, "build", mixed.with_name("rule-spacing.md"), book,
+                        "--style", mixed.with_name(venue + "-rules.scss")], check=True)
+        for target, gap in (("612x792", 4), ("280x540", 2)):
+            with export(target, "rules.pdf") as doc:
+                rows = {w[4]: w[1] for page in doc for w in page.get_text("words")}
+                pitch = rows["A2"] - rows["A1"]
+                # Column balancing may move A3 to the next column with a repeated header.
+                if target == "280x540":
+                    assert abs(rows["A3"] - rows["A2"] - pitch - 2*gap) < .1, rows
+                assert abs(rows["A4"] - rows["A3"] - pitch) < .1
+                assert abs(rows["B2"] - rows["B1"] - pitch - 2*gap) < .1
+                # A wrapped table reference may have two rectangles for one destination.
+                targets = {(link["page"], link["to"].x, link["to"].y)
+                           for page in doc for link in page.get_links()}
+                assert len(targets) == 2
+                for i, page in enumerate(doc):
+                    with export(target, "rules-page.pdf", "--page", str(i+1)) as one:
+                        assert page.get_pixmap().digest == one[0].get_pixmap().digest
+    for value in ("-1pt", "73pt", "20%", "wide"):
+        style.write_text("table { table-rule-gap: " + value + "; }", encoding="utf8")
+        assert subprocess.run([cli, "build", source, book, "--style", style],
+                              capture_output=True).returncode != 0

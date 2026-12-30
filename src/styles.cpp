@@ -247,8 +247,9 @@ Stylesheet parse(std::string css) {
                     name != "typiset-line-numbers" && name != "column-gap" &&
                     name != "break-before" && name != "break-inside" && name != "widows" &&
                     name != "orphans" && name != "break-after" && name != "float" &&
-                    name != "table-row-padding" && name != "panel-columns" &&
-                    name != "panel-align" && name != "caption-gap" && name != "typiset-js") {
+                    name != "table-row-padding" && name != "table-rule-gap" &&
+                    name != "panel-columns" && name != "panel-align" && name != "caption-gap" &&
+                    name != "typiset-js") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();

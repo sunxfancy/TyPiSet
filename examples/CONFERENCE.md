@@ -464,3 +464,7 @@ Start the body of `@table` with `continued: More trials` before `widths:` or `gr
 ### Merged data cells
 
 In the body of `@table`, each standalone `>` extends the previous cell one column to the right. Write `Default | > | A` followed by `^ | ^ | B` for a rectangle spanning two columns and two rows. Repeat `^` across the full width when extending downward. The rectangle stays together at column and page breaks. Charts read the shared value in each covered position. Use `groups:` to span header cells. See [matched runs](merged-cells.md).
+
+### Space around group rules
+
+In `@table`, `table { table-rule-gap: 4pt; }` adds 4 pt on each side of each `---` separator and the rule below a grouped header. It leaves ordinary rows and the outer rules unchanged. The gap defaults to zero and accepts absolute lengths from 0 to 72 pt. Target `table > tr` for body separators alone. A rule stops at a vertically merged cell. See [grouped measurements](rule-spacing.md) with [IEEE](ieee-rules.scss) or [ACM](acm-rules.scss). Update the reader before using this property.

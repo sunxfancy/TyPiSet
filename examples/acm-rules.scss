@@ -1,0 +1,10 @@
+@use "acm";
+
+table {
+  table-row-padding: 2pt;
+  table-rule-gap: 4pt;
+}
+
+@media (max-width: 360pt) {
+  table { table-rule-gap: 2pt; }
+}

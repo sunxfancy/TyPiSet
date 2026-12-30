@@ -13,6 +13,7 @@ struct Row {
     std::vector<Cell> cells;
     int height = 0;
     bool rule = false, joins = false;
+    int ruleGap = 0;
 };
 
 // The outer rules are heavier than the header and group separators.
@@ -211,7 +212,7 @@ struct ColumnMetrics {
 // Resolve each row once. Intrinsic widths and final placement must use the
 // same target-specific font size, even when a header repeats in another column.
 struct RowStyle {
-    int size, vertical, color;
+    int size, vertical, color, ruleGap;
 };
 
 std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
@@ -396,6 +397,7 @@ Row measure(const Block& b,
     const bool spans = b.component.grid == "span" || b.component.grid == "span-rule";
     row.rule = b.component.grid == "span-rule" || b.component.grid == "rule" ||
                b.component.grid == "labels";
+    row.ruleGap = row.rule ? style.ruleGap : 0;
     size_t cursor = 1;
     size_t linkIndex = 0;
     size_t formula = 0;
@@ -506,9 +508,14 @@ Box group(std::vector<Row>& rows,
     const size_t cols = edges.size() - 1;
     std::vector<size_t> owners(cols);
     std::vector<int> offsets{0};
+    // A separator owns space on both sides. Only cells starting on this
+    // row move down. Cells spanning the rule keep their original top.
+    auto content_top = [&](size_t i) {
+        return offsets[i] + 2 * rows[i].ruleGap;
+    };
     for (size_t i = 0; i < rows.size(); ++i) {
         auto& row = rows[i];
-        int bottom = offsets[i] + row.height;
+        int bottom = content_top(i) + row.height;
         for (size_t c = 0; c < cols; ++c) {
             if (c && i && rows[owners[c]].cells[c].covered &&
                 bool(row.cells[c].span) != bool(row.cells[c - 1].span)) {
@@ -526,7 +533,7 @@ Box group(std::vector<Row>& rows,
             }
             // Impose the full cell height only at the bottom of the span.
             if (i + 1 == rows.size() || rows[i + 1].cells[c].span) {
-                bottom = std::max(bottom, offsets[owners[c]] + cell.height);
+                bottom = std::max(bottom, content_top(owners[c]) + cell.height);
             }
         }
         if (bottom > capacity) {
@@ -539,7 +546,7 @@ Box group(std::vector<Row>& rows,
         const auto& row = rows[i];
         for (auto& cell : row.cells) {
             if (cell.span) {
-                place(box, cell, offsets[i], offsets[i + cell.span] - offsets[i]);
+                place(box, cell, content_top(i), offsets[i + cell.span] - content_top(i));
             }
         }
         // Draw only the portions of a group rule that do not cross merged cells.
@@ -547,11 +554,11 @@ Box group(std::vector<Row>& rows,
             size_t start = 0;
             for (size_t c = 0; c < cols; ++c) {
                 if (!row.cells[c].span) {
-                    rule(box, edges[start], edges[c], offsets[i] + 1, false);
+                    rule(box, edges[start], edges[c], offsets[i] + row.ruleGap + 1, false);
                     start = c + 1;
                 }
             }
-            rule(box, edges[start], edges.back(), offsets[i] + 1, false);
+            rule(box, edges[start], edges.back(), offsets[i] + row.ruleGap + 1, false);
         }
     }
     if (header) {
@@ -584,7 +591,7 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
         const int size = look.size ? look.size : std::max(6, base - 1);
         const int vertical =
             look.tableRowPadding < 0 ? std::max(2, size / 3) : look.tableRowPadding;
-        styles.push_back({size, vertical, look.color});
+        styles.push_back({size, vertical, look.color, look.tableRuleGap});
         minimum = std::max(minimum, 2 * size);
     }
     const auto cols = std::count(blocks[first].text.begin(), blocks[first].text.end(), '|') - 1;

@@ -134,6 +134,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::panelColumns, &Appearance::panelColumns, 0, 4, 0},
     {CssDeclaration::panelAlign, &Appearance::panelAlign, 0, 3, 0},
     {CssDeclaration::tableRowPadding, &Appearance::tableRowPadding, 0, 72, -1},
+    {CssDeclaration::tableRuleGap, &Appearance::tableRuleGap, 0, 72, 0},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {
@@ -329,7 +330,8 @@ void validate(const Document& d) {
                                   r.declaration.property == CssDeclaration::color)) {
                         return false;
                     }
-                    return r.declaration.property != CssDeclaration::tableRowPadding &&
+                    return r.declaration.property != CssDeclaration::tableRuleGap &&
+                           r.declaration.property != CssDeclaration::tableRowPadding &&
                            r.declaration.property != CssDeclaration::panelColumns &&
                            r.declaration.property != CssDeclaration::panelAlign &&
                            r.declaration.property != CssDeclaration::captionGap &&
