@@ -178,7 +178,8 @@ std::string pdf(const Layout& incoming) {
         "/WinAnsiEncoding >>",
         "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding "
         "/WinAnsiEncoding >>",
-        "<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic /Encoding /WinAnsiEncoding >>"};
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic /Encoding /WinAnsiEncoding >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"};
     const auto& fonts = doc.font_resources();
     std::vector<pdf_fonts::Coverage> coverage(fonts.size());
     // Use an existing subset for the nonpainting TeX layer when possible.
@@ -300,8 +301,8 @@ std::string pdf(const Layout& incoming) {
     }
     std::string kids;
     size_t first_page = 0;
-    static constexpr const char* names[] = {"F", "R", "B", "I", "BI"};
-    bool used[5]{};
+    static constexpr const char* names[] = {"F", "R", "B", "I", "BI", "S"};
+    bool used[6]{};
     for (auto& page : doc.pages) {
         auto id = objects.size() + 1;
         kids += to_string(id) + " 0 R ";
@@ -415,7 +416,7 @@ std::string pdf(const Layout& incoming) {
             first_page = page_slot;
         }
         objects.emplace_back();
-        bool local[5]{};
+        bool local[6]{};
         std::string stream;
         if (page_dy) {
             stream = "1 0 0 1 0 " + decimal(page_dy) + " cm\n";
@@ -468,7 +469,7 @@ std::string pdf(const Layout& incoming) {
             auto text = [&](double offset, const std::string& fragment, int face = 0) {
                 stream += "BT /";
                 const auto slot = face ? face : static_cast<int>(line.face);
-                if (slot < 0 || slot >= 5) {
+                if (slot < 0 || slot >= 6) {
                     throw std::runtime_error("invalid PDF font face");
                 }
                 used[slot] = local[slot] = true;
@@ -517,11 +518,21 @@ std::string pdf(const Layout& incoming) {
                      611, 722, 667, 556, 611, 722, 667, 889, 667, 611, 611, 333, 278, 333, 570, 500,
                      333, 500, 500, 444, 500, 444, 333, 500, 556, 278, 278, 500, 278, 778, 556, 500,
                      500, 500, 389, 389, 278, 556, 444, 667, 500, 444, 389, 348, 220, 348, 570}};
+                static constexpr int sans[95] = {
+                    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+                    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+                    1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+                    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+                    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+                    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584};
                 if (c < 32 || c > 126) {
                     return 500;
                 }
                 if (face <= 0) {
                     return 600;
+                }
+                if (face == 5) {
+                    return sans[c - 32];
                 }
                 return widths[std::min(face, 4) - 1][c - 32];
             };
@@ -975,7 +986,7 @@ std::string pdf(const Layout& incoming) {
         objects.push_back("<< /Length " + to_string(stream.size()) + " >>\nstream\n" + stream +
                           "endstream");
         std::string base_fonts;
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < 6; ++i) {
             if (local[i]) {
                 base_fonts += " /" + std::string(names[i]) + " " + to_string(i + 3) + " 0 R";
             }
@@ -999,7 +1010,7 @@ std::string pdf(const Layout& incoming) {
             objects.push_back(std::move(image));
         }
     }
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 6; ++i) {
         if (!used[i]) {
             objects[2 + i] = "null";
         }

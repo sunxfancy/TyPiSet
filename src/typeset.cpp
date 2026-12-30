@@ -49,9 +49,20 @@ constexpr int widths[4][95] = {
      333, 500, 500, 444, 500, 444, 333, 500, 556, 278, 278, 500, 278, 778, 556, 500,
      500, 500, 389, 389, 278, 556, 444, 667, 500, 444, 389, 348, 220, 348, 570}};
 
+// Helvetica WinAnsi advances, thousandths of an em.
+constexpr int sans_widths[95] = {
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+    556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
+    611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+    667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
+    222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584};
+
 int advance(Face face, char c) {
     if (face == Face::mono) {
         return 600;
+    }
+    if (face == Face::sans) {
+        return sans_widths[c - 32];
     }
     return widths[static_cast<int>(face) - 1][c - 32];
 }
@@ -91,6 +102,7 @@ std::vector<Box> wrap(
                       : fontset == 2     ? Face::bold
                       : fontset == 3     ? Face::italic
                       : fontset == 4     ? Face::mono
+                      : fontset == 5     ? Face::sans
                       : (bold || b.level || b.component.style == NodeStyle::heading) ? Face::bold
                       : (b.component.style == NodeStyle::emphasis || b.role == Role::affiliation ||
                          b.role == Role::keywords)
@@ -1423,7 +1435,7 @@ static void embed_labels(Layout& layout) {
             return;
         }
         const auto face = run.face ? static_cast<Face>(run.face) : base;
-        if (face < Face::mono || face > Face::boldItalic) {
+        if (face < Face::mono || face > Face::sans) {
             return;
         }
         int64_t width = 0;

@@ -540,8 +540,8 @@ function declaration(k,v) {
     if (value >= 0) return {key:'captionAlign',value};
   }
   if (k === 'typiset-fontset' || k === 'font-family') {
-    const value = ['roman','bold','italic','mono','times','courier'].indexOf(v.toLowerCase());
-    if (value >= 0) return {key:'fontset',value: value === 4 ? 1 : value === 5 ? 4 : value + 1};
+    const value = ['roman','bold','italic','mono','times','courier','sans','helvetica','arial'].indexOf(v.toLowerCase());
+    if (value >= 0) return {key:'fontset',value: value === 4 ? 1 : value === 5 ? 4 : value >= 6 ? 5 : value + 1};
   }
   if (k === 'typiset-blend' || k === 'mix-blend-mode') {
     const value = ['normal','multiply'].indexOf(v);

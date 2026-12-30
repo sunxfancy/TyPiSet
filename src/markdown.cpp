@@ -426,20 +426,23 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
             const auto& node = ir.nodes.at(ir.flow[lines.number - 1].node);
             auto look = node.css;
             const auto lang = node_attr(node, "lang");
+            int active = locale;
             if (!lang.empty()) {
                 const int switched = engine::locale_id(lang);
                 if (switched) {
-                    locale = switched;
-                    chinese = locale == 3 || locale == 4;
-                    engine::set_extra(look, engine::locale, locale);
+                    active = switched;
                 }
-            } else if (locale > 1 && engine::extra(look, engine::locale, 0) == 0) {
-                engine::set_extra(look, engine::locale, locale);
+            } else if (engine::extra(look, engine::locale, 0) > 0) {
+                active = engine::extra(look, engine::locale, locale);
             }
-            engine::apply_shorthands(line, locale);
+            chinese = active == 3 || active == 4;
+            if (active > 1 && engine::extra(look, engine::locale, 0) == 0) {
+                engine::set_extra(look, engine::locale, active);
+            }
+            engine::apply_shorthands(line, active);
             if (node.tag == "date") {
-                const int dated = engine::extra(look, engine::locale, locale);
-                line = localize_date_tag(line, dated > 1 ? dated : locale);
+                const int dated = engine::extra(look, engine::locale, active);
+                line = localize_date_tag(line, dated > 1 ? dated : active);
             }
             if (node.tag == "geometry" || node.tag == "newgeometry") {
                 Block marker{0, "geometry"};

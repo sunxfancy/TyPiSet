@@ -408,7 +408,7 @@ inline void german_mark(std::string_view word, unsigned char* output) {
         "ck1", "ch1", "sch1", "tz1", "pf1", "qu2",  "ung2", "keit2", "heit2",
         "lich2", "isch2", "tion2", "chen2", "lein2", "ver3", "ge3",   "be3",
         "er1n", "en1d", "el1n", "ig1e", "ei1n", "au1f", "aus1", "ein1", "ver1",
-        "ar1b", "eit1", "ung1", "sch1", "ten1"};
+        "ar1b", "ung1", "sch1", "ten1", "wech2"};
     if (word.size() < 5 || word.size() > 64) {
         return;
     }

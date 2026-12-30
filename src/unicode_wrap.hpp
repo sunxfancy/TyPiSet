@@ -115,6 +115,9 @@ std::array<int, 4> face_order(Face face) {
     if (face == Face::boldItalic) {
         return {4, 3, 2, 0};
     }
+    if (face == Face::sans) {
+        return {1, 0, 0, 0};
+    }
     return {int(face), 0, 0, 0};
 }
 
