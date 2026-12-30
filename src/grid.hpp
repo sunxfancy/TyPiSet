@@ -10,6 +10,8 @@ struct Cell {
     char valign = 'c';
     int color = -1;
     int delim = 0;
+    int spanWidth = 0; // 0 keeps the column width; -1 uses the natural text width
+    int rowspan = 1;
 };
 
 struct Row {
@@ -62,6 +64,19 @@ std::string meta_value(std::string_view payload, std::string_view key) {
 }
 
 // The outer rules are heavier than the header and group separators.
+void brace(Box& box, int x, int top, int bottom) {
+    if (bottom - top < 4) {
+        return;
+    }
+    const int height = bottom - top;
+    const int mid = height / 2;
+    Line line{x, top, 1, "", Face::roman};
+    auto path = "0 0 m 4 " + std::to_string(mid - 2) + " l 4 " + std::to_string(mid + 2) +
+                " l 0 " + std::to_string(height) + " l 120 w S";
+    line.runs.push_back({0, .01, path});
+    box.children.push_back(std::move(line));
+}
+
 void rule(Box& box, int left, int right, int y, bool heavy, int width = 0) {
     if (left >= right) {
         return;
@@ -473,7 +488,7 @@ Row measure(const Block& b,
     row.strut = !meta_value(row_payload, "strut").empty() ||
                 row_payload.find("strut") != std::string::npos;
     if (row.strut) {
-        row.height += std::max(2, size / 2);
+        row.height += size + vertical;
     }
     size_t cursor = 1;
     size_t link_index = 0;
@@ -526,6 +541,9 @@ Row measure(const Block& b,
             }
             cell.span = 0;
             row.joins = true;
+            if (auto valign = meta_value(row_payload, "va" + std::to_string(col)); !valign.empty()) {
+                cell.valign = valign[0];
+            }
             continue;
         }
         for (char c : content.text) {
@@ -542,11 +560,29 @@ Row measure(const Block& b,
         if (auto delim = meta_value(row_payload, "bd" + std::to_string(col)); !delim.empty()) {
             cell.delim = std::stoi(delim);
         }
+        if (auto rows = meta_value(row_payload, "mr" + std::to_string(col)); !rows.empty()) {
+            cell.rowspan = std::stoi(rows);
+        }
+        if (auto width = meta_value(row_payload, "sw" + std::to_string(col)); !width.empty()) {
+            cell.spanWidth = width == "*" ? -1 : std::stoi(width);
+        }
+        if (auto valign = meta_value(row_payload, "vp" + std::to_string(col)); !valign.empty()) {
+            cell.valign = valign[0];
+        }
         auto align = types.empty() ? meta_value(row_payload, "ct") : std::string(types);
         if (align.size() > col) {
             content.appearance.alignment = align[col] == 'c' ? 2 : align[col] == 'r' ? 3 : 1;
         }
-        cell.lines = wrap(content, room, size, fonts, header, true);
+        int wrap_room = room;
+        if (cell.spanWidth > 0) {
+            wrap_room = std::min(room, cell.spanWidth);
+        } else if (cell.spanWidth < 0) {
+            wrap_room = room;
+        }
+        if (cell.delim > 0) {
+            wrap_room = std::max(size, wrap_room - size);
+        }
+        cell.lines = wrap(content, wrap_room, size, fonts, header, true);
         cell.height = 2 * vertical;
         for (auto& line : cell.lines) {
             int shift = 0;
@@ -641,6 +677,14 @@ Box group(std::vector<Row>& rows,
         }
         offsets.push_back(bottom);
     }
+    for (size_t c = 0; c < cols; ++c) {
+        for (size_t i = 0; i < rows.size(); ++i) {
+            const auto& cell = rows[i].cells[c];
+            if (cell.span && cell.rowspan > 1 && int(cell.span) != cell.rowspan) {
+                throw std::runtime_error("multirow span does not match the continued rows");
+            }
+        }
+    }
     Box box{{}, offsets.back(), header ? base / 2 : 0, header};
     for (size_t i = 0; i < rows.size(); ++i) {
         const auto& row = rows[i];
@@ -666,9 +710,12 @@ Box group(std::vector<Row>& rows,
             }
         }
         for (size_t c = 0; c < cols; ++c) {
-            if (row.cells[c].delim > 0) {
-                rule(box, edges[c + 1] - 2, edges[c + 1], content_top(i), false, 70);
+            if (!row.cells[c].span || row.cells[c].delim <= 0) {
+                continue;
             }
+            const int span = std::max(row.cells[c].span, size_t(row.cells[c].delim));
+            const size_t last_row = std::min(rows.size(), i + size_t(span));
+            brace(box, edges[c + 1] - 6, content_top(i), offsets[last_row]);
         }
     }
     if (header) {

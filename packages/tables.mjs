@@ -132,7 +132,7 @@ export default {
           ruleWidth = '';
           continue;
         }
-        if (/^\\bigstrut\b/.test(line.trim())) {
+        if (/^\\bigstrut\b/.test(line.trim()) && !line.includes('|') && !line.includes('\t') && !line.includes(',')) {
           pendingRule = {...(pendingRule || {}), strut: true};
           continue;
         }
@@ -187,6 +187,18 @@ export default {
           if (delim) {
             cooked[c] = delim[2] || '}';
             tags.push('bd' + c + '=' + delim[1]);
+            tags.push('mr' + c + '=' + delim[1]);
+          }
+          const multi = /^\\multirow(?:\[([tcb])\])?\{([1-9]\d?)\}(?:\{?(\*|[1-9]\d{0,3}(?:pt)?)\}?)\{([^}|]+)\}$/.exec(cooked[c]);
+          if (multi) {
+            cooked[c] = multi[4].trim() || ' ';
+            tags.push('mr' + c + '=' + multi[2]);
+            if (multi[1]) tags.push('vp' + c + '=' + multi[1]);
+            if (multi[3]) tags.push('sw' + c + '=' + multi[3].replace(/pt$/, ''));
+          }
+          if (/^\\bigstrut\b/.test(cooked[c])) {
+            cooked[c] = cooked[c].replace(/^\\bigstrut\b\s*/, '') || ' ';
+            tags.push('strut');
           }
         }
         if (tags.length) cooked[0] = mark(pack(tags)) + cooked[0];
