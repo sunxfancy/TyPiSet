@@ -1,0 +1,131 @@
+#include <stdexcept>
+#include <string>
+#include <typiset/typiset.hpp>
+#include <zeroerr/assert.h>
+#include <zeroerr/unittest.h>
+using namespace typiset;
+
+static bool rejects(auto f) {
+    try {
+        f();
+    } catch (const std::runtime_error&) {
+        return true;
+    }
+    return false;
+}
+
+static Document circuit(const std::string& rows) {
+    return compile("@import circuit\n@circuit\n  " + rows);
+}
+
+static Document sequence(const std::string& rows) {
+    return compile("@import sequence\n@sequence\n  " + rows);
+}
+
+static Document timing(const std::string& rows) {
+    return compile("@import sequence\n@timing\n  " + rows);
+}
+
+TEST_CASE("legacy circuit, sequence and timing manuscripts still compile") {
+    auto rc = circuit("Vin -- R1 10k -- Vout\n  Vout -- C1 100nF -- GND");
+    CHECK(rc.blocks.at(1).text.find("R1 10k") != std::string::npos);
+    CHECK(rc.blocks.at(1).text.find("C1 100nF") != std::string::npos);
+    auto pol = circuit("IN -- D1 Si -- OUT\n  IN -- V1 5V -- GND\n  "
+                       "OUT -- R1 1k -- GND\n  OUT -- C1 1nF -- GND");
+    CHECK(pol.blocks.at(1).text.find("line 220 36 220 56") != std::string::npos);
+    auto acq = circuit("Vin -- I1 2A -- Vout\n  Vout -- S1 closed -- GND");
+    CHECK(acq.blocks.at(1).text.find("I1 2A") != std::string::npos);
+    auto seq = sequence("Client => Resolver: fetch\n  Resolver => Resolver: parse\n  "
+                        "return: key\n  Resolver => Cache: lookup\n  return: value\n  "
+                        "return: response");
+    CHECK(seq.blocks.at(1).text.find("box 195 61 205 267") != std::string::npos);
+    auto opt = sequence("Client => Resolver: fetch\n  opt hit\n  Resolver -> Cache: get\n  "
+                        "Cache --> Resolver: value\n  end\n  return: value");
+    CHECK(opt.blocks.at(1).text.find("opt hit") != std::string::npos);
+    auto bus = timing("Clock:  0101 0101 0101\n  Grant A: 1111 0000 0000\n  "
+                      "Grant B: 0000 0011 1111\n  Data:    X101 ZZX0 1010");
+    CHECK(bus.blocks.at(1).text.find("line 154 45 154 28") != std::string::npos);
+    auto wave = timing("CLK: CCCC\n  DATA: =A0= =A1= =ZZ= =FF=");
+    CHECK(wave.blocks.at(1).text.find("A0") != std::string::npos);
+    CHECK(timing("Bus: 0x z1").blocks.at(1).text == timing("Bus: 0XZ1").blocks.at(1).text);
+}
+
+TEST_CASE("circuit labels, styles, supplies and catalogue families") {
+    auto labelled = circuit("style american\n  Vin -- R1 10k v=Vin i=Iin -- Vout\n  "
+                            "Vout -- pot P1 10k -- GND\n  Vin -- battery B1 9V -- GND");
+    const auto& ink = labelled.blocks.at(1).text;
+    CHECK(ink.find("Vin") != std::string::npos);
+    CHECK(ink.find("Iin") != std::string::npos);
+    CHECK(ink.find("P1 10k") != std::string::npos);
+    auto placed = circuit("place npn Q1 at 90 80 l=Q1\n  place and G1 at 190 80 l=G1\n  "
+                          "place opamp U1 at 290 80 l=U1\n  place sevenseg DS1 at 360 80 8");
+    CHECK(placed.blocks.at(1).text.find("Q1") != std::string::npos);
+    CHECK(placed.blocks.at(1).text.find("G1") != std::string::npos);
+    CHECK(placed.blocks.at(1).text.find("U1") != std::string::npos);
+    auto more = circuit("place nmos M1 at 80 70 l=M1\n  place dff U2 at 180 70 l=FF\n  "
+                        "place mux MX at 280 70 l=MX\n  place chip U3 at 350 70 74HC00\n  "
+                        "place transformer T1 at 80 150 l=T1\n  place triode V1 at 200 150 l=V1");
+    CHECK(more.blocks.at(1).text.find("M1") != std::string::npos);
+    CHECK(more.blocks.at(1).text.find("T1") != std::string::npos);
+    auto family = circuit("IN -- zener D1 5V -- OUT\n  OUT -- ammeter A1 -- GND\n  "
+                          "IN -- spring K1 -- MID\n  MID -- fuse F1 -- VCC\n  "
+                          "IN -- motor M1 -- VEE");
+    CHECK(family.blocks.at(1).text.find("D1 5V") != std::string::npos);
+    auto sub = circuit("sub Bias\n  IN -- R1 10k -- OUT\n  end");
+    CHECK(sub.blocks.at(1).text.find("Bias") != std::string::npos);
+    auto bus = circuit("bus DATA 8 from A to B\n  A -- R1 1k -- B");
+    CHECK(bus.blocks.at(1).text.find("DATA/8") != std::string::npos);
+    CHECK(circuit("A -- S1 push -- B").blocks.at(1).text.find("S1 push") != std::string::npos);
+    CHECK(circuit("cross 200 80\n  IN -- R1 1k -- OUT").blocks.size() == 2);
+    CHECK(circuit("IN -- lamp L1 -- GND\n  IN -- antenna E1 -- VCC").blocks.size() == 2);
+}
+
+TEST_CASE("circuit rejects unknown parts, bad switches and stray subcircuit ends") {
+    CHECK(rejects([] { circuit("A -- X1 5 -- B"); }));
+    CHECK(rejects([] { circuit("A -- reverse R1 10 -- B"); }));
+    CHECK(rejects([] { circuit("A -- S1 shut -- B"); }));
+    CHECK(rejects([] { circuit("place nope Q1 at 10 10"); }));
+    CHECK(rejects([] { circuit("end"); }));
+    CHECK(rejects([] { circuit("sub Bias\n  IN -- R1 10k -- OUT"); }));
+    CHECK(rejects([] { circuit("place npn Q1"); }));
+}
+
+TEST_CASE("sequence participants, delay, nesting, level, bias and time") {
+    auto d = sequence("instance Client\n  thread Worker\n  spacing 80\n  style boxed\n  "
+                      "bias Worker 8\n  Client => Worker: start\n  time t0\n  level 1\n  "
+                      "Worker ~> Client: later\n  opt outer\n  loop inner\n  "
+                      "Worker -> Worker: tick\n  end\n  end\n  return: done");
+    const auto& ink = d.blocks.at(1).text;
+    CHECK(ink.find("Client") != std::string::npos);
+    CHECK(ink.find("Worker") != std::string::npos);
+    CHECK(ink.find("later") != std::string::npos);
+    CHECK(ink.find("t0") != std::string::npos);
+    CHECK(ink.find("loop inner") != std::string::npos);
+    CHECK(sequence("style plain\n  A -> B: hi").blocks.at(1).text.find("hi") !=
+          std::string::npos);
+    CHECK(rejects([] { sequence("return: none"); }));
+    CHECK(rejects([] { sequence("A => B: open"); }));
+    CHECK(rejects([] { sequence("spacing 10\n  A -> B: x"); }));
+    CHECK(rejects([] { sequence("bias A 40\n  A -> B: x"); }));
+    CHECK(rejects([] { sequence("opt hit\n  A -> B: x"); }));
+    CHECK(rejects([] { sequence("instance Client\n  instance Client\n  Client -> Client: x"); }));
+}
+
+TEST_CASE("timing slots, repeats, groups, marks, overlays and inline form") {
+    auto d = timing("arrows\n  CLK: 4C\n  DAT: U T =A5= G\n  AUX: hlhl 2{01}");
+    CHECK(d.blocks.at(1).text.find("A5") != std::string::npos);
+    auto meta = timing("meta P 01\n  A: PPPP");
+    CHECK(meta.blocks.size() == 2);
+    auto marks = timing("A: 0101\n  mark A 1 rise\n  overlay A: 00XX");
+    CHECK(marks.blocks.at(1).text.find("rise") != std::string::npos);
+    auto either = timing("uncertain\n  A: 0?1?");
+    CHECK(either.blocks.size() == 2);
+    auto inline_wave = compile("@import sequence\n@timing 01XZ");
+    CHECK(inline_wave.blocks.at(1).text.find("W") != std::string::npos);
+    CHECK(timing("A: UTMGSD").blocks.size() == 2);
+    CHECK(rejects([] { timing("A: 01Y0"); }));
+    CHECK(rejects([] { timing("A: 10\n  B: 0"); }));
+    CHECK(rejects([] { timing("A: {01"); }));
+    CHECK(rejects([] { timing("A: 01\n  mark B 0 x"); }));
+    CHECK(rejects([] { timing("A: XZXZXZXZXZXZXZXZX"); }));
+}
