@@ -49,6 +49,16 @@ constexpr int widths[4][95] = {
      333, 500, 500, 444, 500, 444, 333, 500, 556, 278, 278, 500, 278, 778, 556, 500,
      500, 500, 389, 389, 278, 556, 444, 667, 500, 444, 389, 348, 220, 348, 570}};
 
+bool framed_listing_unicode(std::string_view text) {
+    for (size_t pos = 0; pos < text.size();) {
+        const unsigned cp = next_utf8(text, pos);
+        if (cp > 127 && cp != 0xb7) {
+            return true;
+        }
+    }
+    return false;
+}
+
 int advance(Face face, char c) {
     if (face == Face::mono) {
         return 600;
@@ -581,9 +591,54 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         const bool framed_line = b.text.size() >= 4 && b.text[0] == '|' && b.text[1] == ' ' &&
                                  b.text[b.text.size() - 1] == '|' && b.text[b.text.size() - 2] == ' ';
         const bool frame_rule = b.text.size() >= 2 && b.text.front() == '+' && b.text.back() == '+';
-        if (framed_line || frame_rule) {
+        if (frame_rule) {
             int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
             Line line{inset, 0, size, b.text, Face::mono};
+            line.color = b.appearance.color;
+            return {{line, line_height(b.appearance, size, size + 3, 0), 0, false}};
+        }
+        if (framed_line) {
+            int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
+            if (framed_listing_unicode(b.text)) {
+                auto rows = unicode_wrap(
+                    b, std::max(width - inset, int(b.text.size()) * size * 2), base, size,
+                    Face::roman, false, false, fonts);
+                for (auto& row : rows) {
+                    row.line.x += inset;
+                }
+                return rows;
+            }
+            const Face baseFace = Face::mono;
+            if (b.appearance.spans.empty()) {
+                Line line{inset, 0, size, b.text, baseFace};
+                line.color = b.appearance.color;
+                return {{line, line_height(b.appearance, size, size + 3, 0), 0, false}};
+            }
+            std::vector<Face> faces(b.text.size(), baseFace);
+            for (auto span : b.appearance.spans) {
+                if (span.start >= 0 && span.end <= int(b.text.size()) && span.face >= 1 &&
+                    span.face <= 4) {
+                    std::fill(faces.begin() + span.start, faces.begin() + span.end, Face(span.face));
+                }
+            }
+            auto width_of = [&](size_t from, size_t to) {
+                int units = 0;
+                for (size_t i = from; i < to; ++i) {
+                    units += advance(faces[i], b.text[i]) * size;
+                }
+                return (units + 999) / 1000;
+            };
+            Line line{inset, 0, size, "", baseFace};
+            double x = 0;
+            for (size_t i = 0; i < b.text.size();) {
+                size_t j = i + 1;
+                while (j < b.text.size() && faces[j] == faces[i]) {
+                    ++j;
+                }
+                line.runs.push_back({x, 0, b.text.substr(i, j - i), int(faces[i])});
+                x += width_of(i, j);
+                i = j;
+            }
             line.color = b.appearance.color;
             return {{line, line_height(b.appearance, size, size + 3, 0), 0, false}};
         }
