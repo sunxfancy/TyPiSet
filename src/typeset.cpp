@@ -1581,11 +1581,16 @@ void aligned_boxes(flow::VBox& body,
         const auto& block = blocks[i];
         const auto& b = block.formulas.back();
         const bool continues = i + 1 < end && blocks[i + 1].formulas.size() == 1;
-        auto cuts = flow::split(b, available, size);
+        // A number should not split a formula that fits across the full
+        // column. Keep the shared axis and give the tag its own baseline.
+        const double natural = b.width * (size / 1000.);
+        const bool full_row = labels && natural > available && axis + natural <= width;
+        const int row_room = full_row ? width - int(axis) : available;
+        auto cuts = flow::split(b, row_room, size);
         for (size_t j = 1; j < cuts.size(); ++j) {
             auto prev = cuts[j - 1];
             auto next = cuts[j];
-            const double scale = std::min(size / 1000., double(available) / (next.x - prev.x));
+            const double scale = std::min(size / 1000., double(row_room) / (next.x - prev.x));
             Line line{0, 0, size, "", Face::roman};
             line.color = block.appearance.color;
             double up = std::max(double(size), scale * b.ascent);
@@ -1628,6 +1633,17 @@ void aligned_boxes(flow::VBox& body,
                     j == 1 && (!explicit_height || i == begin) ? size / 3 : 0,
                     !last || continues,
                     rise - size};
+            if (full_row && b.number && last) {
+                Line tag{0, height + size, size, "", Face::roman};
+                tag.color = row.line.color;
+                tag.runs.push_back(std::move(row.line.runs.back()));
+                row.line.runs.pop_back();
+                row.line.y = rise;
+                row.children.push_back(std::move(row.line));
+                row.children.push_back(std::move(tag));
+                row.line = {};
+                row.height += size + (size + 3) / 4;
+            }
             shift_box(row, left);
             decorate_box(row, block.appearance, track);
             if (i == begin && j == 1) {

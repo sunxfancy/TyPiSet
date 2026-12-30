@@ -1119,6 +1119,41 @@ TEST_CASE("weighted grids and block-spanning rows repeat headers without "
     }));
 }
 
+TEST_CASE("aligned numbers move below a full-width formula without detaching") {
+    auto doc = compile("@import align\n@align\n  #wide x &= a+b+c+d+e+f+g+h+i+j+k+l+m+n");
+    const auto& operands = doc.blocks.back().formulas;
+    const int size = 12;
+    const int natural = (operands.at(0).width + operands.at(1).width + 320) * size / 1000;
+    for (int extra : {6, 60, -60}) {
+        const Target target{natural + extra + 40, 540};
+        doc.profiles = {{target, 20, 1, size}};
+        auto pages = layout(doc, target);
+        int formula = -1, tag = -1, rows = 0, labels = 0;
+        for (const auto& line : pages.pages.at(0)) {
+            if (line.anchor == "wide") formula = line.y;
+            if (!line.runs.empty() && line.runs.front().scale > 0) ++rows;
+            for (const auto& run : line.runs) {
+                if (!run.scale && run.content == "(1)") {
+                    ++labels;
+                    tag = line.y;
+                }
+            }
+        }
+        CHECK(formula > 0);
+        CHECK(labels == 1);
+        if (extra < 0) {
+            CHECK(rows > 1);
+        } else {
+            CHECK(rows == 1);
+            if (extra == 6) {
+                CHECK(tag >= formula + size);
+            } else {
+                CHECK(tag == formula);
+            }
+        }
+    }
+}
+
 TEST_CASE("aligned rows share an axis and reflow with a single linked number") {
     auto d = compile("@import align\nSee [#a].\n@align #system Model\n  #a z = "
                      "1+2+3+4+5+6+7+8+9+10+11+12+13+14+15+16+17+18+19\n  #b f(x) &= x^2");
