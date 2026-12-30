@@ -269,7 +269,7 @@ function measurement(source) {
   if (asymmetric) {
     const [, value, exponent, plus, minus, symbol] = asymmetric;
     const power = exponent === undefined ? '' : '\\times10^{' + Number(exponent) + '}';
-    return localize(value) + power + '^{+' + localize(plus) + '}_{-' + localize(minus) + '}\\,' + unit(symbol).tex;
+    return '(' + localize(value) + power + '^{+' + localize(plus) + '}_{-' + localize(minus) + '})\\,' + unit(symbol).tex;
   }
   const described = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:\((\d+)\))?)\s+([A-Za-z\\].*?)\s+\(([^)]{1,32})\)$/.exec(work);
   if (described && !/^(aq|l|s|g)$/.test(described[4])) {

@@ -386,7 +386,7 @@ export default {
       const tail = title ? (body || '').trim() : '';
       const declared = /^([A-Za-z]{1,32})\s*=\s*([A-Za-z]{1,32})(?:\s+(limits|nolimits))?$/.exec(spec);
       if (declared) {
-        const core = '\\operatorname{' + declared[1] + '}';
+        const core = '\\mathop{\\mathrm{' + declared[2] + '}}';
         const limits = declared[3] === 'nolimits' ? '' : '\\limits';
         return [node.equation(core + limits + tail)];
       }
