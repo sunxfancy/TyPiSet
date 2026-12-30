@@ -126,7 +126,7 @@ function push(draw, item) {
     item[2] = clampInt(item[2], 0, 2000);
     item[3] = clampInt(item[3], 1, 2000);
     if (item[1] === null || item[2] === null || item[3] === null) return;
-  } else if (item[0] === 'rgbfill') {
+  } else if (item[0] === 'rgbfill' || item[0] === 'rgbline') {
     for (let i = 1; i <= 4; i++) {
       item[i] = clampInt(item[i], 0, 2000);
       if (item[i] === null) return;
@@ -319,17 +319,22 @@ function extent(values) {
 }
 
 function drawAxes(draw, labels, values, meta, heightBase) {
-  const {step, low, high} = extent(values);
+  const tickNums = meta.ticks ? meta.ticks.map(v => Number(v)).filter(Number.isFinite) : [];
+  const scaleValues = tickNums.length ? values.concat(tickNums) : values;
+  const {step, low, high} = extent(scaleValues);
   const y = v => Math.round(134 - 106 * (v / step - low) / (high - low));
   const fmt = v => String(Number(v.toPrecision(4)));
   const ticks = meta.ticks ? meta.ticks.map(v => Number.isFinite(Number(v)) ? Number(v) : v)
     : Array.from({length: high - low + 1}, (_, i) => step * (low + i));
+  let lastLabelY = -Infinity;
   for (const v of ticks) {
     if (!Number.isFinite(v)) {
       push(draw, ['text', 21, y(0), 38, String(v)]);
       continue;
     }
-    const yy = Math.max(24, Math.min(134, y(v)));
+    let yy = Math.max(24, Math.min(134, y(v)));
+    if (yy - lastLabelY < 12) yy = Math.min(134, lastLabelY + 12);
+    lastLabelY = yy;
     push(draw, ['grid', 44, yy, 396, yy]);
     push(draw, ['text', 21, yy, 38, fmt(v)]);
   }
@@ -579,7 +584,8 @@ function extendedChart(kind, input, n) {
         const y0 = slope * xnums[0] + intercept, y1 = slope * xnums.at(-1) + intercept;
         dash(draw, x(0), y(y0), x(npts - 1), y(y1), 'dashed');
         const label = v => String(Number(v.toPrecision(3)));
-        push(draw, ['text', 248, 28, 130, 'fit ' + label(slope) + 'x+' + label(intercept)]);
+        const fitY = meta.notes.length ? 42 : 28;
+        push(draw, ['text', 248, fitY, 130, 'fit ' + label(slope) + 'x+' + label(intercept)]);
       }
     }
   }
@@ -618,7 +624,7 @@ function extendedChart(kind, input, n) {
       }
     }
   }
-  meta.notes.forEach((note, i) => push(draw, ['text', 200, 24 + i * 12, 160, note]));
+  meta.notes.forEach((note, i) => push(draw, ['text', 56, 24 + i * 14, 168, note]));
   const legend = meta.legend.length ? meta.legend : (series.length > 1 ? keys.filter(name => name !== meta.ylabel) : []);
   legend.forEach((name, j) => {
     const x0 = 50 + j * 80, y0 = height - 22, x1 = 60 + j * 80, y1 = height - 12;
