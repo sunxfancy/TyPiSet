@@ -65,6 +65,7 @@ int main() try {
           @unpublished{un,author={Ng, Bo},title={Draft},year=2012,note={Manuscript}}
           @book{dated,author={Ng, Bo},title={Seasons},year=2011,month={spring},isbn={123},
             annotation={Read first},related={knuth1984},relatedtype={updates}}
+          @book{april,author={Ng, Bo},title={Dated Volume},publisher={Press},date={2011-04-03}}
         )",
         true};
 
@@ -96,13 +97,52 @@ int main() try {
                          {bib});
     expect(contains(first, "Knuth, Lamport"), "first citation keeps the full author list");
 
+    auto hopper_full = compile("@article\n@cite-style author-year\n@cite-options full-first\n# Coverage\n"
+                               "First [@hopper1952 full]. Later [+@hopper1952].",
+                               "",
+                               {},
+                               {},
+                               {bib});
+    expect(contains(hopper_full, "Grace Murray Hopper (1952)"),
+           "full-first narrative keeps given names even after a parenthetical cite");
+
     auto alias = compile("@article\n@cite-style author-year\n@cite-alias knuth1984 LP\n# Coverage\n"
-                         "See [@knuth1984].",
+                         "See [@knuth1984]. Forced [!@knuth1984].",
                          "",
                          {},
                          {},
                          {bib});
     expect(contains(alias, "(LP, 1984)"), "citation alias");
+    expect(contains(alias, "Knuth, 1984") && !contains(alias, "LP, 1984"),
+           "forced bare citation keeps the real author name");
+
+    auto authorOnly = compile("@article\n@cite-style author-year\n@cite-alias knuth1984 LP\n# Coverage\n"
+                              "Author-only [@knuth1984 author].",
+                              "",
+                              {},
+                              {},
+                              {bib});
+    expect(contains(authorOnly, "Author-only Knuth") && !contains(authorOnly, "Author-only LP"),
+           "author-only citation keeps the family name");
+
+    auto grouped_prenote = compile("@article\n@cite-style author-year\n# Coverage\n"
+                                   "See [cf. @knuth1984; @hopper1952].",
+                                   "",
+                                   {},
+                                   {},
+                                   {bib});
+    expect(contains(grouped_prenote, "cf.") && contains(grouped_prenote, "Knuth, 1984") &&
+               contains(grouped_prenote, "Hopper, 1952") && !contains(grouped_prenote, "[cf."),
+           "grouped author-year citations accept a shared prenote");
+
+    auto grouped_pages = compile("@article\n@cite-style author-year\n# Coverage\n"
+                                 "See [@knuth1984, p. 12; @hopper1952].",
+                                 "",
+                                 {},
+                                 {},
+                                 {bib});
+    expect(contains(grouped_pages, "p. 12") && contains(grouped_pages, "Hopper, 1952"),
+           "grouped author-year citations keep per-entry page locators");
 
     auto compressed = compile("@article\n@cite-style numeric-compressed\n# Coverage\n"
                               "See [@hopper1952; @knuth1984; @knuth1997].",
@@ -121,24 +161,36 @@ int main() try {
                          {},
                          {bib});
     expect(contains(types, "Chapter One") && contains(types, "ISBN 123") &&
-               contains(types, "Read first") && contains(types, "Spring"),
+               contains(types, "Read first") && contains(types, "author annotation: primary") &&
+               contains(types, "Spring"),
            "biblatex entry types, fields, dates and annotations");
+
+    auto iso_date = article("See [@april].");
+    expect(contains(iso_date, "2011-04-03"),
+           "ISO calendar dates print beside the localized publication date");
 
     auto refs = compile("@article\n@crefname Theorem Claim\n# Coverage\n"
                         "## Start {#sec}\n"
                         "@theorem #a One\n  Body.\n"
                         "@theorem #b Two\n  Body.\n"
                         "@theorem #c Three\n  Body.\n"
-                        "Range [#a:#c]. Page [#a page]. Name [#sec name]. Abbr [#a abbr].",
+                        "Range [#a:#c]. Page [#a page]. Name [#sec name]. Abbr [#a abbr]. "
+                        "Title [#a name].",
                         "",
                         {},
                         {},
                         {});
     expect(contains(refs, "Claims") || contains(refs, "Claim"), "custom reference names");
-    expect(contains(refs, "Start"), "named reference uses the title");
+    expect(contains(refs, "Thm.") || contains(refs, "thm."), "custom abbreviation names");
+    expect(contains(refs, "Section: Start") || contains(refs, "Start"), "named reference uses the title");
 
     auto links = article("Read [notes](https://example.org/a/b?x=1) and \\url{https://example.org/z}.");
     expect(!links.blocks.empty(), "ordinary https links compile");
+    auto internal = compile("@article\n# Test\n## Claims {#claims}\n"
+                              "Jump \\href{#claims}{claims section}.",
+                              "", {}, {}, {});
+    expect(contains(internal, "claims section") && !contains(internal, "\\href"),
+           "internal href links expand to the label text");
     expect(rejects([&] { article("Read [bad](http://example.org/a)."); }), "http is rejected");
     expect(rejects([&] { article("Read [bad](javascript:alert(1))."); }), "javascript is rejected");
     expect(rejects([&] {
@@ -178,6 +230,24 @@ int main() try {
                           {},
                           {});
     expect(contains(french, "Théorème") || contains(french, "Theor"), "additional locale labels");
+
+    auto french_crefs = compile("@article\n@locale fr\n@crefname Theorem Claim\n@crefabbr Theorem Thm\n"
+                                "# Names\n@theorem #one First\n  One.\n@theorem #two Second\n  Two.\n"
+                                "@theorem #three Third\n  Three.\n"
+                                "See [#one], [#one:#three], [#two page], [#one abbr] and [##one]. "
+                                "Unsorted [#three, #one, #two] prints.",
+                                "",
+                                {},
+                                {},
+                                {});
+    expect(contains(french_crefs, "Théorème") && contains(french_crefs, "théor."),
+           "French locale keeps translated reference names over English cref overrides");
+    expect(!contains(french_crefs, "claim 1") && !contains(french_crefs, "thm 1"),
+           "French locale ignores English cref custom names");
+    expect(contains(french_crefs, "Théorèmes 1-3") || contains(french_crefs, "Théorèmes 1\u20133"),
+           "French cross-reference groups sort into numeric order");
+    expect(contains(french_crefs, "Théorème 1:") || contains(french_crefs, "First"),
+           "French named references keep catalog titles");
 
     auto split = compile("@article\n@cite-style author-year\n# Coverage\n"
                          "Local [@^rep].\n@bibset extras rep\n@printbibliography extras",

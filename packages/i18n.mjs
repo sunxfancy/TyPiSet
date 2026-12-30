@@ -6,7 +6,7 @@ const en = {
   Chart: 'Chart', Plot: 'Plot', Measurement: 'Measurement', Conversion: 'Conversion',
   Reaction: 'Reaction', Flow: 'Flow', Listing: 'Listing', Schedule: 'Schedule',
   Timing: 'Timing', Sequence: 'Sequence', Circuit: 'Circuit', Sample: 'Sample',
-  Input: 'Input: ', Output: 'Output: ', Equation: 'Equation ',
+  Input: 'Input: ', Output: 'Output: ', Equation: 'Equation ', Section: 'Section',
   Mean: 'Mean', SampleSD: 'Sample SD', Median: 'Median', Range: 'Range', to: ' to ',
   and: ' and ', etAl: ' et al.', listAnd: ', and ', page: 'page ', pages: 'pages ',
   cited: 'cited on ', References: 'References',
@@ -37,7 +37,7 @@ const de = {
   Chart: 'Diagramm', Plot: 'Graph', Measurement: 'Messung', Conversion: 'Umrechnung',
   Reaction: 'Reaktion', Flow: 'Ablauf', Listing: 'Listing', Schedule: 'Plan',
   Timing: 'Zeitablauf', Sequence: 'Sequenz', Circuit: 'Schaltung', Sample: 'Stichprobe',
-  Input: 'Eingabe: ', Output: 'Ausgabe: ', Equation: 'Gleichung ',
+  Input: 'Eingabe: ', Output: 'Ausgabe: ', Equation: 'Gleichung ', Section: 'Abschnitt',
   Mean: 'Mittelwert', SampleSD: 'Stichproben-SA', Median: 'Median', Range: 'Spanne', to: ' bis ',
   and: ' und ', etAl: ' et al.', listAnd: ' und ', page: 'Seite ', pages: 'Seiten ',
   cited: 'zitiert auf S. ', References: 'Literatur'
@@ -50,7 +50,7 @@ const fr = {
   Chart: 'Graphique', Plot: 'Courbe', Measurement: 'Mesure', Conversion: 'Conversion',
   Reaction: 'Réaction', Flow: 'Flux', Listing: 'Listing', Schedule: 'Planning',
   Timing: 'Chronogramme', Sequence: 'Séquence', Circuit: 'Circuit', Sample: 'Échantillon',
-  Input: 'Entrée : ', Output: 'Sortie : ', Equation: 'Équation ',
+  Input: 'Entrée : ', Output: 'Sortie : ', Equation: 'Équation ', Section: 'section',
   Mean: 'Moyenne', SampleSD: 'Écart-type', Median: 'Médiane', Range: 'Étendue', to: ' à ',
   and: ' et ', etAl: ' et al.', listAnd: ' et ', page: 'p. ', pages: 'pp. ',
   cited: 'cité p. ', References: 'Références',
@@ -284,6 +284,15 @@ export function label(locale, name) {
   return catalogs[resolveLocale(locale)][name] ?? name;
 }
 
+export function hasCatalogLabel(name) {
+  if (!name) return false;
+  if (Object.hasOwn(catalogs.en, name)) return true;
+  for (const table of Object.values(catalogs)) {
+    if (Object.hasOwn(table, name)) return true;
+  }
+  return false;
+}
+
 export function catalogKey(locale, name) {
   const lang = resolveLocale(locale);
   if (!name) return name;
@@ -447,28 +456,30 @@ export function pageWord(locale, plural = false) {
   return t(locale, plural ? 'pages' : 'page');
 }
 
-const catalogAbbr = {
-  fr: {
-    Theorem: 'théor.', Lemma: 'lem.', Corollary: 'corol.', Proposition: 'prop.',
-    Assumption: 'hyp.', Definition: 'déf.', Example: 'ex.', Remark: 'rem.',
-    Proof: 'préuv.', Algorithm: 'alg.', Table: 'tabl.', Figure: 'fig.',
-    Listing: 'list.', Equation: 'éq.'
-  }
+const abbreviations = {
+  en: {Theorem:'Thm.', Lemma:'Lem.', Corollary:'Cor.', Proposition:'Prop.', Assumption:'Assum.',
+       Definition:'Def.', Example:'Ex.', Remark:'Rem.', Proof:'Pf.', Algorithm:'Alg.', Table:'Tab.',
+       Figure:'Fig.', Equation:'Eq.', Section:'Sec.', Chapter:'Chap.', Claim:'Cl.', Step:'Step'},
+  fr: {Theorem:'théor.', Lemma:'lemme', Corollary:'cor.', Proposition:'prop.', Assumption:'hyp.',
+       Definition:'déf.', Example:'ex.', Remark:'rem.', Proof:'dém.', Algorithm:'alg.', Table:'tab.',
+       Figure:'fig.', Equation:'éq.', Section:'sect.', Chapter:'chap.', Claim:'aff.', Step:'étape'},
+  de: {Theorem:'Satz', Lemma:'Lem.', Corollary:'Kor.', Proposition:'Prop.', Assumption:'Ann.',
+       Definition:'Def.', Example:'Bsp.', Remark:'Bem.', Proof:'Bew.', Algorithm:'Alg.', Table:'Tab.',
+       Figure:'Abb.', Equation:'Gl.', Section:'Abschn.', Chapter:'Kap.', Claim:'Beh.', Step:'Schritt'}
 };
 
-export function abbreviateLabel(locale, key) {
-  const lang = resolveLocale(locale);
-  const table = catalogAbbr[lang];
-  return table?.[key] ?? null;
-}
-
-export function abbreviateName(name) {
+export function abbreviateName(name, locale = 'en', key = '') {
   if (!name) return name;
+  const lang = resolveLocale(locale);
+  const table = abbreviations[lang] || abbreviations.en;
+  if (key && table[key]) return table[key];
+  if (table[name]) return table[name];
   const words = name.trim().split(/\s+/);
   if (words.length === 1) {
     const word = words[0];
     if (word.length <= 4) return word;
-    return word.replace(/[aeiou]/gi, '').slice(0, 4) || word.slice(0, 3);
+    const clipped = word.replace(/[aeiouàâäéèêëïîôùûü]/gi, '');
+    return (clipped.slice(0, 3) || word.slice(0, 3)) + '.';
   }
-  return words.map(word => word[0]).join('');
+  return words.map(word => word[0]).join('') + '.';
 }

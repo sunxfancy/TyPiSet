@@ -818,6 +818,65 @@ static double listing_line_width(const Line& line) {
         }
     }
     return end;
+constexpr std::string_view kBibParaSep = "\xe2\x80\xa9";
+
+std::vector<Box> wrap_bibliography_entry(Block reference, int width, int base, const Fonts& fonts) {
+    auto year =
+        std::ranges::find(reference.links, reference.component.anchor, &LinkSpan::target);
+    if (year != reference.links.end()) {
+        year->target.insert(0, 1, '@');
+    } else {
+        add_return_link(reference);
+    }
+    const auto sep = reference.text.find(kBibParaSep);
+    if (sep == std::string::npos) {
+        return wrap(reference, width, base, fonts);
+    }
+    std::vector<Box> rows;
+    size_t start = 0;
+    bool first = true;
+    const int member_inset = base * 2;
+    while (start <= reference.text.size()) {
+        const auto pos = reference.text.find(kBibParaSep, start);
+        const auto end = pos == std::string::npos ? reference.text.size() : pos;
+        if (end > start) {
+            Block part = reference;
+            part.text = reference.text.substr(start, end - start);
+            part.links.clear();
+            for (const auto& link : reference.links) {
+                if (link.end <= int(start) || link.start >= int(end)) {
+                    continue;
+                }
+                part.links.push_back({std::max(0, link.start - int(start)),
+                                      std::min(int(end - start), link.end - int(start)),
+                                      link.target});
+            }
+            const bool member = !first;
+            if (member) {
+                part.appearance.firstIndent = 0;
+                part.appearance.hangingIndent = 0;
+            }
+            auto part_rows =
+                wrap(part, member ? std::max(1, width - member_inset) : width, base, fonts);
+            if (member) {
+                for (auto& row : part_rows) {
+                    row.line.x += member_inset;
+                }
+            }
+            if (!rows.empty() && !part_rows.empty()) {
+                rows.back().gap = std::max(rows.back().gap, base / 3);
+            }
+            rows.insert(rows.end(),
+                        std::make_move_iterator(part_rows.begin()),
+                        std::make_move_iterator(part_rows.end()));
+            first = false;
+        }
+        if (pos == std::string::npos) {
+            break;
+        }
+        start = pos + kBibParaSep.size();
+    }
+    return rows;
 }
 
 std::vector<Box>
@@ -982,18 +1041,11 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     if (b.role != Role::figure) {
         int dx = std::min(width / 3, b.component.indent * base + b.appearance.inset);
         auto rows = [&] {
-            if (b.role == Role::reference && b.component.anchor.starts_with("bib:")) {
-                Block reference = b;
-                // A self-link marks a structured publication year. Numeric
-                // references instead have a generated bracketed prefix.
-                auto year =
-                    std::ranges::find(reference.links, b.component.anchor, &LinkSpan::target);
-                if (year != reference.links.end()) {
-                    year->target.insert(0, 1, '@');
-                } else {
-                    add_return_link(reference);
-                }
-                return wrap(reference, width - dx, base, fonts);
+            const bool bibliography_entry =
+                (b.role == Role::reference && b.component.anchor.starts_with("bib:")) ||
+                b.text.find(kBibParaSep) != std::string::npos;
+            if (bibliography_entry) {
+                return wrap_bibliography_entry(b, width - dx, base, fonts);
             }
             return wrap(b, width - dx, base, fonts);
         }();

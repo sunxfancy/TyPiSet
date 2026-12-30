@@ -1,7 +1,30 @@
 // Plain-text BibTeX reader. Braces protect case and corporate author names.
 // No expansion of TeX commands or external files.
+import {formatDate} from './i18n.mjs';
+export function bibSortFamily(record, key) {
+  if (record?.sortname) return String(record.sortname);
+  const family = record?.familyNames?.[0];
+  if (family) return String(family).replace(/^(?:van|von|de|der|den|du|la|le|ter)\s+/i, '');
+  return record?.author || key;
+}
+
+export function sortBibKeys(keys, bibliography, mode = 'author') {
+  if (mode !== 'author' || !bibliography) return keys;
+  return [...keys].sort((a, b) => {
+    const ra = bibliography.get(a), rb = bibliography.get(b);
+    const normalize = value => String(value || '').toLowerCase();
+    const na = normalize(bibSortFamily(ra, a));
+    const nb = normalize(bibSortFamily(rb, b));
+    const ka = [na, ra?.sortyear || ra?.year || '', ra?.author || '',
+      ra?.sorttitle || ra?.title || '', a].join('\x00');
+    const kb = [nb, rb?.sortyear || rb?.year || '', rb?.author || '',
+      rb?.sorttitle || rb?.title || '', b].join('\x00');
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+}
+
 export function readRef(args) {
-  const match = /^(\S+)(?:[ \t]+(.+))?$/.exec(String(args).trim());
+  const match = /^(\S+)(?:[ \t]+([\s\S]+))?$/.exec(String(args).trim());
   if (!match || !match[2]) throw Error('expected @ref key text');
   const key = match[1], entry = match[2].trimEnd();
   return {key, entry, text: '@ref ' + key + ' ' + entry};
@@ -183,21 +206,29 @@ export function readBib(source) {
     const location = pos;
     expect(',');
     const fields = Object.create(null);
+    const annotations = Object.create(null);
     let authors = '', editors = '';
     while (!take(end)) {
-      const field = token(/[a-z][a-z0-9_-]*/iy, 'field name').toLowerCase();
-      if (Object.hasOwn(fields, field)) fail('Duplicate field ' + field + ' in ' + key);
+      const field = token(/[a-z][a-z0-9_+-]*/iy, 'field name').toLowerCase();
       expect('=');
       const raw = value();
-      if (field === 'author') authors = raw.replace(/\s+/g, ' ').trim();
-      if (field === 'editor') editors = raw.replace(/\s+/g, ' ').trim();
-      fields[field] = plain(raw);
+      if (field.endsWith('+an')) {
+        const base = field.slice(0, -3);
+        if (!base) fail('Empty annotation field in ' + key);
+        if (Object.hasOwn(annotations, field)) fail('Duplicate annotation ' + field + ' in ' + key);
+        annotations[field] = plain(raw);
+      } else {
+        if (Object.hasOwn(fields, field)) fail('Duplicate field ' + field + ' in ' + key);
+        if (field === 'author') authors = raw.replace(/\s+/g, ' ').trim();
+        if (field === 'editor') editors = raw.replace(/\s+/g, ' ').trim();
+        fields[field] = plain(raw);
+      }
       if (!take(',')) {
         expect(end);
         break;
       }
     }
-    entries.set(key, {type, fields, authors, editors, location});
+    entries.set(key, {type, fields, authors, editors, annotations, location});
     spaces();
   }
 
@@ -219,6 +250,8 @@ export function readBib(source) {
     if (fields.month && seasons[String(fields.month).toLowerCase()])
       fields.season = seasons[String(fields.month).toLowerCase()];
     if (fields.date && fields.date.includes('/')) fields.enddate = fields.date.split('/')[1];
+    if (fields.date && /^\d{4}-\d{2}/.test(fields.date)) fields.datedisplay = '1';
+    if (fields.month && !fields.season) fields.datedisplay = '1';
   }
   // Parent records supply shared metadata only. Resolve after parsing so the
   // parent can follow its children without reordering citations.
@@ -254,7 +287,9 @@ export function readBib(source) {
         if (!fields.date) inherit('year', shared.year || yearFromDate(shared.date));
         inherit('date', shared.date);
         for (const field of ['publisher', 'address', 'location', 'volume', 'number', 'series',
-                             'month', 'isbn', 'issn', 'volumes', 'pagetotal'])
+                             'month', 'isbn', 'issn', 'volumes', 'pagetotal', 'url', 'doi',
+                             'howpublished', 'institution', 'organization', 'school', 'type',
+                             'venue', 'eventtitle', 'urldate', 'holder'])
           inherit(field, shared[field]);
       }
     }
@@ -296,31 +331,39 @@ export function readBib(source) {
     for (const required of ['author', 'title', 'year'])
       if (!fields[required]) fail('Missing ' + required + ' in ' + key);
     if (fields.year !== 'n.d.' && !/^\d{4}$/.test(fields.year)) fail('Expected four-digit year in ' + key);
-    if (thesisTypes.has(type) || type === 'report' || type === 'techreport') {
+    if (type === 'report' || type === 'techreport') {
       fields.school ||= fields.institution;
-      if (thesisTypes.has(type) && !fields.school) fail('Missing school or institution in ' + key);
+      fields.address ||= fields.location;
+      fields.institution ||= fields.school;
+    }
+    if (thesisTypes.has(type)) {
+      fields.school ||= fields.institution;
+      if (!fields.school) fail('Missing school or institution in ' + key);
       fields.address ||= fields.location;
       fields.degree = fields.type;
-      if (type === 'report') fields.institution ||= fields.school;
     }
     const people=authors ? names(authors) : [];
-    const editorNames = (type === 'incollection' || type === 'suppcollection' ||
-                         type === 'inbook' || type === 'bookinbook' || type === 'inreference') &&
-                        fields.editor ? names(editors) : [];
+    const editorNames = fields.editor && editors ? names(editors) : [];
     const record = {...fields, type, key, people, editorNames, editedBook,
+                    entryType: fields.type, annotations: entry.annotations,
                     familyNames:people.map(p=>p.family)};
     records.push(record);
   }
   const byKey = new Map(records.map(record => [record.key, record]));
   for (const record of records) {
-    if (record.type !== 'set' || !record.entryset) continue;
-    record.members = record.entryset.split(/[\s,]+/).filter(Boolean)
-      .map(key => byKey.get(key)).filter(Boolean);
+    if (record.type === 'set' && record.entryset) {
+      record.members = record.entryset.split(/[\s,]+/).filter(Boolean)
+        .map(key => byKey.get(key)).filter(Boolean);
+    }
+    if (record.related) {
+      record.relatedRecords = record.related.split(/[\s,]+/).filter(Boolean)
+        .map(key => byKey.get(key)).filter(Boolean);
+    }
   }
   return records;
 }
 
-function authorText(r, chinese, mode) {
+export function authorText(r, chinese, mode) {
   if(!mode)return r.author;
   const names=r.people.map(({given,family,suffix})=>{
     if(mode===1 && given) {
@@ -340,15 +383,24 @@ function authorText(r, chinese, mode) {
 
 // Conference presets compose only fields supplied by the author. Keep the
 // common tail (notes, DOI, repository and access date) outside these patterns.
-function thesisLabel(r, chinese, style) {
+function thesisLabel(r, chinese, style, locale = 'en') {
+  if (r.degree) return r.degree;
+  if (locale === 'fr') {
+    const fr = {phdthesis: 'Thèse de doctorat', mastersthesis: 'Mémoire de master', thesis: 'Thèse'};
+    if (fr[r.type]) return fr[r.type];
+  }
+  if (locale === 'de') {
+    const de = {phdthesis: 'Dissertation', mastersthesis: 'Masterarbeit', thesis: 'Abschlussarbeit'};
+    if (de[r.type]) return de[r.type];
+  }
   const labels = {
-    phdthesis: ['Ph.D. thesis', 'Ph.D. dissertation', 'Ph.D. Dissertation', '博士学位论文'],
+    phdthesis: ['Ph.D. dissertation', 'Ph.D. thesis', 'Ph.D. Dissertation', '博士学位论文'],
     mastersthesis: ["Master's thesis", "Master's thesis", "Master's Thesis", '硕士学位论文'],
     thesis: ['Thesis', 'Thesis', 'Thesis', '学位论文'],
   };
   const row = labels[r.type];
   if (!Array.isArray(row)) return '';
-  return r.degree || row[chinese ? 3 : style];
+  return row[chinese ? 3 : style];
 }
 
 function publication(r, author, style, sentence, degree, editor) {
@@ -393,54 +445,251 @@ function publication(r, author, style, sentence, degree, editor) {
   return [...start, sentence(title), sentence(proceedings), sentence(join([imprint, pages]))];
 }
 
-function dateText(r) {
+const monthNames = {
+  en: ['January','February','March','April','May','June','July','August','September','October','November','December'],
+  fr: ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'],
+  de: ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'],
+  es: ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']
+};
+const monthIndex = Object.fromEntries(
+  ['january','february','march','april','may','june','july','august','september','october','november','december',
+   'jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec']
+    .map((name, i) => [name, i % 12]));
+
+function bibWords(locale, chinese) {
+  if (chinese) return {software:'软件', dataset:'数据集', version:'版本 ', accessed:'访问日期 ',
+    separator:'，', stop:'。', in:'见', editor:'编', patent:'专利', report:'报告',
+    related:'相关文献 ', annotation:'注释 ', reprintof:'重印自 ', update:'更新 ',
+    by:'由', pages:'页', chapter:'第', vols:'卷',
+    booklet:'小册子', misc:'杂项', online:'在线资源', unpublished:'未发表',
+    mvbook:'多卷图书', mvcollection:'多卷文集', collection:'文集', proceedings:'会议论文集'};
+  if (locale === 'fr') return {software:'Logiciel', dataset:'Jeu de données', version:'version ',
+    accessed:'consulté le ', separator:', ', stop:'.', in:'Dans', editor:'éd.', patent:'Brevet',
+    report:'Rapport technique', related:'Lié : ', annotation:'Annotation : ', reprintof:'Réimpression de ',
+    update:'Mise à jour de ', by:'par', pages:'p.', chapter:'chapitre', vols:'vol.', organization:'Organisation',
+    holder:'Titulaire', patentNo:'nᵒ', reportNo:'nᵒ', issn:'ISSN',
+    booklet:'Livret', misc:'Divers', online:'Ressource en ligne', unpublished:'Inédit',
+    mvbook:'Livre multivolume', mvcollection:'Collection multivolume',
+    mvproceedings:'Actes multivolume', mvreference:'Ouvrage de référence multivolume',
+    collection:'Collection', reference:'Référence', proceedings:'Actes', periodical:'Périodique',
+    suppperiodical:'Supplément de périodique', bookinbook:'Livre dans un livre',
+    suppbook:'Supplément de livre', suppcollection:'Supplément de collection', inreference:'Entrée de référence'};
+  if (locale === 'es') return {software:'Software', dataset:'Conjunto de datos', version:'versión ',
+    accessed:'consultado el ', separator:', ', stop:'.', in:'En', editor:'ed.', patent:'Patente',
+    report:'Informe técnico', related:'Relacionado: ', annotation:'Anotación: ', reprintof:'Reimpresión de ',
+    update:'Actualización de ', by:'por', pages:'pp.', chapter:'capítulo', vols:'vols.',
+    organization:'Organización', holder:'Titular', patentNo:'n.º', reportNo:'n.º', issn:'ISSN',
+    booklet:'Folleto', misc:'Miscelánea', online:'Recurso en línea', unpublished:'Inédito',
+    mvbook:'Libro multivolumen', mvcollection:'Colección multivolumen',
+    mvproceedings:'Actas multivolumen', mvreference:'Obra de referencia multivolumen',
+    collection:'Colección', reference:'Referencia', proceedings:'Actas', periodical:'Publicación periódica',
+    suppperiodical:'Suplemento periódico', bookinbook:'Libro en libro',
+    suppbook:'Suplemento de libro', suppcollection:'Suplemento de colección', inreference:'Entrada de referencia'};
+  if (locale === 'de') return {software:'Software', dataset:'Datensatz', version:'Version ',
+    accessed:'abgerufen ', separator:', ', stop:'.', in:'In', editor:'Hrsg.', patent:'Patent',
+    report:'Bericht', related:'Verwandt: ', annotation:'Annotation: ', reprintof:'Nachdruck von ',
+    update:'Aktualisierung von ', by:'von', pages:'S.', chapter:'Kapitel', vols:'Bde.',
+    organization:'Organisation', holder:'Inhaber', patentNo:'Nr.', reportNo:'Nr.', issn:'ISSN',
+    booklet:'Broschüre', misc:'Verschiedenes', online:'Online-Ressource', unpublished:'Unveröffentlicht',
+    mvbook:'Mehrbändiges Buch', mvcollection:'Mehrbändige Sammlung',
+    mvproceedings:'Mehrbändige Tagungsbände', mvreference:'Mehrbändiges Nachschlagewerk',
+    collection:'Sammlung', reference:'Nachschlagewerk', proceedings:'Tagungsband', periodical:'Periodikum',
+    suppperiodical:'Periodikum-Supplement', bookinbook:'Buch im Buch',
+    suppbook:'Buch-Supplement', suppcollection:'Sammlungs-Supplement', inreference:'Nachschlageeintrag'};
+  return {software:'Software', dataset:'Data set', version:'version ', accessed:'accessed ',
+    separator:', ', stop:'.', in:'In', editor:'Ed.', patent:'Patent', report:'Technical report',
+    related:'Related ', annotation:'Annotation: ', reprintof:'Reprint of ',
+    update:'Update of ', by:'by', pages:'pp.', chapter:'Chapter', vols:'vols.',
+    organization:'Organization', holder:'Holder', patentNo:'no.', reportNo:'no.', issn:'ISSN',
+    booklet:'Booklet', misc:'Miscellaneous', online:'Online resource', unpublished:'Unpublished',
+    mvbook:'Multivolume book', mvcollection:'Multivolume collection',
+    mvproceedings:'Multivolume proceedings', mvreference:'Multivolume reference',
+    collection:'Collection', reference:'Reference', proceedings:'Proceedings', periodical:'Periodical',
+    suppperiodical:'Supplemental periodical', bookinbook:'Book in book',
+    suppbook:'Supplemental book', suppcollection:'Supplemental collection', inreference:'In reference'};
+}
+
+function dateText(r, locale = 'en') {
   if (r.season && r.year) return r.season + ' ' + r.year;
   if (r.enddate && r.year) return r.year + '/' + String(r.enddate).slice(0, 4);
-  if (r.datedisplay && r.date) return r.date;
+  if (r.date && /^\d{4}-\d{2}-\d{2}/.test(r.date)) {
+    const iso = r.date.slice(0, 10);
+    const formatted = formatDate(locale, iso);
+    return r.datedisplay ? formatted + ' (' + iso + ')' : formatted;
+  }
+  if (r.date && /^\d{4}-\d{2}$/.test(r.date)) {
+    const month = Number(r.date.slice(5, 7));
+    const names = monthNames[locale] || monthNames.en;
+    if (month >= 1 && month <= 12) {
+      const formatted = names[month - 1] + ' ' + r.date.slice(0, 4);
+      return r.datedisplay ? formatted + ' (' + r.date + ')' : formatted;
+    }
+  }
+  if (r.month && r.year && !r.season) {
+    const key = String(r.month).toLowerCase();
+    const index = monthIndex[key] ?? (/^\d{1,2}$/.test(key) ? Number(key) - 1 : -1);
+    const names = monthNames[locale] || monthNames.en;
+    if (index >= 0 && index < 12) return names[index] + ' ' + r.year;
+    return r.month + ' ' + r.year;
+  }
   return r.year;
+}
+
+function stampText(r, locale) {
+  const text = dateText(r, locale);
+  if (r.year !== '\x10') return text;
+  const shown = String(text || '');
+  if (shown.includes('\x10')) return shown;
+  return shown.replace(/\d{4}/, '\x10') || '\x10';
 }
 
 function extraFields(r, chinese) {
   const bits = [];
-  if (r.volumes) bits.push((chinese ? '共' : '') + r.volumes + (chinese ? '卷' : ' vols.'));
   if (r.pagetotal) bits.push(r.pagetotal + (chinese ? '页' : ' pp.'));
   if (r.isbn) bits.push('ISBN ' + r.isbn);
   if (r.issn) bits.push('ISSN ' + r.issn);
   if (r.isan) bits.push('ISAN ' + r.isan);
   if (r.isrn) bits.push('ISRN ' + r.isrn);
   if (r.iswc) bits.push('ISWC ' + r.iswc);
+  if (r.eid) bits.push('eid ' + r.eid);
   return bits;
 }
 
-export function formatBib(r, chinese = false, mode = 0, style = 0) {
-  const journal = [r.journal, r.volume && r.volume + (r.number ? '(' + r.number + ')' : '')]
+function identifying(r, chinese, editor, degree, words, thesisTypes) {
+  const pages = r.pages?.replace(/--/g, '-');
+  const loc = r.address || r.location;
+  const imprint = [loc, r.publisher].filter(Boolean).join(chinese ? '：' : ': ');
+  const journal = [r.journal || r.journaltitle, r.volume && r.volume + (r.number ? '(' + r.number + ')' : '')]
     .filter(Boolean).join(' ');
+  const book = r.booktitle || r.maintitle;
+  const series = r.series && (r.number && !r.volume ? r.series + ' ' + r.number : r.series);
+  const vols = r.volumes && ((chinese ? '共' : '') + r.volumes + (chinese ? '卷' : ' ' + words.vols));
+  const chapter = r.chapter && (chinese ? '第' + r.chapter + '章' : words.chapter + ' ' + r.chapter);
+  const edition = r.edition && (/\bed\.?$/i.test(r.edition) ? r.edition : r.edition + (chinese ? '' : ' ed.'));
+  if (degree && thesisTypes.has(r.type)) return [degree, r.school || r.institution, loc]
+    .filter(Boolean).join(words.separator);
+  const issn = r.issn && ((words.issn || 'ISSN') + ' ' + r.issn);
+  switch (r.type) {
+    case 'article':
+      return [journal, pages, series].filter(Boolean).join(words.separator);
+    case 'suppperiodical':
+      return [words.suppperiodical, journal, pages, series].filter(Boolean).join(words.separator);
+    case 'book':
+      return [edition, r.volume && (chinese ? '第' + r.volume + '卷' : 'vol. ' + r.volume), vols,
+              imprint || r.publisher, series].filter(Boolean).join(words.separator);
+    case 'mvbook':
+    case 'mvcollection':
+    case 'mvproceedings':
+    case 'mvreference':
+      return [words[r.type], r.maintitle, vols, edition, imprint || r.publisher, series]
+        .filter(Boolean).join(words.separator);
+    case 'collection':
+    case 'reference':
+    case 'proceedings':
+    case 'periodical':
+      return [words[r.type], issn, r.issuetitle, edition, r.venue || r.eventtitle, imprint || r.publisher, series, vols]
+        .filter(Boolean).join(words.separator);
+    case 'inbook':
+    case 'incollection':
+      return [book && (words.in + ' ' + book), editor, edition, chapter, pages, imprint || r.publisher, series]
+        .filter(Boolean).join(words.separator);
+    case 'bookinbook':
+    case 'suppbook':
+    case 'suppcollection':
+    case 'inreference':
+      return [words[r.type], book && (words.in + ' ' + book), editor, edition, chapter, pages,
+              imprint || r.publisher, series].filter(Boolean).join(words.separator);
+    case 'inproceedings':
+      return [book, editor, r.venue || r.eventtitle, pages,
+              imprint || r.publisher, series].filter(Boolean).join(words.separator);
+    case 'booklet':
+      return [words.booklet, r.howpublished, loc, r.publisher].filter(Boolean).join(words.separator);
+    case 'manual':
+      return [r.organization && (words.organization + ': ' + r.organization),
+              r.version && words.version + r.version, loc, r.publisher, r.howpublished]
+        .filter(Boolean).join(words.separator);
+    case 'misc':
+      return [words.misc, r.howpublished, r.organization, loc, r.publisher].filter(Boolean).join(words.separator);
+    case 'online':
+      return [words.online, r.organization, r.url, r.urldate && words.accessed + r.urldate]
+        .filter(Boolean).join(words.separator);
+    case 'patent':
+      return [words.patent, r.number && (words.patentNo + ' ' + r.number),
+              r.holder && (words.holder + ': ' + r.holder), loc || r.address]
+        .filter(Boolean).join(words.separator);
+    case 'report':
+    case 'techreport': {
+      const reportLabel =
+        r.entryType && !/^technical report$/i.test(String(r.entryType))
+          ? r.entryType
+          : words.report;
+      return [reportLabel, r.number && (words.reportNo + ' ' + r.number),
+              r.institution || r.school, loc]
+        .filter(Boolean).join(words.separator);
+    }
+    case 'software':
+      return [words.software, r.version && words.version + r.version,
+              r.organization && r.organization !== r.author ? r.organization : '', r.publisher]
+        .filter(Boolean).join(words.separator);
+    case 'dataset':
+      return [words.dataset, r.version && words.version + r.version,
+              r.organization && r.organization !== r.author ? r.organization : '', r.publisher]
+        .filter(Boolean).join(words.separator);
+    case 'unpublished':
+      return [words.unpublished, r.howpublished, r.note, r.organization].filter(Boolean).join(words.separator);
+    case 'set':
+      return '';
+    default:
+      return [words[r.type], r.howpublished || r.publisher, r.organization, pages].filter(Boolean)
+        .join(words.separator);
+  }
+}
+
+function relatedText(r, chinese, locale, words) {
+  if (!r.related && !r.relatedRecords?.length) return '';
+  const kind = String(r.relatedtype || '').toLowerCase();
+  const lead = kind === 'reprintof' || kind === 'reprintfrom' ? words.reprintof
+    : kind === 'update' || kind === 'updates' ? words.update
+    : words.related;
+  const items = (r.relatedRecords?.length ? r.relatedRecords : []).map(item => {
+    const who = item.author || item.editor || '';
+    return [who, item.title].filter(Boolean).join(', ');
+  });
+  const body = items.length ? items.join('; ') : r.related;
+  return lead + body + (r.relatedstring ? ' (' + r.relatedstring + ')' : '');
+}
+
+function dataAnnotationLabel(field, value) {
+  const base = field.replace(/\+an$/, '');
+  const name = base ? base.replace(/_/g, ' ') : 'data';
+  const role = /^(\d+)=(.+)$/.exec(String(value || '').trim());
+  const body = role ? role[2] : value;
+  return name + ' annotation: ' + body;
+}
+
+function annotationText(r, words) {
+  const bits = [];
+  if (r.annotation) bits.push(r.annotation);
+  if (r.annotations) {
+    for (const [field, value] of Object.entries(r.annotations)) {
+      if (!value) continue;
+      bits.push(field.endsWith('+an') ? dataAnnotationLabel(field, value) : field + '=' + value);
+    }
+  }
+  return bits.length ? words.annotation + bits.join('; ') : '';
+}
+
+export function formatBib(r, chinese = false, mode = 0, style = 0, locale) {
+  locale = locale || (chinese ? 'zh-CN' : 'en');
+  chinese = chinese || locale === 'zh-CN' || locale === 'zh-TW';
+  const words = bibWords(locale, chinese);
   const role = count => chinese ? '编' : count === 1 ? 'Ed.' : 'Eds.';
-  const editor = r.editorNames?.length
+  const editor = r.editorNames?.length && !r.editedBook
     ? authorText({author:r.editor, people:r.editorNames}, chinese, mode) +
       (chinese ? '' : ', ') + role(r.editorNames.length) : '';
-  const degree = thesisLabel(r, chinese, style > 2 ? 0 : style);
-    const bookish = ['book', 'mvbook', 'collection', 'mvcollection', 'reference', 'mvreference',
-                   'booklet', 'manual', 'periodical', 'proceedings', 'mvproceedings'];
-  const inbookish = ['incollection', 'inbook', 'bookinbook', 'suppbook', 'suppcollection',
-                     'inreference'];
-  const venue = degree ? [degree, r.school, r.address].filter(Boolean).join(chinese ? '，' : ', ') :
-    r.type === 'article' || r.type === 'suppperiodical' ? journal :
-    bookish.includes(r.type) ? r.publisher :
-    inbookish.includes(r.type) ? [r.booktitle || r.maintitle, editor, r.publisher, r.address,
-      r.chapter && (chinese ? '第' + r.chapter + '章' : 'Chapter ' + r.chapter)]
-      .filter(Boolean).join(chinese ? '，' : ', ') :
-    r.type === 'inproceedings' ? r.booktitle :
-    r.type === 'techreport' || r.type === 'report' ? [r.institution, r.number || r.type].filter(Boolean).join(', ') :
-    r.type === 'patent' ? [r.holder, r.number, r.address].filter(Boolean).join(', ') :
-    r.type === 'set' ? '' :
-    r.howpublished || r.publisher;
-  const words = chinese
-    ? {software:'软件', dataset:'数据集', version:'版本 ', accessed:'访问日期 ', separator:'，', stop:'。'}
-    : {software:'Software', dataset:'Data set', version:'version ', accessed:'accessed ', separator:', ', stop:'.'};
-  const kind = r.type === 'software' ? words.software : r.type === 'dataset' ? words.dataset : '';
-  const details = [kind, r.version && words.version + r.version, venue,
-    r.pages && r.pages.replace(/--/g, '-')].filter(Boolean).join(words.separator);
+  const thesisTypes = new Set(['phdthesis', 'mastersthesis', 'thesis']);
+  const degree = thesisLabel(r, chinese, style > 2 ? 0 : style, locale);
+  const details = identifying(r, chinese, editor, degree, words, thesisTypes);
   const sentence = text => text && (/[.!?。！？]$/.test(text) ? text : text + words.stop);
   const doi = (r.doi || '').replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, '');
   const links = [];
@@ -451,37 +700,44 @@ export function formatBib(r, chinese = false, mode = 0, style = 0) {
     ? 'https://arxiv.org/abs/' + r.eprint : '';
   if (arxiv) links.push(arxiv);
   else if (r.eprint) links.push([archive, r.eprint].filter(Boolean).join(' '));
-  if (r.url && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi))
+  if (r.url && r.type !== 'online' && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi))
     links.push(r.url);
   const author = authorText(r,chinese,mode) +
     (r.editedBook ? (chinese ? '' : ', ') + role(r.people.length) : '');
-  const when = dateText(r);
+  const when = stampText(r, locale);
   const stamped = when && when !== r.year ? when : r.year;
+  const venue = details;
   let head;
   if (style === 3 && !chinese) {
     head = [sentence(author), sentence(r.title), sentence([details, stamped].filter(Boolean).join(words.separator))];
   } else if (style === 4 && !chinese) {
-    head = [author + '. ' + (r.title || '') + '.', sentence([venue, stamped].filter(Boolean).join(', '))];
+    head = [author + '. ' + (r.title || '') + '.', sentence([details, stamped].filter(Boolean).join(', '))];
   } else if (style === 5 && !chinese) {
     head = [sentence(author), stamped + '.', sentence(r.title), sentence(details)];
   } else if (style && style < 3 && !chinese && (degree || ['article','inproceedings','incollection','book'].includes(r.type))) {
     head = publication(r, author, style, sentence, degree, editor);
+  } else if (style && style < 3 && !chinese) {
+    head = style === 1
+      ? [author + ',', '"' + String(r.title || '').replace(/\.$/, '') + ',"', sentence([details, stamped].filter(Boolean).join(', '))]
+      : [sentence(author), sentence(r.title), sentence([details, stamped].filter(Boolean).join(', '))];
+  } else if (r.type === 'set') {
+    head = [sentence(author + ' (' + stamped + ')' + words.stop), sentence(r.title)];
   } else {
     head = [author + ' (' + stamped + ')' + words.stop, sentence(r.title), sentence(details)];
   }
   const extras = extraFields(r, chinese);
-  const related = r.related
-    ? (chinese ? '相关文献 ' : 'Related ') + r.related + (r.relatedtype ? ' (' + r.relatedtype + ')' : '')
-    : '';
+  const related = relatedText(r, chinese, locale, words);
+  const memberSep = '\u2029';
   const members = r.type === 'set' && r.members?.length
-    ? r.members.map(member => formatBib(member, chinese, mode, style)).join(' ')
+    ? r.members.map(member => formatBib(member, chinese, mode, style, locale)).join(memberSep)
     : '';
-  const set = r.entryset && r.type !== 'set' ? (chinese ? ' belongs to ' : 'In set ') + r.entryset : '';
-  return [...head, sentence(r.note), sentence(r.addendum), sentence(r.annotation),
-          extras.length ? sentence(extras.join(words.separator)) : '', sentence(related), sentence(set),
-          members,
-          ...links, r.urldate && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
+  const set = r.entryset && r.type !== 'set' ? (chinese ? '属于 ' : 'In set ') + r.entryset : '';
+  const unpublishedNote = r.type === 'unpublished' ? '' : r.note;
+  const body = [...head, sentence(unpublishedNote), sentence(r.addendum), sentence(annotationText(r, words)),
+                extras.length ? sentence(extras.join(words.separator)) : '', sentence(related), sentence(set),
+                ...links, r.urldate && r.type !== 'online' && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
     .filter(Boolean).join(' ');
+  return members ? (body ? body + memberSep + members : members) : body;
 }
 
 export const bibStyles = {

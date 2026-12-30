@@ -1,4 +1,4 @@
-import {abbreviateLabel, abbreviateName, catalogKey, joinList, label, pageWord, pluralize, resolveLocale, t} from './i18n.mjs';
+import {abbreviateName, catalogKey, hasCatalogLabel, joinList, label, pageWord, pluralize, resolveLocale, t} from './i18n.mjs';
 
 // A group is an inline list of existing anchors, not a second counter system.
 
@@ -15,23 +15,27 @@ function customName(name, names) {
   return names.get(name) || names.get(name.toLowerCase()) || null;
 }
 
-function crefOverride(labelName, locale, names) {
-  const key = catalogKey(locale, labelName);
-  const custom = customName(labelName, names) || customName(key, names);
-  if (!custom) return custom;
-  const lang = resolveLocale(locale);
-  const localized = label(locale, key);
-  if (lang !== 'en' && lang !== 'en-GB' && labelName === localized) return null;
-  return custom;
+function english(locale) {
+  return !locale || locale === 'en' || locale === 'en-GB';
 }
 
-function displayName(name, locale, {abbr = false, names} = {}) {
+function displayName(name, locale, {abbr = false, names, sentence = false, customOnlyLower = false} = {}) {
   const key = catalogKey(locale, name);
-  const custom = crefOverride(name, locale, names);
-  let shown = custom?.name || label(locale, key);
+  const custom = customName(name, names) || customName(key, names);
+  // English @crefname/@crefabbr override catalog labels; other locales keep translations.
+  const preferLocalized = !english(locale) && custom && hasCatalogLabel(key);
+  let shown = custom?.name && !preferLocalized ? custom.name : label(locale, key);
   if (abbr) {
-    shown = custom?.abbr || abbreviateLabel(locale, key) || abbreviateName(shown);
+    shown = custom?.abbr && !preferLocalized ? custom.abbr
+      : abbreviateName(label(locale, key), locale, key);
   }
+  const shouldLower = !sentence && !abbr && shown && (
+    !english(locale) ||
+    (customOnlyLower && custom && english(locale))
+  );
+  if (shouldLower && shown && shown[0] === shown[0].toUpperCase() && shown[0] !== shown[0].toLowerCase())
+    shown = shown[0].toLowerCase() + shown.slice(1);
+  if (sentence) shown = capital(shown, locale);
   return shown;
 }
 
@@ -40,14 +44,15 @@ function formatGroup(group, render, locale, options = {}) {
   if (items.length === 1) {
     const raw = items[0].label;
     if (!name) return render(items[0].id, raw);
-    const key = catalogKey(locale, name);
-    const custom = crefOverride(name, locale, options.names);
-    const shown = custom ? displayName(name, locale, options) : null;
-    return render(items[0].id, shown ? raw.replace(name, shown) : raw);
+    const shown = displayName(name, locale, {...options, customOnlyLower: true});
+    const custom = customName(name, options.names) || customName(catalogKey(locale, name), options.names);
+    const text = shown + ' ' + (parseLabel(raw)?.[2] || raw.replace(name, '').trim());
+    if (custom || !english(locale) || options.sentence)
+      return render(items[0].id, options.sentence ? capital(text, locale) : text);
+    return render(items[0].id, raw);
   }
-  const key = catalogKey(locale, name);
-  const custom = crefOverride(name, locale, options.names);
-  const shown = custom ? displayName(name, locale, options) : label(locale, key);
+  let shown = displayName(name, locale, options);
+  if (options.sentence) shown = capital(shown, locale);
   items.sort(compare);
   const fragments = [];
   for (let i = 0; i < items.length;) {
@@ -56,7 +61,7 @@ function formatGroup(group, render, locale, options = {}) {
     while (last + 1 < items.length && items[last + 1].prefix === start.prefix &&
            items[last + 1].ordinal === items[last].ordinal + 1) last++;
     const prefix = i === 0 ? (items.length > 1 ? pluralize(locale, shown) : shown) + ' ' : '';
-    let fragment = render(start.id, prefix + start.number);
+    let fragment = prefix + render(start.id, start.number);
     // Each visible endpoint has its own target. Two numbers stay explicit.
     if (last - i >= 2) {
       fragment += '-' + render(items[last].id, items[last].number);
@@ -68,31 +73,20 @@ function formatGroup(group, render, locale, options = {}) {
     fragments.push(fragment);
     i++;
   }
-  return joinList(locale, fragments);
+  const joined = joinList(locale, fragments);
+  // One phrase link covers the compressed range when the group is consecutive.
+  if (items.length > 1 && fragments.length === 1 && options.phraseLink)
+    return render(items[0].id, stripMarks(joined));
+  return joined;
+}
+
+function stripMarks(text) {
+  return String(text).replace(/\x04[^\x05]*\x05/g, '').replace(/\x06/g, '');
 }
 
 function capital(labelText, locale) {
-  if (locale === 'zh-CN' || !labelText) return labelText;
+  if (locale === 'zh-CN' || locale === 'zh-TW' || locale === 'ja' || !labelText) return labelText;
   return labelText[0].toUpperCase() + labelText.slice(1);
-}
-
-function lowerLabelName(name, locale) {
-  if (!name || locale === 'zh-CN' || locale === 'zh-TW' || locale === 'ja') return name;
-  return name[0].toLowerCase() + name.slice(1);
-}
-
-const crefSentenceKinds = new Set([
-  'Theorem', 'Lemma', 'Corollary', 'Proposition', 'Assumption', 'Definition', 'Example', 'Remark'
-]);
-
-function formatTypeRef(match, locale, names, {sentence = false, abbr = false} = {}) {
-  const key = catalogKey(locale, match[1]);
-  const custom = crefOverride(match[1], locale, names);
-  const namePart = custom ? displayName(match[1], locale, {names, abbr}) : label(locale, key);
-  const lang = resolveLocale(locale);
-  const lower = !sentence && lang !== 'fr' && (custom || crefSentenceKinds.has(key));
-  const typeShown = sentence ? capital(namePart, locale) : (lower ? lowerLabelName(namePart, locale) : namePart);
-  return typeShown + ' ' + match[2];
 }
 
 function parseLabel(labelText, literal) {
@@ -103,8 +97,8 @@ function parseLabel(labelText, literal) {
 export function pageReference(id, labels, render, locale, {plural = false} = {}) {
   if (!labels.has(id)) throw Error('unknown anchor ' + id);
   const lang = resolveLocale(locale);
-  const word = lang === 'zh-CN' ? '' : pageWord(locale, plural);
-  const tail = lang === 'zh-CN' ? ' 页' : '';
+  const word = lang === 'zh-CN' || lang === 'zh-TW' ? '' : pageWord(locale, plural);
+  const tail = lang === 'zh-CN' ? ' 页' : lang === 'zh-TW' ? ' 頁' : '';
   return render(id, word + '\u2039' + id + '\u203a' + tail);
 }
 
@@ -118,17 +112,24 @@ export function namedReference(id, labels, titles, render, locale, {kinds} = {})
   return render(id, prefix + name);
 }
 
+function localizedReference(id, labels, render, locale, names, {sentence = false, abbr = false, literalTitles} = {}) {
+  if (!labels.has(id)) throw Error('unknown anchor ' + id);
+  const labelText = labels.get(id);
+  const match = parseLabel(labelText, literalTitles?.has(id));
+  if (!match) return render(id, sentence ? capital(labelText, locale) : labelText);
+  const custom = customName(match[1], names) || customName(catalogKey(locale, match[1]), names);
+  const shown = displayName(match[1], locale, {abbr, names, sentence, customOnlyLower: true}) + ' ' + match[2];
+  if (!custom && english(locale) && !abbr && !sentence) return render(id, labelText);
+  return render(id, shown);
+}
+
 export function expandInline(source, {labels, render, locale, literalTitles, titles, names, kinds}) {
   source = source.replace(
     /\[#([\w:.-]+)\s+page\]|\[#([\w:.-]+)\s+name\]|\[#([\w:.-]+)\s+abbr\]/g,
     (all, pageId, nameId, abbrId) => {
       if (pageId) return pageReference(pageId, labels, render, locale);
       if (nameId) return namedReference(nameId, labels, titles, render, locale, {kinds});
-      if (!labels.has(abbrId)) throw Error('unknown anchor ' + abbrId);
-      const text = labels.get(abbrId);
-      const match = parseLabel(text, literalTitles?.has(abbrId));
-      if (!match) return render(abbrId, text);
-      return render(abbrId, displayName(match[1], locale, {abbr: true, names}) + ' ' + match[2]);
+      return localizedReference(abbrId, labels, render, locale, names, {abbr: true, literalTitles});
     });
   source = source.replace(/\[#([\w:.-]+):#([\w:.-]+)\]/g, (all, from, to) =>
     explicitRange(from, to, labels, render, locale, literalTitles, names));
@@ -137,15 +138,10 @@ export function expandInline(source, {labels, render, locale, literalTitles, tit
     (all, marks, id) => {
       const sentence = all.startsWith('[##');
       if (!id) {
-        const text = smartRefs(all.replace('[##', '[#'), labels, render, locale, literalTitles, names);
+        const text = smartRefs(all.replace('[##', '[#'), labels, render, locale, literalTitles, names, sentence);
         return sentence ? capital(text, locale) : text;
       }
-      if (!labels.has(id)) throw Error('unknown anchor ' + id);
-      const labelText = labels.get(id);
-      const match = parseLabel(labelText, literalTitles?.has(id));
-      const key = match && catalogKey(locale, match[1]);
-      const shown = match ? formatTypeRef(match, locale, names, {sentence: sentence || marks === '##'}) : labelText;
-      return render(id, shown);
+      return localizedReference(id, labels, render, locale, names, {sentence, literalTitles});
     });
 }
 
@@ -157,14 +153,12 @@ export function explicitRange(from, to, labels, render, locale, literalTitles, n
   if (!a || !b || a[1] !== b[1]) {
     return joinList(locale, [render(from, left), render(to, right)]);
   }
-  const key = catalogKey(locale, a[1]);
-  const custom = crefOverride(a[1], locale, names);
-  const shown = custom ? displayName(a[1], locale, {names}) : label(locale, key);
+  const shown = displayName(a[1], locale, {names, customOnlyLower: true});
   const plural = pluralize(locale, shown);
-  return render(from, plural + ' ' + a[2]) + '-' + render(to, b[2]);
+  return plural + ' ' + render(from, a[2]) + '-' + render(to, b[2]);
 }
 
-export function smartRefs(text, labels, render, locale='en', literalTitles, names) {
+export function smartRefs(text, labels, render, locale='en', literalTitles, names, sentence = false) {
   if (!/^\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]$/.test(text))
     throw Error('Invalid reference group ' + text);
   const ids = new Set(text.slice(2, -1).split(/\s*,\s*#/));
@@ -184,5 +178,6 @@ export function smartRefs(text, labels, render, locale='en', literalTitles, name
     const prefix = number.slice(0, number.lastIndexOf('.') + 1);
     groups.get(name).items.push({id,label:raw,number,parts,prefix,ordinal:parts.at(-1)});
   }
-  return joinList(locale, Array.from(groups.values(), group => formatGroup(group, render, locale, {names})));
+  return joinList(locale, Array.from(groups.values(), group =>
+    formatGroup(group, render, locale, {names, sentence})));
 }

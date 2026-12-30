@@ -3,7 +3,7 @@ import {grammar} from './syntax-api.mjs';
 // A registry belongs to one build and never survives into the reader.
 import {loadPackage} from 'typiset:native';
 import {builtins, preloaded} from '../packages/index.mjs';
-import {bibStyles, formatBib, readBib, readRef} from '../packages/bibliography.mjs';
+import {bibStyles, formatBib, readBib, readRef, sortBibKeys} from '../packages/bibliography.mjs';
 import {readCiteOptions, readCiteStyle} from '../packages/citations.mjs';
 import {resolveLocale} from '../packages/i18n.mjs';
 import {label} from '../packages/i18n.mjs';
@@ -17,6 +17,7 @@ const namePattern = /^[a-z][a-z0-9-]{0,47}$/;
 const check = (test, message) => { if (!test) throw new Error(message); };
 const plain = v => typeof v === 'string' && v.trim() && !/[\x00-\x1f]/.test(v);
 const plainCode = v => typeof v === 'string' && v.trim() && !/[\x00-\x1e]/.test(v);
+const bibPlain = v => typeof v === 'string' && v.trim() && !/[\x00-\x08\x0b-\x1c]/.test(v);
 const node = (type,text,indent=0) => ({type,text,indent});
 const emit = Object.freeze({
   text: (text,indent) => node('text',text,indent),
@@ -136,7 +137,7 @@ export function expandDocument(markdown,css) {
   check(typeof markdown==='string','Build script must yield a Markdown string');
   check(markdown.length <= 16 * 1024 * 1024, 'source exceeds size limit');
   check(!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(markdown),'Reserved input character');
-  const lines=markdown.split(/\r\n?|\n/, 200001), parts=[], labels=new Map(), counts=new Map();
+  const lines=markdown.split(/\r\n?|\n/, 200001), parts=[], labels=new Map(), titles=new Map(), counts=new Map();
   check(lines.length <= 200000, "too many input lines");
   let figureNumber=0, equationNumber=0, section=0, started=false, display='', openedAt=0;
   const settings = new Set(), tables = new Map();
@@ -251,18 +252,22 @@ export function expandDocument(markdown,css) {
           check(m,'Expected bookmark level and title');
           const id=m[3]||('bm'+m[1]+'-'+m[2].toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''));
           check(id,'Invalid bookmark id');
-          parts.push({at,text:m[2],bookmark:'bm'+m[1]+':'+id});
+          parts.push({at,text:m[2],bookmark:'bm'+m[1]+':'+id,bookmarkPublicId:m[3]||''});
         }else if(header.name==='printbibliography'){
-          const set=header.args.trim();
-          const keys=set ? bibSets.get(set) : [...bibliography.keys()];
+          const args=header.args.trim().split(/\s+/);
+          const set=args[0] || '';
+          const sortMode=args[1] === 'author' || set === 'authororder' ? 'author' : '';
+          let keys=set ? bibSets.get(set) : [...bibliography.keys()];
           check(keys,'Unknown bibliography set '+set);
+          if (sortMode) keys = sortBibKeys(keys, bibliography, 'author');
           const title=set ? set[0].toUpperCase()+set.slice(1) : (chinese?'参考文献':'References');
           parts.push({at,text:'## '+title+' {#bib-'+ (set||'main') +'}'});
           for(const key of keys){
             const record=bibliography.get(key);
             check(record,'missing BibTeX record '+key);
-            const entry=formatBib(record,chinese,0,bibStyle||0);
-            parts.push({at,text:entry,bibPrint:key});
+            const entry=formatBib(record,chinese,0,bibStyle||0,locale);
+            check(bibPlain(entry),'Invalid bibliography text for '+record.key);
+            parts.push({at,text:entry,bibPrint:key,bibPrintSet:set||'main'});
           }
         }else if(header.name==='backref'){
           citeOptions.backref=header.args.trim()!=='false';
@@ -366,7 +371,11 @@ export function expandDocument(markdown,css) {
         if(config.counter==='figure'&&config.scope==='document')number=String(++figureNumber);
       }
       const reference=[config.label,number].filter(Boolean).join(' ')||title;
-      if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
+      if(anchor){
+        check(reference,'Anchor requires a label or title');
+        labels.set(anchor,reference);
+        if(title?.trim())titles.set(anchor,title.trim());
+      }
       const input={equationStart:equationNumber+1,locale,readTable,readTableGroups:id=>tableGroups.get(id),form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
       let nodes=cmd.parse(Object.freeze(input),emit);
       check(Array.isArray(nodes)&&nodes.length<=100000,'Parser must return a node array');
@@ -444,15 +453,15 @@ export function expandDocument(markdown,css) {
   if(bibliography.size){
     check(article,'--bib requires @article');
     for(const record of bibliography.values()) {
-      const entry=formatBib(record,chinese,0,bibStyle||0);
-      check(plain(entry),'Invalid bibliography text for '+record.key);
+      const entry=formatBib(record,chinese,0,bibStyle||0,locale);
+      check(bibPlain(entry),'Invalid bibliography text for '+record.key);
       parts.push({text:'@ref '+record.key+' '+entry,at:lines.length+1});
     }
   }
   if(citeOptions.compress)css += '\np, li, td, th { typiset-citation-ranges: compact; }\n';
   if(locale && locale!=='en') css += '\ndocument { typiset-locale: ' + locale + '; }\n';
   return tree(parts,labels,css,citationStyle,bibliography,chinese,
-              {locale, names, aliases, citeOptions, bibStyle});
+              {locale, names, titles, aliases, citeOptions, bibStyle});
 }
 export function registerStyles(styles) {
   if (styles === undefined) return;

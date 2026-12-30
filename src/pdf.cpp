@@ -14,16 +14,65 @@
 #include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
+#include <vector>
 
 namespace typiset {
 std::string pdf(const Layout& incoming) {
     using std::to_string;
     Layout resolved = incoming;
+    auto roman = [](int value) {
+        static constexpr const char* tens[] = {"", "x", "xx", "xxx", "xl", "l", "lx", "lxx", "lxxx", "xc"};
+        static constexpr const char* ones[] = {"", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"};
+        if (value < 1 || value > 3999) {
+            return std::to_string(value);
+        }
+        std::string out;
+        out += std::string(value / 1000, 'm');
+        value %= 1000;
+        static constexpr const char* hundreds[] = {"", "c", "cc", "ccc", "cd", "d", "dc", "dcc", "dccc", "cm"};
+        out += hundreds[value / 100];
+        value %= 100;
+        out += tens[value / 10];
+        out += ones[value % 10];
+        return out;
+    };
+    std::vector<std::string> page_styles(resolved.pages.size(), "decimal");
+    std::string label_style = "decimal";
+    for (size_t page_index = 0; page_index < resolved.pages.size(); ++page_index) {
+        for (const auto& line : resolved.pages[page_index]) {
+            if (line.anchor == "pl:roman" || line.anchor == "pl:alpha" || line.anchor == "pl:decimal") {
+                label_style = line.anchor.substr(3);
+            }
+        }
+        page_styles[page_index] = label_style;
+    }
+    auto page_label = [&](int number) {
+        if (number < 1 || number > int(page_styles.size())) {
+            return std::to_string(number);
+        }
+        const auto& style = page_styles[size_t(number - 1)];
+        if (style == "roman") {
+            return roman(number);
+        }
+        if (style == "alpha" && number >= 1 && number <= 26) {
+            return std::string(1, char('a' + number - 1));
+        }
+        return std::to_string(number);
+    };
     std::map<std::string, int> page_of;
+    std::map<std::string, std::vector<int>> cite_pages;
     for (size_t page = 0; page < resolved.pages.size(); ++page) {
         for (const auto& line : resolved.pages[page]) {
             if (!line.anchor.empty()) {
                 page_of.try_emplace(line.anchor, int(page) + 1);
+            }
+            for (const auto& area : line.links) {
+                if (area.target.starts_with("bib:")) {
+                    auto& pages = cite_pages[area.target.substr(4)];
+                    if (pages.empty() || pages.back() != int(page) + 1) {
+                        pages.push_back(int(page) + 1);
+                    }
+                }
             }
         }
     }
@@ -34,8 +83,24 @@ std::string pdf(const Layout& incoming) {
                 break;
             }
             const auto id = text.substr(at + 3, end - at - 3);
-            const auto found = page_of.find(id);
-            const auto label = found == page_of.end() ? std::string("?") : std::to_string(found->second);
+            std::string label = "?";
+            if (id.starts_with("cite:")) {
+                const auto found = cite_pages.find(id.substr(5));
+                if (found != cite_pages.end() && !found->second.empty()) {
+                    label.clear();
+                    for (size_t i = 0; i < found->second.size(); ++i) {
+                        if (i) {
+                            label += ", ";
+                        }
+                        label += page_label(found->second[i]);
+                    }
+                }
+            } else {
+                const auto found = page_of.find(id);
+                if (found != page_of.end()) {
+                    label = page_label(found->second);
+                }
+            }
             text.replace(at, end + 3 - at, label);
             at += label.size();
         }
@@ -100,32 +165,6 @@ std::string pdf(const Layout& incoming) {
             }
             line.runs.swap(rewritten);
         }
-    }
-    auto roman = [](int value) {
-        static constexpr const char* tens[] = {"", "x", "xx", "xxx", "xl", "l", "lx", "lxx", "lxxx", "xc"};
-        static constexpr const char* ones[] = {"", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"};
-        if (value < 1 || value > 3999) {
-            return std::to_string(value);
-        }
-        std::string out;
-        out += std::string(value / 1000, 'm');
-        value %= 1000;
-        static constexpr const char* hundreds[] = {"", "c", "cc", "ccc", "cd", "d", "dc", "dcc", "dccc", "cm"};
-        out += hundreds[value / 100];
-        value %= 100;
-        out += tens[value / 10];
-        out += ones[value % 10];
-        return out;
-    };
-    std::vector<std::string> page_styles(resolved.pages.size(), "decimal");
-    std::string label_style = "decimal";
-    for (size_t page_index = 0; page_index < resolved.pages.size(); ++page_index) {
-        for (const auto& line : resolved.pages[page_index]) {
-            if (line.anchor == "pl:roman" || line.anchor == "pl:alpha" || line.anchor == "pl:decimal") {
-                label_style = line.anchor.substr(3);
-            }
-        }
-        page_styles[page_index] = label_style;
     }
     for (size_t page_index = 0; page_index < resolved.pages.size(); ++page_index) {
         auto& page = resolved.pages[page_index];
@@ -552,6 +591,14 @@ std::string pdf(const Layout& incoming) {
                     }
                 }
             }
+            const bool numbered_entry =
+                colour_text.size() > 3 && colour_text[0] == '[' &&
+                std::isdigit(static_cast<unsigned char>(colour_text[1])) &&
+                colour_text.find("] ") != std::string::npos;
+            auto return_marker = [&](std::string_view target) {
+                return numbered_entry &&
+                       (target.starts_with("@bib:") || target.starts_with("@@bib:"));
+            };
             std::vector<int> tint(colour_text.size(), -1);
             std::vector<double> origin(colour_text.size(), 0);
             auto mark_bytes = [&](size_t from, size_t to, int color) {
@@ -608,6 +655,9 @@ std::string pdf(const Layout& incoming) {
                             }
                             const double mid = x + width / 2;
                             for (const auto& area : line.links) {
+                                if (return_marker(area.target)) {
+                                    continue;
+                                }
                                 if (mid + 0.01 >= area.left && mid < area.right) {
                                     mark_bytes(at + b, at + b + 1,
                                                reference_url(area.target) ? link_green : link_blue);
@@ -633,6 +683,9 @@ std::string pdf(const Layout& incoming) {
                         }
                         const double mid = origin[i] + advance / 2;
                         for (const auto& area : line.links) {
+                            if (return_marker(area.target)) {
+                                continue;
+                            }
                             if (mid + 0.01 >= area.left && mid < area.right) {
                                 mark_bytes(i, i + width_bytes,
                                            reference_url(area.target) ? link_green : link_blue);
@@ -674,7 +727,7 @@ std::string pdf(const Layout& incoming) {
                         !(line.text.size() > 2 && line.text[0] == '[' &&
                           std::isdigit(static_cast<unsigned char>(line.text[1])));
                     for (size_t p = 0; p < std::size(patterns); ++p) {
-                        if ((bibliography || author_year_bibliography) && (p == 2 || p == 3)) {
+                        if ((bibliography || author_year_bibliography) && (p == 1 || p == 2 || p == 3)) {
                             continue;
                         }
                         for (std::sregex_iterator it(line.text.begin(), line.text.end(), patterns[p]),
@@ -838,6 +891,9 @@ std::string pdf(const Layout& incoming) {
                                                 : run.offset + line.size * 0.5;
                             const double mid = (run.offset + right) / 2;
                             for (const auto& area : line.links) {
+                                if (return_marker(area.target)) {
+                                    continue;
+                                }
                                 if (mid + 0.01 >= area.left && mid < area.right) {
                                     color = reference_url(area.target) ? link_green : link_blue;
                                     break;
