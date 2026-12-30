@@ -8,7 +8,8 @@ namespace typiset::flow {
 // Keep the separator on the preceding line. Never synthesize punctuation in
 // identifiers, compound terms or link labels, or split the slashes in ://.
 inline bool separator_break(unsigned left, unsigned right) {
-    return (left == '-' || left == '/' || left == '_') &&
+    return (left == '-' || left == '/' || left == '_' || left == '.' || left == '?' ||
+            left == '&' || left == '=') &&
            ((right >= 'a' && right <= 'z') || (right >= 'A' && right <= 'Z') ||
             (right >= '0' && right <= '9'));
 }

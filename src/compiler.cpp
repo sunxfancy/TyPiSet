@@ -36,7 +36,8 @@ void lower_footnotes(Document& doc) {
 
     std::map<std::string, Note> definitions;
     auto eligible = [](const Block& b) {
-        return b.role == Role::normal && !b.level && b.component.command.empty();
+        return (b.role == Role::normal || b.role == Role::author) && !b.level &&
+               b.component.command.empty();
     };
     auto key = [](const std::string& text, size_t start, size_t end) {
         if (end == std::string::npos || end <= start || end - start > 90) {
@@ -321,6 +322,7 @@ Document lower_ir(const DocumentIR& ir,
             }
         }
     }
+    run_in_paper_headings(doc);
     embed_fonts(doc, fonts, bold_fonts, italic_fonts, bold_italic_fonts);
     validate(doc);
     if (!styles.empty()) {

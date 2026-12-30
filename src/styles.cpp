@@ -259,7 +259,8 @@ Stylesheet parse(std::string css) {
                 "font-family",         "font",                 "white-space",
                 "text-transform",      "border",               "border-width",
                 "border-color",        "border-top",           "border-right",
-                "border-bottom",       "border-left",          "word-spacing"};
+                "border-bottom",       "border-left",          "word-spacing",
+                "typiset-paper"};
             while (std::regex_search(fields, m, decl)) {
                 std::string name = m[1];
                 if (!allowed.contains(name)) {

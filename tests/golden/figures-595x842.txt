@@ -6,7 +6,7 @@ Figure 1. Central portion of the Gaussian profile
 2   Across the interval
 Compare the left half in Figure 2a with the right half in Figure 2b. Both panels in Figure 2 come from
 the same source image.
-Figure 2. Two halves of the Gaussian profile
 (a) Rising edge
 (b) Falling edge
+Figure 2. Two halves of the Gaussian profile
 1

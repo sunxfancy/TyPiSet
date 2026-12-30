@@ -233,6 +233,7 @@ export function rules(css) {
       check(key !== 'typiset-bib-style' || !alternatives, 'Bibliography style must be static');
       check(key !== 'typiset-bib-names' || !alternatives, 'Bibliography names must be static');
       check(key !== 'typiset-numbering' || !alternatives, 'Section labels must be static');
+      check(key !== 'typiset-paper' || !alternatives, 'Paper style must be static');
       check(key !== 'text-transform' || !alternatives, 'Text transform must be static');
       const decls = key === 'typiset-js' ? [{key,value}] : declarations(key, value);
       for (const decl of decls) for (const bounds of alternatives || [null]) for (const sel of selectors) {
@@ -376,7 +377,8 @@ const properties = [
   {key:'whiteSpace', inherit:true},
   {key:'borderWidth', name:'border-width', min:0, max:16},
   {key:'borderColor', inherit:false},
-  {key:'wordSpacing', name:'word-spacing', min:0, max:20000, inherit:true}
+  {key:'wordSpacing', name:'word-spacing', min:0, max:20000, inherit:true},
+  {key:'paper', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -525,16 +527,20 @@ function declaration(k,v) {
     if (value >= 0) return {key:'sectionLabel',value};
   }
   if (k === 'typiset-running-head') {
-    const value = ['none','title','section'].indexOf(v);
+    const value = ['none','title','section','conference','journal'].indexOf(v);
     if (value >= 0) return {key:'runningHead',value};
   }
   if (k === 'typiset-folio') {
-    const value = ['auto', 'none'].indexOf(v);
+    const value = ['auto', 'none', 'header'].indexOf(v);
     if (value >= 0) return {key:'folio',value};
+  }
+  if (k === 'typiset-paper') {
+    const value = ['default', 'acm', 'ieee'].indexOf(v);
+    if (value >= 0) return {key:'paper',value};
   }
   if (k === 'panel-weight' && /^(?:[1-9]\d?|100)$/.test(v))
     return {key:'panelWeight',value:Number(v)};
-  if (k === 'panel-columns' && /^(auto|[1-4])$/.test(v))
+  if (k === 'panel-columns' && /^(auto|[1-8])$/.test(v))
     return {key:'panelColumns',value:v==='auto'?0:Number(v)};
   if (k === 'panel-align') {
     const value = ['top','center','bottom','caption'].indexOf(v);

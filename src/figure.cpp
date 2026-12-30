@@ -1,6 +1,9 @@
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include "compiler_internal.hpp"
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
@@ -25,6 +28,30 @@ Raster read_figure(const std::filesystem::path& root, const std::string& name, s
     }
     std::ifstream in(path, std::ios::binary);
     std::vector<unsigned char> data(std::istreambuf_iterator<char>(in), {});
+    if (data.size() >= 5 && data[0] == '%' && data[1] == 'P' && data[2] == 'D' && data[3] == 'F') {
+        const auto stamp = std::to_string(std::hash<std::string>{}(path.string()));
+        const auto pdf = fs::temp_directory_path() / ("typiset-" + stamp + ".pdf");
+        const auto png = fs::temp_directory_path() / ("typiset-" + stamp + ".png");
+        {
+            std::ofstream out(pdf, std::ios::binary);
+            out.write(reinterpret_cast<const char*>(data.data()),
+                      static_cast<std::streamsize>(data.size()));
+        }
+        const auto prefix = fs::temp_directory_path() / ("typiset-" + stamp);
+        const std::string command = "pdftoppm -png -cropbox -r 144 -f 1 -l 1 -singlefile \"" +
+                                    pdf.string() + "\" \"" + prefix.string() + "\"";
+        if (std::system(command.c_str()) != 0) {
+            fs::remove(pdf);
+            throw std::runtime_error("cannot rasterize PDF figure");
+        }
+        std::ifstream rendered(png, std::ios::binary);
+        data.assign(std::istreambuf_iterator<char>(rendered), {});
+        fs::remove(pdf);
+        fs::remove(png);
+        if (data.empty()) {
+            throw std::runtime_error("cannot rasterize PDF figure");
+        }
+    }
     int w;
     int h;
     int c;

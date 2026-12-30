@@ -175,7 +175,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         rows.push({raw:''});para=null;continue;
       }
     }
-    const h=/^(#{1,6}) (.*)$/.exec(text), field=/^@(author|affiliation|keywords|abstract) (.*)$/.exec(text);
+    const h=/^(#{1,6}) (.*)$/.exec(text), field=/^@(author|affiliation|keywords|abstract|running-left|running-right) (.*)$/.exec(text);
     let n,prefix='';
     if(h){
       const level=h[1].length;

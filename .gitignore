@@ -2,6 +2,9 @@
 /test-fonts/
 *.typs
 *.pdf
+!papers/**/*.pdf
 .vs/
 .DS_Store
 node_modules/
+
+__pycache__/

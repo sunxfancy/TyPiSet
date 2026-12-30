@@ -82,6 +82,10 @@ FontResource subset(hb_face_t* face, const std::vector<unsigned>& chars, int sty
     if (!hb_set_allocation_successful(unicodes)) {
         throw std::runtime_error("cannot allocate font character set");
     }
+    // Keep small-cap substitutions so proceedings titles can use smcp.
+    auto* features = hb_subset_input_set(input.get(), HB_SUBSET_SETS_LAYOUT_FEATURE_TAG);
+    hb_set_add(features, HB_TAG('s', 'm', 'c', 'p'));
+    hb_set_add(features, HB_TAG('c', '2', 's', 'c'));
 
     // The standalone reader consumes a static TrueType instance. Many Chinese
     // variable fonts have an ultralight default, so explicitly choose weight.

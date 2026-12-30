@@ -181,7 +181,8 @@ struct CssDeclaration {
         whiteSpace,
         borderWidth,
         borderColor,
-        wordSpacing
+        wordSpacing,
+        paper
     };
 
     Property property;
@@ -233,6 +234,7 @@ struct Appearance {
     int tableRowPadding = -1;
     int tableRuleGap = 0;
     int panelWeight = 1;
+    int paper = 0; // 1 ACM proceedings, 2 IEEE journal. Zero keeps the default labels.
     int groupKeep = 0;      // 1 keeps this block, 2 also keeps the following sibling.
     int hangingIndent = -1; // Implicit reference indent until text-indent is specified.
     int insetRight = 0;
