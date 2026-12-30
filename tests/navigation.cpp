@@ -1,6 +1,7 @@
 #include <typiset/book.hpp>
 #include <algorithm>
 #include <chrono>
+#include <array>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -43,15 +44,57 @@ double p95(std::vector<double>& times) {
     std::sort(times.begin(), times.end());
     return times.at(times.size() - 1 - times.size() / 20);
 }
+
+// Measure before PDF serialization allocates its own font streams.
+void retain(typiset::BookReader& book, bool shared) {
+    std::array<typiset::Layout, 32> pages{};
+    const auto index = book.indexes().at(0);
+    const auto baseline = peak_kib();
+    for (unsigned i = 0; i < pages.size(); ++i) {
+        auto& layout = pages[i];
+        layout = shared ? book.shared_page(index.target, i + 1) : book.page(index.target, i + 1);
+        const auto& fonts = layout.font_resources();
+        if (fonts.empty() || (i && ((&fonts == &pages.front().font_resources()) != shared))) {
+            throw std::runtime_error("unexpected font ownership");
+        }
+    }
+    const auto peak = peak_kib();
+    size_t bytes = 0;
+    for (const auto& font : pages.front().font_resources()) {
+        bytes += font.data.size();
+    }
+    std::cout << "shared=" << shared << " retained=" << pages.size() << " font_bytes=" << bytes
+              << " baseline_kib=" << baseline << " peak_kib=" << peak << '\n';
+    const std::filesystem::path output_dir(shared ? "shared-pages" : "editable-pages");
+    if (!std::filesystem::create_directory(output_dir)) {
+        throw std::runtime_error("comparison directory already exists");
+    }
+    for (size_t i = 0; i < pages.size(); ++i) {
+        std::ofstream output(output_dir / (std::to_string(i) + ".pdf"), std::ios::binary);
+        output << typiset::pdf(pages[i]);
+        output.close();
+        if (!output) {
+            throw std::runtime_error("cannot write comparison PDF");
+        }
+    }
+}
 } // namespace
 
 int main(int argc, char** argv) try {
-    if (argc != 3) {
-        throw std::runtime_error("usage: typiset_navigation BOOK CACHE_BYTES");
+    if (argc != 3 && argc != 4) {
+        throw std::runtime_error("usage: typiset_navigation BOOK CACHE_BYTES [shared|editable]");
     }
     typiset::BookReader book(argv[1]);
     const size_t budget = std::stoull(argv[2]);
     book.set_page_cache_bytes(budget);
+    if (argc == 4) {
+        const std::string mode = argv[3];
+        if (mode != "shared" && mode != "editable") {
+            throw std::runtime_error("invalid font mode");
+        }
+        retain(book, mode == "shared");
+        return 0;
+    }
     const auto indexes = book.indexes();
     if (indexes.empty()) {
         throw std::runtime_error("no indexed pages");

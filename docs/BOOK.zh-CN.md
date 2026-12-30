@@ -90,3 +90,14 @@ Windows、MSVC Release、独立阅读器、PyMuPDF。样本采用重复的英文
 | WSL Linux | 4 | 56.0 | 38.9 | 8200 |
 
 只读翻页使用 `reader.shared_page(target, number)`。此时 `Layout::fonts` 为空，通过 `layout.font_resources()` 访问只读字体包，普通布局也支持该访问方法。缓存淘汰或阅读器销毁后，页面仍保留字体包。需要独立编辑字体时使用 `reader.page`。索引单页导出和连续翻页测试使用 `shared_page`。`Layout` 结构已扩展，C++ 客户端需要重新编译。
+
+### 同时保留 32 页中文布局
+
+安装 PyMuPDF 后运行 `python tests/retained_fonts.py COMPILER NAVIGATION FONT`，依次传入编译器、上述翻页测试程序和中文字体路径。合成正文循环使用 4096 个不同汉字。两种接口各自启动独立进程，关闭页面缓存。程序在导出前记录进程峰值驻留内存，然后导出全部 32 页，逐页检查两份 PDF 的字节是否一致，并验证可提取中文。
+
+| 平台 | 字体 | 可编辑接口峰值 KiB | 共享接口峰值 KiB |
+|---|---|---:|---:|
+| Windows | Noto Serif SC | 60808 | 8716 |
+| Windows | Source Han Sans CN | 75592 | 9536 |
+| WSL Linux | Noto Serif SC | 60864 | 8080 |
+| WSL Linux | Source Han Sans CN | 75536 | 9056 |

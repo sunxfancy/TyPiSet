@@ -90,3 +90,14 @@ The table reports the original editable `page` baseline at `4a4ba9c`. In that du
 | WSL Linux | 4 | 56.0 | 38.9 | 8200 |
 
 For read-only navigation use `reader.shared_page(target, number)`. Its `Layout::fonts` stays empty. Access the immutable bundle with `layout.font_resources()`, which also works for ordinary layouts. Pages retain the bundle after eviction or reader destruction. Use `reader.page` for an independent editable font vector. The indexed CLI and navigation probe use `shared_page`. Recompile C++ clients for the extended `Layout`.
+
+### Retaining 32 Chinese pages
+
+Run `python tests/retained_fonts.py COMPILER NAVIGATION FONT` with PyMuPDF, the two executables above and a Chinese font. The synthetic text cycles through 4096 distinct ideographs. Each interface runs in a separate process with page caching disabled. The probe records process peak memory before exporting all 32 retained layouts. The test compares each pair of PDFs byte for byte and checks for extractable Chinese text.
+
+| Platform | Font | Editable peak KiB | Shared peak KiB |
+|---|---|---:|---:|
+| Windows | Noto Serif SC | 60808 | 8716 |
+| Windows | Source Han Sans CN | 75592 | 9536 |
+| WSL Linux | Noto Serif SC | 60864 | 8080 |
+| WSL Linux | Source Han Sans CN | 75536 | 9056 |
