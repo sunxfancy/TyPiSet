@@ -368,7 +368,11 @@ TEST_CASE("package strings follow the document locale") {
     auto d = compile("@import statistics\n@import algorithms\n@article zh-CN\n# 标题\n"
                      "@summary #a 2,4,6\n@algorithm Scan\n  in: items\n  #visit inspect(item)\n"
                      "See [#visit].",
-                     "", {}, {}, {}, {TYPISET_TEST_FONT});
+                     "",
+                     {},
+                     {},
+                     {},
+                     {TYPISET_TEST_FONT});
     CHECK(d.blocks.at(1).text == "样本 1");
     CHECK(d.blocks.at(2).text == "n = 3    均值 = 4    样本标准差 = 2");
     CHECK(d.blocks.at(3).text == "中位数 = 4    范围 = 2 至 6");
@@ -468,7 +472,8 @@ TEST_CASE("algorithm indentation and branching flow") {
 TEST_CASE("merged data cells form rectangles and feed charts") {
     auto table = [](const std::string& rows) {
         return compile("@import tables\n@import charts\n@table #t Results\n"
-                       "  widths: auto,*,*\n  Name|A|B\n  " + rows);
+                       "  widths: auto,*,*\n  Name|A|B\n  " +
+                       rows);
     };
     auto d = table("Shared|>|10\n  ---\n  ^|^|20\n  Last|3|>\n@bars\n  from #t: Name -> B");
     CHECK(d.blocks.at(2).component.grid == "span");
@@ -730,7 +735,12 @@ TEST_CASE("grouped title references preserve numeric suffixes and author order")
                        "<note id=\"b\">Version 2</note>");
     CHECK(xml.blocks.at(0).text == "See Version 1 and Version 2.");
     auto zh = compile("@article zh-CN\n# Study\nSee [#b, #a].\n## Trial 1 {#a}\nA\n"
-                      "## Trial 2 {#b}\nB", "", {}, {}, {}, {TYPISET_TEST_FONT});
+                      "## Trial 2 {#b}\nB",
+                      "",
+                      {},
+                      {},
+                      {},
+                      {TYPISET_TEST_FONT});
     CHECK(zh.blocks.at(1).text == "See Trial 2\u3001Trial 1.");
     CHECK(zh.blocks.at(1).links.size() == 2);
     auto bytes = encode(d);
