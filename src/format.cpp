@@ -165,7 +165,8 @@ constexpr ExtraSpec extra_specs[] = {
     {55, 0, 100},      {56, 0, 2000}, {57, 0, 2000}, {58, 0, 400}, {59, 0, 256},
     {60, 0, 4},        {61, 0, 5},   {62, 0, 1},        {63, 0, 0xffffff},
     {64, 0, 1},        {65, 0, 1},        {66, 0, 1},        {67, 0, 120},
-    {68, 0, 1},
+    {68, 0, 1},        {69, 0, 2000}, {70, 0, 100}, {71, 0, 3},
+    {72, 1, 3},        {73, 0, 3},
 };
 
 const ExtraSpec* extra_property(CssDeclaration d) {
@@ -413,7 +414,7 @@ void validate(const Document& d) {
                            r.declaration.property != CssDeclaration::groupKeep &&
                            r.declaration.property != CssDeclaration::groupBefore &&
                            r.declaration.property != CssDeclaration::groupAfter &&
-                           (id < 40 || id > 62);
+                           (id < 40 || id > 73);
                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||
@@ -507,7 +508,7 @@ void validate(const Document& d) {
         }
         in_alignment = c.style == NodeStyle::aligned;
         if (c.style == NodeStyle::code &&
-            (b.role != Role::normal || !a.spans.empty() || !b.formulas.empty())) {
+            (b.role != Role::normal || !b.formulas.empty())) {
             throw std::runtime_error("invalid code block");
         }
         if (c.style == NodeStyle::drawing) {
@@ -643,6 +644,14 @@ static int drawing_backdrop_version(const Document& doc) {
 static int required_version(const Document& doc) {
     const int backdrop = drawing_backdrop_version(doc);
     const auto finish = [&](int version) { return std::max(version, backdrop); };
+    if (std::ranges::any_of(doc.blocks, [](const Block& b) {
+            return b.role == Role::figure &&
+                   (b.image.pivotX || b.image.pivotY ||
+                    (b.image.refWidth > 0 && b.image.refWidth != b.image.width) ||
+                    (b.image.refHeight > 0 && b.image.refHeight != b.image.height));
+        })) {
+        return finish(15);
+    }
     if (std::ranges::any_of(doc.profiles, [](const Profile& p) {
             return p.columnGap != 16 || p.separate_edges() || p.media.width || p.media.height;
         })) {
@@ -828,6 +837,12 @@ std::string encode_reflow(const Document& d, size_t limit) {
             put(b.image.width);
             put(b.image.height);
             out += b.image.rgb;
+            if (version >= 15) {
+                put(static_cast<unsigned>(static_cast<uint32_t>(b.image.pivotX)));
+                put(static_cast<unsigned>(static_cast<uint32_t>(b.image.pivotY)));
+                put(b.image.refWidth);
+                put(b.image.refHeight);
+            }
         } else if (version >= 16 && b.component.style == NodeStyle::drawing) {
             if (!b.image.rgb.empty()) {
                 put(b.image.width);
@@ -1086,6 +1101,12 @@ class DocumentReader {
                     throw std::runtime_error("truncated raster");
                 }
                 block.image = {w, h, read_bytes(count, "truncated raster")};
+                if (version >= 15) {
+                    block.image.pivotX = get(0xffffffffu);
+                    block.image.pivotY = get(0xffffffffu);
+                    block.image.refWidth = get();
+                    block.image.refHeight = get();
+                }
             } else if (version >= 16 && block.component.style == NodeStyle::drawing) {
                 int w = get();
                 int h = get();

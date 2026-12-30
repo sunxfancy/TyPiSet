@@ -20,6 +20,8 @@ struct Row {
     bool rule = false, joins = false;
     int ruleGap = 0;
     int ruleFrom = 0, ruleTo = -1, ruleWidth = 0;
+    bool ruleHeavy = false;
+    bool trimLeft = false, trimRight = false;
     bool strut = false;
 };
 
@@ -65,16 +67,21 @@ std::string meta_value(std::string_view payload, std::string_view key) {
 
 // The outer rules are heavier than the header and group separators.
 void brace(Box& box, int x, int top, int bottom) {
-    if (bottom - top < 4) {
+    const int span = bottom - top;
+    if (span < 4) {
         return;
     }
-    const int height = (bottom - top) * 100;
+    const int height = span * 100;
     const int mid = height / 2;
+    const int tip = std::max(60, height / 14);
+    const int arm = std::max(80, height / 5);
+    const int mid_lo = std::max(tip + 30, mid - arm);
+    const int mid_hi = std::min(height - tip - 30, mid + arm);
     // Path units are hundredths of a point, matching the table rules.
     Line line{x, bottom, 1, "", Face::roman};
-    auto path = "0 0 m 250 80 l 250 " + std::to_string(mid - 120) + " l 550 " +
-                std::to_string(mid) + " l 250 " + std::to_string(mid + 120) + " l 250 " +
-                std::to_string(height - 80) + " l 0 " + std::to_string(height) + " l 90 w S";
+    auto path = "0 0 m 250 " + std::to_string(tip) + " l 250 " + std::to_string(mid_lo) +
+                " l 550 " + std::to_string(mid) + " l 250 " + std::to_string(mid_hi) + " l 250 " +
+                std::to_string(height - tip) + " l 0 " + std::to_string(height) + " l 90 w S";
     line.runs.push_back({0, .01, path});
     box.children.push_back(std::move(line));
 }
@@ -482,15 +489,25 @@ Row measure(const Block& b,
             throw std::runtime_error("invalid partial rule");
         }
         row.ruleFrom = std::stoi(cm.substr(0, dash)) - 1;
-        row.ruleTo = std::stoi(cm.substr(dash + 1));
+        auto rest = cm.substr(dash + 1);
+        row.ruleTo = std::stoi(rest);
+        auto slash = rest.find('/');
+        if (slash != std::string::npos) {
+            auto trim = rest.substr(slash + 1);
+            row.trimLeft = trim.find('l') != std::string::npos;
+            row.trimRight = trim.find('r') != std::string::npos;
+        }
     }
     if (auto rw = meta_value(row_payload, "rw"); !rw.empty()) {
         row.ruleWidth = std::stoi(rw);
     }
+    if (auto rk = meta_value(row_payload, "rk"); !rk.empty()) {
+        row.ruleHeavy = rk == "top" || rk == "bottom";
+    }
     row.strut = !meta_value(row_payload, "strut").empty() ||
                 row_payload.find("strut") != std::string::npos;
     if (row.strut) {
-        row.height += size + vertical;
+        row.height += 3 * size + 4 * vertical;
     }
     size_t cursor = 1;
     size_t link_index = 0;
@@ -699,24 +716,33 @@ Box group(std::vector<Row>& rows,
         if (row.rule) {
             const int from = row.ruleTo < 0 ? 0 : std::max(0, row.ruleFrom);
             const int to = row.ruleTo < 0 ? int(cols) : std::min(int(cols), row.ruleTo);
+            const int inset = 22;
             size_t start = size_t(from);
+            auto draw = [&](int left, int right) {
+                if (row.trimLeft && left == edges[from]) {
+                    left += inset;
+                }
+                if (row.trimRight && right == edges[to]) {
+                    right -= inset;
+                }
+                rule(box, left, right, offsets[i] + row.ruleGap + 1, row.ruleHeavy, row.ruleWidth);
+            };
             for (size_t c = size_t(from); c < size_t(to); ++c) {
                 if (!row.cells[c].span) {
-                    rule(box, edges[start], edges[c], offsets[i] + row.ruleGap + 1, false, row.ruleWidth);
+                    draw(edges[start], edges[c]);
                     start = c + 1;
                 }
             }
             if (start < size_t(to)) {
-                rule(box, edges[start], edges[size_t(to)], offsets[i] + row.ruleGap + 1, false,
-                     row.ruleWidth);
+                draw(edges[start], edges[size_t(to)]);
             }
         }
         for (size_t c = 0; c < cols; ++c) {
             if (!row.cells[c].span || row.cells[c].delim <= 0) {
                 continue;
             }
-            const int span = std::max(row.cells[c].span, size_t(row.cells[c].delim));
-            const size_t last_row = std::min(rows.size(), i + size_t(span));
+            const int extent = std::max(row.cells[c].delim, int(row.cells[c].span));
+            const size_t last_row = std::min(rows.size(), i + size_t(extent));
             brace(box, edges[c + 1] - 6, content_top(i), offsets[last_row]);
         }
     }
@@ -838,7 +864,11 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
         extra.formulas.clear();
         auto row = grid::measure(extra, edges, styles.front(), numbers, fonts, false, types);
         std::vector<grid::Row> one{std::move(row)};
-        return grid::group(one, edges, header, last, base, capacity);
+        auto box = grid::group(one, edges, header, last, base, capacity);
+        if (!header && last) {
+            box.continuationGap = -3;
+        }
+        return box;
     };
     if (!cont_head.empty()) {
         auto head = emit_row(cont_head, true, false);

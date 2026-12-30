@@ -13,13 +13,17 @@ languages['c++'] = languages.cpp;
 
 const styles = {
   plain: {numbers: true, frame: false, columns: 1},
-  boxed: {numbers: true, frame: true, columns: 1},
-  ruled: {numbers: true, frame: 'ruled', columns: 1},
-  plainnumbers: {numbers: false, frame: false, columns: 1}
+  boxed: {numbers: true, frame: 'single', columns: 1},
+  ruled: {numbers: true, frame: 'lines', columns: 1},
+  plainnumbers: {numbers: false, frame: false, columns: 1},
+  boldkeywords: {numbers: true, frame: false, columns: 1, keywordFace: 'bold'}
 };
+
+const stopWords = new Set(['a','an','the','and','or','of','to','in','on','for','is','it','as','at','by','from','with','this','that','these','those','be','are','was','were','been','not','but','if','then','else']);
 
 const collected = [];
 const indexWords = new Map();
+const globals = {};
 
 function fail(message) { throw Error(message); }
 
@@ -30,14 +34,30 @@ function parseOptions(title) {
     return {title, opts: {}};
   }
   const opts = {};
-  for (const field of options[1].trim().split(/\s+/).filter(Boolean)) {
+  const body = options[1].trim();
+  const fields = [];
+  let current = '', depth = 0;
+  for (const ch of body) {
+    if (ch === '{' ) depth++;
+    if (ch === '}') depth = Math.max(0, depth - 1);
+    if (/\s/.test(ch) && depth === 0) {
+      if (current) fields.push(current);
+      current = '';
+    } else current += ch;
+  }
+  if (current) fields.push(current);
+  for (const field of fields) {
     const eq = field.indexOf('=');
     if (eq < 1) fail('Invalid listing option ' + field);
-    const key = field.slice(0, eq), value = field.slice(eq + 1);
+    const key = field.slice(0, eq), value = field.slice(eq + 1).replace(/^\{|\}$/g, '');
     if (opts[key] !== undefined) fail('Duplicate listing option ' + key);
     opts[key] = value;
   }
   return {title: title.slice(options[0].length), opts};
+}
+
+function merged(opts) {
+  return {...globals, ...opts};
 }
 
 function excerpt(opts, length) {
@@ -51,6 +71,8 @@ function excerpt(opts, length) {
   if (opts.start) {
     if (!/^[1-9]\d{0,6}$/.test(opts.start)) fail('Expected a single starting line');
     start = Number(opts.start);
+  } else if (opts.firstnumber && /^[1-9]\d{0,6}$/.test(opts.firstnumber)) {
+    start = Number(opts.firstnumber);
   }
   let highlights;
   if (opts.highlight) {
@@ -79,7 +101,7 @@ function expandTabs(line, tabsize, columns) {
   for (const ch of line) {
     if (ch === '\t') {
       const next = columns === 'fixed' ? (Math.floor(col / size) + 1) * size : col + size;
-      out += ' '.repeat(next - col);
+      out += ' '.repeat(Math.max(1, next - col));
       col = next;
     } else {
       out += ch;
@@ -90,66 +112,124 @@ function expandTabs(line, tabsize, columns) {
 }
 
 function languageOf(name, extra) {
-  if (!name) return null;
+  if (!name) return extra ? {keywords: new Set(extra.trim().split(/\s+/).filter(Boolean)), comment: '//', block: ['/*','*/'], more: new Set()} : null;
   const key = name.toLowerCase();
   const base = languages[key];
   if (!base && !extra) fail('Unknown listing language ' + name);
   const words = new Set(((base?.keywords || '') + ' ' + (extra || '')).trim().split(/\s+/).filter(Boolean));
-  return {keywords: words, comment: base?.comment || '//', block: base?.block || null};
+  const more = new Set((base?.more || '').trim().split(/\s+/).filter(Boolean));
+  return {
+    keywords: words,
+    more,
+    comment: base?.comment || '//',
+    block: base?.block || null,
+    keywordFace: base?.keywordFace
+  };
 }
 
-function highlightLine(line, lang, emph) {
-  // Keep the source letters. Package nodes cannot carry inline faces, and math
-  // highlighting leaks TeX into extracted text.
-  if (!lang && !emph.size) return {text: line, marked: false};
-  let marked = false, i = 0;
-  while (i < line.length) {
-    if (lang?.comment && line.startsWith(lang.comment, i)) {
+function wrapMark(kind, text) {
+  if (!text) return text;
+  const open = kind === 'comment' ? 'C' : kind === 'emph' ? 'E' : 'K';
+  return '\x7f' + open + text + '\x7f' + open.toLowerCase();
+}
+
+function highlightLine(line, lang, emph, showSpaces) {
+  if (!line) return {text: lang || emph.size ? ' ' : '', marked: false};
+  let out = '', i = 0, marked = false;
+  const paint = showSpaces ? line.replaceAll(' ', '·') : line;
+  const source = paint;
+  while (i < source.length) {
+    if (lang?.comment && source.startsWith(lang.comment, i)) {
+      out += wrapMark('comment', source.slice(i));
       marked = true;
       break;
     }
-    if (/[A-Za-z_]/.test(line[i])) {
+    if (/[A-Za-z_]/.test(source[i])) {
       let j = i + 1;
-      while (j < line.length && /[A-Za-z0-9_]/.test(line[j])) j++;
-      const word = line.slice(i, j);
-      if (emph.has(word) || lang?.keywords.has(word)) marked = true;
+      while (j < source.length && /[A-Za-z0-9_]/.test(source[j])) j++;
+      const word = source.slice(i, j);
+      if (emph.has(word)) {
+        out += wrapMark('emph', word);
+        marked = true;
+      } else if (lang?.keywords.has(word) || lang?.more?.has(word)) {
+        out += lang.keywordFace === 'bold' ? wrapMark('emph', word) : wrapMark('keyword', word);
+        marked = true;
+      } else out += word;
       i = j;
       continue;
     }
-    i++;
+    out += source[i++];
   }
-  return {text: line || ' ', marked};
+  return {text: out || ' ', marked};
+}
+
+function frameKind(value) {
+  if (!value || value === 'none' || value === 'false') return false;
+  if (value === true || value === 'single' || value === 'shadowbox' || value === 'boxed') return 'single';
+  if (value === 'lines' || value === 'ruled' || value === 'topline' || value === 'bottomline' || value === 'leftline')
+    return value === 'ruled' ? 'lines' : value;
+  fail('Unknown listing frame ' + value);
 }
 
 function frameRule(width, kind) {
-  if (kind === 'ruled') return '-'.repeat(width);
+  if (kind === 'lines' || kind === 'topline' || kind === 'bottomline') return '-'.repeat(width);
+  if (kind === 'leftline') return '|';
   return '+' + '-'.repeat(Math.max(2, width - 2)) + '+';
 }
 
+function displayWidth(text) {
+  let units = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    units += cp > 0x7f ? 2 : 1;
+  }
+  return units;
+}
+
 function frameLine(text, width, kind) {
-  if (kind === 'ruled') return text;
+  if (kind === 'lines' || kind === 'topline' || kind === 'bottomline') return text;
+  if (kind === 'leftline') return '| ' + text;
   const inner = Math.max(0, width - 4);
-  const body = text.length > inner ? text.slice(0, inner) : text + ' '.repeat(inner - text.length);
+  const clean = text.replace(/\x7f./g, '');
+  const need = displayWidth(clean);
+  if (need > inner) return '| ' + text + ' |';
+  const body = text + ' '.repeat(inner - need);
   return '| ' + body + ' |';
 }
 
+function framedRowBody(item) {
+  const core = item.text.replace(/\x7f./g, '').trim();
+  if (item.escapeText && !core) return wrapMark('emph', item.escapeText);
+  let row = item.text;
+  if (item.escapeText) row = wrapMark('emph', item.escapeText) + (core ? ' ' + item.text : '');
+  return row;
+}
+
+function rowVisible(item) {
+  return framedRowBody(item).replace(/\x7f./g, '');
+}
+
 function renderListing({anchor, title, body, reference, locale, opts}, n) {
+  opts = merged(opts);
   if (!body.trim()) fail('Expected source lines');
   const lines = body.replace(/\n$/, '').split('\n');
   const selection = excerpt(opts, lines.length);
   const styleName = opts.style || 'plain';
   const style = styles[styleName];
   if (!style) fail('Unknown listing style ' + styleName);
-  const numbers = opts.numbers === 'none' ? false : style.numbers;
+  const numbers = opts.numbers === 'none' ? false : (opts.numbers === 'left' || opts.numbers === 'right' || style.numbers);
   const tabsize = opts.tabsize ? Number(opts.tabsize) : 4;
   if (opts.tabsize && (!/^[1-9]$/.test(opts.tabsize) || tabsize > 8)) fail('Expected tabsize from 1 to 8');
-  const columns = opts.columns || 'flexible';
-  if (columns !== 'fixed' && columns !== 'flexible') fail('Expected columns=fixed or columns=flexible');
-  const lang = languageOf(opts.language, opts.keywords);
+    const columns = opts.columns || 'fixed';
+  if (!['fixed', 'flexible', 'fullflexible'].includes(columns))
+    fail('Expected columns=fixed, flexible or fullflexible');
+  const lang = languageOf(opts.language, [opts.keywords, opts.morekeywords, opts.moreemph].filter(Boolean).join(' '));
+  if (style.keywordFace) lang.keywordFace = style.keywordFace;
   const emph = new Set((opts.emph || '').split(',').filter(Boolean));
   for (const word of emph) if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(word)) fail('Invalid emphasised identifier');
-  const escape = opts.escape || '';
-  if (escape && (escape.length > 2 || /[\s]/.test(escape))) fail('Expected a short escape delimiter');
+  const escape = opts.escape || opts.escapeinside || '';
+  const escapeDelim = escape.length === 2 ? escape : escape;
+  if (escape && (escapeDelim.length > 2 || /[\s]/.test(escapeDelim))) fail('Expected a short escape delimiter');
   const multi = opts.multicols ? Number(opts.multicols) : style.columns;
   if (opts.multicols && (!/^[2-4]$/.test(opts.multicols))) fail('Expected multicols from 2 to 4');
   const {first, last, start} = selection;
@@ -157,61 +237,103 @@ function renderListing({anchor, title, body, reference, locale, opts}, n) {
   const caption = opts.caption ? opts.caption.replaceAll('_', ' ') : title;
   if (opts.caption && (!caption || /[\[\]|#]/.test(caption))) fail('Invalid listing caption');
   collected.push({reference, title: caption, anchor});
-  const frame = opts.frame === 'none' ? false : (opts.frame || style.frame);
+  const frame = opts.frame === undefined ? (style.frame || false) : frameKind(opts.frame === 'true' ? 'single' : opts.frame);
+  const left = opts.xleftmargin ? Number(String(opts.xleftmargin).replace(/pt$/, '')) : 0;
+  if (opts.xleftmargin && (!Number.isFinite(left) || left < 0 || left > 72)) fail('Expected xleftmargin from 0 to 72');
+  const showSpaces = opts.showspaces === 'true' || opts.showstringspaces === 'true';
+  const flexible = opts.columns === 'flexible' || opts.columns === 'fullflexible';
   const out = [n.heading(heading(locale, reference, caption))];
-  const rows = [];
   const pending = [];
+  const escapedRows = [];
   for (let i = first - 1; i < last; ++i) {
     const number = start + i;
-    let expanded = expandTabs(lines[i], tabsize, columns);
+    let expanded = expandTabs(lines[i], tabsize, flexible ? 'flexible' : 'fixed');
     if (opts.index !== 'false' && opts.index !== 'no') {
       for (const word of expanded.match(/[A-Za-z_][A-Za-z0-9_]*/g) || []) {
+        if (stopWords.has(word.toLowerCase())) continue;
         if (!indexWords.has(word)) indexWords.set(word, []);
-        indexWords.get(word).push(reference + ':' + number);
+        const loc = anchor && multi === 1 ? '[#' + anchor + ':' + number + ']' : reference + ' line ' + number;
+        indexWords.get(word).push(loc);
       }
     }
     let escaped = null;
-    if (escape) {
-      const a = expanded.indexOf(escape);
-      const b = a < 0 ? -1 : expanded.indexOf(escape, a + escape.length);
-      if (a >= 0 && b < 0) fail('Unclosed listing escape');
-      if (a >= 0) {
-        escaped = expanded.slice(a + escape.length, b).trim();
-        expanded = (expanded.slice(0, a) + expanded.slice(b + escape.length)).trim();
+    if (escapeDelim) {
+      const a = expanded.indexOf(escapeDelim[0] === escapeDelim[1] || escapeDelim.length === 1 ? escapeDelim : escapeDelim[0]);
+      const open = escapeDelim.length === 2 && escapeDelim[0] !== escapeDelim[1] ? escapeDelim[0] : escapeDelim;
+      const close = escapeDelim.length === 2 && escapeDelim[0] !== escapeDelim[1] ? escapeDelim[1] : escapeDelim;
+      const startAt = expanded.indexOf(open);
+      const endAt = startAt < 0 ? -1 : expanded.indexOf(close, startAt + open.length);
+      if (startAt >= 0 && endAt < 0) fail('Unclosed listing escape');
+      if (startAt >= 0) {
+        escaped = expanded.slice(startAt + open.length, endAt).trim();
+        expanded = (expanded.slice(0, startAt) + expanded.slice(endAt + close.length)).trim();
       }
     }
-    const source = escaped && !expanded ? escaped : expanded;
-    const shown = highlightLine(source, escaped ? null : lang, emph);
-    const prefix = numbers ? String(number).padStart(width) + '  ' : '';
-    pending.push({number, prefix, text: prefix + shown.text, marked: shown.marked || selection.marked?.has(number), escaped: Boolean(escaped)});
-  }
-  const inner = Math.max(8, ...pending.map(item => item.text.length));
-  const ruleWidth = frame === true ? inner + 4 : inner;
-  if (frame) out.push(n.code(frameRule(ruleWidth, frame === true ? 'boxed' : frame)));
-  for (const item of pending) {
-    const text = frame === true ? frameLine(item.text, ruleWidth, 'boxed') : item.text;
-    const row = n.code(text);
-    if (item.marked) row.highlight = true;
-    if (anchor) {
-      const id = anchor + ':' + item.number;
-      if (id.length > 96) fail('Listing anchor too long for line references');
-      row.id = id;
-      row.reference = locale === 'zh-CN' ? '第' + item.number + '行' : 'line ' + item.number;
+    if (escaped && !expanded) {
+      escapedRows.push({number, text: escaped});
+      pending.push({number, prefix: '', text: '', marked: false, escaped: true, escapeText: escaped});
+      continue;
     }
-    rows.push(row);
+    const shown = highlightLine(expanded, lang, emph, showSpaces);
+    const prefix = numbers ? String(number).padStart(width) + '  ' : '';
+    const flex = flexible ? '\x7fF' : '';
+    const pad = left ? ' '.repeat(Math.max(1, Math.round(left / 6))) : '';
+    pending.push({
+      number,
+      prefix,
+      text: flex + pad + prefix + shown.text,
+      marked: shown.marked || selection.marked?.has(number),
+      escaped: Boolean(escaped),
+      escapeText: escaped
+    });
   }
+  const visible = item => item.text.replace(/\x7f./g, '');
+  const inner = Math.max(8, ...pending.map(item => displayWidth(rowVisible(item))));
+  const ruleWidth = frame === 'single' ? inner + 4 : inner;
+  if (frame && frame !== 'bottomline' && frame !== 'leftline')
+    out.push(n.code(frameRule(ruleWidth, frame === true ? 'single' : frame)));
   if (multi > 1) {
-    if (pending.some(item => item.text.includes('|'))) fail('Multicolumn listings cannot contain |');
+    if (pending.some(item => visible(item).includes('|'))) fail('Multicolumn listings cannot contain |');
     const cols = multi;
-    for (let i = 0; i < pending.length; i += cols) {
+    const rows = Math.ceil(pending.length / cols);
+    for (let r = 0; r < rows; r++) {
       const cells = [];
-      for (let c = 0; c < cols; c++) cells.push(pending[i + c]?.text || ' ');
-      out.push(n.row(cells, i === 0, i === 0 ? Array(cols).fill('*').join(',') : ''));
+      for (let c = 0; c < cols; c++) {
+        const item = pending[c * rows + r];
+        cells.push(item ? (item.escaped && !item.text ? item.escapeText : visible(item) || ' ') : ' ');
+      }
+      out.push(n.row(cells, r === 0, r === 0 ? Array(cols).fill('*').join(',') : ''));
     }
   } else {
-    out.push(...rows);
+    for (const item of pending) {
+      const framed = frame === 'single' || frame === true;
+      if (!framed && item.escaped && item.escapeText && !item.text.replace(/\x7f./g, '').trim()) {
+        const escaped = n.emphasis(item.escapeText);
+        if (anchor) {
+          escaped.id = anchor + ':' + item.number;
+          escaped.reference = locale === 'zh-CN' ? '第' + item.number + '行' : (reference + ', line ' + item.number);
+        }
+        escapedRows.push(escaped);
+        out.push(escaped);
+        continue;
+      }
+      if (!framed && item.escapeText) out.push(n.emphasis(item.escapeText));
+      const body = framed ? framedRowBody(item) : item.text;
+      const text = framed ? frameLine(body, ruleWidth, 'single')
+        : frame === 'leftline' ? frameLine(item.text, ruleWidth, 'leftline') : item.text;
+      const row = n.code(text);
+      if (item.marked) row.highlight = true;
+      if (anchor) {
+        const id = anchor + ':' + item.number;
+        if (id.length > 96) fail('Listing anchor too long for line references');
+        row.id = id;
+        row.reference = locale === 'zh-CN' ? '第' + item.number + '行' : (reference + ', line ' + item.number);
+      }
+      out.push(row);
+    }
   }
-  if (frame) out.push(n.code(frameRule(ruleWidth, frame === true ? 'boxed' : frame)));
+  if (frame && frame !== 'topline' && frame !== 'leftline')
+    out.push(n.code(frameRule(ruleWidth, frame === true ? 'single' : frame)));
   return out;
 }
 
@@ -235,31 +357,55 @@ const code = {
     let title = input.form === 'line' ? '' : parsed.title;
     if (parsed.opts.input) body = readListingFile(parsed.opts.input);
     if (input.form === 'line' && !parsed.opts.input) {
-      if (!input.title.trim()) fail('Expected inline code');
-      return [n.emphasis(input.title.trim())];
+      const text = (parsed.title || input.title).trim();
+      if (!text) fail('Expected inline code');
+      return [n.emphasis(text)];
     }
     return renderListing({...input, title, body, opts: parsed.opts}, n);
   }
 };
 
 const input = {
-  label: 'Listing', counter: 'listing',
+  label: 'Listing', counter: 'listing', document: true,
   parse(input, n) {
     const parsed = parseOptions(input.title);
-    const path = (input.body.trim() || parsed.title).trim();
-    return renderListing({...input, title: parsed.title === path ? '' : parsed.title, body: readListingFile(path), opts: parsed.opts}, n);
+    const path = (input.body.trim() || parsed.title).trim().split(/\s+/)[0];
+    if (!path || /[\s|#]/.test(path)) fail('Expected a relative listing path');
+    const rest = parsed.title === path ? '' : parsed.title.trim();
+    return renderListing({
+      ...input,
+      title: rest || path,
+      body: readListingFile(path),
+      opts: {...parsed.opts, input: path}
+    }, n);
   }
 };
 
 const language = {
   parse({title}, n) {
-    const m = /^([A-Za-z][A-Za-z0-9+]{0,31})\s+keywords=(.+)$/.exec(title.trim());
+    const m = /^([A-Za-z][A-Za-z0-9+]{0,31})\s+(?:keywords|morekeywords)=(.+)$/.exec(title.trim());
     if (!m) fail('Expected language name and keywords=');
-    const words = m[2].split(',').map(s => s.trim());
+    const words = m[2].split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
     if (!words.length || words.some(w => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(w)))
       fail('Invalid custom keywords');
-    languages[m[1].toLowerCase()] = {keywords: words.join(' '), comment: '//', block: ['/*','*/']};
-    return [n.code(m[1] + ' keywords')];
+    const key = m[1].toLowerCase();
+    const previous = languages[key];
+    languages[key] = {
+      keywords: [...new Set([...(previous?.keywords || '').split(/\s+/).filter(Boolean), ...words])].join(' '),
+      more: words.join(' '),
+      comment: previous?.comment || '//',
+      block: previous?.block || ['/*','*/'],
+      keywordFace: 'bold'
+    };
+    return [n.code(m[1] + ' keywords ' + words.join(' '))];
+  }
+};
+
+const lstset = {
+  parse({title}, n) {
+    const parsed = parseOptions(title.startsWith('[') ? title : '[' + title + ']');
+    Object.assign(globals, parsed.opts);
+    return [n.text('Listing setup')];
   }
 };
 
@@ -268,7 +414,7 @@ const lstindex = {
     if (!indexWords.size) fail('No indexed listing identifiers');
     const title = locale === 'zh-CN' ? '代码索引' : 'Listing Index';
     const out = [n.heading(title)];
-    for (const word of [...indexWords.keys()].sort())
+    for (const word of [...indexWords.keys()].sort((a, b) => a.localeCompare(b)))
       out.push(n.text(word + ': ' + indexWords.get(word).join(', ')));
     return out;
   }
@@ -283,11 +429,50 @@ const listoflistings = {
 };
 
 const inline = {
+  counter: false,
   parse({title}, n) {
-    const text = title.trim();
+    const parsed = parseOptions(title);
+    let text = (parsed.title || '').trim();
+    const braced = /^\{(.*)\}$/.exec(text);
+    if (braced) text = braced[1];
+    if (!text) {
+      const raw = title.trim();
+      const m = /^\[([^\]]*)\]\s*(?:\{(.*)\}|(.*))$/.exec(raw);
+      if (m) {
+        text = (m[2] || m[3] || '').trim();
+        Object.assign(parsed.opts, parseOptions('[' + m[1] + '] x').opts);
+      }
+    }
     if (!text || text.length > 200) fail('Expected inline code');
-    return [n.emphasis(text)];
+    const lang = languageOf(parsed.opts.language, parsed.opts.keywords);
+    const emph = new Set((parsed.opts.emph || '').split(',').filter(Boolean));
+    const shown = highlightLine(text, lang, emph, false);
+    return [n.code((parsed.opts.columns && parsed.opts.columns !== 'fixed' ? '\x7fF' : '') + shown.text)];
   }
 };
 
-export default {code, input, language, lstindex, listoflistings, inline};
+export function bracketListingLine(line) {
+  const match = /^\[language=([A-Za-z][A-Za-z0-9+]{0,31})\]\s+(.+)$/.exec(String(line).trim());
+  if (!match) return null;
+  const language = languageOf(match[1], '');
+  const shown = highlightLine(match[2].trim(), language, new Set(), false);
+  return shown.text;
+}
+
+export function expandInline(source) {
+  return source.replace(
+    /\[language=([A-Za-z][A-Za-z0-9+]{0,31})\]\s+([^\[\n]{1,200})/g,
+    (full, lang, code) => {
+      try {
+        const trimmed = code.replace(/\s+$/, '');
+        if (!trimmed || /[\[\]]/.test(trimmed)) return full;
+        const language = languageOf(lang, '');
+        const shown = highlightLine(trimmed, language, new Set(), false);
+        return shown.text;
+      } catch {
+        return full;
+      }
+    });
+}
+
+export default {code, input, language, lstindex, listoflistings, inline, lstset};

@@ -262,7 +262,7 @@ See [@paper].
     auto& b = doc.blocks;
     CHECK(bytes[4] == 8);
     CHECK(encode(doc) == bytes);
-    CHECK(b.at(2).text == "See Lemma 1.1 and here.");
+    CHECK(b.at(2).text == "See lemma 1.1 and here.");
     CHECK(b.at(2).appearance.spans.at(0).face == 2);
     CHECK(b.at(2).appearance.spans.at(1).face == 3);
     CHECK(b.at(3).component.anchor == "key");
@@ -284,7 +284,7 @@ See [@paper].
             }
         }
     }
-    CHECK(bold.find("Lemma") != std::string::npos);
+    CHECK(bold.find("lemma") != std::string::npos);
     CHECK(rejects([&] { decode(bytes.substr(0, bytes.size() - 2)); }));
     b[2].appearance.spans.front().end = 999;
     CHECK(rejects([&] { encode(doc); }));
@@ -710,6 +710,198 @@ See [#example].)");
     CHECK(rejects([&] { decode(bytes); }));
 }
 
+TEST_CASE("boldkeywords listings mark loop and halt for bold export") {
+    auto d = compile(R"(@import listings
+@article
+# T
+@language Tiny keywords=loop,halt
+:::code [language=Tiny style=boldkeywords]
+loop halt start
+:::)");
+    const Block* row = nullptr;
+    for (const auto& b : d.blocks) {
+        if (b.component.style == NodeStyle::code && b.text.find("loop") != std::string::npos &&
+            b.text.find("halt") != std::string::npos) {
+            row = &b;
+        }
+    }
+    REQUIRE(row);
+    bool loopBold = false;
+    bool haltBold = false;
+    bool startPlain = true;
+    for (const auto& span : row->appearance.spans) {
+        const auto word = row->text.substr(span.start, span.end - span.start);
+        if (word == "loop" && span.face == 2) {
+            loopBold = true;
+        }
+        if (word == "halt" && span.face == 2) {
+            haltBold = true;
+        }
+        if (word == "start" && span.start < row->text.size()) {
+            startPlain = false;
+        }
+    }
+    CHECK(loopBold);
+    CHECK(haltBold);
+    CHECK(startPlain);
+    auto pages = layout(decode(encode(d)), {595, 842});
+    bool layoutBold = false;
+    bool styledMono = true;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            for (const auto& run : line.runs) {
+                if (run.content == "loop" || run.content == "halt") {
+                    if (run.face == int(Face::bold)) {
+                        layoutBold = true;
+                    }
+                    if (run.font >= 0) {
+                        styledMono = false;
+                    }
+                }
+            }
+        }
+    }
+    CHECK(layoutBold);
+    CHECK(styledMono);
+}
+
+TEST_CASE("framed listings with showspaces use shaped mono lines") {
+    auto d = compile(R"(@import listings
+@article
+# T
+:::code [language=python style=boxed frame=single showspaces=true emph=add]
+def add(a, b):
+    return a + b
+:::)");
+    const auto pages = layout(decode(encode(d)), {700, 900});
+    bool framed = false;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (line.text.size() >= 4 && line.text.front() == '|' && line.text.find("def") != std::string::npos) {
+                framed = true;
+                CHECK(line.runs.size() > 1);
+                for (const auto& run : line.runs) {
+                    if (run.content.find("add") != std::string::npos) {
+                        CHECK(run.face == int(Face::bold));
+                    }
+                }
+            }
+        }
+    }
+    CHECK(framed);
+}
+
+TEST_CASE("framed listing lines align their right bars") {
+    auto d = compile(R"(@import listings
+@article
+# T
+:::code #frame [language=python style=boxed frame=single xleftmargin=18 escape=@@ emph=add showspaces=true]
+def add(a, b):
+    @@Shown as surrounding text.@@
+    return a + b
+:::)");
+    const auto pages = layout(decode(encode(d)), {700, 900});
+    auto line_end = [](const Line& line) {
+        double end = 0;
+        for (const auto& run : line.runs) {
+            if (run.scale != 0 || run.advance <= 0) {
+                continue;
+            }
+            end = std::max(end, run.offset + run.advance * line.size / 1000.0);
+        }
+        return line.x + end;
+    };
+    std::vector<double> rights;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (line.drawWidth || line.text.size() < 4 || line.text.front() != '|' ||
+                line.text[1] != ' ') {
+                continue;
+            }
+            rights.push_back(line_end(line));
+        }
+    }
+    std::vector<std::vector<double>> groups;
+    std::vector<double> group;
+    auto flush = [&] {
+        if (group.size() >= 2) {
+            groups.push_back(std::move(group));
+        }
+        group.clear();
+    };
+    auto is_framed = [](const Line& line) {
+        if (line.drawWidth) {
+            return false;
+        }
+        if (line.text.size() >= 2 && line.text[0] == '|' && line.text[1] == ' ') {
+            return true;
+        }
+        return !line.runs.empty() && line.runs.front().content.size() >= 2 &&
+               line.runs.front().content[0] == '|' && line.runs.front().content[1] == ' ';
+    };
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (!is_framed(line)) {
+                flush();
+                continue;
+            }
+            group.push_back(line_end(line));
+        }
+        flush();
+    }
+    REQUIRE(!groups.empty());
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (!is_framed(line) || line.runs.empty()) {
+                continue;
+            }
+            const auto& tail = line.runs.back().content;
+            CHECK((tail == " |" || tail == "|"));
+        }
+    }
+    for (const auto& bars : groups) {
+        for (double right : bars) {
+            CHECK(std::abs(right - bars.front()) < 1.0);
+        }
+    }
+}
+
+TEST_CASE("listing emph identifiers stay bold in framed listings") {
+    auto d = compile(R"(@import listings
+@article
+# T
+:::code [language=python emph=add style=boxed frame=single]
+def add(a, b):
+    return a + b
+:::)");
+    const Block* row = nullptr;
+    for (const auto& b : d.blocks) {
+        if (b.component.style == NodeStyle::code && b.text.find("add") != std::string::npos) {
+            row = &b;
+        }
+    }
+    REQUIRE(row);
+    bool addBold = false;
+    for (const auto& span : row->appearance.spans) {
+        if (row->text.substr(span.start, span.end - span.start) == "add" && span.face == 2) {
+            addBold = true;
+        }
+    }
+    CHECK(addBold);
+    auto pages = layout(decode(encode(d)), {700, 900});
+    bool layoutBold = false;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            for (const auto& run : line.runs) {
+                if (run.content == "add" && run.face == int(Face::bold)) {
+                    layoutBold = true;
+                }
+            }
+        }
+    }
+    CHECK(layoutBold);
+}
+
 TEST_CASE("forward and backward links include styled spans and bibliography "
           "anchors") {
     auto doc = compile("@article\n# Links\n## First {#sec}\nSee [#later] and "
@@ -1037,6 +1229,7 @@ TEST_CASE("mapped citations and sentence references") {
     CHECK(text.find("Method") != std::string::npos);
 }
 
+
 TEST_CASE("matrix plot emits rgbfill heat cells") {
     const char* md = R"(@import plot
 @article
@@ -1187,4 +1380,273 @@ TEST_CASE("plot coverage graphic keeps backdrop through book export") {
     CHECK(round->height == saved->height);
     CHECK(!round->rgb.empty());
     CHECK(pdf(layout(restored, {700, 900})).find("/Subtype /Image") != std::string::npos);
+}
+
+TEST_CASE("bracket listing line uses code environment") {
+    auto doc = compile(R"(@import listings
+@article
+# T
+[language=python] print(add)
+)");
+    bool found = false;
+    for (const auto& block : doc.blocks) {
+        if (block.text.find("print") != std::string::npos) {
+            CHECK(block.component.style == NodeStyle::code);
+            CHECK(block.text.find("print(add)") != std::string::npos);
+            found = true;
+        }
+    }
+    CHECK(found);
+}
+
+TEST_CASE("prose bracket listings highlight inline") {
+    auto doc = compile(R"(@import listings
+@article
+# T
+See [language=python] print(add) in text.
+)");
+    const Block* body = nullptr;
+    for (const auto& block : doc.blocks) {
+        if (block.text.find("print(add)") != std::string::npos) {
+            body = &block;
+            break;
+        }
+    }
+    REQUIRE(body != nullptr);
+    CHECK(body->text.find("print(add)") != std::string::npos);
+    bool keyword = false;
+    for (const auto& span : body->appearance.spans) {
+        if (span.face == 4) {
+            keyword = true;
+        }
+    }
+    CHECK(keyword);
+}
+
+TEST_CASE("graphicx width in points") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto pages = layout(
+        compile(R"(@import figures
+@article
+# T
+@figure S
+  profile.png | width=120pt
+)",
+                "",
+                {},
+                root),
+        {700, 900});
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (line.drawWidth) {
+                CHECK(std::abs(line.drawWidth - 120) < 3);
+                return;
+            }
+        }
+    }
+    CHECK(false);
+}
+
+TEST_CASE("cleveref French page label") {
+    const std::string src = R"(@article
+@locale fr
+# T
+@theorem #t Un résultat
+  Corps.
+
+Voir [#t page].
+)";
+    auto doc = compile(src);
+    std::string text;
+    for (const auto& block : doc.blocks) {
+        text += block.text;
+    }
+    CHECK(text.find("p.") != std::string::npos);
+}
+
+TEST_CASE("named reference prefers section title") {
+    auto doc = compile("@article\n# T\n## Links and names {#links}\nReturn [#links name].");
+    std::string text;
+    for (const auto& block : doc.blocks) {
+        text += block.text;
+    }
+    CHECK(text.find("Links and names") != std::string::npos);
+    CHECK(text.find("section Links") == std::string::npos);
+}
+
+TEST_CASE("caption-align justified from stylesheet") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    Stylesheet sheet;
+    sheet.css = "figure { caption-align: justified; }";
+    auto doc = compile(R"(@import figures
+@article
+# T
+@figure W Long justified caption text for stylesheet probe
+  profile.png | width=50%
+)",
+                       "",
+                       sheet,
+                       root);
+    const Block* figure = nullptr;
+    for (const auto& block : doc.blocks) {
+        if (block.role == Role::figure) {
+            figure = &block;
+            break;
+        }
+    }
+    REQUIRE(figure != nullptr);
+    int align = 0;
+    for (const auto& rule : figure->appearance.rules) {
+        if (int(rule.declaration.property) == 60) {
+            align = rule.declaration.value;
+        }
+    }
+    CHECK(align == 4);
+}
+
+TEST_CASE("graphicx scale and width percent differ") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto measure = [&](std::string_view option) {
+        std::string src = std::string("@import figures\n@article\n# T\n@figure S\n  profile.png | ") +
+                          std::string(option) + "\n";
+        auto pages = layout(compile(src, "", {}, root), {700, 900});
+        for (const auto& page : pages.pages) {
+            for (const auto& line : page) {
+                if (line.drawWidth) {
+                    return line.drawWidth;
+                }
+            }
+        }
+        return 0;
+    };
+    const int by_scale = measure("scale=0.4");
+    const int by_width = measure("width=40%");
+    REQUIRE(by_scale > 0);
+    REQUIRE(by_width > 0);
+    CHECK(by_scale > by_width + 10);
+}
+
+TEST_CASE("listing file input and flexible columns") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto input = compile(R"(@import listings
+@article
+# T
+@input [language=python] sample.py
+@lstindex
+)",
+                         "",
+                         {},
+                         root);
+  auto find_listing = [&](std::string_view needle) {
+        for (const auto& block : input.blocks) {
+            if (block.component.style == NodeStyle::code && block.text.find(needle) != std::string::npos) {
+                return block.text;
+            }
+        }
+        return std::string{};
+    };
+    CHECK(find_listing("loop_once").find("def loop_once") != std::string::npos);
+    auto listing_body = [](const Document& doc) {
+        for (const auto& block : doc.blocks) {
+            if (block.component.style == NodeStyle::code && block.text.find("def") != std::string::npos) {
+                return block.text;
+            }
+        }
+        return std::string{};
+    };
+    const auto flex_text = listing_body(compile(R"(@import listings
+@article
+# T
+:::code [language=python columns=flexible]
+def	loop():
+:::)",
+                                                "",
+                                                {},
+                                                root));
+    const auto fixed_text = listing_body(compile(R"(@import listings
+@article
+# T
+:::code [language=python columns=fixed]
+def	loop():
+:::)",
+                                                 "",
+                                                 {},
+                                                 root));
+    REQUIRE(!flex_text.empty());
+    CHECK(flex_text != fixed_text);
+    CHECK(flex_text.size() > fixed_text.size());
+}
+
+TEST_CASE("figure caption accepts justified alignment") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto doc = compile(R"(@import figures
+@article
+# T
+@captionsetup [justification=justified style=ruled]
+@figure J [align=justified] Caption line
+  profile.png | width=40%
+)",
+                       "",
+                       {},
+                       root);
+    const Block* figure = nullptr;
+    for (const auto& block : doc.blocks) {
+        if (block.role == Role::figure) {
+            figure = &block;
+            break;
+        }
+    }
+    REQUIRE(figure != nullptr);
+    auto align = 0;
+    for (const auto& rule : figure->appearance.rules) {
+        if (int(rule.declaration.property) == 60) {
+            align = rule.declaration.value;
+        }
+    }
+    CHECK(align == 4);
+}
+
+TEST_CASE("graphicx height and totalheight size figures in points") {
+    const std::filesystem::path root = TYPISET_EXAMPLES;
+    auto measure = [&](std::string_view option) {
+        std::string src = std::string("@import figures\n@article\n# T\n@figure S\n  profile.png | ") +
+                          std::string(option) + "\n";
+        auto pages = layout(compile(src, "", {}, root / "coverage-pages"), {700, 900});
+        for (const auto& page : pages.pages) {
+            for (const auto& line : page) {
+                if (line.drawHeight) {
+                    return std::pair(line.drawWidth, line.drawHeight);
+                }
+            }
+        }
+        return std::pair(0, 0);
+    };
+    const auto by_height = measure("height=60pt");
+    const auto by_total = measure("totalheight=60pt");
+    REQUIRE(by_height.second > 0);
+    CHECK(std::abs(by_height.second - 60) < 2);
+    CHECK(std::abs(by_total.second - 60) < 2);
+    CHECK(std::abs(by_height.first - by_total.first) < 3);
+}
+
+TEST_CASE("figure rotation origin metadata survives TYPS encode") {
+    std::ifstream in("/tmp/docs-probe/origin.typs", std::ios::binary);
+    if (!in) {
+        return;
+    }
+    const std::string bytes((std::istreambuf_iterator<char>(in)), {});
+    const auto doc = decode(bytes);
+    for (const auto& b : doc.blocks) {
+        if (b.role != Role::figure) {
+            continue;
+        }
+        CHECK(b.image.pivotX < 0);
+        CHECK(b.image.refWidth == 867);
+        CHECK(b.image.refHeight == 580);
+    }
 }

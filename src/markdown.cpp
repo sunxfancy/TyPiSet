@@ -4,8 +4,11 @@
 #include "hyphen.hpp"
 #include <algorithm>
 #include <charconv>
+#include <cmath>
+#include <cstdlib>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -132,6 +135,93 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
         throw std::runtime_error("invalid caption position");
     }
     meta.captionTop = top;
+    if (auto hash = path.find('#'); hash != std::string::npos) {
+        std::string_view fragment = std::string_view(path).substr(hash + 1);
+        auto take = [&](std::string_view key) {
+            std::string_view rest = fragment;
+            while (!rest.empty()) {
+                auto sep = rest.find(';');
+                auto item = rest.substr(0, sep);
+                rest = sep == rest.npos ? std::string_view{} : rest.substr(sep + 1);
+                if (item.starts_with(key) && item.size() > key.size() && item[key.size()] == '=') {
+                    return item.substr(key.size() + 1);
+                }
+            }
+            return std::string_view{};
+        };
+        auto points = [](std::string_view value) {
+            if (value.ends_with('%')) {
+                return 0;
+            }
+            double n = 0;
+            auto text = std::string(value);
+            if (text.ends_with("pt") || text.ends_with("bp")) {
+                text.resize(text.size() - 2);
+            } else if (text.ends_with("mm")) {
+                n = std::strtod(text.c_str(), nullptr) * 72.0 / 25.4;
+                return std::max(1, int(std::lround(n)));
+            } else if (text.ends_with("cm")) {
+                n = std::strtod(text.c_str(), nullptr) * 72.0 / 2.54;
+                return std::max(1, int(std::lround(n)));
+            } else if (text.ends_with("in")) {
+                n = std::strtod(text.c_str(), nullptr) * 72.0;
+                return std::max(1, int(std::lround(n)));
+            }
+            n = std::strtod(text.c_str(), nullptr);
+            return n > 0 ? std::max(1, int(std::lround(n))) : 0;
+        };
+        if (auto height = take("height"); !height.empty()) {
+            if (height.ends_with('%')) {
+                engine::set_extra(b.appearance, engine::figureHeightPercent,
+                                  std::max(1, std::atoi(std::string(height).c_str())));
+            } else if (int pt = points(height)) {
+                engine::set_extra(b.appearance, engine::figureHeight, pt);
+            }
+        }
+        if (auto total = take("totalheight"); !total.empty()) {
+            if (int pt = points(total)) {
+                engine::set_extra(b.appearance, engine::figureTotalHeight, pt);
+            }
+        }
+        if (auto scale = take("scale"); !scale.empty()) {
+            const int pct = std::max(1, int(std::lround(std::strtod(std::string(scale).c_str(), nullptr) * 100)));
+            engine::set_extra(b.appearance, engine::figureScale, std::min(400, pct));
+        }
+        if (auto widthpt = take("widthpt"); !widthpt.empty()) {
+            if (widthpt.ends_with('%')) {
+                meta.widthPercent = std::max(1, std::atoi(std::string(widthpt).c_str()));
+            } else if (int pt = points(widthpt)) {
+                engine::set_extra(b.appearance, engine::figureWidth, pt);
+            }
+        }
+        if (auto align = take("capalign"); !align.empty()) {
+            const int value = align == "left" ? 1 : align == "center" ? 2 : align == "right" ? 3 : 4;
+            engine::set_extra(b.appearance, engine::captionAlign, value);
+        }
+        if (auto style = take("capstyle"); !style.empty()) {
+            const int value = style == "ruled"   ? 1
+                              : style == "hang"  ? 2
+                              : style == "plain" ? 3
+                                                 : 0;
+            if (value) {
+                engine::set_extra(b.appearance, engine::captionStyle, value);
+            }
+        }
+        if (auto font = take("capfont"); !font.empty()) {
+            const int value = font == "small" || font == "footnotesize" ? 1
+                              : font == "bf" || font == "bold"          ? 2
+                              : font == "it" || font == "italic"        ? 3
+                                                                        : 0;
+            if (value) {
+                engine::set_extra(b.appearance, engine::captionFont, value);
+            }
+        }
+        // graphicx origin= is a rotation pivot only; horizontal placement uses capalign=.
+        (void)take("origin");
+        if (auto margin = take("capmargin"); !margin.empty()) {
+            engine::set_extra(b.appearance, engine::captionMargin, std::max(0, std::atoi(std::string(margin).c_str())));
+        }
+    }
     b.image = read_figure(root, path, remaining);
     auto& src = b.image;
     if (!x && !y && !w && !h) {
@@ -561,10 +651,22 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 }
                 doc.profiles.push_back(parse_page(line));
                 break;
-            case Kind::component:
-                doc.blocks.push_back(parse_component(line, look, root, remaining, figure));
+            case Kind::component: {
+                auto component_look = look;
+                for (auto cur = node.parent; cur;) {
+                    const auto& anc = ir.nodes.at(cur);
+                    const int cap_align =
+                        engine::extra(anc.css, engine::captionAlign, 0);
+                    if (cap_align) {
+                        engine::set_extra(component_look, engine::captionAlign, cap_align);
+                        break;
+                    }
+                    cur = anc.parent;
+                }
+                doc.blocks.push_back(parse_component(line, component_look, root, remaining, figure));
                 apply_environment_breaks(doc.blocks.back(), ir, ir.flow[lines.number - 1].node);
                 break;
+            }
             case Kind::image: {
                 const auto split = token.offset;
                 Block image{0,
@@ -573,6 +675,16 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                                 line.substr(2, split - 2),
                             Role::figure};
                 image.appearance = look;
+                if (node.parent) {
+                    const auto& parent = ir.nodes.at(node.parent);
+                    if (parent.tag == "figure") {
+                        const int cap_align =
+                            engine::extra(parent.css, engine::captionAlign, 0);
+                        if (cap_align) {
+                            engine::set_extra(image.appearance, engine::captionAlign, cap_align);
+                        }
+                    }
+                }
                 for (const auto& [name, value] : node.attributes) {
                     if (name == "id") {
                         image.component.anchor = value;

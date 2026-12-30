@@ -9,6 +9,7 @@ DocumentIR transform(const std::string& input,
                      const std::string& script,
                      const std::vector<PackageSource>& packages,
                      const std::filesystem::path& root = {});
+void set_manuscript_root(const std::filesystem::path& root);
 Document parse_markdown(const DocumentIR& source, const std::filesystem::path& root);
 void embed_fonts(Document& doc,
                  FontPaths paths,

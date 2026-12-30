@@ -226,7 +226,13 @@ void validate_ir(const DocumentIR& ir) {
 }
 
 bool is_book(std::string_view prefix) {
-    return prefix.starts_with(book::magic);
+    if (prefix.size() < 12 || !prefix.starts_with(book::magic)) {
+        return false;
+    }
+  // TYPS document version 15 uses the same first eight bytes as the book header.
+  // Books store their compressed-chunk count at offset 8; article documents store 0 or 1.
+    const unsigned entries = book::get(prefix, 8);
+    return entries >= 3 && entries <= book::max_entries;
 }
 
 std::string encode_reflow(const Document&, size_t);

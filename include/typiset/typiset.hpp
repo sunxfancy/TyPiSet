@@ -84,6 +84,10 @@ MathResult render_math(const std::string& source, bool display = false);
 struct Raster {
     int width = 0, height = 0;
     std::string rgb;
+    int pivotX = 0;
+    int pivotY = 0;
+    int refWidth = 0;
+    int refHeight = 0;
 };
 enum class NodeStyle { text, heading, emphasis, step, equation, drawing, code, aligned };
 
@@ -297,6 +301,9 @@ struct Line {
     std::vector<Run> runs;
     Raster image;
     int drawWidth = 0, drawHeight = 0;
+    int imageDrawWidth = 0, imageDrawHeight = 0;
+    int imageShiftX = 0;
+    int imageShiftY = 0;
     std::string anchor;
     std::vector<LinkArea> links;
     int color = -1;
@@ -366,6 +373,7 @@ struct DocumentIR {
     std::vector<Profile> profiles;
 };
 
+void set_manuscript_root(const std::filesystem::path& root);
 DocumentIR compile_ir(std::string markdown,
                       const std::string& script = {},
                       const Stylesheet& styles = {},

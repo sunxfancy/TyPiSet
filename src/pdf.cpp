@@ -442,9 +442,15 @@ std::string pdf(const Layout& incoming) {
                 continue;
             }
             if (line.drawWidth) {
-                stream += "q " + to_string(line.drawWidth) + " 0 0 " + to_string(line.drawHeight) +
-                          " " + to_string(line.x) + " " +
-                          to_string(page_h - line.y - line.drawHeight) + " cm /Im" +
+                const int img_w = line.imageDrawWidth ? line.imageDrawWidth : line.drawWidth;
+                const int img_h = line.imageDrawHeight ? line.imageDrawHeight : line.drawHeight;
+                const double frame_y = page_h - line.y - line.drawHeight;
+                stream += "q ";
+                stream += to_string(line.x) + " " + to_string(frame_y) + " " +
+                          to_string(line.drawWidth) + " " + to_string(line.drawHeight) + " re W n ";
+                stream += to_string(img_w) + " 0 0 " + to_string(img_h) + " " +
+                          to_string(line.x + line.imageShiftX) + " " +
+                          to_string(frame_y + line.imageShiftY) + " cm /Im" +
                           to_string(image_index++) + " Do Q\n";
                 continue;
             }

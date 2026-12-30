@@ -426,7 +426,12 @@ const properties = [
   {key:'showCrop', inherit:true},
   {key:'noMarginPar', inherit:true},
   {key:'wordSpacing', inherit:true},
-  {key:'microtype', inherit:true}
+  {key:'microtype', inherit:true},
+  {key:'figureWidth', inherit:false},
+  {key:'figureHeightPercent', inherit:false},
+  {key:'captionStyle', inherit:true},
+  {key:'figureOriginAlign', inherit:false},
+  {key:'captionFont', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -610,7 +615,7 @@ function declaration(k,v) {
     if (value >= 0 && value <= 256) return {key:'captionMargin',value};
   }
   if (k === 'typiset-caption-align' || k === 'caption-align') {
-    const value = ['auto','left','center','right','justify'].indexOf(v);
+    const value = ['auto','left','center','right','justify'].indexOf(v === 'justified' ? 'justify' : v);
     if (value >= 0) return {key:'captionAlign',value};
   }
   if (k === 'typiset-fontset' || k === 'font-family') {

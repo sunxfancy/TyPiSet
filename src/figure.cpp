@@ -27,6 +27,11 @@ struct FigureOpts {
     std::string origin = "c";
     int crop_x = 0, crop_y = 0, crop_w = 0, crop_h = 0;
     bool has_crop = false;
+    bool clip = true;
+    double trim_l = 0, trim_b = 0, trim_r = 0, trim_t = 0;
+    bool has_trim = false;
+    double vp_x0 = 0, vp_y0 = 0, vp_x1 = 0, vp_y1 = 0;
+    bool has_viewport = false;
 };
 
 std::string slurp(const std::filesystem::path& path) {
@@ -187,6 +192,46 @@ FigureOpts parse_fragment(std::string_view fragment) {
                 throw std::runtime_error("invalid rotation origin");
             }
             opt.origin = std::string(value);
+        } else if (key == "height" || key == "totalheight" || key == "scale" || key == "widthpt" ||
+                   key == "keepaspectratio" || key == "capalign" || key == "capstyle" ||
+                   key == "capmargin" || key == "capfont" || key == "caplabelfont") {
+            // Layout keys travel with the figure path and are applied after decode.
+        } else if (key == "clip") {
+            if (value != "0" && value != "1") {
+                throw std::runtime_error("expected clip=0 or clip=1");
+            }
+            opt.clip = value == "1";
+        } else if (key == "trim" || key == "viewport") {
+            double parts[4] = {};
+            std::string storage(value);
+            size_t start = 0;
+            for (int n = 0; n < 4; n++) {
+                auto comma = storage.find(',', start);
+                if ((n < 3) != (comma != std::string::npos)) {
+                    throw std::runtime_error("expected four trim or viewport values");
+                }
+                auto token = storage.substr(start, comma == std::string::npos ? std::string::npos
+                                                                              : comma - start);
+                char* end = nullptr;
+                parts[n] = std::strtod(token.c_str(), &end);
+                if (!end || end == token.c_str() || !std::isfinite(parts[n])) {
+                    throw std::runtime_error("expected four trim or viewport values");
+                }
+                start = comma == std::string::npos ? storage.size() : comma + 1;
+            }
+            if (key == "trim") {
+                opt.has_trim = true;
+                opt.trim_l = parts[0];
+                opt.trim_b = parts[1];
+                opt.trim_r = parts[2];
+                opt.trim_t = parts[3];
+            } else {
+                opt.has_viewport = true;
+                opt.vp_x0 = parts[0];
+                opt.vp_y0 = parts[1];
+                opt.vp_x1 = parts[2];
+                opt.vp_y1 = parts[3];
+            }
         } else if (key == "crop") {
             int parts[4] = {};
             std::string storage(value);
@@ -273,15 +318,51 @@ Raster rotate_raster(const Raster& src, int angle, const std::string& origin, si
         miny = std::min(miny, ys[i]);
         maxy = std::max(maxy, ys[i]);
     }
-    const int w = std::max(1, int(std::ceil(maxx - minx)));
-    const int h = std::max(1, int(std::ceil(maxy - miny)));
+    // Keep the unrotated frame in the canvas so a non-centre origin changes
+    // the exported figure size instead of collapsing to the same tight box.
+    const double left = std::min(0.0, minx);
+    const double top = std::min(0.0, miny);
+    const double right = std::max(double(src.width), maxx);
+    const double bottom = std::max(double(src.height), maxy);
+    const int w = std::max(1, int(std::ceil(right - left)));
+    const int h = std::max(1, int(std::ceil(bottom - top)));
+    const double oxc = src.width / 2.0;
+    const double oyc = src.height / 2.0;
+    auto map_center = [&](double x, double y, double& xr, double& yr) {
+        const double dx = x - oxc, dy = y - oyc;
+        xr = oxc + c * dx + s * dy;
+        yr = oyc - s * dx + c * dy;
+    };
+    double xs_c[4], ys_c[4];
+    map_center(0, 0, xs_c[0], ys_c[0]);
+    map_center(src.width, 0, xs_c[1], ys_c[1]);
+    map_center(0, src.height, xs_c[2], ys_c[2]);
+    map_center(src.width, src.height, xs_c[3], ys_c[3]);
+    double minx_c = xs_c[0], miny_c = ys_c[0];
+    for (int i = 1; i < 4; i++) {
+        minx_c = std::min(minx_c, xs_c[i]);
+        miny_c = std::min(miny_c, ys_c[i]);
+    }
+    const double left_c = std::min(0.0, minx_c);
+    const double top_c = std::min(0.0, miny_c);
+    double maxx_c = xs_c[0], maxy_c = ys_c[0];
+    for (int i = 1; i < 4; i++) {
+        maxx_c = std::max(maxx_c, xs_c[i]);
+        maxy_c = std::max(maxy_c, ys_c[i]);
+    }
+    const double right_c = std::max(double(src.width), maxx_c);
+    const double bottom_c = std::max(double(src.height), maxy_c);
     budget_check(w, h, remaining + src.rgb.size());
     Raster out{w, h, std::string(3ULL * w * h, char(255))};
+    out.pivotX = int(std::lround(left - left_c));
+    out.pivotY = int(std::lround(top - top_c));
+    out.refWidth = std::max(1, int(std::ceil(right_c - left_c)));
+    out.refHeight = std::max(1, int(std::ceil(bottom_c - top_c)));
     remaining += src.rgb.size();
     remaining -= out.rgb.size();
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
-            const double xr = x + minx, yr = y + miny;
+            const double xr = x + left, yr = y + top;
             const double dx = xr - ox, dy = yr - oy;
             const double sx = ox + c * dx - s * dy;
             const double sy = oy + s * dx + c * dy;
@@ -590,11 +671,20 @@ Raster read_figure(const std::filesystem::path& root, const std::string& name, s
     if (opt.has_crop) {
         out = crop_raster(out, opt.crop_x, opt.crop_y, opt.crop_w, opt.crop_h, remaining);
     }
-    if (opt.angle % 90 != 0) {
-        out = rotate_raster(out, opt.angle, opt.origin, remaining);
-    } else if (opt.angle % 360 != 0 && opt.origin != "c") {
-        // Right-angle rotation with a non-centre origin still happens here so
-        // markdown.cpp can keep its existing centre-only path for rotate=.
+    if (opt.has_viewport && opt.clip) {
+        const int x = std::max(0, int(std::lround(opt.vp_x0)));
+        const int y = std::max(0, out.height - int(std::lround(opt.vp_y1)));
+        const int w = std::max(1, int(std::lround(opt.vp_x1 - opt.vp_x0)));
+        const int h = std::max(1, int(std::lround(opt.vp_y1 - opt.vp_y0)));
+        out = crop_raster(out, x, y, std::min(w, out.width - x), std::min(h, out.height - y), remaining);
+    } else if (opt.has_trim && opt.clip) {
+        const int x = std::max(0, int(std::lround(opt.trim_l)));
+        const int y = std::max(0, int(std::lround(opt.trim_t)));
+        const int w = out.width - x - std::max(0, int(std::lround(opt.trim_r)));
+        const int h = out.height - y - std::max(0, int(std::lround(opt.trim_b)));
+        out = crop_raster(out, x, y, w, h, remaining);
+    }
+    if (opt.angle % 360 != 0) {
         out = rotate_raster(out, opt.angle, opt.origin, remaining);
     }
     return out;

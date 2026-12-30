@@ -68,7 +68,7 @@ export function expandInline(source, {citationStyle, bibliography, locale, rende
     const narrative = sigil === '+@' || sigil === '##@';
     const local = sigil === '@^';
     const bare = sigil === '!@' || part === 'alt';
-    const capital = sigil === '##@' || part === 'cap';
+    const capital = sigil === '##@' || sigil === '!@' || part === 'cap';
     const full = !!star || part === 'full';
     const mode = part === 'author' || part === 'year' ? part : '';
     const fancy = !!(prenote || post || star || part || local || bare || capital || narrative);

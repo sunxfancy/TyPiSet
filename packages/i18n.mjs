@@ -9,7 +9,8 @@ const en = {
   Input: 'Input: ', Output: 'Output: ', Equation: 'Equation ',
   Mean: 'Mean', SampleSD: 'Sample SD', Median: 'Median', Range: 'Range', to: ' to ',
   and: ' and ', etAl: ' et al.', listAnd: ', and ', page: 'page ', pages: 'pages ',
-  cited: 'cited on ',References:'References'
+  cited: 'cited on ', References: 'References',
+  sectionName: 'section', subsectionName: 'subsection'
 };
 
 const zh = {
@@ -51,8 +52,9 @@ const fr = {
   Timing: 'Chronogramme', Sequence: 'Séquence', Circuit: 'Circuit', Sample: 'Échantillon',
   Input: 'Entrée : ', Output: 'Sortie : ', Equation: 'Équation ',
   Mean: 'Moyenne', SampleSD: 'Écart-type', Median: 'Médiane', Range: 'Étendue', to: ' à ',
-  and: ' et ', etAl: ' et al.', listAnd: ' et ', page: 'page ', pages: 'pages ',
-  cited: 'cité p. ', References: 'Références'
+  and: ' et ', etAl: ' et al.', listAnd: ' et ', page: 'p. ', pages: 'pp. ',
+  cited: 'cité p. ', References: 'Références',
+  sectionName: 'section', subsectionName: 'sous-section'
 };
 
 const es = {
@@ -443,6 +445,21 @@ export function pageWord(locale, plural = false) {
   if (lang === 'zh-CN') return '页';
   if (lang === 'zh-TW') return '頁';
   return t(locale, plural ? 'pages' : 'page');
+}
+
+const catalogAbbr = {
+  fr: {
+    Theorem: 'théor.', Lemma: 'lem.', Corollary: 'corol.', Proposition: 'prop.',
+    Assumption: 'hyp.', Definition: 'déf.', Example: 'ex.', Remark: 'rem.',
+    Proof: 'préuv.', Algorithm: 'alg.', Table: 'tabl.', Figure: 'fig.',
+    Listing: 'list.', Equation: 'éq.'
+  }
+};
+
+export function abbreviateLabel(locale, key) {
+  const lang = resolveLocale(locale);
+  const table = catalogAbbr[lang];
+  return table?.[key] ?? null;
 }
 
 export function abbreviateName(name) {

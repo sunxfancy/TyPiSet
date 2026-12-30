@@ -253,7 +253,12 @@ enum Extra : int {
     showCrop = 65,
     noMarginPar = 66,
     wordSpacing = 67,
-    microtype = 68
+    microtype = 68,
+    figureWidth = 69,
+    figureHeightPercent = 70,
+    captionStyle = 71,
+    figureOriginAlign = 72,
+    captionFont = 73
 };
 
 inline int extra(const Appearance& style, int property, int fallback) {

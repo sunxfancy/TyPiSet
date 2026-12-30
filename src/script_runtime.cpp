@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <quickjs.h>
 #include <set>
@@ -26,6 +28,12 @@ struct ModuleHost {
     std::filesystem::path root;
 };
 
+static thread_local std::filesystem::path manuscript_root;
+
+void set_manuscript_root(const std::filesystem::path& root) {
+    manuscript_root = root;
+}
+
 static JSValue js_typiset_read(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
     if (argc < 1) {
         return JS_EXCEPTION;
@@ -37,8 +45,8 @@ static JSValue js_typiset_read(JSContext* ctx, JSValueConst, int argc, JSValueCo
     const auto* host = static_cast<const ModuleHost*>(JS_GetContextOpaque(ctx));
     std::string text;
     try {
-        text = host && !host->root.empty() ? read_manuscript_file(host->root, path)
-                                           : std::string{};
+        const auto& root = host && !host->root.empty() ? host->root : manuscript_root;
+        text = !root.empty() ? read_manuscript_file(root, path) : std::string{};
         if (text.empty()) {
             throw std::runtime_error("manuscript file unavailable");
         }
@@ -48,6 +56,7 @@ static JSValue js_typiset_read(JSContext* ctx, JSValueConst, int argc, JSValueCo
     }
     JS_FreeCString(ctx, path);
     return JS_NewString(ctx, text.c_str());
+}
 }
 
 static const char* embedded_source(std::string_view name) {
@@ -452,7 +461,7 @@ DocumentIR transform(const std::string& input,
     }
     auto global = JS_GetGlobalObject(c);
     JS_SetPropertyStr(c, global, "markdown", JS_NewStringLen(c, input.data(), input.size()));
-    if (!root.empty()) {
+    if (!root.empty() || !manuscript_root.empty()) {
         JS_SetPropertyStr(c, global, "typisetRead", JS_NewCFunction(c, js_typiset_read, "typisetRead", 1));
     }
     JS_FreeValue(c, global);

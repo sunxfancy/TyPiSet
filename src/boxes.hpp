@@ -275,6 +275,10 @@ class VBox {
             table.pop_back();
             have_foot = true;
         }
+        if (table.size() >= 3 && table.back().continuationGap == -3) {
+            table.back().continuationGap = 0;
+            table[table.size() - 2].keepNextInGroup = true;
+        }
         int first_height = header.height;
         int extra = 0;
         std::vector<Line> label;
@@ -442,8 +446,9 @@ class VBox {
         if (start < rows.size() && rows[start].repeat) {
             capacity -= headers[rows[start].repeat - 1].height;
         }
-        if (start < rows.size() && rows[start].foot) {
-            capacity -= feet[rows[start].foot - 1].height;
+        size_t foot_reserve = start < rows.size() ? rows[start].foot : 0;
+        if (foot_reserve) {
+            capacity -= feet[foot_reserve - 1].height;
         }
         if (start < rows.size()) {
             capacity -= rows[start].continuationGap;
@@ -456,6 +461,10 @@ class VBox {
             auto& r = rows[end];
             if (end != start && r.breakBefore) {
                 return end;
+            }
+            if (!foot_reserve && r.foot) {
+                foot_reserve = r.foot;
+                capacity -= feet[foot_reserve - 1].height;
             }
             capacity -= r.extent(!prose && r.in_flow()) + r.noteHeight;
             prose |= r.in_flow();
@@ -516,9 +525,15 @@ class VBox {
             r.place(page, x, y - r.height);
             prose = true;
         }
-        if (foot_slot && end < rows.size() && rows[end].foot == foot_slot) {
+        if (foot_slot) {
             const auto& foot = feet[foot_slot - 1];
-            foot.place(page, x, bottom - height - foot.height);
+            const bool continues = end < rows.size() && rows[end].foot == foot_slot;
+            const bool ends = first < end && rows[end - 1].foot == foot_slot;
+            if (continues || ends) {
+                // Keep the foot under the last body row on continuation and final pages.
+                foot.place(page, x, y);
+                y += foot.height;
+            }
         }
         if (floats) {
             int cursor = bottom - height - floats;

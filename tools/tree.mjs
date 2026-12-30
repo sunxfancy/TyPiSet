@@ -5,6 +5,7 @@ import {readImage, readTag, scanInline, pinyinKey} from 'typiset:native';
 import {readRef} from '../packages/bibliography.mjs';
 import {expandInline as expandCitations} from '../packages/citations.mjs';
 import {expandInline as expandRefs} from '../packages/refs.mjs';
+import {expandInline as expandListings, bracketListingLine} from '../packages/listings.mjs';
 import {resolveLocale} from '../packages/i18n.mjs';
 
 function safeHttps(href) {
@@ -37,7 +38,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     check(!labels.has(id),'line '+part.at+': duplicate equation label: '+id);
     labels.set(id,(chinese?'\u516c\u5f0f ':'Equation ')+part.equationNumber);
   }
-  const rows=[], ids=new Set(labels.keys()), literalTitles=new Set();
+  const rows=[], ids=new Set(labels.keys()), literalTitles=new Set(), kinds=new Map();
   function add(parent,tag,attributes={},text='',inline=false){
     const n={tag,attrs:attributes,parent,text,inline,counts:new Map(),children:[],index:1,ordinal:1};
     if(parent){
@@ -66,6 +67,9 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     check(!ids.has(a.id),'Duplicate anchor '+a.id);
     ids.add(a.id);labels.set(a.id,a.label||text||a.id);
     if(text)titles.set(a.id,text);
+    const kindMatch = /^(Theorem|Lemma|Corollary|Proposition|Claim|Definition|Example|Figure|Table|Listing|Algorithm)\b/.exec(
+      a.label || text || '');
+    if (kindMatch) kinds.set(a.id, kindMatch[1]);
     a.ref=a.id;
   }
   for(const part of parts){
@@ -80,7 +84,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       if(part.group!==group){
         if(part.group.anchor)destinations.add(part.group.anchor);
         group=part.group;
-        env=add(parent,part.tag,group.anchor?{id:group.anchor,ref:group.anchor}:{});
+        const envTag=part.kind==='code'?'code':part.tag;
+        env=add(parent,envTag,group.anchor?{id:group.anchor,ref:group.anchor}:{});
         env.packageGroup=true;
       }
       if(part.sub)destinations.add(part.sub);
@@ -220,7 +225,11 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       let title=h[2], a={};
       title=title.replace(/\s+\{#([\w:.-]+)\}$/,(_,id)=>{a.id=id;return '';});
       identify(a,title);
-      if(a.id){literalTitles.add(a.id);titles.set(a.id,title);}
+      if(a.id){
+        literalTitles.add(a.id);
+        titles.set(a.id,title);
+        if(level>=2)kinds.set(a.id,level===2?'sectionName':'subsectionName');
+      }
       while(parent.level>=level)parent=parent.parent;
       if(level>=2){
         parent=add(parent,level===2?'section':'subsection',a);
@@ -236,6 +245,18 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       if(id)destinations.add(id);
       n=add(parent,'equation',id?{id,ref:id}:{},text);
     }else{
+      const bracket = bracketListingLine(text);
+      if (bracket) {
+        para = null;
+        const n = add(parent, 'code', {}, bracket);
+        rows.push({
+          n,
+          at,
+          prefix: '\x1ecode\tlistings.bracket\t\t0\t',
+          packageNode: true,
+        });
+        continue;
+      }
       if(para){
         const cjk=/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/;
         const join=cjk.test(para.text.at(-1))&&cjk.test(text[0])?'':' ';
@@ -326,7 +347,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
             return hyperlink(href, {href});
           }).replace(/\\href\{(https:\/\/[^{}]+|#)\}\{([^{}]+)\}/g, (_, href, label) =>
             hyperlink(label, {href: href === '#' ? href : href}));
-          span = expandRefs(span, {labels, render, locale, literalTitles, titles, names});
+          span = expandListings(span);
+          span = expandRefs(span, {labels, render, locale, literalTitles, titles, names, kinds});
           return expandCitations(span, {
             citationStyle, bibliography, locale, render, options: citeOptions, aliases, seen,
             check(ok, msg) { if (!ok) throw Error('line '+at+': '+msg); }
