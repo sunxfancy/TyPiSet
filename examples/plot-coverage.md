@@ -434,7 +434,6 @@
   ylabel: count
   legend: comb
   axis: box
-  ticks: 0, 1, 2, 3
   t0: 1
   t1: 2
   t2: 1.4

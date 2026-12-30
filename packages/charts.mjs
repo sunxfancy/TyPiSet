@@ -319,22 +319,17 @@ function extent(values) {
 }
 
 function drawAxes(draw, labels, values, meta, heightBase) {
-  const tickNums = meta.ticks ? meta.ticks.map(v => Number(v)).filter(Number.isFinite) : [];
-  const scaleValues = tickNums.length ? values.concat(tickNums) : values;
-  const {step, low, high} = extent(scaleValues);
+  const {step, low, high} = extent(values);
   const y = v => Math.round(134 - 106 * (v / step - low) / (high - low));
   const fmt = v => String(Number(v.toPrecision(4)));
   const ticks = meta.ticks ? meta.ticks.map(v => Number.isFinite(Number(v)) ? Number(v) : v)
     : Array.from({length: high - low + 1}, (_, i) => step * (low + i));
-  let lastLabelY = -Infinity;
   for (const v of ticks) {
     if (!Number.isFinite(v)) {
       push(draw, ['text', 21, y(0), 38, String(v)]);
       continue;
     }
-    let yy = Math.max(24, Math.min(134, y(v)));
-    if (yy - lastLabelY < 12) yy = Math.min(134, lastLabelY + 12);
-    lastLabelY = yy;
+    const yy = Math.max(24, Math.min(134, y(v)));
     push(draw, ['grid', 44, yy, 396, yy]);
     push(draw, ['text', 21, yy, 38, fmt(v)]);
   }
