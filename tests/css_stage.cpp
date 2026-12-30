@@ -457,3 +457,32 @@ TEST_CASE("css: lettered items can resume indentation after a display") {
     }
     CHECK(checked == 2);
 }
+
+TEST_CASE("css: alignment numbering styles the entire display and stops at prose") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "aligned { margin-top:2pt; } aligned.numbered-display { margin-top:11pt; }";
+    const auto doc = decode(encode(compile(R"(@article
+# Paper
+@proof
+  First display.
+
+  @align
+    x &= y \nonumber
+    &= z
+    &= w \nonumber
+
+  Second display.
+
+  @align
+    a &= b \nonumber
+    &= c \nonumber
+)", "", sheet)));
+    std::vector<int> margins;
+    for (const auto& block : doc.blocks) {
+        if (!block.formulas.empty())
+            margins.push_back(block.appearance.marginTop);
+    }
+    const std::vector<int> expected{11, 11, 11, 2, 2};
+    CHECK(margins == expected);
+}

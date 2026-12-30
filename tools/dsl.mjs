@@ -413,7 +413,7 @@ export function expandDocument(markdown,css) {
       // Only a group of left-aligned rows may begin without a left operand.
       const alignedRows=nodes.filter(item=>item?.type==='aligned');
       const leftAligned=alignedRows.length>1 && alignedRows.every(row=>row.left==='');
-      let firstAligned=true;
+      let firstAligned=true, numberedDisplay=false;
       for(const [index,item] of nodes.entries()){
         const textOk=item.type==='code'?plainCode(item.text):plain(item.text);
         check(item && textOk && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image','aligned'].includes(item.type) &&
@@ -430,6 +430,13 @@ export function expandDocument(markdown,css) {
         }
         if(item.type==='aligned'){
           check((plain(item.left)||((!firstAligned||leftAligned)&&item.left===''))&&Number.isInteger(item.number)&&item.number>=0&&(!item.id||item.number>0)&&item.number<=100000,'Invalid equation');
+          // A tag on any row belongs to the entire contiguous display.
+          if(nodes[index-1]?.type!=='aligned'){
+            numberedDisplay=false;
+            for(let j=index;nodes[j]?.type==='aligned';++j){
+              if(nodes[j].number>0){numberedDisplay=true;break;}
+            }
+          }
           fields[3]=firstAligned?1:0;
           firstAligned=false;
           equationNumber=Math.max(equationNumber,item.number);
@@ -465,7 +472,7 @@ export function expandDocument(markdown,css) {
         check(parts.length<200000,'too many expanded lines');
         const sourceLine = item.type === 'code' && Number.isInteger(item.bodyLine) &&
           item.bodyLine > 0 && item.bodyLine <= body.length ? at + item.bodyLine : at;
-        parts.push({at:sourceLine,text,sub:item.panel?.id||item.id,columns:item.panel?.columns,group:input,styleClass:styleClass?.[1],opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
+        parts.push({at:sourceLine,text,numberedDisplay:item.type==='aligned' && numberedDisplay,sub:item.panel?.id||item.id,columns:item.panel?.columns,group:input,styleClass:styleClass?.[1],opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
       }
     }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
   }
