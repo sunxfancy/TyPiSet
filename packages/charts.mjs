@@ -84,7 +84,7 @@ function scatter(points, comparison, n, scale) {
 }
 
 function looksExtended(body) {
-  return /^(xlabel|ylabel|legend|ticks|fit|error|annotate|mark|style|colour|color|smooth|const|comb|cycle|clip|axis|y2|break)\b/m.test(body) ||
+  return /^(xlabel|ylabel|legend|ticks|fit|error|annotate|mark|style|colour|color|smooth|const|comb|cycle|clip|axis|y2|break|file|expression)\b/m.test(body) ||
     /±|\+\/-/.test(body) || /from\s+#[\w:.-]+\s*:.+->.+,.*,/.test(body);
 }
 
@@ -219,13 +219,23 @@ function parseBody(kind, input) {
         throw Error('Expected mark circle, square, diamond or none');
       continue;
     }
-    if ((m = /^style\s*:\s*(solid|dashed|dotted)$/.exec(line))) {
-      meta.style = m[1];
+    if ((m = /^style\s*:\s*(\w+)$/.exec(line))) {
+      const named = {
+        scientific: {mark: 'circle', style: 'solid', axis: 'box'},
+        marks: {mark: 'square', style: 'solid', axis: 'box'},
+        dense: {mark: 'none', style: 'solid', axis: 'box'},
+        report: {mark: 'diamond', style: 'dashed', cycle: true}
+      };
+      if (named[m[1]]) Object.assign(meta, named[m[1]]);
+      else if (['solid', 'dashed', 'dotted'].includes(m[1])) meta.style = m[1];
+      else throw Error('Expected style solid, dashed, dotted, scientific, marks, dense or report');
       continue;
     }
-    if ((m = /^(?:treatment|colour|color)\s*:\s*(solid|outline|hatch|dot)$/.exec(line))) {
-      // Line treatment only. Drawing ink stays fixed.
-      meta.treatment = m[1];
+    if ((m = /^(?:treatment|colour|color)\s*:\s*(\w+)$/.exec(line))) {
+      if (['solid', 'outline', 'hatch', 'dot'].includes(m[1])) meta.treatment = m[1];
+      else if (['teal', 'blue', 'navy', 'gray', 'grey', 'black', 'cyan', 'green', 'gold', 'orange', 'red', 'crimson'].includes(m[1]))
+        meta.colour = m[1];
+      else throw Error('Expected a chart colour or treatment');
       continue;
     }
     if (/^cycle\s*(?::\s*on)?$/.test(line)) {
@@ -275,7 +285,7 @@ function drawAxes(draw, labels, values, meta, heightBase) {
   push(draw, ['line', 44, y(0), 396, y(0)]);
   if (meta.axis === 'box') push(draw, ['line', 44, 24, 44, 134], ['line', 396, 24, 396, 134], ['line', 44, 24, 396, 24]);
   else push(draw, ['line', 44, 24, 44, 134]);
-  if (meta.ylabel) push(draw, ['text', 22, 16, 70, meta.ylabel]);
+  if (meta.ylabel) push(draw, ['text', 18, 14, 70, meta.ylabel]);
   if (meta.xlabel) push(draw, ['text', 220, heightBase - 8, 140, meta.xlabel]);
   return y;
 }
@@ -330,6 +340,9 @@ function extendedChart(kind, input, n) {
     counts.forEach((c, i) => {
       const x0 = 50 + 330 * i / bins, x1 = 50 + 330 * (i + 1) / bins;
       push(draw, ['fill', Math.round(x0) + 1, y(c), Math.round(x1) - 1, y(0)]);
+      const aBin = lo + (hi - lo) * i / bins, bBin = lo + (hi - lo) * (i + 1) / bins;
+      const fmt = v => String(Number(v.toPrecision(3)));
+      push(draw, ['text', Math.round((x0 + x1) / 2), 158, Math.max(28, Math.round(x1 - x0) - 2), fmt(aBin) + '-' + fmt(bBin)]);
     });
   } else if (kind === 'boxplot') {
     const y = drawAxes(draw, labels, all, meta, height);
@@ -374,6 +387,11 @@ function extendedChart(kind, input, n) {
     const X = x => Math.round(64 + 304 * (x - xmin) / ((xmax - xmin) || 1));
     const Y = y => Math.round(158 - 142 * (y - ymin) / ((ymax - ymin) || 1));
     push(draw, ['line', 64, 16, 64, 158], ['line', 64, 158, 368, 158]);
+    const fmt = v => String(Number(v.toPrecision(4)));
+    [xmin, (xmin + xmax) / 2, xmax].forEach(v => push(draw, ['text', X(v), 174, 40, fmt(v)]));
+    [ymin, (ymin + ymax) / 2, ymax].forEach(v => push(draw, ['text', 28, Y(v), 40, fmt(v)]));
+    if (meta.xlabel) push(draw, ['text', 216, height - 8, 80, meta.xlabel]);
+    if (meta.ylabel) push(draw, ['text', 18, 14, 70, meta.ylabel]);
     ys.forEach((v, i) => markAt(draw, X(xs[i]), Y(v), meta.mark));
     if (meta.fit) {
       const npts = xs.length;
@@ -487,7 +505,7 @@ function extendedChart(kind, input, n) {
     }
   }
   meta.notes.forEach((note, i) => push(draw, ['text', 200, 24 + i * 12, 160, note]));
-  const legend = meta.legend.length ? meta.legend : (series.length > 1 ? keys : []);
+  const legend = meta.legend.length ? meta.legend : (series.length > 1 ? keys.filter(name => name !== meta.ylabel) : []);
   legend.forEach((name, j) => {
     push(draw, [j ? 'box' : 'fill', 50 + j * 80, height - 22, 60 + j * 80, height - 12]);
     push(draw, ['text', 100 + j * 80, height - 17, 70, name]);

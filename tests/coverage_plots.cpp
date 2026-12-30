@@ -64,8 +64,8 @@ TEST_CASE("gantt week month and alternate date forms") {
     CHECK(drawing_of(weeks).find("diamond") != std::string::npos);
     auto months = compile("@import gantt\n@gantt Year\n  start 2026-01-01\n  unit month\n  "
                           "Design: 2m\n  Build: 3m after Design");
-    CHECK(drawing_of(months).find("fill") != std::string::npos ||
-          drawing_of(months).find("box") != std::string::npos);
+    const auto monthOps = drawing_of(months);
+    CHECK((monthOps.find("fill") != std::string::npos || monthOps.find("box") != std::string::npos));
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  start 31.02.2026\n  A: 1d"); }));
 }
 
@@ -122,6 +122,15 @@ TEST_CASE("plot expressions file rows matrix quiver histogram and patches") {
     CHECK(drawing_of(tableFile).find("line") != std::string::npos);
     CHECK(rejects([] { compile("@import plot\n@plot\n  file: pts.txt"); }));
     CHECK(rejects([] { compile("@import plot\n@plot\n  file: pts.txt\n  0 1\n  1 2"); }));
+    auto expr = compile("@import tables\n@import plot\n@table #t Samples\n  X | Y\n  0 | 1\n  "
+                        "1 | 2\n@plot\n  from #t: X -> Y\n  expression: y^2");
+    CHECK(drawing_of(expr).find("line") != std::string::npos);
+    auto dual = compile("@import plot\n@plot\n  ylabel: gain\n  y2label: current\n  "
+                        "coordinates: (0,1) (1,2)\n  y2 = 0.5*x\n  y2: 0..1");
+    CHECK(drawing_of(dual).find("current") != std::string::npos);
+    auto styled = compile("@import plot\n@axis Trace\n  style: scientific\n  "
+                          "coordinates: (0,1) (1,2) (2,1)\n  legend: samples");
+    CHECK(drawing_of(styled).find("samples") != std::string::npos);
     auto matrix = compile("@import plot\n@plot\n  matrix: 1 2; 3 4");
     CHECK(drawing_of(matrix).find("map") != std::string::npos);
     auto quiver = compile("@import plot\n@plot\n  quiver: 0 0 1 1; 1 1 1 -0.5");

@@ -1,0 +1,222 @@
+@import tables
+@import plot
+@import charts
+@article
+@page 595 842 42 1 11
+
+# Plot and chart coverage
+@author Numerical Notes
+
+## Axis environment, coordinates and files
+
+[#axis] is an axis environment with a coordinate list. [#file] reads the named sample table. [#expr] evaluates `y^2` on those rows. The sidecar `pts.txt` holds the same samples for `file: pts.txt` once a manuscript file reader is present.
+
+@table #samples Oscillator samples
+  Time | Amplitude | Current
+  0 | 0.10 | 0.02
+  1 | 0.80 | 0.11
+  2 | 1.10 | 0.18
+  3 | 0.70 | 0.09
+  4 | 0.20 | 0.03
+
+@axis #axis Listed samples
+  xlabel: time
+  ylabel: amplitude
+  coordinates: (0,0.1) (1,0.8) (2,1.1) (3,0.7) (4,0.2)
+  mark: square
+  style: scientific
+  legend: samples
+  axis: box
+
+@plot #file Table coordinates
+  xlabel: time
+  ylabel: amplitude
+  from #samples: Time -> Amplitude
+  mark: circle
+  legend: Amplitude
+
+@plot #expr Expression on table data
+  xlabel: time
+  ylabel: amplitude squared
+  from #samples: Time -> Amplitude
+  expression: y^2
+  legend: squared
+
+## Dual ordinates, colours and named styles
+
+[#dual] puts amplitude on the left axis and current on the right. [#crimson] and [#navy] paint different stroke colours. [#cycle] cycles marks, dashes and inks.
+
+@plot #dual Voltage and current
+  xlabel: time
+  ylabel: amplitude
+  y2label: current
+  from #samples: Time -> Amplitude
+  y2 from #samples: Time -> Current
+  y2: 0..0.24
+  legend: amplitude, current
+  axis: box
+
+@plot #crimson Crimson stroke
+  color: crimson
+  coordinates: (0,0.2) (1,0.8) (2,0.4) (3,0.9)
+  legend: crimson
+
+@plot #navy Navy stroke
+  color: navy
+  style: dashed
+  coordinates: (0,0.9) (1,0.3) (2,0.7) (3,0.2)
+  legend: navy
+
+@plot #cycle Cycle list
+  cycle
+  coordinates: (0,1) (1,2) (2,1.4) (3,2.2)
+  coordinates: (0,2) (1,1.2) (2,2.1) (3,1.1)
+  coordinates: (0,0.4) (1,0.8) (2,0.5) (3,0.9)
+  legend: first, second, third
+
+## Plot families
+
+@plot #smooth Smooth samples
+  smooth
+  coordinates: (0,0) (1,1) (2,0.2) (3,0.8)
+  legend: smooth
+
+@plot #stairs Constant stairs
+  const
+  coordinates: (0,0.2) (1,0.8) (2,0.4) (3,0.9)
+  legend: stairs
+
+@plot #hist Sample histogram
+  hist
+  coordinates: (0,1) (1,2) (2,2) (3,4) (4,3) (5,5) (6,2) (7,4)
+
+@plot #box Quartiles
+  boxplot
+  coordinates: (0,1) (1,2) (2,2) (3,4) (4,8)
+  coordinates: (0,2) (1,3) (2,3) (3,5) (4,6)
+  legend: left, right
+
+@plot #comb Comb stems
+  comb
+  coordinates: (0,1) (1,2) (2,1.4) (3,2.2)
+
+@plot #quiver Local field
+  quiver: 0 0 1 0.4; 1 0.4 1 -0.1; 2 0.3 1 0.2
+
+@plot #stack Stacked series
+  stacked
+  coordinates: (0,1) (1,1.2) (2,0.8)
+  coordinates: (0,0.6) (1,0.7) (2,0.9)
+  legend: base, extra
+
+@plot #area Area under the samples
+  area
+  coordinates: (0,0.4) (1,1.1) (2,0.7) (3,1.3)
+
+@plot #closed Closed filled path
+  closed
+  coordinates: (0,0) (1,1) (2,0.2) (1,-0.4)
+
+@plot #mesh One-dimensional mesh
+  mesh
+  colormap
+  colorbar
+  coordinates: (0,0.2) (1,0.8) (2,0.4) (3,0.9)
+
+@plot #gap Interrupted axis
+  x: 0..6
+  break: 2..3
+  exp(-x)
+
+@plot #patch Triangular patch
+  patch: (0,0) (1.4,1.1) (2.2,0.1)
+
+@plot #matrix Matrix map
+  matrix: 1 2 3; 2 4 1; 3 1 2
+  colorbar
+
+@plot #polar Polar cardioid
+  polar
+  x: 0..6.28
+  1+cos(x)
+
+@plot #tie Tied series
+  tieline
+  coordinates: (0,0.2) (1,0.8) (2,1.0)
+  coordinates: (0,1.1) (1,0.5) (2,0.3)
+  legend: left, right
+
+@plot #smith Impedance
+  smith
+  coordinates: (0.5,0.5) (1,1) (2,-0.5)
+
+@plot #surf Quadratic bowl
+  3d
+  x: -2..2
+  y: -2..2
+  xlabel: x
+  ylabel: y
+  zlabel: z
+  x^2+y^2
+
+@plot #graphic External graphic source
+  graphic: profile.png
+  xlabel: sample
+  ylabel: profile
+
+## Axes, scales and annotations
+
+@plot #log Log response
+  log xy
+  x: 10..100
+  y: 1..2
+  log10(x)
+  xlabel: frequency
+  ylabel: gain
+
+@plot #err Error bars and fit
+  coordinates: (0,1) (1,2) (2,2.1) (3,3)
+  error 1 2 0.2 0.1
+  fit
+  annotate 2,2.1: peak
+  ticks x: 0, 1, 2, 3
+  ticks y: 1, 2, 3
+  legend: measured
+
+@plot #clip Unclipped range
+  clip: off
+  coordinates: (0,0.2) (1,1.4) (2,0.6)
+
+@plot #sym Symbolic categories
+  coordinates: (Mon,1) (Tue,3) (Wed,2)
+  symbolic x: Mon, Tue, Wed
+  xlabel: day
+  ylabel: load
+
+@plot Pair Grouped panels
+  group:
+  x
+  group:
+  -x
+
+@histogram #chartHist Chart histogram
+  xlabel: runtime
+  ylabel: count
+  1
+  2
+  2
+  3
+  5
+  4
+
+@bars #bars Category bars
+  xlabel: batch
+  ylabel: ms
+  A: 1
+  B: 3
+  C: 2
+
+@scatter #scatter Scatter marks
+  0 0.1
+  1 0.3
+  2 0.3
