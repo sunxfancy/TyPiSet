@@ -15,6 +15,7 @@ extern "C" {
 #include "utf8.hpp"
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
 
@@ -54,8 +55,21 @@ using namespace flow;
 using Fonts = std::vector<FontResource>;
 #include "unicode_wrap.hpp"
 
+int extra_of(const Appearance& style, int property, int fallback = 0) {
+    int value = fallback;
+    for (const auto& rule : style.rules) {
+        if (static_cast<int>(rule.declaration.property) == property) {
+            value = rule.declaration.value;
+        }
+    }
+    return value;
+}
+
 std::vector<Box> wrap(
     const Block& b, int width, int base, const Fonts& fonts, bool bold = false, bool cell = false) {
+    engine::set_shape_options(extra_of(b.appearance, 46) != 0,
+                              engine::locale_tag(extra_of(b.appearance, 47, 1)));
+    const int track = extra_of(b.appearance, 41, extra_of(b.appearance, 44, 0));
     const bool centered = b.appearance.alignment == 2 ||
                           (!b.appearance.alignment &&
                            (b.level == 1 || b.role == Role::author || b.role == Role::affiliation));
@@ -179,7 +193,7 @@ std::vector<Box> wrap(
             }
             Atom atom{c == 1     ? std::min(limit, size * b.formulas.at(probe++).width)
                       : c == ' ' ? glue.natural
-                                 : size * advance(at(end), c),
+                                 : size * advance(at(end), c) + (c == ' ' ? 0 : size * track),
                       c == ' '};
             if (!h.append(atom)) {
                 break;
@@ -225,7 +239,7 @@ std::vector<Box> wrap(
         size_t cursor = offset;
         for (char c : s) {
             used += c == 1 ? std::min(limit, size * b.formulas.at(probe++).width)
-                           : size * advance(at(cursor), c);
+                           : size * advance(at(cursor), c) + (c == ' ' ? 0 : size * track);
             ++cursor;
         }
         auto spaces = std::count(s.begin(), s.end(), ' ');
@@ -234,6 +248,11 @@ std::vector<Box> wrap(
             extra = b.appearance.alignment == 4
                         ? double(limit - used) / (1000. * double(spaces))
                         : glue.adjustment(limit - used, static_cast<int>(spaces));
+            const int expand = extra_of(b.appearance, 43, -1);
+            if (expand >= 0) {
+                const double cap = size * (expand / 1000.0 + 0.35);
+                extra = std::clamp(extra, -cap, cap);
+            }
         }
         if (centered) {
             inset += (limit - used) / 2000;
@@ -469,10 +488,24 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
                 {left + dx, int(y * scale) + size / 3, size, label, Face::roman});
             continue;
         }
-        path << (op == "grid" ? "0.82 G 0.6 w " : "0.09 0.24 0.36 RG 1.45 w ");
+        auto rgb = [&](int color, const char* fallback) {
+            if (color < 0) {
+                return std::string(fallback);
+            }
+            std::ostringstream out;
+            out.setf(std::ios::fixed);
+            out.precision(3);
+            out << ((color >> 16) & 255) / 255.0 << ' ' << ((color >> 8) & 255) / 255.0 << ' '
+                << (color & 255) / 255.0 << ' ';
+            return out.str();
+        };
+        path << (op == "grid" ? "0.82 G 0.6 w "
+                              : rgb(b.appearance.color, "0.09 0.24 0.36 ") + "RG 1.45 w ");
         if (op == "fill" || op == "box") {
-            path << (op == "fill" ? "0.07 0.42 0.53 rg " : "0.93 0.97 0.98 rg ") << x << " " << -v
-                 << " " << u - x << " " << v - y << " re " << (op == "fill" ? "f " : "B ");
+            path << (op == "fill" ? rgb(b.appearance.color, "0.07 0.42 0.53 ") + "rg "
+                                  : rgb(extra_of(b.appearance, 40, -1), "0.93 0.97 0.98 ") + "rg ")
+                 << x << " " << -v << " " << u - x << " " << v - y << " re "
+                 << (op == "fill" ? "f " : "B ");
         } else if (op == "diamond") {
             int mx = (x + u) / 2;
             int my = -(y + v) / 2;
@@ -646,6 +679,20 @@ block_boxes(const Block& b, int width, int base, int capacity, bool last, const 
         row.line.color = b.appearance.color;
         for (auto& child : row.children) {
             child.color = b.appearance.color;
+        }
+        const int fill = extra_of(b.appearance, 40, -1);
+        if (fill >= 0 && row.height > 0) {
+            Line box{0, 0, b.appearance.size ? b.appearance.size : 10, "", Face::roman};
+            box.color = fill;
+            const int width = std::max(12, row.line.x + 24);
+            box.runs.push_back({0,
+                                1,
+                                "q " + std::to_string(((fill >> 16) & 255) / 255.0) + " " +
+                                    std::to_string(((fill >> 8) & 255) / 255.0) + " " +
+                                    std::to_string((fill & 255) / 255.0) + " rg 0 " +
+                                    std::to_string(-row.height) + " " + std::to_string(width) + " " +
+                                    std::to_string(row.height) + " re f Q"});
+            row.children.insert(row.children.begin(), std::move(box));
         }
     }
     return rows;
@@ -1427,7 +1474,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     const auto title = doc.article && !doc.blocks.empty()
                            ? doc.blocks.front().appearance.resolved(profile.target)
                            : Appearance{};
-    const PageGeometry page(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
+    PageGeometry page(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
     Layout result{profile.target, {{}}, doc.fonts};
     result.media = profile.media;
     if (doc.article) {
@@ -1462,7 +1509,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     flow::VBox body;
     auto wide_profile = profile;
     wide_profile.columns = 1;
-    const PageGeometry wide(wide_profile, 0);
+    PageGeometry wide(wide_profile, 0);
     bool spanning = false;
     // Spanning transitions can reuse the gap above an existing footer.
     flow::PageFooter footer{page.bottom, {}};
@@ -1503,6 +1550,45 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         Block scratch{};
         const auto& block = resolve_style(doc.blocks[index], profile.target, scratch);
         if (block.role == Role::footnote) {
+            continue;
+        }
+        if (block.component.command == "geometry") {
+            flush();
+            int uniform = -1, top_m = -1, right_m = -1, bottom_m = -1, left_m = -1, cols = 0,
+                size = 0;
+            std::istringstream spec(block.text);
+            std::string tag;
+            spec >> tag >> uniform >> top_m >> right_m >> bottom_m >> left_m >> cols >> size;
+            if (uniform >= 0) {
+                profile.margin = uniform;
+                profile.left = profile.right = profile.bottom = -1;
+            }
+            if (top_m >= 0) {
+                profile.margin = top_m;
+            }
+            if (right_m >= 0) {
+                profile.right = right_m;
+            }
+            if (bottom_m >= 0) {
+                profile.bottom = bottom_m;
+            }
+            if (left_m >= 0) {
+                profile.left = left_m;
+            }
+            if (cols >= 1 && cols <= 4) {
+                profile.columns = cols;
+            }
+            if (size >= 6 && size <= 48) {
+                profile.size = size;
+            }
+            page = PageGeometry(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
+            wide_profile = profile;
+            wide_profile.columns = 1;
+            wide = PageGeometry(wide_profile, 0);
+            if (!result.pages.back().empty()) {
+                result.pages.emplace_back();
+            }
+            top = profile.margin;
             continue;
         }
         // Carry forced breaks to the next visible block. A trailing request
@@ -1740,6 +1826,61 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     add_running_heads(result, doc, page, title.runningHead);
     if (!title.folio) {
         add_page_numbers(result, profile);
+    }
+    const Appearance furniture =
+        doc.blocks.empty() ? Appearance{} : doc.blocks.front().appearance.resolved(profile.target);
+    const int page_color = extra_of(furniture, 48, extra_of(title, 48, -1));
+    const int frame = extra_of(furniture, 49, extra_of(title, 49, 0));
+    const int margin_notes = extra_of(furniture, 52, extra_of(title, 52, 0));
+    const bool sided = extra_of(furniture, 54, extra_of(title, 54, 0)) != 0;
+    for (size_t n = 0; n < result.pages.size(); ++n) {
+        auto& lines = result.pages[n];
+        if (page_color >= 0) {
+            Line fill{0, 0, 0, "", Face::roman};
+            fill.anchor = "pagecolor";
+            fill.color = page_color;
+            lines.insert(lines.begin(), std::move(fill));
+        }
+        if (frame) {
+            Line box{profile.left_margin(), profile.margin, 0, "", Face::roman};
+            box.anchor = "showframe";
+            const int fw = profile.target.width - profile.left_margin() - profile.right_margin();
+            const int fh = profile.target.height - profile.margin - profile.bottom_margin();
+            box.runs.push_back({0, 1,
+                                "0.8 0.1 0.1 RG 0.6 w 0 0 " + std::to_string(fw) + " " +
+                                    std::to_string(-fh) + " re S"});
+            lines.insert(lines.begin(), std::move(box));
+        }
+        if (margin_notes > 0) {
+            std::string text;
+            for (const auto& block : doc.blocks) {
+                if (block.text.starts_with("[margin]")) {
+                    text = block.text.substr(8);
+                    break;
+                }
+            }
+            if (text.empty()) {
+                text = "note";
+            }
+            Line note{profile.target.width - profile.right_margin() + 4,
+                      profile.margin + 12,
+                      std::max(6, profile.size - 2),
+                      text,
+                      Face::italic};
+            if (sided && n % 2 == 1) {
+                note.x = 4;
+            }
+            note.color = 0x555555;
+            lines.push_back(std::move(note));
+        }
+        if (sided && n % 2 == 1) {
+            const int shift = profile.left_margin() - profile.right_margin();
+            for (auto& line : lines) {
+                if (line.anchor != "pagecolor" && line.anchor != "showframe") {
+                    line.x -= shift;
+                }
+            }
+        }
     }
     bind_reference_returns(result);
     embed_labels(result);

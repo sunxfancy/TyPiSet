@@ -205,18 +205,107 @@ export function rules(css) {
   return list.sort((a,b) => a.important-b.important || a.score[0]-b.score[0] ||
     a.score[1]-b.score[1] || a.score[2]-b.score[2]);
 }
-function textColor(value){
-  const v=String(value).toLowerCase();
-  const names={black:0,silver:0xc0c0c0,gray:0x808080,grey:0x808080,white:0xffffff,
-    maroon:0x800000,red:0xff0000,purple:0x800080,fuchsia:0xff00ff,green:0x008000,
-    lime:0x00ff00,olive:0x808000,yellow:0xffff00,navy:0x000080,blue:0x0000ff,
-    teal:0x008080,aqua:0x00ffff,orange:0xffa500,rebeccapurple:0x663399};
-  if(Object.hasOwn(names,v))return names[v];
+const namedColors = {
+  black:0,silver:0xc0c0c0,gray:0x808080,grey:0x808080,white:0xffffff,
+  maroon:0x800000,red:0xff0000,purple:0x800080,fuchsia:0xff00ff,magenta:0xff00ff,green:0x008000,
+  lime:0x00ff00,olive:0x808000,yellow:0xffff00,navy:0x000080,blue:0x0000ff,
+  teal:0x008080,aqua:0x00ffff,cyan:0x00ffff,orange:0xffa500,rebeccapurple:0x663399,
+  apricot:0xfbb982,aquamarine:0x00b5be,bittersweet:0xc04f17,bluegreen:0x00b3b8,
+  blueviolet:0x473992,brickred:0xb6321c,brown:0x792500,burntorange:0xf7921d,
+  cadetblue:0x74729a,carnationpink:0xf282b4,cerulean:0x00a2e3,cornflowerblue:0x41b0e4,
+  cyan:0x00ffff,dandelion:0xfdbc42,darkorchid:0xa4538a,emerald:0x00a99d,forestgreen:0x009b55,
+  fuchsia:0x8c368c,goldenrod:0xffdf42,gray:0x808080,greenyellow:0xdfe674,junglegreen:0x00a99a,
+  lavender:0xf49ec4,limegreen:0x8dc73e,magenta:0xec008c,mahogany:0xa9341f,maroon:0xb03060,
+  melon:0xf89e7b,midnightblue:0x006795,mulberry:0xa93c93,navyblue:0x006eb8,olivegreen:0x3c8031,
+  orchid:0xaf72b0,orangered:0xed135a,orange:0xf58137,orchid:0xaf72b0,peach:0xf7965a,
+  periwinkle:0x7977b8,pinegreen:0x008b72,plum:0x92268f,processblue:0x00b0f0,purple:0x99479b,
+  rawsienna:0x8c591a,redorange:0xf26035,redviolet:0xa1246b,rhodamine:0xef559f,royalblue:0x0071bc,
+  royalpurple:0x613f99,rubinered:0xed017d,salmon:0xf69289,seagreen:0x3fbc9d,sepia:0x671800,
+  skyblue:0x46c5dd,springgreen:0xc6dc67,tan:0xda9d76,tealblue:0x00ae9a,thistle:0xd883b7,
+  turquoise:0x00b4ce,violet:0x58429b,violetred:0xef58a0,wildstrawberry:0xee2967,
+  yellowgreen:0x98cc70,yelloworange:0xf7941d,darkgray:0xa9a9a9,lightgray:0xd3d3d3,
+  pink:0xffc0cb,gold:0xffd700,indigo:0x4b0082,crimson:0xdc143c,coral:0xff7f50
+};
+function clampByte(n){return Math.max(0,Math.min(255,Math.round(n)));}
+function packRgb(r,g,b){return (clampByte(r)<<16)|(clampByte(g)<<8)|clampByte(b);}
+function unpack(c){return [(c>>16)&255,(c>>8)&255,c&255];}
+function mixRgb(a,b,percent){
+  const t=Math.max(0,Math.min(100,percent))/100;
+  const A=unpack(a), B=unpack(b);
+  return packRgb(A[0]*(t)+B[0]*(1-t), A[1]*t+B[1]*(1-t), A[2]*t+B[2]*(1-t));
+}
+function parseAtom(v){
+  if(Object.hasOwn(namedColors,v))return namedColors[v];
   if(/^#[\da-f]{3}$/.test(v))return parseInt(v.slice(1).replace(/./g,'$&$&'),16);
   if(/^#[\da-f]{6}$/.test(v))return parseInt(v.slice(1),16);
-  const rgb=/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/.exec(v);
-  if(rgb&&rgb.slice(1).every(c=>+c<256))return rgb.slice(1).reduce((n,c)=>256*n+(+c),0);
-  throw Error('Unsupported text color '+value);
+  let m=/^rgb\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v);
+  if(m){
+    const nums=m.slice(1).map(Number);
+    if(nums.every(n=>n>=0&&n<=1) && nums.some(n=>n<=1 && !Number.isInteger(n) || n<=1) && nums.every(n=>n<=1))
+      return packRgb(nums[0]*255,nums[1]*255,nums[2]*255);
+    if(nums.every(n=>n>=0&&n<=255))return packRgb(nums[0],nums[1],nums[2]);
+  }
+  m=/^cmyk\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v);
+  if(m){
+    let [c,y,mgn,k]=m.slice(1).map(Number); // typo guard below
+    [c,mgn,y,k]=m.slice(1).map(Number);
+    const scale= [c,mgn,y,k].every(n=>n<=1)?1:0.01;
+    c*=scale; mgn*=scale; y*=scale; k*=scale;
+    return packRgb(255*(1-c)*(1-k),255*(1-mgn)*(1-k),255*(1-y)*(1-k));
+  }
+  m=/^gray\(\s*([\d.]+)\s*\)$/.exec(v) || /^grey\(\s*([\d.]+)\s*\)$/.exec(v);
+  if(m){
+    const n=Number(m[1]);
+    const g=n<=1?n*255:n;
+    return packRgb(g,g,g);
+  }
+  m=/^hsb\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/.exec(v);
+  if(m){
+    let [h,s,b]=m.slice(1).map(Number);
+    if(h>1)h/=360; if(s>1)s/=100; if(b>1)b/=100;
+    const i=Math.floor(h*6), f=h*6-i, p=b*(1-s), q=b*(1-f*s), t=b*(1-(1-f)*s);
+    const rgb=[[b,t,p],[q,b,p],[p,b,t],[p,q,b],[t,p,b],[b,p,q]][i%6];
+    return packRgb(rgb[0]*255,rgb[1]*255,rgb[2]*255);
+  }
+  return null;
+}
+function textColor(value){
+  let v=String(value).trim().toLowerCase().replace(/\s+/g,'');
+  if(v.startsWith('-') && !v.includes('!')){
+    const inner=parseAtom(v.slice(1));
+    if(inner===null)throw Error('Unsupported text color '+value);
+    const [r,g,b]=unpack(inner);
+    return packRgb(255-r,255-g,255-b);
+  }
+  const mixfn=/^mix\(([^,]+),([^,]+),([\d.]+)\)$/.exec(v);
+  if(mixfn){
+    const a=parseAtom(mixfn[1]), b=parseAtom(mixfn[2]), pct=Number(mixfn[3]);
+    if(a===null||b===null||!Number.isFinite(pct))throw Error('Unsupported text color '+value);
+    return mixRgb(a,b,pct);
+  }
+  if(v.includes('!')){
+    const parts=v.split('!');
+    let current=parseAtom(parts[0].replace(/^-/,''));
+    if(parts[0].startsWith('-')){
+      if(current===null)throw Error('Unsupported text color '+value);
+      const [r,g,b]=unpack(current); current=packRgb(255-r,255-g,255-b);
+    }
+    if(current===null)throw Error('Unsupported text color '+value);
+    for(let i=1;i<parts.length;i+=2){
+      const pct=Number(parts[i]);
+      check(Number.isFinite(pct),'Unsupported text color '+value);
+      const other=parts[i+1]?parseAtom(parts[i+1]):0xffffff;
+      if(other===null)throw Error('Unsupported text color '+value);
+      current=mixRgb(current,other,pct);
+    }
+    return current;
+  }
+  const atom=parseAtom(v);
+  if(atom===null)throw Error('Unsupported text color '+value);
+  return atom;
+}
+export function defineColor(name, spec){
+  namedColors[String(name).toLowerCase()]=textColor(spec);
 }
 // The rule ID is part of TYPS. Static properties 1–5 have legacy slots.
 // Later properties share the same records as conditional declarations.
@@ -260,7 +349,23 @@ const properties = [
   {key:'panelAlign', inherit:false},
   {key:'tableRowPadding', name:'table-row-padding', min:0, max:72, inherit:true},
   {key:'tableRuleGap', name:'table-rule-gap', min:0, max:72, inherit:true},
-  {key:'panelWeight', inherit:false}
+  {key:'panelWeight', inherit:false},
+  {key:'background', inherit:false},
+  {key:'letterSpacing', inherit:true},
+  {key:'protrusion', inherit:true},
+  {key:'expansion', inherit:true},
+  {key:'tracking', inherit:true},
+  {key:'extraKern', inherit:true},
+  {key:'ligatures', inherit:true},
+  {key:'locale', inherit:true},
+  {key:'pageColor', inherit:true},
+  {key:'showFrame', inherit:true},
+  {key:'includeHead', inherit:true},
+  {key:'includeFoot', inherit:true},
+  {key:'marginPar', inherit:true},
+  {key:'opacity', inherit:true},
+  {key:'twoside', inherit:true},
+  {key:'seriesStep', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -359,6 +464,53 @@ function declaration(k,v) {
   if (k === 'font-style' && ['italic','normal'].includes(v))
     return {key:'face',axis:'slant',value:v === 'italic' ? 1 : 0};
   if (k === 'color') return {key:'color',value:textColor(v)};
+  if (k === 'background-color' || k === 'background' || k === 'typiset-row-color')
+    return {key:'background',value:textColor(v)};
+  if (k === 'typiset-page-color' || k === 'page-color')
+    return {key:'pageColor',value:textColor(v)};
+  if (k === 'letter-spacing' || k === 'typiset-tracking') {
+    const em = /^(-?\d+(?:\.\d+)?)em$/.exec(v);
+    const milli = em ? Math.round(Math.abs(Number(em[1])) * 1000) : lengthInPoints(v) * 10;
+    if (milli >= 0 && milli <= 500) return {key: k === 'letter-spacing' ? 'letterSpacing' : 'tracking', value: milli};
+  }
+  if (k === 'typiset-protrusion') {
+    const value = v === 'none' ? 0 : v === 'auto' ? 350 : Number(v);
+    if (value >= 0 && value <= 1000) return {key:'protrusion',value};
+  }
+  if (k === 'typiset-expansion') {
+    const value = v === 'none' ? 0 : v === 'auto' ? 20 : Number(v);
+    if (value >= 0 && value <= 40) return {key:'expansion',value};
+  }
+  if (k === 'typiset-kerning') {
+    const value = ['auto','extra'].indexOf(v);
+    if (value >= 0) return {key:'extraKern',value};
+  }
+  if (k === 'typiset-ligatures' || k === 'font-variant-ligatures') {
+    const value = ['normal','none','no-common-ligatures'].indexOf(v);
+    if (value >= 0) return {key:'ligatures',value: value ? 1 : 0};
+  }
+  if (k === 'typiset-locale' || k === 'lang') {
+    const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,pt:10};
+    const id = map[v.toLowerCase()];
+    if (id) return {key:'locale',value:id};
+  }
+  if (k === 'typiset-showframe' || k === 'showframe') {
+    const value = ['false','true','0','1'].indexOf(v);
+    if (value >= 0) return {key:'showFrame',value: value % 2};
+  }
+  if (k === 'typiset-opacity' || k === 'opacity') {
+    const n = Number(v);
+    const pct = n <= 1 ? Math.round(n * 100) : Math.round(n);
+    if (pct >= 0 && pct <= 100) return {key:'opacity',value:pct};
+  }
+  if (k === 'typiset-twoside') {
+    const value = ['false','true'].indexOf(v);
+    if (value >= 0) return {key:'twoside',value};
+  }
+  if (k === 'typiset-marginpar') {
+    const value = lengthInPoints(v);
+    if (value >= 0 && value <= 144) return {key:'marginPar',value};
+  }
   if (k === 'line-height') {
     if (v === 'normal') return {key:'lineHeight',value:0};
     if (/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(v)) {

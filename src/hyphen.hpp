@@ -5,7 +5,14 @@
 #include <array>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+namespace typiset::engine {
+inline int extra(const Appearance& style, int property, int fallback = 0);
+inline void german_mark(std::string_view word, unsigned char* output);
+void set_shape_options(bool disable_ligatures, const char* language);
+} // namespace typiset::engine
 
 namespace typiset::english {
 constexpr bool letter(char c) {
@@ -126,6 +133,12 @@ inline std::vector<unsigned char> opportunities(const Block& b) {
         return marks;
     }
     marks.resize(b.text.size() + 1);
+    int locale = 1;
+    for (const auto& rule : b.appearance.rules) {
+        if (static_cast<int>(rule.declaration.property) == 47) {
+            locale = rule.declaration.value;
+        }
+    }
     size_t link = 0;
     std::string_view text = b.text;
     for (size_t i = 0; i < text.size();) {
@@ -159,9 +172,272 @@ inline std::vector<unsigned char> opportunities(const Block& b) {
         if (link < b.links.size() && size_t(b.links[link].start) < i) {
             continue;
         }
-        static const Dictionary dict;
-        dict.mark(text.substr(begin, i - begin), marks.data() + begin);
+        if (locale == 5) {
+            engine::german_mark(text.substr(begin, i - begin), marks.data() + begin);
+        } else {
+            static const Dictionary dict;
+            dict.mark(text.substr(begin, i - begin), marks.data() + begin);
+        }
     }
     return marks;
 }
 } // namespace typiset::english
+
+// Extra CSS properties travel in v14 style-rule records. IDs 40+ have no
+// Appearance slot, so old manuscripts keep the same wire bytes.
+namespace typiset::engine {
+enum Extra : int {
+    background = 40,
+    letterSpacing = 41,
+    protrusion = 42,
+    expansion = 43,
+    tracking = 44,
+    extraKern = 45,
+    ligatures = 46,
+    locale = 47,
+    pageColor = 48,
+    showFrame = 49,
+    includeHead = 50,
+    includeFoot = 51,
+    marginPar = 52,
+    opacity = 53,
+    twoside = 54,
+    seriesStep = 55
+};
+
+inline int extra(const Appearance& style, int property, int fallback) {
+    int value = fallback;
+    bool found = false;
+    for (const auto& rule : style.rules) {
+        if (static_cast<int>(rule.declaration.property) == property) {
+            value = rule.declaration.value;
+            found = true;
+        }
+    }
+    return found ? value : fallback;
+}
+
+inline void set_extra(Appearance& style, int property, int value) {
+    for (auto& rule : style.rules) {
+        if (static_cast<int>(rule.declaration.property) == property) {
+            rule.declaration.value = value;
+            return;
+        }
+    }
+    StyleRule rule{};
+    rule.declaration.property = static_cast<CssDeclaration::Property>(property);
+    rule.declaration.value = value;
+    style.rules.push_back(rule);
+}
+
+inline int locale_id(std::string_view tag) {
+    std::string lower(tag);
+    for (char& c : lower) {
+        if (c >= 'A' && c <= 'Z') {
+            c = char(c + 32);
+        }
+        if (c == '_') {
+            c = '-';
+        }
+    }
+    if (lower == "en" || lower == "en-us" || lower == "english" || lower == "american") {
+        return 1;
+    }
+    if (lower == "en-gb" || lower == "en-uk" || lower == "british" || lower == "ukenglish") {
+        return 2;
+    }
+    if (lower == "zh" || lower == "zh-cn" || lower == "zh-hans" || lower == "chinese") {
+        return 3;
+    }
+    if (lower == "zh-tw" || lower == "zh-hant") {
+        return 4;
+    }
+    if (lower == "de" || lower == "de-de" || lower == "german" || lower == "ngerman") {
+        return 5;
+    }
+    if (lower == "fr" || lower == "fr-fr" || lower == "french" || lower == "francais") {
+        return 6;
+    }
+    if (lower == "es" || lower == "es-es" || lower == "spanish") {
+        return 7;
+    }
+    if (lower == "ja" || lower == "ja-jp" || lower == "japanese") {
+        return 8;
+    }
+    if (lower == "it" || lower == "italian") {
+        return 9;
+    }
+    if (lower == "pt" || lower == "pt-br" || lower == "portuguese") {
+        return 10;
+    }
+    return 0;
+}
+
+inline const char* locale_tag(int id) {
+    switch (id) {
+    case 2:
+        return "en-GB";
+    case 3:
+        return "zh-CN";
+    case 4:
+        return "zh-TW";
+    case 5:
+        return "de";
+    case 6:
+        return "fr";
+    case 7:
+        return "es";
+    case 8:
+        return "ja";
+    case 9:
+        return "it";
+    case 10:
+        return "pt";
+    default:
+        return "en";
+    }
+}
+
+inline const char* caption_word(int id, std::string_view kind) {
+    struct Row {
+        const char* figure;
+        const char* table;
+        const char* abstract_;
+        const char* keywords;
+        const char* references;
+        const char* appendix;
+        const char* theorem;
+    };
+    static constexpr Row rows[] = {
+        {"Figure", "Table", "Abstract.  ", "Keywords: ", "References", "Appendix", "Theorem"},
+        {"Figure", "Table", "Abstract.  ", "Keywords: ", "References", "Appendix", "Theorem"},
+        {"Figure", "Table", "Abstract.  ", "Keywords: ", "References", "Appendix", "Theorem"},
+        {"图", "表", "摘要：", "关键词：", "参考文献", "附录", "定理"},
+        {"圖", "表", "摘要：", "關鍵詞：", "參考文獻", "附錄", "定理"},
+        {"Abbildung", "Tabelle", "Zusammenfassung.  ", "Schlüsselwörter: ", "Literatur", "Anhang",
+         "Satz"},
+        {"Figure", "Table", "Résumé.  ", "Mots-clés : ", "Références", "Annexe", "Théorème"},
+        {"Figura", "Tabla", "Resumen.  ", "Palabras clave: ", "Referencias", "Apéndice", "Teorema"},
+        {"図", "表", "概要：", "キーワード：", "参考文献", "付録", "定理"},
+        {"Figura", "Tabella", "Sommario.  ", "Parole chiave: ", "Riferimenti", "Appendice", "Teorema"},
+        {"Figura", "Tabela", "Resumo.  ", "Palavras-chave: ", "Referências", "Apêndice", "Teorema"},
+    };
+    const auto& row = rows[id >= 0 && id <= 10 ? id : 1];
+    if (kind == "figure") {
+        return row.figure;
+    }
+    if (kind == "table") {
+        return row.table;
+    }
+    if (kind == "abstract") {
+        return row.abstract_;
+    }
+    if (kind == "keywords") {
+        return row.keywords;
+    }
+    if (kind == "references") {
+        return row.references;
+    }
+    if (kind == "appendix") {
+        return row.appendix;
+    }
+    return row.theorem;
+}
+
+inline std::string format_date(int locale, int year, int month, int day) {
+    static constexpr const char* en[] = {"January", "February", "March",     "April",
+                                         "May",     "June",     "July",      "August",
+                                         "September", "October", "November", "December"};
+    static constexpr const char* de[] = {"Januar", "Februar", "März",      "April",
+                                         "Mai",    "Juni",    "Juli",      "August",
+                                         "September", "Oktober", "November", "Dezember"};
+    static constexpr const char* fr[] = {"janvier", "février", "mars",     "avril",
+                                         "mai",     "juin",    "juillet",  "août",
+                                         "septembre", "octobre", "novembre", "décembre"};
+    static constexpr const char* es[] = {"enero", "febrero", "marzo",     "abril",
+                                         "mayo",  "junio",   "julio",     "agosto",
+                                         "septiembre", "octubre", "noviembre", "diciembre"};
+    static constexpr const char* it[] = {"gennaio", "febbraio", "marzo",    "aprile",
+                                         "maggio",  "giugno",   "luglio",   "agosto",
+                                         "settembre", "ottobre", "novembre", "dicembre"};
+    static constexpr const char* pt[] = {"janeiro", "fevereiro", "março",    "abril",
+                                         "maio",    "junho",    "julho",    "agosto",
+                                         "setembro", "outubro", "novembro", "dezembro"};
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+        return {};
+    }
+    const auto n = [](int v) { return std::to_string(v); };
+    if (locale == 3 || locale == 4 || locale == 8) {
+        return n(year) + "年" + n(month) + "月" + n(day) + "日";
+    }
+    if (locale == 5) {
+        return n(day) + ". " + de[month - 1] + " " + n(year);
+    }
+    if (locale == 6) {
+        return n(day) + " " + fr[month - 1] + " " + n(year);
+    }
+    if (locale == 7) {
+        return n(day) + " de " + es[month - 1] + " de " + n(year);
+    }
+    if (locale == 9) {
+        return n(day) + " " + it[month - 1] + " " + n(year);
+    }
+    if (locale == 10) {
+        return n(day) + " de " + pt[month - 1] + " de " + n(year);
+    }
+    if (locale == 2) {
+        return n(day) + " " + en[month - 1] + " " + n(year);
+    }
+    return std::string(en[month - 1]) + " " + n(day) + ", " + n(year);
+}
+
+// Compact German Liang patterns for the second hyphenation language.
+// Languages without their own table fall back to the English patterns.
+inline void german_mark(std::string_view word, unsigned char* output) {
+    static constexpr std::string_view patterns[] = {
+        "ck1", "ch1", "sch1", "tz1", "pf1", "qu2",  "ung2", "keit2", "heit2",
+        "lich2", "isch2", "tion2", "chen2", "lein2", "ver3", "ge3",   "be3",
+        "er1n", "en1d", "el1n", "ig1e", "ei1n", "au1f", "aus1", "ein1"};
+    if (word.size() < 5 || word.size() > 64) {
+        return;
+    }
+    std::string lower(word);
+    for (char& c : lower) {
+        if (c >= 'A' && c <= 'Z') {
+            c = char(c + 32);
+        }
+    }
+    for (auto pattern : patterns) {
+        const bool odd = (pattern.back() % 2) == 1;
+        const auto stem = pattern.substr(0, pattern.size() - 1);
+        for (size_t at = 1; at + stem.size() + 2 <= lower.size();) {
+            const auto found = lower.find(stem, at);
+            if (found == std::string::npos || found + stem.size() + 2 > lower.size()) {
+                break;
+            }
+            if (odd) {
+                output[found + stem.size()] = 1;
+            }
+            at = found + 1;
+        }
+    }
+}
+
+inline void apply_shorthands(std::string& text, int locale) {
+    if (locale != 5) {
+        return;
+    }
+    static constexpr std::pair<std::string_view, std::string_view> pairs[] = {
+        {"\"a", "ä"}, {"\"o", "ö"}, {"\"u", "ü"}, {"\"A", "Ä"},
+        {"\"O", "Ö"}, {"\"U", "Ü"}, {"\"s", "ß"}, {"\"`", "„"},
+        {"\"'", "“"}};
+    for (auto [from, to] : pairs) {
+        for (size_t at = 0; (at = text.find(from, at)) != std::string::npos;) {
+            text.replace(at, from.size(), to);
+            at += to.size();
+        }
+    }
+}
+
+void set_shape_options(bool disable_ligatures, const char* language);
+} // namespace typiset::engine

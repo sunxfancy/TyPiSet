@@ -138,6 +138,30 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::panelWeight, &Appearance::panelWeight, 1, 100, 1},
 };
 
+struct ExtraSpec {
+    int property, minimum, maximum;
+};
+
+constexpr ExtraSpec extra_specs[] = {
+    {40, 0, 0xffffff}, {41, 0, 500}, {42, 0, 1000}, {43, 0, 40}, {44, 0, 500},
+    {45, 0, 1},        {46, 0, 1},   {47, 0, 10},   {48, 0, 0xffffff}, {49, 0, 1},
+    {50, 0, 1},        {51, 0, 1},   {52, 0, 144},  {53, 0, 100}, {54, 0, 1},
+    {55, 0, 100},
+};
+
+const ExtraSpec* extra_property(CssDeclaration d) {
+    const auto id = static_cast<int>(d.property);
+    for (const auto& spec : extra_specs) {
+        if (spec.property == id) {
+            if (d.value < spec.minimum || d.value > spec.maximum) {
+                throw std::runtime_error("invalid conditional style");
+            }
+            return &spec;
+        }
+    }
+    return nullptr;
+}
+
 const PropertySpec& checked_property(CssDeclaration d) {
     const auto id = static_cast<unsigned>(d.property);
     if (id == 0 || id > std::size(property_specs)) {
@@ -148,6 +172,12 @@ const PropertySpec& checked_property(CssDeclaration d) {
         throw std::runtime_error("invalid conditional style");
     }
     return spec;
+}
+
+void checked_declaration(CssDeclaration d) {
+    if (!extra_property(d)) {
+        checked_property(d);
+    }
 }
 } // namespace
 
@@ -177,6 +207,10 @@ std::vector<StyleRule> Appearance::wire_rules() const {
 }
 
 void Appearance::append_rule(StyleRule r) {
+    if (extra_property(r.declaration)) {
+        rules.push_back(r);
+        return;
+    }
     const auto& spec = checked_property(r.declaration);
     const auto& c = r.condition;
     if (rules.empty() && spec.property > CssDeclaration::first_indent && c.min_width == 0 &&
@@ -195,9 +229,24 @@ Appearance Appearance::resolved(Target target) const {
         style.*spec.slot = this->*spec.slot;
     }
     for (const auto& r : rules) {
-        if (r.condition.matches(target)) {
-            style.*checked_property(r.declaration).slot = r.declaration.value;
+        if (!r.condition.matches(target)) {
+            continue;
         }
+        if (extra_property(r.declaration)) {
+            bool replaced = false;
+            for (auto& existing : style.rules) {
+                if (existing.declaration.property == r.declaration.property) {
+                    existing.declaration.value = r.declaration.value;
+                    replaced = true;
+                    break;
+                }
+            }
+            if (!replaced) {
+                style.rules.push_back({{}, r.declaration});
+            }
+            continue;
+        }
+        style.*checked_property(r.declaration).slot = r.declaration.value;
     }
     if (style.weight >= 0 || style.slant >= 0) {
         int bits = style.face ? style.face - 1 : 0;
@@ -224,7 +273,7 @@ void Appearance::validate_style() const {
         throw std::runtime_error("invalid block style");
     }
     for (const auto& r : rules) {
-        checked_property(r.declaration);
+        checked_declaration(r.declaration);
         const auto& c = r.condition;
         if (c.min_width < 0 || c.min_width > c.max_width || c.max_width > 20000 ||
             c.min_height < 0 || c.min_height > c.max_height || c.max_height > 20000) {
@@ -332,6 +381,7 @@ void validate(const Document& d) {
                                   r.declaration.property == CssDeclaration::color)) {
                         return false;
                     }
+                    const auto id = static_cast<int>(r.declaration.property);
                     return r.declaration.property != CssDeclaration::tableRuleGap &&
                            r.declaration.property != CssDeclaration::tableRowPadding &&
                            r.declaration.property != CssDeclaration::panelWeight &&
@@ -342,7 +392,8 @@ void validate(const Document& d) {
                            r.declaration.property != CssDeclaration::floating &&
                            r.declaration.property != CssDeclaration::groupKeep &&
                            r.declaration.property != CssDeclaration::groupBefore &&
-                           r.declaration.property != CssDeclaration::groupAfter;
+                           r.declaration.property != CssDeclaration::groupAfter &&
+                           (id < 40 || id > 55);
                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||

@@ -23,10 +23,75 @@ const zh = {
   and: ' 和 ', etAl: ' 等', listAnd: '、'
 };
 
-const catalogs = {en, 'zh-CN': zh};
+const zhTW = {
+  ...zh, Theorem: '定理', Figure: '圖', Table: '表', Proof: '證明', Algorithm: '演算法'
+};
+
+const de = {
+  Theorem: 'Satz', Lemma: 'Lemma', Corollary: 'Korollar', Proposition: 'Proposition',
+  Assumption: 'Annahme', Definition: 'Definition', Example: 'Beispiel', Remark: 'Bemerkung',
+  Proof: 'Beweis', Algorithm: 'Algorithmus', Table: 'Tabelle', Figure: 'Abbildung', System: 'System',
+  Chart: 'Diagramm', Plot: 'Graph', Measurement: 'Messung', Conversion: 'Umrechnung',
+  Reaction: 'Reaktion', Flow: 'Ablauf', Listing: 'Listing', Schedule: 'Plan',
+  Timing: 'Zeitablauf', Sequence: 'Sequenz', Circuit: 'Schaltung', Sample: 'Stichprobe',
+  Input: 'Eingabe: ', Output: 'Ausgabe: ', Equation: 'Gleichung ',
+  Mean: 'Mittelwert', SampleSD: 'Stichproben-SA', Median: 'Median', Range: 'Spanne', to: ' bis ',
+  and: ' und ', etAl: ' et al.', listAnd: ' und '
+};
+
+const fr = {
+  Theorem: 'Théorème', Lemma: 'Lemme', Corollary: 'Corollaire', Proposition: 'Proposition',
+  Assumption: 'Hypothèse', Definition: 'Définition', Example: 'Exemple', Remark: 'Remarque',
+  Proof: 'Preuve', Algorithm: 'Algorithme', Table: 'Table', Figure: 'Figure', System: 'Système',
+  Chart: 'Graphique', Plot: 'Courbe', Measurement: 'Mesure', Conversion: 'Conversion',
+  Reaction: 'Réaction', Flow: 'Flux', Listing: 'Listing', Schedule: 'Planning',
+  Timing: 'Chronogramme', Sequence: 'Séquence', Circuit: 'Circuit', Sample: 'Échantillon',
+  Input: 'Entrée : ', Output: 'Sortie : ', Equation: 'Équation ',
+  Mean: 'Moyenne', SampleSD: 'Écart-type', Median: 'Médiane', Range: 'Étendue', to: ' à ',
+  and: ' et ', etAl: ' et al.', listAnd: ' et '
+};
+
+const es = {
+  Theorem: 'Teorema', Lemma: 'Lema', Corollary: 'Corolario', Proposition: 'Proposición',
+  Assumption: 'Supuesto', Definition: 'Definición', Example: 'Ejemplo', Remark: 'Observación',
+  Proof: 'Demostración', Algorithm: 'Algoritmo', Table: 'Tabla', Figure: 'Figura', System: 'Sistema',
+  Chart: 'Gráfico', Plot: 'Curva', Measurement: 'Medida', Conversion: 'Conversión',
+  Reaction: 'Reacción', Flow: 'Flujo', Listing: 'Listado', Schedule: 'Plan',
+  Timing: 'Tiempos', Sequence: 'Secuencia', Circuit: 'Circuito', Sample: 'Muestra',
+  Input: 'Entrada: ', Output: 'Salida: ', Equation: 'Ecuación ',
+  Mean: 'Media', SampleSD: 'DE muestral', Median: 'Mediana', Range: 'Rango', to: ' a ',
+  and: ' y ', etAl: ' et al.', listAnd: ' y '
+};
+
+const ja = {
+  Theorem: '定理', Lemma: '補題', Corollary: '系', Proposition: '命題',
+  Assumption: '仮定', Definition: '定義', Example: '例', Remark: '注意',
+  Proof: '証明', Algorithm: 'アルゴリズム', Table: '表', Figure: '図', System: '連立',
+  Chart: '図表', Plot: 'グラフ', Measurement: '測定', Conversion: '換算',
+  Reaction: '反応', Flow: '流れ', Listing: 'リスト', Schedule: '予定',
+  Timing: 'タイミング', Sequence: 'シーケンス', Circuit: '回路', Sample: '標本',
+  Input: '入力：', Output: '出力：', Equation: '式 ',
+  Mean: '平均', SampleSD: '標本SD', Median: '中央値', Range: '範囲', to: ' から ',
+  and: ' と ', etAl: ' ら', listAnd: '、'
+};
+
+const catalogs = {en, 'en-GB': en, 'zh-CN': zh, 'zh-TW': zhTW, de, fr, es, ja};
 
 export function resolveLocale(locale) {
-  return locale === 'zh-CN' ? 'zh-CN' : 'en';
+  const raw = String(locale || 'en').trim();
+  const tag = raw.replaceAll('_', '-');
+  const lower = tag.toLowerCase();
+  const aliases = {
+    en: 'en', 'en-us': 'en', english: 'en', american: 'en',
+    'en-gb': 'en-GB', 'en-uk': 'en-GB', british: 'en-GB', ukenglish: 'en-GB',
+    zh: 'zh-CN', 'zh-cn': 'zh-CN', 'zh-hans': 'zh-CN', chinese: 'zh-CN',
+    'zh-tw': 'zh-TW', 'zh-hant': 'zh-TW',
+    de: 'de', 'de-de': 'de', german: 'de', ngerman: 'de',
+    fr: 'fr', 'fr-fr': 'fr', french: 'fr', francais: 'fr',
+    es: 'es', 'es-es': 'es', spanish: 'es',
+    ja: 'ja', 'ja-jp': 'ja', japanese: 'ja'
+  };
+  return aliases[lower] || (Object.hasOwn(catalogs, tag) ? tag : 'en');
 }
 
 export function t(locale, key) {
@@ -42,30 +107,39 @@ export function label(locale, name) {
 
 export function heading(locale, reference, title) {
   if (!title) return reference;
-  return resolveLocale(locale) === 'zh-CN' ? reference + '  ' + title : reference + '. ' + title;
+  const lang = resolveLocale(locale);
+  return lang === 'zh-CN' || lang === 'zh-TW' || lang === 'ja'
+    ? reference + '  ' + title
+    : reference + '. ' + title;
 }
 
 export function academicHeading(locale, reference, title, proof = false) {
-  if (resolveLocale(locale) === 'zh-CN')
+  const lang = resolveLocale(locale);
+  if (lang === 'zh-CN' || lang === 'zh-TW' || lang === 'ja')
     return reference + (title ? '（' + title + '）' : '') + (proof ? '：' : '');
   return reference + (title ? ' (' + title + ')' : '') + '.';
 }
 
 export function stepReference(locale, reference, step) {
-  return resolveLocale(locale) === 'zh-CN'
-    ? reference + ' 第 ' + step + ' 行'
-    : reference + ', line ' + step;
+  const lang = resolveLocale(locale);
+  if (lang === 'zh-CN' || lang === 'zh-TW') return reference + ' 第 ' + step + ' 行';
+  if (lang === 'ja') return reference + ' 第' + step + '行';
+  if (lang === 'de') return reference + ', Zeile ' + step;
+  if (lang === 'fr') return reference + ', ligne ' + step;
+  return reference + ', line ' + step;
 }
 
 export function joinList(locale, items) {
-  if (resolveLocale(locale) === 'zh-CN') return items.join('、');
+  const lang = resolveLocale(locale);
+  if (lang === 'zh-CN' || lang === 'zh-TW' || lang === 'ja') return items.join('、');
   if (items.length < 2) return items.join('');
-  if (items.length === 2) return items.join(' and ');
+  if (items.length === 2) return items.join(t(locale, 'and'));
   return items.slice(0, -1).join(', ') + t(locale, 'listAnd') + items.at(-1);
 }
 
 export function pluralize(locale, name) {
-  if (resolveLocale(locale) === 'zh-CN') return name;
+  const lang = resolveLocale(locale);
+  if (lang === 'zh-CN' || lang === 'zh-TW' || lang === 'ja') return name;
   if (/sis$/.test(name)) return name.slice(0, -2) + 'es';
   if (/[^aeiou]y$/i.test(name)) return name.slice(0, -1) + 'ies';
   return name + (/(s|x|z|ch|sh)$/i.test(name) ? 'es' : 's');
@@ -76,4 +150,24 @@ export function authorList(locale, names) {
   if (names.length === 1) return names[0];
   if (names.length === 2) return names[0] + t(locale, 'and') + names[1];
   return names[0] + t(locale, 'etAl');
+}
+
+export function formatDate(locale, iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+  if (!m) return String(iso);
+  const [, y, mo, d] = m;
+  const lang = resolveLocale(locale);
+  const months = {
+    en: ['January','February','March','April','May','June','July','August','September','October','November','December'],
+    de: ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'],
+    fr: ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'],
+    es: ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']
+  };
+  const month = Number(mo), day = Number(d);
+  if (lang === 'zh-CN' || lang === 'zh-TW' || lang === 'ja') return y + '年' + month + '月' + day + '日';
+  if (lang === 'de') return day + '. ' + months.de[month - 1] + ' ' + y;
+  if (lang === 'fr') return day + ' ' + months.fr[month - 1] + ' ' + y;
+  if (lang === 'es') return day + ' de ' + months.es[month - 1] + ' de ' + y;
+  if (lang === 'en-GB') return day + ' ' + months.en[month - 1] + ' ' + y;
+  return months.en[month - 1] + ' ' + day + ', ' + y;
 }
