@@ -11,11 +11,13 @@ from pathlib import Path
 import fitz
 
 
-def fixture(folder, blocks):
+def fixture(folder, blocks, dual):
     shutil.copyfile(Path(__file__).resolve().parents[1] / "examples/profile.png",
                     folder / "profile.png")
     with (folder / "book.md").open("w", encoding="utf8", newline="\n") as out:
         out.write("@page 300 420 24 1 12\n")
+        if dual:
+            out.write("@page 240 360 20 1 12\n")
         for i in range(blocks):
             if i % 100 == 0:
                 out.write(f"## Section {i // 100 + 1}\n\n")
@@ -27,31 +29,40 @@ def fixture(folder, blocks):
             ) + "\n\n")
 
 
-def benchmark(folder, compiler, reader, blocks):
+def benchmark(folder, compiler, reader, blocks, dual, font):
     def run(*args):
         result = subprocess.run(args, cwd=folder, capture_output=True, text=True)
         if result.returncode:
             raise RuntimeError(result.stderr)
         return result
 
-    fixture(folder, blocks)
+    fixture(folder, blocks, dual)
     start = time.perf_counter()
-    run(compiler, "build", "book.md", "book.typs")
+    run(compiler, "build", "book.md", "book.typs", *(["--font", font] if font else []))
     build = time.perf_counter() - start
-    pages = int(run(reader, "indexes", "book.typs").stdout.split()[1])
-    print(f"{blocks=} {pages=} bytes={(folder / 'book.typs').stat().st_size} build_s={build:.3f}", flush=True)
-    if pages < 3000:
-        raise ValueError("expected at least 3000 pages")
+    indexes = dict(line.split() for line in run(reader, "indexes", "book.typs").stdout.splitlines())
+    print(f"{blocks=} bytes={(folder / 'book.typs').stat().st_size} build_s={build:.3f}", flush=True)
+    targets = ["300x420", "240x360"] if dual else ["300x420"]
+    for target in targets:
+        pages = int(indexes[target])
+        print(f"{target=} {pages=}", flush=True)
+        if pages < 3000:
+            raise ValueError("expected at least 3000 pages")
+        verify(folder, run, reader, target, pages, 3 if font else 2)
+    if dual and indexes[targets[0]] == indexes[targets[1]]:
+        raise ValueError("expected different pagination across targets")
 
+
+def verify(folder, run, reader, target, pages, expected_chunks):
     def export(name, *extra):
-        return run(reader, "export", "book.typs", name, "--target", "300x420", "--format", "pdf", *extra)
+        return run(reader, "export", "book.typs", name, "--target", target, "--format", "pdf", *extra)
 
     def probe(number):
         start = time.perf_counter()
         res = export("single.pdf", "--page", str(number))
         ms = (time.perf_counter() - start) * 1000
         match = re.search(r"chunks=(\d+) bytes_read=(\d+) bytes_expanded=(\d+)", res.stderr)
-        if not match or int(match[1]) != 2:
+        if not match or int(match[1]) != expected_chunks:
             raise RuntimeError(res.stderr)
         return ms, int(match[2]), int(match[3])
 
@@ -81,6 +92,9 @@ if __name__ == "__main__":
     parser.add_argument("compiler", type=Path)
     parser.add_argument("reader", type=Path)
     parser.add_argument("--blocks", type=int, default=5000)
+    parser.add_argument("--dual", action="store_true", help="Check two indexes in one book")
+    parser.add_argument("--font", type=Path, help="Embed a font and check the additional bundle read")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        benchmark(Path(tmp), args.compiler.resolve(), args.reader.resolve(), args.blocks)
+        benchmark(Path(tmp), args.compiler.resolve(), args.reader.resolve(), args.blocks,
+                  args.dual, args.font.resolve() if args.font else None)

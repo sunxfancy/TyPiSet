@@ -62,3 +62,12 @@ Windows, MSVC Release, standalone reader and PyMuPDF. Fixtures use repetitive En
 |---:|---:|---:|---:|---:|---:|
 | 3147 | 1481273 | 11.13 ms | 8.55 ms | 476 | 11.88 ms |
 | 6294 | 2981189 | 10.30 ms | 8.74 ms | 476 | 10.37 ms |
+
+## Two indexes with an embedded font
+
+Append `--dual --font NotoSerif.ttf` to the 5000-block command. Each single-page export must read exactly three chunks (manifest, page and font bundle). Each target gets 103 text and pixel comparisons with its full export. The synthetic book above measured 24,638,660 bytes with the test font. Each latency includes a new process and PDF export with OS caching enabled. These are sample results, not thresholds.
+
+| Target | Pages | Windows random p95 | WSL Linux random p95 | Page 2345 requested bytes |
+|---|---:|---:|---:|---:|
+| 300×420 | 4018 | 14.81 ms | 2.01 ms | 10377 |
+| 240×360 | 5736 | 14.03 ms | 1.71 ms | 7731 |
