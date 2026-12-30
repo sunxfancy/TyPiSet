@@ -445,10 +445,11 @@ function interpY(points, x) {
   return points[0][1];
 }
 
-function polyFill(draw, points, baseline) {
+function polyFill(draw, points, baseline, clipL = -Infinity, clipR = Infinity) {
   if (points.length < 2) return;
   const xs = points.map(p => p[0]);
-  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minX = Math.max(clipL, Math.min(...xs)), maxX = Math.min(clipR, Math.max(...xs));
+  if (minX >= maxX) return;
   const steps = Math.min(48, Math.max(8, Math.round(maxX - minX)));
   for (let i = 0; i < steps && draw.length < 500; i++) {
     const x = minX + (maxX - minX) * (i + 0.5) / steps;
@@ -472,15 +473,16 @@ function polyFillBetween(draw, topPoints, bottomPoints) {
   }
 }
 
-function hatchFillBand(draw, points, baseline) {
+function hatchFillBand(draw, points, baseline, clipL, clipR) {
   if (points.length < 2) return;
-  const minX = Math.min(...points.map(p => p[0])), maxX = Math.max(...points.map(p => p[0]));
-  for (let x = minX; x <= maxX && draw.length < 500; x += 8) {
+  const minX = Math.max(clipL, Math.min(...points.map(p => p[0])));
+  const maxX = Math.min(clipR, Math.max(...points.map(p => p[0])));
+  for (let x = minX; x <= maxX && draw.length < 500; x += 10) {
     const y = interpY(points, x);
     const top = Math.round(Math.min(y, baseline)), bot = Math.round(Math.max(y, baseline));
     if (bot > top) {
-      const dx = Math.min(20, bot - top);
-      push(draw, ['grid', Math.round(x), bot, Math.round(x) + dx, top]);
+      const endX = Math.min(maxX, Math.round(x) + Math.min(12, bot - top));
+      push(draw, ['line', Math.round(x), bot, endX, top]);
     }
   }
 }
@@ -979,6 +981,24 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     yMin -= 1;
     yMax += 1;
   }
+  if (ticksX && !ranges.x) {
+    for (const raw of ticksX) {
+      const v = Number(raw);
+      if (Number.isFinite(v)) {
+        xMin = Math.min(xMin, v);
+        xMax = Math.max(xMax, v);
+      }
+    }
+  }
+  if (ticksY && !ranges.y) {
+    for (const raw of ticksY) {
+      const v = Number(raw);
+      if (Number.isFinite(v)) {
+        yMin = Math.min(yMin, v);
+        yMax = Math.max(yMax, v);
+      }
+    }
+  }
   if (kind === 'hist') {
     const values = (curves[0].points || []).map(p => Number.isFinite(p[1]) ? p[1] : p[0]).filter(Number.isFinite);
     const bins = Math.min(8, Math.max(3, Math.round(Math.sqrt(values.length))));
@@ -1154,8 +1174,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
         const vis = mapped.filter(Boolean);
         if (vis.length) {
           const band = vis.map(p => [p[0], p[1]]);
-          polyFill(draw, band, bottom);
-          hatchFillBand(draw, band, bottom);
+          polyFill(draw, band, bottom, left, right);
         }
       } else if (kind === 'stacked') {
         const bandTop = [], bandBot = [];
@@ -1205,7 +1224,8 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
             if (!other[i] || !Number.isFinite(p[1]) || !Number.isFinite(other[i][1])) return;
             const x = X(p[0]);
             if (!Number.isFinite(x)) return;
-            push(draw, ['grid', Math.round(x), Math.round(Y(p[1])), Math.round(x), Math.round(Y(other[i][1]))]);
+            const yA = Math.round(Y(p[1])), yB = Math.round(Y(other[i][1]));
+            dashLine(draw, Math.round(x), yA, Math.round(x), yB, 'dotted', 'line');
           });
         }
       } else {
@@ -1374,6 +1394,12 @@ function parseGroup(input, n) {
   const draw = [];
   const width = 200 * panels.length;
   panels.forEach((body, i) => {
+  const panelLabels = {xlabel: '', ylabel: ''};
+  for (const raw of body.split(/\n+/)) {
+    const line = raw.trim();
+    const m = /^(xlabel|ylabel)\s*:\s*(.+)$/.exec(line);
+    if (m) panelLabels[m[1]] = m[2];
+  }
     const nodes = parseExtended({...input, form: 'indent', title: '', body}, n);
     const drawing = nodes.find(node => node.type === 'drawing');
     if (!drawing) throw Error('Grouped panel produced no drawing');
@@ -1382,13 +1408,22 @@ function parseGroup(input, n) {
     for (const part of parts.slice(1)) {
       const tok = part.split(' ');
       const op = tok[0];
+      const label = op === 'text' ? tok.slice(5).join(' ') : '';
+      if (op === 'text' && (label === panelLabels.xlabel || label === panelLabels.ylabel)) continue;
       const nums = tok.slice(1, op === 'text' ? 4 : 5).map(Number);
       nums[0] = Math.min(width, Math.round(nums[0] * 0.48 + shift));
+      nums[1] = Math.round(nums[1] * 0.48);
       if (op !== 'text') nums[2] = Math.min(width, Math.round(nums[2] * 0.48 + shift));
-      if (op === 'text') push(draw, ['text', nums[0], nums[1], Math.max(12, Math.round(nums[3] * 0.48)), tok.slice(5).join(' ')]);
-      else push(draw, [op, nums[0], nums[1], nums[2], nums[3]]);
+      else nums[2] = Math.round(nums[2] * 0.48);
+      if (op === 'text') push(draw, ['text', nums[0], nums[1], Math.max(12, Math.round(nums[3] * 0.48)), label]);
+      else if (op !== 'text') {
+        nums[4] = Math.round(nums[4] * 0.48);
+        push(draw, [op, nums[0], nums[1], nums[2], nums[3]]);
+      }
     }
     push(draw, ['text', shift + 100, 12, 80, 'P' + (i + 1)]);
+    if (panelLabels.xlabel) push(draw, ['text', shift + 100, 208, 80, panelLabels.xlabel]);
+    if (panelLabels.ylabel) push(draw, ['text', shift + 8, 18, 60, panelLabels.ylabel]);
     if (i + 1 < panels.length) push(draw, ['grid', shift + 198, 28, shift + 198, 208]);
   });
   return [n.heading(heading(input.locale, input.reference, input.form !== 'line' ? input.title : '')),
