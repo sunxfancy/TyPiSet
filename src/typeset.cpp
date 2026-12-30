@@ -1745,6 +1745,9 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     for (size_t index = 0; index < doc.blocks.size(); ++index) {
         Block scratch{};
         Block prepared = resolve_style(doc.blocks[index], profile.target, scratch);
+        if (prepared.text.starts_with("[margin]") && extra_of(prepared.appearance, 66, 0)) {
+            continue;
+        }
         if (prepared.text.starts_with("[margin]")) {
             prepared.text.erase(0, 8);
             while (!prepared.text.empty() && prepared.text.front() == ' ') {
@@ -2075,7 +2078,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             box.anchor = "showframe";
             const int fw = std::min(sheet.target.width - left,
                                     sheet.target.width - sheet.left_margin() - sheet.right_margin() -
-                                        ((n + 1) % 2 ? sheet.gutter : 0) + inset * 2);
+                                        sheet.gutter + inset * 2);
             const int fh = std::min(sheet.target.height - top,
                                     sheet.target.height - sheet.margin - sheet.bottom_margin() +
                                         inset * 2);

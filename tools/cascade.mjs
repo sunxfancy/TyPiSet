@@ -399,7 +399,8 @@ const properties = [
   {key:'blend', inherit:true},
   {key:'mask', inherit:false},
   {key:'reverseNotes', inherit:true},
-  {key:'showCrop', inherit:true}
+  {key:'showCrop', inherit:true},
+  {key:'noMarginPar', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -524,9 +525,13 @@ function declaration(k,v) {
     if (value >= 0) return {key:'ligatures',value: value ? 1 : 2};
   }
   if (k === 'typiset-locale' || k === 'lang') {
-    const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,'it-it':9,italian:9,pt:10,'pt-br':10,'pt-pt':10,portuguese:10,nl:11,'nl-nl':11,dutch:11,ru:12,'ru-ru':12,russian:12,ar:13,'ar-sa':13,arabic:13};
+    const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,'it-it':9,italian:9,pt:10,'pt-br':10,'pt-pt':10,portuguese:10,nl:11,'nl-nl':11,dutch:11,ru:12,'ru-ru':12,russian:12,ar:13,'ar-sa':13,arabic:13,pl:14,'pl-pl':14,polish:14,sv:15,'sv-se':15,swedish:15,ca:16,'ca-es':16,catalan:16,cs:17,'cs-cz':17,czech:17};
     const id = map[v.toLowerCase()];
     if (id) return {key:'locale',value:id};
+  }
+  if (k === 'typiset-nomarginpar') {
+    const value = ['false','true','0','1'].indexOf(v);
+    if (value >= 0) return {key:'noMarginPar',value: value % 2};
   }
   if (k === 'typiset-showcrop') {
     const value = ['false','true','0','1'].indexOf(v);

@@ -314,7 +314,8 @@ Stylesheet parse(std::string css) {
                     name != "typiset-fontset" && name != "font-family" &&
                     name != "typiset-blend" && name != "mix-blend-mode" &&
                     name != "typiset-mask" && name != "mask-color" &&
-                    name != "typiset-reversemp" && name != "typiset-showcrop") {
+                    name != "typiset-reversemp" && name != "typiset-showcrop" &&
+                    name != "typiset-nomarginpar") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();
@@ -376,6 +377,9 @@ Stylesheet parse(std::string css) {
             values["size"] += " landscape";
         }
         auto media = page_size(values.at("size"));
+        if (flag("portrait") && media.width > media.height) {
+            std::swap(media.width, media.height);
+        }
         int page_w = page_units::points(media.width);
         int page_h = page_units::points(media.height);
         const int font = values.contains("font-size") ? page_length(values.at("font-size")) : 11;
@@ -692,6 +696,36 @@ Stylesheet parse(std::string css) {
                 page_length(values.contains("gutter") ? values.at("gutter")
                                                       : values.at("bindingoffset"));
         }
+        if (values.contains("mag") && !flag("truedimen")) {
+            const int mag = std::stoi(values.at("mag"));
+            if (mag < 100 || mag > 10000) {
+                throw std::runtime_error("invalid page magnification");
+            }
+            if (mag != 1000) {
+                auto scaled = [&](int value) {
+                    return static_cast<int>(std::lround(value * (mag / 1000.0)));
+                };
+                auto& profile = profiles.back();
+                page_w = scaled(page_w);
+                page_h = scaled(page_h);
+                profile.target = {page_w, page_h};
+                profile.margin = scaled(profile.margin);
+                if (profile.left >= 0) {
+                    profile.left = scaled(profile.left);
+                }
+                if (profile.right >= 0) {
+                    profile.right = scaled(profile.right);
+                }
+                if (profile.bottom >= 0) {
+                    profile.bottom = scaled(profile.bottom);
+                }
+                profile.gutter = scaled(profile.gutter);
+                if (profile.media.width) {
+                    profile.media.width = scaled(page_units::points(media.width)) * 1000;
+                    profile.media.height = scaled(page_units::points(media.height)) * 1000;
+                }
+            }
+        }
         std::string inject = "document { ";
         bool any = false;
         auto add = [&](const std::string& css) {
@@ -717,6 +751,9 @@ Stylesheet parse(std::string css) {
         }
         if (flag("reversemp")) {
             add("typiset-reversemp: true");
+        }
+        if (flag("nomarginpar")) {
+            add("typiset-nomarginpar: true");
         }
         if (values.contains("lang") || values.contains("locale")) {
             add("typiset-locale: " +

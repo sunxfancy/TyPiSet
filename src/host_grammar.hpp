@@ -178,9 +178,12 @@ inline Header header(Cursor c) {
             }
             if (!tag || (h.args != "de" && h.args != "fr" && h.args != "es" && h.args != "en" &&
                          h.args != "it" && h.args != "pt" && h.args != "nl" && h.args != "ru" &&
-                         h.args != "ar" && h.args != "de-DE" && h.args != "fr-FR" &&
+                         h.args != "ar" && h.args != "pl" && h.args != "sv" && h.args != "ca" &&
+                         h.args != "cs" && h.args != "de-DE" && h.args != "fr-FR" &&
                          h.args != "es-ES" && h.args != "it-IT" && h.args != "pt-BR" &&
-                         h.args != "nl-NL" && h.args != "ru-RU" && h.args != "en-GB" &&
+                         h.args != "nl-NL" && h.args != "ru-RU" && h.args != "pl-PL" &&
+                         h.args != "sv-SE" && h.args != "ca-ES" && h.args != "cs-CZ" &&
+                         h.args != "en-GB" &&
                          h.args != "en-US" && h.args != "zh-TW" && h.args != "ja")) {
                 c.fail("expected @article [zh-CN]");
             }
