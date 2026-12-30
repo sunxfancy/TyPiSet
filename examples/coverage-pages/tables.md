@@ -30,6 +30,12 @@
   A | mid | 12
   B | mid | 7
 
+@table #anum Numeric paragraph columns
+  widths: l,A[1],r
+  columns: lJr
+  Topic | Justified paragraph column with enough words to wrap | N
+  Alpha | This justified cell uses the A column type with one paragraph unit. | 1
+
 @table #notes Cell footnotes
   note n1: Illustrative milliseconds.
   note n2: Second note.
@@ -50,6 +56,7 @@
   foot: continued |
   lastfoot: end |
   Run | Value
+  Span | >
   R01 | 11
   R02 | 12
   R03 | 13

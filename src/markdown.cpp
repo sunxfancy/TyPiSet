@@ -216,12 +216,8 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
                 engine::set_extra(b.appearance, engine::captionFont, value);
             }
         }
-        if (auto origin = take("origin"); !origin.empty()) {
-            const int value = origin == "l" || origin == "lt" || origin == "lb" ? 1
-                              : origin == "r" || origin == "rt" || origin == "rb" ? 3
-                                                                                    : 2;
-            engine::set_extra(b.appearance, engine::figureOriginAlign, value);
-        }
+        // graphicx origin= is a rotation pivot only; horizontal placement uses capalign=.
+        (void)take("origin");
         if (auto margin = take("capmargin"); !margin.empty()) {
             engine::set_extra(b.appearance, engine::captionMargin, std::max(0, std::atoi(std::string(margin).c_str())));
         }

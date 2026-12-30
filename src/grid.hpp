@@ -707,7 +707,7 @@ Box group(std::vector<Row>& rows,
         if (row.rule) {
             const int from = row.ruleTo < 0 ? 0 : std::max(0, row.ruleFrom);
             const int to = row.ruleTo < 0 ? int(cols) : std::min(int(cols), row.ruleTo);
-            const int inset = 6;
+            const int inset = 14;
             size_t start = size_t(from);
             auto draw = [&](int left, int right) {
                 if (row.trimLeft && left == edges[from]) {

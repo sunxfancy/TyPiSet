@@ -47,6 +47,13 @@ delta
 
 See [#flex:2] and [#frame:3].
 
+:::code #slice [start=10 lines=2-3] Printed range
+alpha
+beta
+gamma
+delta
+:::
+
 @lstindex
 
 @listoflistings
