@@ -80,7 +80,7 @@ Each reader retains up to 32 recently used page records within a default 4 MiB b
 
 Build the optional probe with `cmake --build build-reader --config Release --target typiset_navigation`. Append `--navigation build-reader/Release/typiset_navigation.exe` to the dual-index command (use `build-reader/typiset_navigation` for single-configuration Linux builds). Each cache setting runs in a fresh process. It alternates sizes for eight pages each, then retraces the window. The timer covers `BookReader::shared_page` only. Process peak resident memory includes the harness. PDF rendering and export run separately.
 
-In the dual-index sample, 9,754 return visits hit the cache. Requested bytes fell from 48,892,560 to 24,449,554. Peak cached payload was 2,460,381 bytes. These results depend on locality and OS caching.
+The table reports the original editable `page` baseline at `4a4ba9c`. In that dual-index sample, 9,754 return visits hit the cache. Requested bytes fell from 48,892,560 to 24,449,554. Peak cached payload was 2,460,381 bytes. These results depend on locality and OS caching.
 
 | Platform | Cache MiB | Forward P95 µs | Back P95 µs | Process peak KiB |
 |---|---:|---:|---:|---:|

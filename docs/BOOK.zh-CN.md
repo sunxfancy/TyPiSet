@@ -80,7 +80,7 @@ Windows、MSVC Release、独立阅读器、PyMuPDF。样本采用重复的英文
 
 用 `cmake --build build-reader --config Release --target typiset_navigation` 构建可选的测试程序。在双索引命令末尾加上 `--navigation build-reader/Release/typiset_navigation.exe`（Linux 单配置构建使用 `build-reader/typiset_navigation`）。每种缓存配置启动一个新进程。两种尺寸交替前进各八页，再按原路回翻。计时只覆盖 `BookReader::shared_page` 调用，进程峰值驻留内存包含测试程序自身。PDF 渲染和导出另行测试。
 
-双索引样本的 9,754 次回翻全部命中缓存。请求字节数从 48,892,560 降至 24,449,554，缓存页面数据峰值为 2,460,381 字节。结果与翻页顺序和操作系统缓存有关。
+下表记录提交 `4a4ba9c` 使用可编辑 `page` 接口时的基线。双索引样本的 9,754 次回翻全部命中缓存。请求字节数从 48,892,560 降至 24,449,554，缓存页面数据峰值为 2,460,381 字节。结果与翻页顺序和操作系统缓存有关。
 
 | 平台 | 缓存 MiB | 前进 P95 微秒 | 回翻 P95 微秒 | 进程峰值 KiB |
 |---|---:|---:|---:|---:|
