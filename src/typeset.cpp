@@ -1513,6 +1513,12 @@ static void embed_labels(Layout& layout) {
         if (face < Face::mono || face > Face::boldItalic) {
             return;
         }
+        // Listing keywords and comments paint styled spans on a mono line.
+        // Courier/Helvetica base slots stay visibly bold or italic; embedded
+        // regular Latin faces would ignore the span style in export.
+        if (base == Face::mono && face != Face::mono) {
+            return;
+        }
         int64_t width = 0;
         for (unsigned char c : run.content) {
             if (c < 32 || c > 126) {

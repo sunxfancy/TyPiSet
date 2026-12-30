@@ -708,6 +708,61 @@ See [#example].)");
     CHECK(rejects([&] { decode(bytes); }));
 }
 
+TEST_CASE("boldkeywords listings mark loop and halt for bold export") {
+    auto d = compile(R"(@import listings
+@article
+# T
+@language Tiny keywords=loop,halt
+:::code [language=Tiny style=boldkeywords]
+loop halt start
+:::)");
+    const Block* row = nullptr;
+    for (const auto& b : d.blocks) {
+        if (b.component.style == NodeStyle::code && b.text.find("loop") != std::string::npos &&
+            b.text.find("halt") != std::string::npos) {
+            row = &b;
+        }
+    }
+    REQUIRE(row);
+    bool loopBold = false;
+    bool haltBold = false;
+    bool startPlain = true;
+    for (const auto& span : row->appearance.spans) {
+        const auto word = row->text.substr(span.start, span.end - span.start);
+        if (word == "loop" && span.face == 2) {
+            loopBold = true;
+        }
+        if (word == "halt" && span.face == 2) {
+            haltBold = true;
+        }
+        if (word == "start" && span.start < row->text.size()) {
+            startPlain = false;
+        }
+    }
+    CHECK(loopBold);
+    CHECK(haltBold);
+    CHECK(startPlain);
+    auto pages = layout(decode(encode(d)), {595, 842});
+    bool layoutBold = false;
+    bool styledMono = true;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            for (const auto& run : line.runs) {
+                if (run.content == "loop" || run.content == "halt") {
+                    if (run.face == int(Face::bold)) {
+                        layoutBold = true;
+                    }
+                    if (run.font >= 0) {
+                        styledMono = false;
+                    }
+                }
+            }
+        }
+    }
+    CHECK(layoutBold);
+    CHECK(styledMono);
+}
+
 TEST_CASE("forward and backward links include styled spans and bibliography "
           "anchors") {
     auto doc = compile("@article\n# Links\n## First {#sec}\nSee [#later] and "
