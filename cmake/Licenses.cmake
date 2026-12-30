@@ -11,12 +11,12 @@ typiset_notice(typiset "${PROJECT_SOURCE_DIR}" LICENSE NOTICE
 typiset_notice(harfbuzz "${harfbuzz_SOURCE_DIR}" COPYING)
 typiset_notice(sheenbidi "${sheenbidi_SOURCE_DIR}" LICENSE)
 typiset_notice(zstd "${zstd_SOURCE_DIR}" LICENSE)
+typiset_notice(stb "${stb_SOURCE_DIR}" LICENSE)
+typiset_notice(tinyxml2 "${xml_SOURCE_DIR}" LICENSE.txt)
 
 if(NOT TYPISET_READER_ONLY)
   typiset_notice(templates "${PROJECT_SOURCE_DIR}/examples" LICENSE)
   typiset_notice(quickjs "${quickjs_SOURCE_DIR}" LICENSE)
-  typiset_notice(stb "${stb_SOURCE_DIR}" LICENSE)
-  typiset_notice(tinyxml2 "${xml_SOURCE_DIR}" LICENSE.txt)
   typiset_notice(libsass "${libsass_SOURCE_DIR}" LICENSE COPYING)
   # Resources.cmake stages the vendored MicroTeX and math font notices.
   if(BUILD_TESTING)

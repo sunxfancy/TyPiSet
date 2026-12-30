@@ -1375,9 +1375,10 @@ TEST_CASE("plot coverage graphic keeps backdrop through book export") {
         return nullptr;
     };
     const Raster* saved = backdrop(doc);
-    CHECK(saved);
-    const Raster* direct = backdrop(decode(encode(doc)));
-    CHECK(direct);
+    REQUIRE(saved);
+    const auto direct_doc = decode(encode(doc));
+    const Raster* direct = backdrop(direct_doc);
+    REQUIRE(direct);
     CHECK(direct->width == saved->width);
     CHECK(direct->height == saved->height);
     CHECK(direct->rgb.size() == saved->rgb.size());
@@ -1385,7 +1386,7 @@ TEST_CASE("plot coverage graphic keeps backdrop through book export") {
     const auto book = encode_book(ir, doc, {{700, 900}});
     const auto restored = decode(book);
     const Raster* round = backdrop(restored);
-    CHECK(round);
+    REQUIRE(round);
     CHECK(round->width == saved->width);
     CHECK(round->height == saved->height);
     CHECK(!round->rgb.empty());

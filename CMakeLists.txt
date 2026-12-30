@@ -20,19 +20,31 @@ FetchContent_Declare(zstd SOURCE_SUBDIR build/cmake
   URL_HASH SHA256=7897BC5D620580D9B7CD3539C44B59D78F3657D33663FE97A145E07B4EBD69A4)
 FetchContent_MakeAvailable(zstd)
 include(cmake/Licenses.cmake)
+include(cmake/Native.cmake)
+include(cmake/Resources.cmake)
 
 # Both build modes share the layout engine and the same CLI entry point.
+# Display multline is rebroken during layout, so the reader links the math renderer.
+typiset_embed_fonts()
 add_library(typiset_engine STATIC
   src/book.cpp
   src/format.cpp
   src/layout.cpp
+  src/math_render.cpp
   src/pdf.cpp
   src/shaping.cpp
   src/typeset.cpp
   src/xml.cpp
 )
 target_include_directories(typiset_engine PUBLIC include)
-target_link_libraries(typiset_engine PRIVATE harfbuzz harfbuzz-subset typiset_bidi libzstd_static)
+target_include_directories(typiset_engine PRIVATE
+  "${CMAKE_CURRENT_BINARY_DIR}/generated"
+  "${stb_SOURCE_DIR}"
+)
+target_link_libraries(typiset_engine PRIVATE harfbuzz harfbuzz-subset native_tex typiset_bidi libzstd_static)
+if(MSVC)
+  target_compile_options(typiset_engine PRIVATE /utf-8)
+endif()
 
 add_executable(typiset_navigation EXCLUDE_FROM_ALL tests/navigation.cpp)
 target_link_libraries(typiset_navigation PRIVATE typiset_engine)
@@ -47,13 +59,10 @@ if(TYPISET_READER_ONLY)
   return()
 endif()
 
-# Only the compiler parses Markdown, executes scripts and embeds fonts.
-include(cmake/Native.cmake)
-include(cmake/Resources.cmake)
+# Only the compiler parses Markdown, executes scripts and embeds document fonts.
 include(cmake/Papers.cmake)
 typiset_embed_papers(typiset)
 typiset_embed_scripts()
-typiset_embed_fonts()
 
 add_library(typiset_compiler STATIC
   src/article.cpp
@@ -71,7 +80,6 @@ add_library(typiset_compiler STATIC
   src/bibliography.cpp
   src/syntax.cpp
   src/math.cpp
-  src/math_render.cpp
   src/styles.cpp
 )
 target_include_directories(typiset_compiler PRIVATE
