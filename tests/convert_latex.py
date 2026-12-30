@@ -12,7 +12,7 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from papers.tools.convert_latex import (
-    Figures, convert_body, convert_inline, expand_macros, sanitize_bib, take_optional,
+    Figures, convert_body, convert_inline, expand_macros, flatten_inputs, sanitize_id, sanitize_bib, take_optional,
 )
 
 
@@ -53,6 +53,26 @@ assert convert_inline(r"$\num{5.9e-4}$", {}) == r"$5.9\times 10^{-4}$"
 notes = convert_body(r"A\footnotemark B\footnote{two} C\footnotetext{one}", {}, None)
 assert "A[^fn1] B[^fn2]" in notes and "[^fn1]: one\n[^fn2]: two" in notes
 
+assert len({sanitize_id("eq:D_" + symbol) for symbol in ("+", "=", "=*", "<=*")}) == 4
+adjacent = convert_body(r"FP-$4$$_{8,8}$ then \section[Short]{Long}\label{result}", {}, None)
+assert "## Long {#result}" in adjacent and "\n$$\n" not in adjacent
+multi = convert_body(r"\begin{align}x&=y&\text{when }z\\a&=b&c\end{align}", {}, None)
+assert "&" not in multi and multi.count("$$") == 4 and r"\text{when }z" in multi
+assert r"\label{eq-x}" in convert_body(r"\begin{gather}a=b\label{eq:x}\end{gather}", {}, None)
+assert "item 2" in convert_body(
+    r"See item \ref{two}. \begin{enumerate}\item A\item\label{two} B\end{enumerate}", {}, None)
+embedded = convert_body(r"""
+See \cite{paper}.
+\begin{thebibliography}{1}
+\bibitem[Smith]{paper} \bibinfo{author}{A. Smith}. \newblock A title.
+\end{thebibliography}""", {}, None)
+assert "@ref paper A. Smith. A title." in embedded and "thebibliography" not in embedded
+wide = convert_body(r"\begin{table}\caption{Many}\begin{tabular}{l*{18}{c}}" +
+                    "head & " + " & ".join(f"H{i}" for i in range(18)) +
+                    r"\\row & " + " & ".join(str(i) for i in range(18)) +
+                    r"\end{tabular}\end{table}", {}, None)
+assert wide.count("@table ") == 2 and wide.count("| row |") == 2 and "| H17 |" in wide
+
 body = convert_body(r"""
 See \eqref{eq:first}, \eqref {eq:last} and \eqref{eq:display}.
 \begin{align}
@@ -70,13 +90,25 @@ with tempfile.TemporaryDirectory() as directory:
     with Image.open(root / saved) as image:
         assert image.width * image.height * 3 <= 8 * 1024 * 1024
 
+    assert figures.resolve("figures/GRID.png") == root / saved
+    (root / "part.tex").write_text("first\nsecond", encoding="utf8")
+    assert "second" not in flatten_inputs(r"% \input{part}", root)
+    panels = convert_body(r"""\begin{figure}
+\begin{subfigure}\includegraphics{grid.png}\caption{A}\label{fig:left}\end{subfigure}
+\begin{subfigure}\includegraphics{grid.png}\caption{B}\label{fig:right}\end{subfigure}
+\caption{Both}\label{fig:both}\end{figure}""", {}, Figures(root / "figures", root / "panels"))
+    assert "#fig-left A" in panels and "#fig-right B" in panels
+
     bib = root / "input.bib"
     bib.write_text("@misc{a, year={n.d.}}", encoding="utf8")
     sanitize_bib(bib, root / "clean.bib")
     assert (root / "clean.bib").read_text(encoding="utf8") == bib.read_text(encoding="utf8")
 
     source, book, pdf = root / "paper.md", root / "paper.typs", root / "paper.pdf"
-    source.write_text("@import tables\n@article\n# Tables\n\n" + table, encoding="utf8")
+    source.write_text("@import tables\n@article\n# Tables\n\n" + table + "\n" + wide, encoding="utf8")
+    subprocess.run([sys.argv[1], "build", source, book], check=True)
+    source.write_text("@import align\n@article\n# Nested\nSee " + r"\eqref{nested}" +
+                      "\n\n@lemma\n  Identity\n\n  @align\n    " + r"x &= x\label{nested}", encoding="utf8")
     subprocess.run([sys.argv[1], "build", source, book], check=True)
     source.write_text("@import align\n@article\n# Test\n\n" + body, encoding="utf8")
     subprocess.run([sys.argv[1], "build", source, book], check=True)

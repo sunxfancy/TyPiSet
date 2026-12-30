@@ -130,7 +130,9 @@ def replace_cmd(text: str, name: str, arity: int, fn) -> str:
 
 def sanitize_id(label: str) -> str:
     label = label.strip().replace(":", "-").replace("/", "-")
-    label = re.sub(r"[^A-Za-z0-9_.-]", "-", label)
+    # Distinguish e.g. the primal D_=, D_+ and dual D_=* equation labels.
+    label = re.sub(r"[^A-Za-z0-9_.\s-]", lambda m: f"-u{ord(m[0]):x}-", label)
+    label = re.sub(r"\s+", "-", label)
     label = re.sub(r"-{2,}", "-", label).strip("-")
     return (label or "item")[:96]
 
@@ -172,6 +174,7 @@ def expand_macros(text: str, macros: dict[str, str]) -> str:
 
 def flatten_inputs(text: str, base: Path, root: Path | None = None) -> str:
     root = root or base
+    text = strip_comments(text)
 
     def locate(rel: str) -> Path | None:
         names = [rel] if rel.endswith(".tex") else [rel, rel + ".tex"]
@@ -253,6 +256,12 @@ class Figures:
         for path in candidates:
             if path.exists():
                 return path
+        # Bundles authored on case-insensitive filesystems may differ in case.
+        if stem.parent.is_dir():
+            matches = [p for p in stem.parent.iterdir()
+                       if p.name.casefold() == stem.name.casefold() and p.is_file()]
+            if len(matches) == 1:
+                return matches[0]
         # graphicspath-style search
         name = Path(spec).name
         for folder in (self.src, self.src / "figures", self.src / "Figures", self.src / "Data", self.src / "figs"):
@@ -382,12 +391,16 @@ def extract_graphics(block: str) -> list[tuple[str, str]]:
     return [(g, "") for g in INCLUDE_RE.findall(block)]
 
 
-def expand_math_numbers(tex: str) -> str:
-    """Translate decimal and scientific siunitx literals in math mode."""
+def normalize_math_commands(tex: str) -> str:
+    """Map formatting aliases and numeric literals to supported math commands."""
     def number(match):
         base, exponent = match.groups()
         return base if exponent is None else base + r"\times 10^{" + exponent + "}"
 
+    tex = re.sub(r"\\(?:bm|bold)\b", r"\\boldsymbol", tex)
+    tex = re.sub(r"\\emph\b", r"\\mathit", tex)
+    tex = re.sub(r"\\qedhere\b", r"\\square", tex)
+    tex = re.sub(r"\\(big|Big|bigg|Bigg)m\b", r"\\\1", tex)
     return re.sub(r"\\num\{([+-]?(?:\d+(?:\.\d*)?|\.\d+))(?:[eE]([+-]?\d+))?\}", number, tex)
 
 
@@ -399,7 +412,7 @@ def convert_inline(text: str, macros: dict[str, str]) -> str:
         marker = chr(ord(marker) + 1)
 
     def keep(match: re.Match) -> str:
-        slots.append(expand_math_numbers(match.group(0)))
+        slots.append(normalize_math_commands(match.group(0)))
         return f"{marker}{len(slots) - 1}{marker}"
 
     text = re.sub(
@@ -486,42 +499,61 @@ def convert_inline(text: str, macros: dict[str, str]) -> str:
 
 
 def convert_math(tex: str) -> str:
-    tex = expand_math_numbers(tex)
+    tex = normalize_math_commands(tex)
     tex = tex.replace("\\allowbreak", "")
     tex = tex.replace("\\degree", "^{\\circ}")
     return re.sub(r"\\(label|eqref)\s*\{([^{}]+)\}",
                   lambda m: "\\" + m[1] + "{" + sanitize_id(m[2]) + "}", tex.strip())
 
 
-def convert_align(body: str, starred: bool) -> str:
+def convert_align(body: str, starred: bool, gather: bool = False) -> str:
     rows = []
     start = depth = 0
+    axes = []
     # A matrix or a braced subexpression may have its own row breaks.
-    for match in re.finditer(r"\\(?:begin|end)\{[^{}]+\}|\\\\\*?(?:\[[^\]]*\])?|\\.|[{}]", body):
+    for match in re.finditer(r"\\(?:begin|end)\{[^{}]+\}|\\\\\*?(?:\[[^\]]*\])?|\\.|[{}&]", body):
         token = match[0]
         if token.startswith(r"\\") and depth == 0:
-            rows.append(body[start:match.start()])
+            rows.append((body[start:match.start()], axes))
+            axes = []
             start = match.end()
+        elif token == "&" and depth == 0:
+            axes.append(match.start() - start)
         elif token == "{" or token.startswith(r"\begin{"):
             depth += 1
         elif token == "}" or token.startswith(r"\end{"):
             depth -= 1
-    rows.append(body[start:])
-    rows = [row for row in rows if row.strip()]
-    lines = ["@align"]
-    for row in rows:
+    rows.append((body[start:], axes))
+    rows = [(row, axes) for row, axes in rows if row.strip()]
+    if not rows:
+        return ""
+    # TyPiSet needs a left operand on the first row and a single axis.
+    # Keep each row as a display if the source has a different structure.
+    first, first_axes = rows[0]
+    lhs = first[:first_axes[0]] if first_axes else first
+    lhs = re.sub(r"\\(?:nonumber|notag)\b|\\label\{[^{}]*\}", "", lhs)
+    separate = (
+        gather or first.lstrip().startswith(r"\begin{") or not lhs.strip()
+        or any(len(points) > 1 for _, points in rows)
+        or (not first_axes and not re.search(r"[=<>]", lhs))
+    )
+    lines = []
+    for row, points in rows:
+        if separate:
+            for pos in reversed(points):
+                row = row[:pos] + (r"\quad " if row[:pos].strip() else "") + row[pos + 1:]
         tex = re.sub(r"[\r\n\t]+", " ", convert_math(row))
-        # A leading & on the first row has no preceding axis to continue.
-        if len(lines) == 1:
-            tex = re.sub(r"^((?:(?:\\(?:nonumber|notag)\b|\\label\{[^{}]+\})\s*)*)&\s*", r"\1", tex)
         suppressed = re.search(r"\\(?:nonumber|notag)\b", tex)
-        if len(rows) == 1 and "&" not in tex and (starred or suppressed):
+        if separate or (len(rows) == 1 and not points and (starred or suppressed)):
             tex = re.sub(r"\\(?:nonumber|notag)\b", " ", tex).strip()
-            return "$$\n" + tex + "\n$$\n"
-        if starred and not suppressed:
-            tex += r" \nonumber"
-        lines.append("  " + tex)
-    return "\n".join(lines) + "\n"
+            lines.append("$$\n" + tex + "\n$$")
+        else:
+            if starred and not suppressed:
+                tex += r" \nonumber"
+            lines.append("  " + tex)
+    if lines[0].startswith("$$"):
+        return "\n\n".join(lines) + "\n"
+    return "@align\n" + "\n".join(lines) + "\n"
 
 
 def split_cells(row: str) -> list[str]:
@@ -590,6 +622,7 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
     body = body.replace("\\toprule", "").replace("\\midrule", "").replace("\\bottomrule", "")
     body = body.replace("\\hline", "")
     body = re.sub(r"\\(?:centering|small|footnotesize)", "", body)
+    body = re.sub(r"\\Xhline\{[^{}]*\}|\\rowcolor(?:\[[^\]]*\])?\{[^{}]*\}", "", body)
     rows = []
     for raw in re.split(r"\\\\", body):
         raw = raw.strip()
@@ -605,22 +638,39 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
         for cell in split_cells(raw):
             span = 1
             match = re.match(r"\s*\\multicolumn\s*\{(\d{1,2})\}", cell)
-            if match and 1 <= int(match[1]) <= 16:
+            if match and 1 <= int(match[1]) <= 99:
                 span = int(match[1])
                 _, pos = take_group(cell, match.end())
                 value, end = take_group(cell, pos)
                 cell = value + cell[end:]
+            cell = replace_cmd(cell, "multirow", 3, lambda opt, args: args[2])
             cell = replace_cmd(cell, "backslashbox", 2, lambda opt, args: " / ".join(args))
             value = convert_inline(cell.replace("\n", " "), macros).replace("|", "/")
             cells.append(value)
             # TyPiSet supports horizontal spans on data rows only.
             cells.extend([">" if rows and value else ""] * (span - 1))
         if any(cells):
-            rows.append("  | " + " | ".join(cells) + " |")
+            rows.append(cells)
     if len(rows) < 2:
         return ""
     head = f"@table #{lab} {cap}" if lab else f"@table {cap}"
-    return head + "\n" + "\n".join(rows) + "\n"
+    width = max(map(len, rows))
+    # Split oversized tables into panels, repeating the row heading.
+    if width < 2:
+        return ""
+    panel_count = (width - 1 + 14) // 15
+    step = (width - 1 + panel_count - 1) // panel_count
+    panels = []
+    for start in range(1, width, step):
+        lines = [head if start == 1 else "@table " + cap + " (continued)"]
+        for row in rows:
+            padded = row + [""] * (width - len(row))
+            cells = padded[:1] + padded[start:start + step]
+            if start > 1 and cells[1] == ">" and padded[1] != ">":
+                cells[1] = next(c for c in reversed(padded[:start]) if c != ">")
+            lines.append("  | " + " | ".join(cells) + " |")
+        panels.append("\n".join(lines))
+    return "\n\n".join(panels) + "\n"
 
 
 def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool, index: int) -> str:
@@ -628,6 +678,10 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
     for m in re.finditer(r"\\caption\{", block):
         cap, _ = take_group(block, m.end() - 1)
     cap = convert_inline(cap.replace("\n", " "), macros)
+    # Caption nodes cannot host footnotes. Place their markers below the float.
+    markers = re.findall(r"\[\^fn\d+\]", cap)
+    cap = re.sub(r"\[\^fn\d+\]", "", cap)
+    after = "\n" + " ".join(markers) + "\n" if markers else ""
     lab = ""
     labels = re.findall(r"\\label\{([^}]+)\}", block)
     # Prefer the figure-level label, which is usually the last one.
@@ -647,12 +701,14 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
     fid = prefix + lab
     if 2 <= len(images) <= 4 and all(captions):
         lines = [f"@panels #{fid} {cap}"]
+        panels = re.findall(r"\\begin\{subfigure\}(.*?)\\end\{subfigure\}", block, re.S)
         for i, (im, sub) in enumerate(zip(images, captions)):
             name = f"{fid}-{i+1}.png"
             path = figs.save(im, name)
-            pid = sanitize_id(f"{lab}-{chr(97+i)}")
+            label = re.search(r"\\label\{([^}]+)\}", panels[i]) if len(panels) == len(images) else None
+            pid = sanitize_id(label[1] if label and sanitize_id(label[1]) != fid else f"{lab}-{chr(97+i)}")
             lines.append(f"  {path} | #{pid} {sub or ('Panel ' + chr(65+i))}")
-        return "\n".join(lines) + "\n"
+        return "\n".join(lines) + "\n" + after
     if len(images) == 1:
         path = figs.save(images[0], f"{fid}.png")
     else:
@@ -661,7 +717,7 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
             cols = 4
         path = figs.save(compose_grid(images, cols), f"{fid}.png")
         figs.notes.append(f"{fid}: composed {len(images)} source images into one figure")
-    return f"@figure #{fid} {cap}\n  {path} | width=100% | caption=bottom\n"
+    return f"@figure #{fid} {cap}\n  {path} | width=100% | caption=bottom\n" + after
 
 
 def convert_list(block: str, macros: dict[str, str], ordered: bool) -> str:
@@ -671,14 +727,8 @@ def convert_list(block: str, macros: dict[str, str], ordered: bool) -> str:
     for item in items[1:]:
         item = re.sub(r"\\end\{(?:itemize|enumerate)\}", "", item)
         item = convert_body(item, macros, None, nested=True)
-        # Keep display math readable inside a list item.
-        item = item.replace("$$", " ")
-        item = re.sub(r"\\\[|\\\]", " ", item)
-        item = re.sub(r"\s+", " ", item).strip()
-        if "\\sum" in item or "\\frac" in item or "aligned" in item:
-            item = "$" + item.split("$")[-1] if item.count("$") == 0 else item
-            # Keep the formula source visible even when the list item cannot host a display.
-            item = item.replace("\\Bigg", "").replace("\\Big", "")
+        # Keep display blocks separate so labels and matrix rows survive.
+        item = item.strip()
         if not item:
             continue
         mark = f"{n}." if ordered else "-"
@@ -736,16 +786,51 @@ def extract_footnotes(text: str, macros: dict[str, str]) -> tuple[str, list[tupl
     return result, [note for note in notes if note is not None]
 
 
+def resolve_item_refs(text: str) -> str:
+    """Use the printed ordinal for references to numbered list items."""
+    numbers = {}
+    for block in re.finditer(r"\\begin\{enumerate\}(.*?)\\end\{enumerate\}", text, re.S):
+        for n, item in enumerate(re.split(r"\\item\b", block[1])[1:], 1):
+            label = re.match(r"\s*\\label\{([^{}]+)\}", item)
+            if label:
+                numbers[label[1]] = str(n)
+    return re.sub(r"\\ref\{([^{}]+)\}", lambda m: numbers.get(m[1], m[0]), text)
+
+
+def extract_references(text: str) -> tuple[str, list[str]]:
+    """Keep formatted LaTeX bibliographies as native, keyed reference lines."""
+    refs = []
+
+    def bibliography(match):
+        items = re.split(r"\\bibitem\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}", match[1])
+        if len(items) < 3:
+            return match[0]
+        for key, entry in zip(items[1::2], items[2::2]):
+            entry = re.sub(r"\\BibitemShut\b.*", "", entry, flags=re.S)
+            for name in ("bibfield", "bibinfo", "href", "Eprint"):
+                entry = replace_cmd(entry, name, 2, lambda opt, args: args[1])
+            entry = re.sub(r"\\(?:newblock|BibitemOpen|em|bf)\b", " ", entry)
+            entry = re.sub(r"\\(?:bibfnamefont|bibnamefont|citenamefont|natexlab)\b", "", entry)
+            entry = convert_inline(re.sub(r"\s+", " ", entry), {})
+            refs.append(f"@ref {key} {entry}")
+        return "\n\n"
+
+    body = re.sub(r"\\begin\{thebibliography\}(.*?)\\end\{thebibliography\}", bibliography, text, flags=re.S)
+    return body, refs
+
+
 def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested: bool = False) -> str:
     text = expand_macros(text, macros)
-    notes = []
+    notes, references = [], []
     if not nested:
+        text, references = extract_references(text)
+        text = resolve_item_refs(text)
         text, notes = extract_footnotes(text, macros)
 
-    parts: list[str] = []
+    parts: list[tuple[str, str]] = []
     pos = 0
     env = re.compile(
-        r"\\begin\{(figure\*?|table\*?|itemize|enumerate|equation\*?|align\*?|verbatim|lstlisting|tcolorbox|quote|displaymath)\}"
+        r"\\begin\{(figure\*?|table\*?|itemize|enumerate|equation\*?|align\*?|gather\*?|verbatim|lstlisting|tcolorbox|quote|displaymath)\}"
     )
     fig_i = 0
     while True:
@@ -776,10 +861,10 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
         elif kind in ("itemize", "enumerate"):
             inner = re.sub(r"\\begin\{(?:itemize|enumerate)\}(?:\[[^\]]*\])?", "", chunk)
             out.append(convert_list(inner, macros, kind == "enumerate"))
-        elif kind.startswith("equation") or kind in ("align", "align*", "displaymath"):
+        elif kind.startswith("equation") or kind in ("align", "align*", "gather", "gather*", "displaymath"):
             body = chunk.removeprefix(r"\begin{" + kind + "}").removesuffix(r"\end{" + kind + "}")
-            if kind.startswith("align"):
-                out.append(convert_align(body, kind.endswith("*")))
+            if kind.startswith(("align", "gather")):
+                out.append(convert_align(body, kind.endswith("*"), kind.startswith("gather")))
             else:
                 out.append("$$\n" + convert_math(body) + "\n$$\n")
         elif kind in ("verbatim", "lstlisting"):
@@ -805,6 +890,8 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
     result = "\n".join(p for p in out if p and p.strip())
     if notes and not nested:
         result += "\n\n" + "\n".join(f"[^{nid}]: {body}" for nid, body in notes) + "\n"
+    if references:
+        result += "\n\n" + "\n".join(references) + "\n"
     return result if nested else resolve_wide_refs(result)
 
 
@@ -815,18 +902,24 @@ def convert_prose(text: str, macros: dict[str, str]) -> str:
         level = {"section": "##", "subsection": "###", "subsubsection": "####", "paragraph": "####"}[match.group(1)]
         title = convert_inline(match.group(3), macros)
         anchor = " {#" + sanitize_id(match[4]) + "}" if match[4] else ""
-        return f"\n\n{level} {title}{anchor}\n\n"
+        notes = " ".join(re.findall(r"\[\^fn\d+\]", title))
+        title = re.sub(r"\[\^fn\d+\]", "", title)
+        return f"\n\n{level} {title}{anchor}\n\n" + (notes + "\n\n" if notes else "")
 
     text = re.sub(
-        r"\\(section|subsection|subsubsection|paragraph)(\*)?\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}"
+        r"\\(section|subsection|subsubsection|paragraph)(\*)?(?:\[[^\]]*\])?\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}"
         r"(?:\s*\\label\s*\{([^{}]+)\})?",
         heading,
         text,
     )
     # Separate displays from adjacent prose before inline formatting.
-    text = re.sub(r"\\\[(.*?)\\\]|(?<!\\)\$\$(.*?)\$\$",
-                  lambda m: "\n\n$$\n" + convert_math(m[1] if m[1] is not None else m[2]) + "\n$$\n\n",
-                  text, flags=re.S)
+    # Match inline pairs as well so adjacent $x$$_i$ cannot open a display.
+    def display(match):
+        if match[1] is None and match[2] is None:
+            return match[0]
+        return "\n\n$$\n" + convert_math(match[1] if match[1] is not None else match[2]) + "\n$$\n\n"
+
+    text = re.sub(r"\\\$|\\\[(.*?)\\\]|\$\$(.*?)\$\$|\$(?:\\.|[^$\\])+\$", display, text, flags=re.S)
     blocks = re.split(r"\n\s*\n", text)
     rendered = []
     for block in blocks:

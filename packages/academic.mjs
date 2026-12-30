@@ -170,6 +170,8 @@ function parse({title,body,reference,config,locale,equationStart}, node, proof=f
         if (!/relation|alignment point|both sides/.test(String(error.message || error))) throw error;
         split = {left: '', right: tex, numbered: true, label: ''};
       }
+      if (split.label && id) throw Error("Use only one row label");
+      id = split.label || id;
       const number = suppress ? 0 : next++;
       bodyNodes.push(node.aligned(split.left, split.right, {
         id: suppress ? '' : id,
