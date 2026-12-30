@@ -279,3 +279,11 @@ labels and the `(a)` and `\upshape (a)` forms. Mixed prose and math lists
 still use the ordinary list converter. The PDF comparison can ignore a
 generated parenthesized letter or Roman numeral in a list prefix while
 measuring the first glyph of the marker.
+
+Footnotes in statement and proof prose use the same call syntax as article
+paragraphs. Put the definition outside the indented package body. The call
+keeps its link when a run-in heading is joined to the paragraph. For LaTeX
+proofs, the converter retains the explicit rows of an unnumbered `multline*`
+as separate displays. The proof package places the closing mark on the last
+display. The outer rows are centered, so their horizontal alignment may
+differ from the original.

@@ -478,3 +478,16 @@ assert r"\mathrm{(b)}\quad y, & \mathrm{(d)}\quad w." in columns, columns
 from papers.tools.convert_latex import math_columns
 mixed = r"\begin{multicols}{2}\begin{enumerate}\item Text\item $y$\end{enumerate}\end{multicols}"
 assert math_columns(mixed) == mixed
+
+wrapped_proof = convert_body(r"""
+\begin{proof}
+A result\footnote{See the proof.} follows.
+\begin{multline*}
+a+b\\
+=c+d.\qedhere
+\end{multline*}
+\end{proof}
+""", {}, None, environments={"claim": "lemma"})
+assert "result[^fn1]" in wrapped_proof and "[^fn1]: See the proof." in wrapped_proof
+assert wrapped_proof.count("$$") == 4 and r"\qedhere" not in wrapped_proof, wrapped_proof
+assert "multline" not in wrapped_proof and "=c+d." in wrapped_proof

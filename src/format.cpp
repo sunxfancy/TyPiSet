@@ -1,3 +1,4 @@
+#include "footnote_calls.hpp"
 #include "outline_cache.hpp"
 #include "objects.hpp"
 #include "pipe_row.hpp"
@@ -662,10 +663,7 @@ static void validate_impl(const Document& d, bool detached) {
     // Resolve forward references only after collecting the complete anchor set.
     for (const auto& b : d.blocks) {
         for (const auto& link : b.links) {
-            if (((b.role == Role::normal || b.role == Role::author || b.role == Role::abstract) && !b.level &&
-                 b.component.command.empty()) ||
-                (b.role == Role::normal && b.level >= 2 && b.component.command.empty()) ||
-                (b.role == Role::figure && !b.component.panelCount)) {
+            if (accepts_footnote_call(b)) {
                 footnotes.erase(link.target);
             }
             if (!anchors.contains(link.target) && !reference_url(link.target)) {

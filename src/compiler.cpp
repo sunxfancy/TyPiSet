@@ -1,3 +1,4 @@
+#include "footnote_calls.hpp"
 #include "incremental.hpp"
 #include "doi.hpp"
 #include "compiler_internal.hpp"
@@ -77,8 +78,7 @@ void lower_footnotes(Document& doc) {
     }
     int count = 0;
     for (auto& b : doc.blocks) {
-        if (!eligible(b) && !(b.role == Role::normal && b.level >= 2 && b.component.command.empty()) &&
-            !(b.role == Role::figure && !b.component.panelCount)) {
+        if (!accepts_footnote_call(b)) {
             continue;
         }
         auto start = b.text.find("[^");

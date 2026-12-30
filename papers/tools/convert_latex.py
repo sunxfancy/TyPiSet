@@ -1274,6 +1274,9 @@ def academic_block(kind, chunk, command, macros, figs):
         inner = inner[label.end():]
     if title:
         head += (" !" if command == "proof" else " ") + convert_inline(title, macros)
+    if command == "proof":
+        # The academic package supplies the closing mark on the last row.
+        inner = re.sub(r"\\qedhere\b(?=\s*\\end\{multline\*\}\s*$)", "", inner)
     body = convert_body(inner, macros, figs, nested=True).strip()
     # Package prose is plain text. Drop inline formatting tags only after
     # conversion so that legacy font switches in formulas stay intact.
@@ -1308,7 +1311,7 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
     parts: list[tuple[str, str]] = []
     pos = 0
     env = re.compile(
-        r"\\begin\{(algorithm\*?|figure\*?|table\*?|itemize|enumerate|equation\*?|eqnarray\*?|align\*?|gather\*?|verbatim|lstlisting|tcolorbox|quote|displaymath" + extra + r")\}"
+        r"\\begin\{(algorithm\*?|figure\*?|table\*?|itemize|enumerate|equation\*?|eqnarray\*?|align\*?|gather\*?|multline\*|verbatim|lstlisting|tcolorbox|quote|displaymath" + extra + r")\}"
     )
     fig_i = 0
     while True:
@@ -1362,7 +1365,7 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
         elif kind in ("itemize", "enumerate"):
             inner = re.sub(r"\\begin\{(?:itemize|enumerate)\}(?:\[[^\]]*\])?", "", chunk)
             out.append(convert_list(inner, macros, kind == "enumerate"))
-        elif kind.startswith(("equation", "eqnarray")) or kind in ("align", "align*", "gather", "gather*", "displaymath"):
+        elif kind.startswith(("equation", "eqnarray")) or kind in ("align", "align*", "gather", "gather*", "multline*", "displaymath"):
             body = chunk.removeprefix(r"\begin{" + kind + "}").removesuffix(r"\end{" + kind + "}")
             aligned = re.fullmatch(
                 r"\s*(\\label\{[^{}]+\})?\s*\\begin\{aligned\}(.*?)\\end\{aligned\}\s*"
@@ -1370,6 +1373,9 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
             if aligned and kind in ("equation", "equation*", "displaymath"):
                 out.append(convert_align(aligned[2], kind != "equation", single_number=True,
                                          label=aligned[1] or aligned[3] or ""))
+            elif kind == "multline*":
+                # Preserve explicit row breaks, including nested matrices.
+                out.append(convert_align(body, True, gather=True))
             elif kind.startswith("eqnarray"):
                 out.append(convert_align(body, kind.endswith("*"), eqnarray=True))
             elif kind.startswith(("align", "gather")):

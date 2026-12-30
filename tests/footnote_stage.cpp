@@ -289,3 +289,23 @@ TEST_CASE("footnotes: author, abstract and prose share the footer in source orde
     CHECK(c >= b + 8);
     CHECK(c <= 396);
 }
+
+TEST_CASE("footnotes: run-in statement prose keeps footnote links after math") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{420, 450}, 18, 1, 10});
+    sheet.css = "proof > heading, lemma > heading { typiset-run-in: auto; }";
+    auto doc = decode(encode(compile(
+        "@article\n# Notes\n## Scope\n@lemma\n  Assume $x$ exists[^a].\n\n"
+        "@proof\n  By uniqueness[^a], $x$ is fixed.\n\n[^a]: Shared explanation.",
+        "", sheet)));
+    const auto out = layout(doc, {420, 450});
+    int calls = 0, notes = 0;
+    for (const auto& line : out.pages.front()) {
+        if (line.anchor == "fn:a") ++notes;
+        for (const auto& link : line.links)
+            if (link.target == "fn:a") ++calls;
+    }
+    CHECK(calls == 2);
+    CHECK(notes == 1);
+}

@@ -8,6 +8,19 @@ from paragraph_positions import agrees, index, line_indexes, locate, paragraphs,
 
 
 class PositionTests(unittest.TestCase):
+    def test_item_title_before_display_beats_similar_prose(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "list.pdf"
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                page.insert_text((72, 80), "Probability measures and distances.")
+                page.insert_text((90, 200), "(c) Probability measures and:")
+                page.insert_text((140, 220), "ABCD xyz")
+                page.insert_text((72, 240), "where the following conditions hold.")
+                doc.save(path)
+            pos = locate(index(path), "Probability measures and : where")
+            self.assertEqual(pos[2:], (90, 200))
+
     def test_alphabetic_marker_keeps_its_own_origin(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "items.pdf"
