@@ -250,7 +250,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       const child=add(n,tag,id?{target:id,ref:id}:(args||{}),value,true);
       if(key==='bib:'+id){
         cited=true;
-        if(citationStyle==='author-year')remember(id,child,yearEnd);
+        // Author-only labels have no year, so they stay out of suffix assignment.
+        if(citationStyle==='author-year' && /\d{4}/.test(child.text))remember(id,child,yearEnd);
       }
       spans.push({child,key});
       return '\x0b'+(spans.length-1)+'\x0c';

@@ -86,9 +86,11 @@ CommonMark 的列表、引用块、缩进代码、Setext 标题和分隔线都�
 |---|---|---|
 | `$...$`、`\(...\)` | 行内公式 | 宿主 |
 | `[#id]` | 指向标题、包锚点或 XML `id` 的交叉引用 | [`refs.mjs`](../packages/refs.mjs) |
+| `[##id]` | 句首交叉引用，英文名称首字母大写 | [`refs.mjs`](../packages/refs.mjs) |
 | `[#a, #b, #c]` | 组合引用，排序并压缩连续编号 | [`refs.mjs`](../packages/refs.mjs) |
 | `[@key]` | 文献引用。默认为数字。`@cite-style author-year` 之后为 `(Author, year)` | [`citations.mjs`](../packages/citations.mjs) |
 | `[+@key]` | 叙述式引用 `Author (year)`，需要作者年份制 | [`citations.mjs`](../packages/citations.mjs) |
+| `[@key author]`、`[@key year]` | 只输出作者或带括号的年份 | [`citations.mjs`](../packages/citations.mjs) |
 | `<tag>...</tag>` | 一层行内 XML 元素 | 宿主 |
 | `<ref target="id"/>` | 交叉引用 | 宿主 |
 

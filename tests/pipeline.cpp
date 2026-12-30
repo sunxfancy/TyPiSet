@@ -991,3 +991,46 @@ TEST_CASE("ionic equations conserve charge and accept conditions") {
     CHECK(rejects([] { compile("@import chemistry\n@reaction Fe^3+ -> Fe^2+"); }));
     CHECK(rejects([] { compile("@import chemistry\n@reaction Cu^2+ + e^- -> Cu"); }));
 }
+
+TEST_CASE("mapped package features: isotopes, hydrates and compound uncertainty") {
+    auto isotope = compile("@import chemistry\n@reaction ^14CH4 + 2O2 -> ^14CO2 + 2H2O");
+    CHECK(isotope.blocks.back().formulas.front().tex.find("^{14}") != std::string::npos);
+    auto hydrate = compile("@import chemistry\n@reaction CuSO4*5H2O -> CuSO4 + 5H2O");
+    CHECK(hydrate.blocks.back().formulas.front().tex.find("\\cdot 5") != std::string::npos);
+    CHECK(rejects([] { compile("@import chemistry\n@reaction CuSO4*5H2O -> CuSO4 + 4H2O"); }));
+    CHECK(rejects([] { compile("@import chemistry\n@reaction ^14CH4 + O2 -> ^14CO2"); }));
+    auto measure = compile("@import units\n@measure 1.2(3)(4) V");
+    CHECK(measure.blocks.at(1).formulas.at(0).tex.find("\\pm 0.3\\pm 0.4") != std::string::npos);
+    CHECK(rejects([] { compile("@import units\n@measure 1.2(3) +/- 0.1 V"); }));
+}
+
+TEST_CASE("mapped package features: fragments, buses, groups and sources") {
+    auto seq = compile("@import sequence\n@sequence\n  opt hit\n  Client -> Cache: get\n  "
+                       "Cache --> Client: value\n  end");
+    CHECK(seq.blocks.at(1).text.find("opt hit") != std::string::npos);
+    CHECK(rejects([] { compile("@import sequence\n@sequence\n  opt hit\n  A -> B: x"); }));
+    auto bus = compile("@import sequence\n@timing\n  CLK: CCCC\n  DATA: =A0= =A1= =ZZ= =FF=");
+    CHECK(bus.blocks.at(1).text.find("A0") != std::string::npos);
+    CHECK(rejects([] { compile("@import sequence\n@timing\n  CLK: C\n  DATA: =A= =B="); }));
+    auto plan = compile("@import gantt\n@gantt\n  group Review\n  Draft: 3d progress 40\n  "
+                        "Edit: 2d after Draft");
+    CHECK(plan.blocks.at(1).text.find("Review") != std::string::npos);
+    CHECK(rejects([] { compile("@import gantt\n@gantt\n  group Empty"); }));
+    auto circuit = compile("@import circuit\n@circuit\n  Vin -- I1 2A -- Vout\n  "
+                           "Vout -- S1 closed -- GND");
+    CHECK(circuit.blocks.at(1).text.find("I1 2A") != std::string::npos);
+    CHECK(rejects([] { compile("@import circuit\n@circuit\n  A -- S1 shut -- B"); }));
+    auto plot = compile("@import plot\n@plot\n  xlabel: time\n  ylabel: gain\n  x");
+    CHECK(plot.blocks.at(1).text.find("time") != std::string::npos);
+    auto algo = compile("@algorithm Scan\n  procedure scan(items)\n  for item in items\n    visit(item)");
+    std::string steps;
+    for (auto& block : algo.blocks) steps += block.text;
+    CHECK(steps.find("Procedure scan(items)") != std::string::npos);
+}
+
+TEST_CASE("mapped citations and sentence references") {
+    auto refs = compile("# Title\n## Method {#method}\n\n[##method] starts a sentence. See [#method].");
+    std::string text;
+    for (auto& block : refs.blocks) text += block.text;
+    CHECK(text.find("Method") != std::string::npos);
+}

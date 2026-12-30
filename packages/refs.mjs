@@ -33,13 +33,23 @@ function formatGroup(group, render, locale) {
   return joinList(locale, fragments);
 }
 
+function capital(label, locale) {
+  if (locale === 'zh-CN' || !label) return label;
+  return label[0].toUpperCase() + label.slice(1);
+}
+
 export function expandInline(source, {labels, render, locale, literalTitles}) {
   return source.replace(
-    /\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]|\[#([\w:.-]+)\]/g,
-    (all, id) => {
-      if (!id) return smartRefs(all, labels, render, locale, literalTitles);
+    /\[#{1,2}[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]|\[(#{1,2})([\w:.-]+)\]/g,
+    (all, marks, id) => {
+      const sentence = all.startsWith('[##');
+      if (!id) {
+        const text = smartRefs(all.replace('[##', '[#'), labels, render, locale, literalTitles);
+        return sentence ? capital(text, locale) : text;
+      }
       if (!labels.has(id)) throw Error('unknown anchor ' + id);
-      return render(id, labels.get(id));
+      const label = labels.get(id);
+      return render(id, sentence || marks === '##' ? capital(label, locale) : label);
     });
 }
 

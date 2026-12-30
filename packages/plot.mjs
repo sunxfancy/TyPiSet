@@ -30,10 +30,17 @@ function bounds(s){
 }
 export default {plot:{label:'Plot',counter:'plot',document:true,
   parse({form,title,body,reference,locale},n){
-    const ranges={},curves=[];
+    const ranges={},curves=[], labels={};
     for(const s of (form==='line'?title:body).split(/\n+/)){
       const line=s.trim();
       if(!line)continue;
+      const axis=/^(xlabel|ylabel)\s*:\s*(.+)$/.exec(line);
+      if(axis){
+        if(labels[axis[1]])throw Error('Duplicate axis label');
+        if(axis[2].length>48)throw Error('Axis label too long');
+        labels[axis[1]]=axis[2];
+        continue;
+      }
       const m=/^([xy])\s*:\s*(.+)$/.exec(line);
       const exclude=/^exclude\s*:\s*(.*)$/.exec(line);
       if(exclude){
@@ -79,6 +86,8 @@ export default {plot:{label:'Plot',counter:'plot',document:true,
     }
     if(lo<=0&&hi>=0)d.push(['line',48,Y(0),380,Y(0)]);
     if(a<=0&&b>=0){const x=X(-a/(b-a)*steps);d.push(['line',x,34,x,182]);}
+    if(labels.xlabel)d.push(['text',214,210,160,labels.xlabel]);
+    if(labels.ylabel)d.push(['text',118,22,70,labels.ylabel]);
     for(const [j,c] of curves.entries()){
       const offset=42+180*j;
       d.push(['text',offset+90,12,curves.length===1?175:147,c.source]);
@@ -134,6 +143,7 @@ export default {plot:{label:'Plot',counter:'plot',document:true,
       flush();
       if(!drawn)throw Error('No visible curve in this range');
     }
-    return [n.heading(heading(locale,reference,form!=='line'?title:'')),n.drawing(400,208,d)];
+    return [n.heading(heading(locale,reference,form!=='line'?title:'')),
+            n.drawing(400,labels.xlabel?220:208,d)];
   }
 }};

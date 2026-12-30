@@ -11,24 +11,34 @@ export default {
           throw Error('Invalid date '+s);
         return ms/day;
       };
-      let origin=null, end=0;
+      let origin=null, end=0, group='';
+      const groups=[];
       for(const line of body.trim().split(/\n+/)){
         const epoch=/^start\s+(\d{4}-\d\d-\d\d)$/.exec(line.trim());
         if(epoch){
-          if(tasks.length||origin!==null)throw Error('Put one start date before all tasks');
+          if(tasks.length||origin!==null||groups.length)throw Error('Put one start date before all tasks');
           origin=date(epoch[1]);continue;
         }
-        const m=/^([^:]+):\s*(\d{1,4}d|milestone)(?:\s+(?:after\s+(.+)|at\s+(\d{4}-\d\d-\d\d)))?$/.exec(line.trim());
-        if(!m)throw Error('Expected Task: 3d or milestone, optionally followed by after or at');
+        const band=/^group\s+(.{1,40})$/.exec(line.trim());
+        if(band){
+          group=band[1].trim();
+          if(!group)throw Error('Expected a group name');
+          groups.push({name:group,from:tasks.length,to:tasks.length});
+          continue;
+        }
+        const m=/^([^:]+):\s*(\d{1,4}d|milestone)(?:\s+progress\s+(\d{1,3}))?(?:\s+(?:after\s+(.+)|at\s+(\d{4}-\d\d-\d\d)))?$/.exec(line.trim());
+        if(!m)throw Error('Expected Task: 3d or milestone, optionally followed by progress, after or at');
         const milestone=m[2]==='milestone';
         const duration=milestone?0:Number(m[2].slice(0,-1));
         if(!milestone && !duration)throw Error('Expected a positive duration');
+        const progress=m[3]===undefined?null:Number(m[3]);
+        if(progress!==null && (milestone || progress>100))throw Error('Progress is 0-100 on a task bar');
         const dependencies=[];
         const name=m[1].trim();
         if(names.has(name))throw Error('Duplicate task '+name);
         let start=tasks.at(-1)?.end||0;
-        if(m[3]){
-          const deps=m[3].split(/\s*,\s*/);
+        if(m[4]){
+          const deps=m[4].split(/\s*,\s*/);
           if(new Set(deps).size!==deps.length)throw Error('Duplicate dependency');
           start=Math.max(...deps.map(id=>{
             if(!names.has(id))throw Error('Expected preceding task '+id);
@@ -36,14 +46,16 @@ export default {
             return names.get(id).end;
           }));
         }
-        if(m[4]){
+        if(m[5]){
           if(origin===null)throw Error('Specify start YYYY-MM-DD first');
-          start=date(m[4])-origin;
+          start=date(m[5])-origin;
           if(start<0)throw Error('Task precedes project start');
         }
-        const task={name,start,end:start+duration,milestone,dependencies,row:tasks.length};
+        const task={name,start,end:start+duration,milestone,dependencies,progress,group,row:tasks.length};
         tasks.push(task);names.set(name,task);end=Math.max(end,task.end);
+        if(groups.length)groups.at(-1).to=tasks.length;
       }
+      if(groups.some(item=>item.to===item.from))throw Error('A group needs at least one task');
       if(!tasks.length||tasks.length>14||end>3660)throw Error('Use 1-14 tasks and at most 3660 days');
       const iso=t=>new Date((origin+t)*day).toISOString();
       if(origin!==null && iso(end).startsWith('+'))throw Error('Schedule exceeds year 9999');
@@ -71,11 +83,24 @@ export default {
         if(left<target)d.push(['line',left,join,target,join]);
         d.push(['arrow',target,join,target,y(row)-7]);
       }
-      for(const {name,start,end,row,milestone} of tasks){
-        const cy=y(row), cx=x(start);
+      for(const band of groups){
+        const members=tasks.slice(band.from,band.to);
+        const left=x(Math.min(...members.map(task=>task.start)));
+        const right=x(Math.max(...members.map(task=>task.end)));
+        const top=y(members[0].row)-12, base=y(members.at(-1).row)+12;
+        d.push(['box',left,top,Math.max(left+1,right),base],
+               ['text',Math.round((left+right)/2),top+8,80,band.name]);
+      }
+      for(const {name,start,end,row,milestone,progress} of tasks){
+        const cy=y(row), cx=x(start), stop=Math.max(cx+1,x(end));
         d.push(['text',51,cy,96,name]);
         if(milestone)d.push(['diamond',cx-7,cy-7,cx+7,cy+7]);
-        else d.push(['fill',cx,cy-7,Math.max(cx+1,x(end)),cy+7]);
+        else if(progress===null)d.push(['fill',cx,cy-7,stop,cy+7]);
+        else{
+          const done=cx+Math.round((stop-cx)*progress/100);
+          d.push(['box',cx,cy-7,stop,cy+7]);
+          if(progress)d.push(['fill',cx,cy-7,Math.max(cx+1,done),cy+7]);
+        }
       }
       return [n.heading(heading(locale,reference,title)),n.drawing(400,bottom+2,d)];
     }

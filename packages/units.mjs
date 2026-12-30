@@ -42,10 +42,11 @@ function unit(input) {
 // Keep mantissas as strings: trailing zeros specify the precision of a reading.
 function measurement(source) {
   if (source.length > 256) throw Error('Measurement too long');
-  const match = /^([+-]?(?:\d+\.?\d*|\.\d+))(?:\((\d+)\))?(?:[eE]([+-]?\d+))?(?:\s*\+\/-\s*((?:\d+\.?\d*|\.\d+))(?:[eE]([+-]?\d+))?)?\s*([A-Za-z].*)$/.exec(source);
+  const match = /^([+-]?(?:\d+\.?\d*|\.\d+))(?:\((\d+)\))?(?:\((\d+)\))?(?:[eE]([+-]?\d+))?(?:\s*\+\/-\s*((?:\d+\.?\d*|\.\d+))(?:[eE]([+-]?\d+))?)?\s*([A-Za-z].*)$/.exec(source);
   if (!match) throw Error('Expected value, optional uncertainty and unit: '+source);
-  const [,value,digits,exponent,uncertainty,errorExponent,symbol] = match;
-  if (digits && uncertainty) throw Error('Specify only one uncertainty');
+  const [,value,digits,second,exponent,uncertainty,errorExponent,symbol] = match;
+  if ((digits || second) && uncertainty) throw Error('Specify only one uncertainty');
+  if (second && !digits) throw Error('Specify the first uncertainty before the second');
 
   function power(exp) {
     if (exp === undefined) return '';
@@ -53,13 +54,17 @@ function measurement(source) {
     return '\\times10^{'+Number(exp)+'}';
   }
 
-  let tex = value;
-  if (digits) {
+  function place(digits) {
     // The integer in parentheses is in units of the last decimal place.
     const places = (value.split('.')[1] || '').length;
     const padded = digits.replace(/^0+(?=\d)/,'').padStart(places+1,'0');
-    const delta = places ? padded.slice(0,-places)+'.'+padded.slice(-places) : padded;
-    tex += '\\pm '+delta;
+    return places ? padded.slice(0,-places)+'.'+padded.slice(-places) : padded;
+  }
+
+  let tex = value;
+  if (digits) {
+    tex += '\\pm '+place(digits);
+    if (second) tex += '\\pm '+place(second);
     tex = '('+tex+')'+power(exponent);
   } else {
     tex += power(exponent);

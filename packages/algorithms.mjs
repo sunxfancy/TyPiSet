@@ -14,6 +14,14 @@ export default {
           out.push(n.text(t(locale,/^in/i.test(field[1])?'Input':'Output')+field[2]));
           continue;
         }
+        const named=/^(procedure|function)\s+([A-Za-z][\w]{0,47})\((.*)\)\s*$/i.exec(line.trim());
+        if(named){
+          if(/^\s/.test(line))throw Error('Write a procedure or function at the outer level');
+          const kind=named[1][0].toUpperCase()+named[1].slice(1).toLowerCase();
+          out.push(n.emphasis(kind+' '+named[2]+'('+named[3].trim()+')'));
+          depth=0;
+          continue;
+        }
         const [,space,code]=/^( *)(?:- )?(.+)$/.exec(line);
         const d=space.length/2;
         if(!Number.isInteger(d)||d>depth+1||d>7||code.includes('\t'))

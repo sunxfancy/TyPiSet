@@ -86,9 +86,11 @@ A container tag occupies its own line. A paired tag that fills a whole line is a
 |---|---|---|
 | `$...$`, `\(...\)` | Inline math | host |
 | `[#id]` | Cross-reference to a heading, package anchor or XML `id` | [`refs.mjs`](../packages/refs.mjs) |
+| `[##id]` | Sentence-initial cross-reference. English names are capitalised | [`refs.mjs`](../packages/refs.mjs) |
 | `[#a, #b, #c]` | Grouped references, sorted and compressed | [`refs.mjs`](../packages/refs.mjs) |
 | `[@key]` | Citation. Numeric by default. `(Author, year)` after `@cite-style author-year` | [`citations.mjs`](../packages/citations.mjs) |
 | `[+@key]` | Narrative citation `Author (year)`. Requires author-year style | [`citations.mjs`](../packages/citations.mjs) |
+| `[@key author]`, `[@key year]` | Author only, or the year in parentheses | [`citations.mjs`](../packages/citations.mjs) |
 | `<tag>...</tag>` | One inline XML element | host |
 | `<ref target="id"/>` | Cross-reference | host |
 
