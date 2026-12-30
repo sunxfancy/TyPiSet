@@ -398,12 +398,13 @@ function extendedChart(kind, input, n) {
     for (const v of values) counts[Math.min(bins - 1, Math.floor((v - lo) / ((hi - lo) || 1) * bins))]++;
     const maxC = Math.max(...counts, 1);
     const y = drawAxes(draw, labels, [0, maxC], meta, height);
+    const binBase = y(0) + 14;
     counts.forEach((c, i) => {
       const x0 = 50 + 330 * i / bins, x1 = 50 + 330 * (i + 1) / bins;
       push(draw, ['fill', Math.round(x0) + 1, y(c), Math.round(x1) - 1, y(0)]);
       const aBin = lo + (hi - lo) * i / bins, bBin = lo + (hi - lo) * (i + 1) / bins;
       const fmt = v => String(Number(v.toPrecision(3)));
-      push(draw, ['text', Math.round((x0 + x1) / 2), 158, Math.max(28, Math.round(x1 - x0) - 2), fmt(aBin) + '-' + fmt(bBin)]);
+      push(draw, ['text', Math.round((x0 + x1) / 2), binBase, Math.max(28, Math.round(x1 - x0) - 2), fmt(aBin) + '-' + fmt(bBin)]);
     });
   } else if (kind === 'boxplot') {
     const y = drawAxes(draw, labels, all, meta, height);

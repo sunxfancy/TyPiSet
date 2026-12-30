@@ -272,11 +272,15 @@
   coordinates: (0,1.1) (1,0.5) (2,0.3)
   xlabel: time
   ylabel: level
+  ticks x: 0, 1, 2
+  axis: box
   legend: left, right
 
 @plot #smith Impedance
   smith
   coordinates: (0.5,0.5) (1,1) (2,-0.5)
+  xlabel: resistance
+  ylabel: reactance
   legend: trace
 
 @plot #surf Quadratic bowl
@@ -284,6 +288,7 @@
   x: -2..2
   y: -2..2
   z: 0..8
+  ticks z: 0, 2, 4, 6, 8
   xlabel: x
   ylabel: y
   zlabel: z
@@ -308,6 +313,23 @@
   axis: box
   ticks x: 10, 20, 50, 100
   legend: response
+
+@plot #logY Log-scaled y
+  log y
+  x: 1..4
+  coordinates: (1,1) (2,10) (3,100) (4,1000)
+  xlabel: decade
+  ylabel: magnitude
+  axis: box
+  legend: decades
+
+@plot #exp Exponential decay
+  x: 0..4
+  exp(-x)
+  xlabel: time
+  ylabel: decay
+  axis: box
+  legend: exp
 
 @plot #err Error bars and fit
   coordinates: (0,1) (1,2) (2,2.1) (3,3)
@@ -394,6 +416,7 @@
   legend: samples
   axis: box
   style: scientific
+  ticks: 0, 1, 2, 3, 4, 5
   1
   2
   2

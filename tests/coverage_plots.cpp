@@ -151,6 +151,12 @@ TEST_CASE("plot expressions file rows matrix quiver histogram and patches") {
     CHECK(drawing_of(green).find("22,163,74") != std::string::npos);
     auto clipped = compile("@import plot\n@plot\n  x: 0..2\n  coordinates: (0,1) (1,2) (3,3)");
     CHECK(drawing_of(clipped).find("line") != std::string::npos);
+    auto logY = compile("@import plot\n@plot\n  log y\n  coordinates: (1,1) (2,10) (3,100)");
+    CHECK(drawing_of(logY).find("line") != std::string::npos);
+    auto surf = compile("@import plot\n@plot\n  3d\n  z: 0..8\n  ticks z: 0, 2, 4, 6, 8\n  x^2+y^2");
+    const auto surf_draw = drawing_of(surf);
+    CHECK(surf_draw.find(" 8") != std::string::npos);
+    CHECK(surf_draw.find(" 0") != std::string::npos);
     auto styled = compile("@import plot\n@axis Trace\n  style: scientific\n  "
                           "coordinates: (0,1) (1,2) (2,1)\n  legend: samples");
     CHECK(drawing_of(styled).find("samples") != std::string::npos);

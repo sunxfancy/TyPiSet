@@ -977,6 +977,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   if (kind === 'smith') {
     drawSmith(draw, curves, {mark, lineStyle, cycle});
     if (labels.xlabel) push(draw, ['text', 200, 208, 160, labels.xlabel]);
+    if (labels.ylabel) push(draw, ['text', 18, 28, 70, labels.ylabel]);
     legendNames.forEach((name, j) => {
       dashLine(draw, 56 + j * 88, 8, 72 + j * 88, 8, lineStyle);
       push(draw, ['text', 108 + j * 88, 12, 72, name]);
@@ -1536,7 +1537,7 @@ function parse3d(input, n) {
   if (!/(^|\n)\s*(3d|mesh3d|surf)\b/.test(text) && !/\bz\s*:/.test(text)) return null;
   const labels = {};
   let source = 'x+y';
-  let xr = [-2, 2], yr = [-2, 2], zr = null;
+  let xr = [-2, 2], yr = [-2, 2], zr = null, ticksZ = null;
   for (const line of text.split(/\n+/)) {
     const s = line.trim();
     let m;
@@ -1545,7 +1546,9 @@ function parse3d(input, n) {
     else if ((m = /^x\s*:\s*(.+)$/.exec(s))) xr = bounds(m[1]);
     else if ((m = /^y\s*:\s*(.+)$/.exec(s))) yr = bounds(m[1]);
     else if ((m = /^z\s*:\s*(.+)$/.exec(s))) zr = bounds(m[1]);
-    else if (!/^(3d|mesh3d|surf)$/.test(s) && s) source = s.replace(/^(?:z|f\(x,y\))\s*=\s*/, '');
+    else if ((m = /^ticks\s+z\s*:\s*(.+)$/.exec(s))) {
+      ticksZ = m[1].split(',').map(t => numeric(t.trim()));
+    } else if (!/^(3d|mesh3d|surf)$/.test(s) && s) source = s.replace(/^(?:z|f\(x,y\))\s*=\s*/, '');
   }
   const fn = expression(source);
   const nx = 10, ny = 8;
@@ -1582,7 +1585,8 @@ function parse3d(input, n) {
     push(draw, ['text', Math.round(p[0]) + 14, Math.round(p[1]) - 10, 28, fmt3d(tick)]);
   }
   const zTickSpec = niceTicks(z0, z1, zr ? 5 : 4);
-  const zTicks = zr ? zTickSpec.ticks : zTickSpec.ticks.slice(0, 3);
+  const zTicks = ticksZ?.length ? ticksZ.filter(t => Number.isFinite(t) && t >= z0 - 1e-9 && t <= z1 + 1e-9)
+    : (zr ? zTickSpec.ticks : zTickSpec.ticks.slice(0, 3));
   for (const tick of zTicks) {
     const p = project(xr[0], yr[0], tick);
     const labelY = Math.max(66, Math.min(174, Math.round(p[1])));
