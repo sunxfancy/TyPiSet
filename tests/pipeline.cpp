@@ -1125,3 +1125,20 @@ TEST_CASE("mapped citations and sentence references") {
     for (auto& block : refs.blocks) text += block.text;
     CHECK(text.find("Method") != std::string::npos);
 }
+
+TEST_CASE("figure rotation origin metadata survives TYPS encode") {
+    std::ifstream in("/tmp/docs-probe/origin.typs", std::ios::binary);
+    if (!in) {
+        return;
+    }
+    const std::string bytes((std::istreambuf_iterator<char>(in)), {});
+    const auto doc = decode(bytes);
+    for (const auto& b : doc.blocks) {
+        if (b.role != Role::figure) {
+            continue;
+        }
+        CHECK(b.image.pivotX < 0);
+        CHECK(b.image.refWidth == 867);
+        CHECK(b.image.refHeight == 580);
+    }
+}

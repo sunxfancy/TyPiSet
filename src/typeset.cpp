@@ -865,13 +865,23 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     (void)sized;
     Line item{0, 0, base, ""};
     item.image = img;
+    const int frame_w = img.refWidth > 0 ? img.refWidth : img.width;
+    const int frame_h = img.refHeight > 0 ? img.refHeight : img.height;
     if (scale_only) {
         const double factor = want_scale / 100.0;
-        item.drawWidth = std::max(1, int(std::lround(natural_w * factor)));
-        item.drawHeight = std::max(1, int(std::lround(natural_h * factor)));
+        item.drawWidth = std::max(1, int(std::lround(frame_w * factor)));
+        item.drawHeight = std::max(1, int(std::lround(frame_h * factor)));
+        item.imageDrawWidth = std::max(1, int(std::lround(img.width * factor)));
+        item.imageDrawHeight = std::max(1, int(std::lround(img.height * factor)));
     } else {
-        item.drawWidth = std::max(1, int(img.width * scale));
-        item.drawHeight = std::max(1, int(img.height * scale));
+        item.drawWidth = std::max(1, int(frame_w * scale));
+        item.drawHeight = std::max(1, int(frame_h * scale));
+        item.imageDrawWidth = std::max(1, int(img.width * scale));
+        item.imageDrawHeight = std::max(1, int(img.height * scale));
+    }
+    if (frame_w > 0 && frame_h > 0) {
+        item.imageShiftX = int(std::lround(img.pivotX * double(item.drawWidth) / frame_w));
+        item.imageShiftY = int(std::lround(img.pivotY * double(item.drawHeight) / frame_h));
     }
     const int origin_align = extra_of(b.appearance, 64, 2);
     if (origin_align == 1) {

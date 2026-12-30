@@ -107,8 +107,8 @@ static typiset::Target dimensions(const fs::path& arg) {
 
 static bool indexed(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
-    char prefix[8];
-    return in.read(prefix, 8) && typiset::is_book({prefix, 8});
+    char prefix[12];
+    return in.read(prefix, 12) && typiset::is_book({prefix, 12});
 }
 
 // A standalone page PDF cannot link to destinations in omitted pages.

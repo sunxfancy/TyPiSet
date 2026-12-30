@@ -604,6 +604,14 @@ void validate(const Document& d) {
 // Choose the oldest wire format that can represent every feature.
 // The decoder reads cumulative fields using the same version thresholds.
 static int required_version(const Document& doc) {
+    if (std::ranges::any_of(doc.blocks, [](const Block& b) {
+            return b.role == Role::figure &&
+                   (b.image.pivotX || b.image.pivotY ||
+                    (b.image.refWidth > 0 && b.image.refWidth != b.image.width) ||
+                    (b.image.refHeight > 0 && b.image.refHeight != b.image.height));
+        })) {
+        return 15;
+    }
     if (std::ranges::any_of(doc.profiles, [](const Profile& p) {
             return p.columnGap != 16 || p.separate_edges() || p.media.width || p.media.height;
         })) {
@@ -785,6 +793,12 @@ std::string encode_reflow(const Document& d, size_t limit) {
             put(b.image.width);
             put(b.image.height);
             out += b.image.rgb;
+            if (version >= 15) {
+                put(static_cast<unsigned>(static_cast<uint32_t>(b.image.pivotX)));
+                put(static_cast<unsigned>(static_cast<uint32_t>(b.image.pivotY)));
+                put(b.image.refWidth);
+                put(b.image.refHeight);
+            }
         }
         for (auto& f : b.formulas) {
             put(f.display);
@@ -950,7 +964,7 @@ class DocumentReader {
 
     Document read() {
         int version = s.starts_with("TYPS") ? get() : 0;
-        if (version < 1 || version > 14) {
+        if (version < 1 || version > 15) {
             throw std::runtime_error("unsupported TYPS file");
         }
         Document d;
@@ -1034,6 +1048,12 @@ class DocumentReader {
                     throw std::runtime_error("truncated raster");
                 }
                 block.image = {w, h, read_bytes(count, "truncated raster")};
+                if (version >= 15) {
+                    block.image.pivotX = get(0xffffffffu);
+                    block.image.pivotY = get(0xffffffffu);
+                    block.image.refWidth = get();
+                    block.image.refHeight = get();
+                }
             }
             if (version >= 3) {
                 for (char c : block.text) {

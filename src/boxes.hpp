@@ -525,8 +525,7 @@ class VBox {
             r.place(page, x, y - r.height);
             prose = true;
         }
-        if (foot_slot &&
-            (end == rows.size() || (end < rows.size() && rows[end].foot == foot_slot))) {
+        if (foot_slot && end < rows.size() && rows[end].foot == foot_slot) {
             const auto& foot = feet[foot_slot - 1];
             // Keep the continuation foot immediately under the last body row
             // so it cannot cover that row or sit on a later empty page.

@@ -326,8 +326,38 @@ Raster rotate_raster(const Raster& src, int angle, const std::string& origin, si
     const double bottom = std::max(double(src.height), maxy);
     const int w = std::max(1, int(std::ceil(right - left)));
     const int h = std::max(1, int(std::ceil(bottom - top)));
+    const double oxc = src.width / 2.0;
+    const double oyc = src.height / 2.0;
+    auto map_center = [&](double x, double y, double& xr, double& yr) {
+        const double dx = x - oxc, dy = y - oyc;
+        xr = oxc + c * dx + s * dy;
+        yr = oyc - s * dx + c * dy;
+    };
+    double xs_c[4], ys_c[4];
+    map_center(0, 0, xs_c[0], ys_c[0]);
+    map_center(src.width, 0, xs_c[1], ys_c[1]);
+    map_center(0, src.height, xs_c[2], ys_c[2]);
+    map_center(src.width, src.height, xs_c[3], ys_c[3]);
+    double minx_c = xs_c[0], miny_c = ys_c[0];
+    for (int i = 1; i < 4; i++) {
+        minx_c = std::min(minx_c, xs_c[i]);
+        miny_c = std::min(miny_c, ys_c[i]);
+    }
+    const double left_c = std::min(0.0, minx_c);
+    const double top_c = std::min(0.0, miny_c);
+    double maxx_c = xs_c[0], maxy_c = ys_c[0];
+    for (int i = 1; i < 4; i++) {
+        maxx_c = std::max(maxx_c, xs_c[i]);
+        maxy_c = std::max(maxy_c, ys_c[i]);
+    }
+    const double right_c = std::max(double(src.width), maxx_c);
+    const double bottom_c = std::max(double(src.height), maxy_c);
     budget_check(w, h, remaining + src.rgb.size());
     Raster out{w, h, std::string(3ULL * w * h, char(255))};
+    out.pivotX = int(std::lround(left - left_c));
+    out.pivotY = int(std::lround(top - top_c));
+    out.refWidth = std::max(1, int(std::ceil(right_c - left_c)));
+    out.refHeight = std::max(1, int(std::ceil(bottom_c - top_c)));
     remaining += src.rgb.size();
     remaining -= out.rgb.size();
     for (int y = 0; y < h; y++) {
