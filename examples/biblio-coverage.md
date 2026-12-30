@@ -15,6 +15,7 @@
 See the [project notes](https://example.org/notes), \url{https://example.org/guide}, and \href{https://example.org/manual}{manual page}.
 Jump to [the notes heading](#links) and return to [#links name] on [#links page].
 [@pair1999] opens with the full author list on first use. Later the narrative cites [+@pair1999] in shortened form.
+The first parenthetical name is [@hopper1952].
 The historical account [+@hopper1952] keeps the full author name on the first narrative citation.
 A parenthetical alias follows [@knuth1984 alias]. Knuth (1984) is also available as [!@berg1999].
 See [cf. @knuth1984 | p. 12] and compare [@knuth1997*].
@@ -22,6 +23,7 @@ Prenote only [cf. @hopper1952] and note [see @knuth1984 | reprint].
 Forced bare cite [!@knuth1984] after a stop.
 Author-only [@knuth1984 author] and year-only [@knuth1984 year] citations round out the natbib command family.
 Grouped keys print as [@knuth1984; @knuth1997], with a prenote as [cf. @hopper1952; @knuth1984].
+Grouped locators print as [@knuth1984, p. 12; @hopper1952].
 The volume set cites [@knuthvol; @reprintfa; @knuthsupp].
 The laboratory report is cited locally as [@^labreport].
 

@@ -96,6 +96,15 @@ int main() try {
                          {bib});
     expect(contains(first, "Knuth, Lamport"), "first citation keeps the full author list");
 
+    auto hopper_full = compile("@article\n@cite-style author-year\n@cite-options full-first\n# Coverage\n"
+                               "First [@hopper1952]. Later [+@hopper1952].",
+                               "",
+                               {},
+                               {},
+                               {bib});
+    expect(contains(hopper_full, "Grace Murray Hopper") && contains(hopper_full, "Hopper (1952)"),
+           "full-first keeps the given name on the first parenthetical citation");
+
     auto alias = compile("@article\n@cite-style author-year\n@cite-alias knuth1984 LP\n# Coverage\n"
                          "See [@knuth1984]. Forced [!@knuth1984].",
                          "",
@@ -124,6 +133,15 @@ int main() try {
     expect(contains(grouped_prenote, "cf.") && contains(grouped_prenote, "Knuth, 1984") &&
                contains(grouped_prenote, "Hopper, 1952") && !contains(grouped_prenote, "[cf."),
            "grouped author-year citations accept a shared prenote");
+
+    auto grouped_pages = compile("@article\n@cite-style author-year\n# Coverage\n"
+                                 "See [@knuth1984, p. 12; @hopper1952].",
+                                 "",
+                                 {},
+                                 {},
+                                 {bib});
+    expect(contains(grouped_pages, "p. 12") && contains(grouped_pages, "Hopper, 1952"),
+           "grouped author-year citations keep per-entry page locators");
 
     auto compressed = compile("@article\n@cite-style numeric-compressed\n# Coverage\n"
                               "See [@hopper1952; @knuth1984; @knuth1997].",

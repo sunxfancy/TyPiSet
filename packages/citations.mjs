@@ -58,7 +58,7 @@ function citeAuthors(record, key, locale, extra, narrative) {
   const alias = extra.alias || extra.aliases?.get(key);
   if (alias && !extra.skipAlias && !extra.bare && !extra.capital) return alias;
   const full = extra.full || extra.fullFirst && !extra.seen?.has(key);
-  if (full && narrative && record.people?.length) {
+  if (full && record.people?.length && (narrative || extra.fullFirst)) {
     const names = record.people.map(({given, family, suffix}) =>
       (given ? given + ' ' : '') + family + (suffix ? ', ' + suffix : ''));
     const text = names.length < 3 ? names.join(' and ')
