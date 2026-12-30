@@ -17,6 +17,7 @@ struct Target {
 // the corresponding integer target dimension. Targets remain lookup keys.
 struct MediaSize {
     int width = 0, height = 0;
+    bool operator==(const MediaSize&) const = default;
 };
 
 struct Profile {
@@ -47,6 +48,7 @@ struct Profile {
     // Reserved outside the legal column range. Uniform records stay byte-identical.
     static constexpr int edge_marker = 0x4d47;
     static constexpr int gap_marker = 0x4741;
+    bool operator==(const Profile&) const = default;
 };
 enum class Role {
     normal,
@@ -66,7 +68,6 @@ struct MathBreak {
     int x;      // Original horizontal offset in thousandths of an em
     int offset; // Byte position of the next complete vector path
     int penalty;
-
     bool operator==(const MathBreak&) const = default;
 };
 
@@ -74,7 +75,6 @@ struct Formula {
     int display, number, width, ascent, descent;
     std::string tex, paths;
     std::vector<MathBreak> breaks;
-
     bool operator==(const Formula&) const = default;
 };
 
@@ -95,7 +95,6 @@ struct Raster {
     int pivotY = 0;
     int refWidth = 0;
     int refHeight = 0;
-
     bool operator==(const Raster&) const = default;
 };
 enum class NodeStyle { text, heading, emphasis, step, equation, drawing, code, aligned };
@@ -118,7 +117,6 @@ struct Component {
     }
 
     int widthPercent = 100, captionTop = 0, panelIndex = 0, panelCount = 0;
-
     bool operator==(const Component&) const = default;
 };
 
@@ -131,7 +129,6 @@ struct Span {
     int start, end, face;
     int color = -1;
     int decoration = 0;
-
     bool operator==(const Span&) const = default;
 };
 
@@ -143,7 +140,6 @@ struct Condition {
         return min_width <= t.width && t.width <= max_width && min_height <= t.height &&
                t.height <= max_height;
     }
-
     bool operator==(const Condition&) const = default;
 };
 
@@ -206,14 +202,12 @@ struct CssDeclaration {
 
     Property property;
     int value;
-
     bool operator==(const CssDeclaration&) const = default;
 };
 
 struct StyleRule {
     Condition condition;
     CssDeclaration declaration;
-
     bool operator==(const StyleRule&) const = default;
 };
 
@@ -280,7 +274,6 @@ struct Appearance {
         return wire_rule_count() != 0 || color != -1 || firstIndent || size || face || inset ||
                !spans.empty();
     }
-
     bool operator==(const Appearance&) const = default;
 };
 
@@ -289,7 +282,6 @@ struct Appearance {
 struct LinkSpan {
     int start, end;
     std::string target;
-
     bool operator==(const LinkSpan&) const = default;
 };
 
@@ -302,14 +294,12 @@ struct Block {
     Component component;
     Appearance appearance;
     std::vector<LinkSpan> links;
-
     bool operator==(const Block&) const = default;
 };
 
 struct FontGlyph {
     unsigned codepoint, gid;
     int advance;
-
     bool operator==(const FontGlyph&) const = default;
 };
 
@@ -317,7 +307,6 @@ struct FontResource {
     std::string name, data;
     std::vector<FontGlyph> glyphs;
     int style = 0; // 0 regular, 2 bold, 3 italic, 4 bold italic
-
     bool operator==(const FontResource&) const = default;
 };
 

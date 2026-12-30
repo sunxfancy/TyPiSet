@@ -169,6 +169,35 @@ RegionCursor::RegionCursor(Region area) : region(std::move(area)), y(region.boun
     std::ranges::sort(region.exclusions, {}, &Rect::x);
 }
 
+Rect RegionCursor::widest(int start, int height, int& next) const {
+    const auto [x, top, width, depth] = region.bounds;
+    int left = x;
+    next = top + depth;
+    Rect best{x, start, 0, height};
+    // Sorted exclusions let overlapping shadows collapse in one scan.
+    for (const auto& r : region.exclusions) {
+        if (r.x >= x + width)
+            break;
+        if (r.x + r.width <= x || r.y >= start + height || r.y + r.height <= start)
+            continue;
+        if (r.x - left > best.width)
+            best = {left, start, r.x - left, height};
+        left = std::max(left, r.x + r.width);
+        next = std::min(next, r.y + r.height);
+    }
+    if (x + width - left > best.width)
+        best = {left, start, x + width - left, height};
+    return best;
+}
+
+Rect RegionCursor::band(int top, int height) const {
+    const auto r = region.bounds;
+    if (height <= 0 || top < r.y || top > r.y + r.height - height)
+        throw std::invalid_argument("band outside region");
+    int next;
+    return widest(top, height, next);
+}
+
 std::optional<Rect> RegionCursor::probe(int height, int minimum_width, int gap) const {
     if (height <= 0 || minimum_width <= 0 || gap < 0)
         throw std::invalid_argument("invalid line band");
@@ -178,21 +207,8 @@ std::optional<Rect> RegionCursor::probe(int height, int minimum_width, int gap) 
         return std::nullopt;
     int start = y + (y == top ? 0 : gap);
     while (start <= bottom - height) {
-        int left = x, next = bottom;
-        Rect best{x, start, 0, height};
-        // Sorted exclusions let overlapping shadows collapse in one scan.
-        for (const auto& r : region.exclusions) {
-            if (r.x >= x + width)
-                break;
-            if (r.x + r.width <= x || r.y >= start + height || r.y + r.height <= start)
-                continue;
-            if (r.x - left > best.width)
-                best = {left, start, r.x - left, height};
-            left = std::max(left, r.x + r.width);
-            next = std::min(next, r.y + r.height);
-        }
-        if (x + width - left > best.width)
-            best = {left, start, x + width - left, height};
+        int next;
+        const auto best = widest(start, height, next);
         if (best.width >= minimum_width)
             return best;
         // Moving down cannot create space until an intersecting obstacle ends.

@@ -204,7 +204,7 @@ Variable-width frames accept simple text and headings, including embedded fonts 
 
 ### 5.2 Multiple flows, anchors and contours
 
-`flow::compose` processes each `Story` in declaration order. Stories have independent views, type sizes, frame sequences and cursors. A sidenote can start at the page and top of the first line of an earlier story occurrence. If space runs out, it continues on the next page. Templates allocate nonconflicting regions to separate stories. Forward and cyclic dependencies fail.
+`flow::compose` schedules independent stories in anchor dependency order. Each story supplies a view, type size and ordered regions. Templates allocate nonoverlapping regions between stories.
 
 Floats are ordered by occurrence. After the anchor’s first line the engine tries the requested left or right edge, including padding. A float that cannot fit moves with subsequent text to the next region. A placed float excludes space from following lines in that region. A whole page without progress reports overflow. Each entry in `Composition::fragments` corresponds to a page drawing record and identifies its story, frame, occurrence, source block, byte range and vertical extent. Image entries also identify their float.
 
@@ -212,13 +212,13 @@ Simple polygons can clip the available area or exclude obstacles. Ellipses and b
 
 ### 5.3 Rich content across variable-width frames
 
-`flow::paginate` and `flow::MeasuredFlow` use a whole-view `LayoutObject` for rich content. The template orders unobstructed rectangles of independent widths, heights and positions. Titles and authors flow with the body. The template controls geometry without automatic running heads, page numbers or column balancing.
+`flow::paginate` and `flow::MeasuredFlow` use a whole-view `LayoutObject` for rich content. The template orders regions of independent widths, heights and positions. Titles and authors flow with the body. The template controls geometry without automatic running heads, page numbers or column balancing.
 
 Start with `split(0, region)`. Its `end` is an opaque checkpoint local to this flow. Probing preserves the previous checkpoint. `no_fit` retries elsewhere, `next_region` follows template order, `next_page` skips the remaining frames and `complete` ends the flow. A full page without progress reports overflow. Pagination finalizes return links after placement.
 
 The engine caches measurements by object and width and uses the tallest frame for fresh-frame constraints. A paragraph can resume at its source byte, adjusting spans, links, inline formulas and footnote calls. A simple nonfloating pipe table resumes by data row and repeats its header at the new width. Figures are sized for the selected width. Inside a composite object or a split footnote without a portable breakpoint, continuation waits for the original width.
 
-A width rejection applies to one group. Earlier content can occupy the frame up to a legal break. Contours and multi-story composition currently require simple text.
+A width rejection applies to one group. Earlier content can occupy the frame up to a legal break.
 
 ### 5.4 Object layout protocol (C++)
 
@@ -241,9 +241,39 @@ flowchart LR
 
 `LayoutObject::tree()` describes the original source in half-open block ranges. The root contains independently measured groups. Tables, aligned equations, panel groups and explicit keep chains can span multiple source blocks. Compound groups expose those blocks as leaves. Footnote definitions are assigned to the first citing group.
 
-Tree construction scans structure and links. Fitting starts at the group containing the token, measures successive groups on demand and includes overflow material for legal break selection. A new width can remeasure a paragraph suffix without measuring the whole article. Each group retains up to four widths, including rejected measurements. One separate entry holds the latest resumed suffix. `stats()` reports measurements, cache hits and geometry rejections. The cache belongs to one immutable view and profile. Editing the source requires a new object.
+Tree construction scans structure and links. Fitting starts at the group containing the token, measures successive groups on demand and includes overflow material for legal break selection. A new width can remeasure a paragraph suffix without measuring the whole article. Each group retains up to four widths, including rejected measurements. One separate entry holds the latest resumed suffix. `stats()` reports measurements, cache hits and geometry rejections. Each revision owns an immutable view and its break tokens.
 
 `RegionProvider` supplies a maximum fresh height and a callback receiving the zero-based page number and next source position. It returns an ordered sequence of frames for that page. Fixed templates repeat the same sequence. Single-story text and rich content share scheduling and progress checks. Multi-story anchors and query views retain their own adapters. `MeasuredFlow::split` remains available for numeric checkpoints.
+
+### 5.6 Nested containers and rich content around obstacles
+
+A `Container` wraps an ordered, half-open block range. Its left and right insets accumulate down the tree and apply to every continuation, repeated table header, figure and note. Siblings must be disjoint and ordered. The constructor rejects ranges that split a measurement group, empty containers and nesting beyond 64 levels. In the following example the source has at least five independent blocks. Blocks 2 and 3 have a combined left inset of 30 points.
+
+```cpp
+using namespace typiset::flow;
+const Container sections[] = {{1, 5, 12, 8, {{2, 4, 18, 16}}}};
+LayoutObject root(view, {420, 560}, {}, 12, 500, sections);
+Region area{{24, 30, 372, 500}, {}};
+area.exclude_ellipse({24, 90, 120, 140});
+auto fragment = root.layout({area.bounds, true, area.exclusions});
+auto resume = fragment.result.next;
+```
+
+`BreakToken::path()` records child indices from the root to the active measurement group. The group restores the source byte or internal row. The next sibling uses its own inherited insets. Tokens are local to one immutable layout object. Containers do not introduce an additional document or font namespace.
+
+`Constraints::exclusions` borrows absolute rectangles for one call. Polygon clipping, ellipses and masks feed the same geometry. Rich layout coalesces dense edges into vertical bands and uses one widest free interval across each band's full height. A tall object can retry across several bands. Forced frame and page breaks end the current frame. `LayoutFragment::bands` maps each occupied rectangle to a half-open drawing-line range. This conservative policy may leave space unused. It does not split a line between both sides of an obstacle or split a table cell internally.
+
+### 5.7 Story coordination and synchronization
+
+An `Anchor` identifies a story and a zero-based occurrence. Its lower bound is the first line top or last line bottom plus a nonnegative offset. Forward references work. Cycles and missing anchors fail. Rich stories use native figure blocks. The separate `Story::floats` list applies to simple text. Line origins distinguish auxiliary material such as footnotes from anchor targets. Local link identifiers are scoped by story.
+
+An ordered sequence of `SyncPoint` values aligns the actual page and top of participating occurrences. Each story advances strictly between its synchronization points. Rich content can pause at group boundaries. If one member spills, the solver raises the others’ lower bounds and retries with cached measurements. Repeated incompatible placements or a conflict with an earlier alignment fail. This solver assumes repeating region templates.
+
+### 5.8 Incremental layout across revisions
+
+Call `reflow(provider)` on a whole-view `LayoutObject`, then `revise(view)` and `reflow(provider)` after an edit. Old tokens expire. Matching groups at the same indices can transfer width measurements when structure, content, style and referenced notes agree. Global font or resolved profile changes invalidate the cache.
+
+Frame reuse requires matching input cursor, frame ordinal, bounds and exclusions. Dependencies include lookahead used to choose a break. Reuse resumes when the cursor and geometry converge. `stats()` reports transferred groups and reused and computed frames. Retaining drawing commands costs memory. Use `paginate` to avoid recording frame plans. The cache covers one layout object. Separate `compose` calls rebuild story coordination.
 
 ## 6. Reader runtime, rendering and incremental updates
 
