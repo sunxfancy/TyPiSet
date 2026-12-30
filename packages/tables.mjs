@@ -76,8 +76,8 @@ export default {
         if (/^columns:\s*/.test(lines[0])) {
           if (columns) throw Error('Duplicate column types');
           columns = lines.shift().slice(8).trim().replaceAll(' ', '');
-          if (!/^[lcrpXLCRJ*]{2,16}$/.test(columns))
-            throw Error('Expected column types from l, c, r, p, X, L, C, R, J and *');
+          if (!/^[lcrpXLCRJN*]{2,16}$/.test(columns))
+            throw Error('Expected column types from l, c, r, p, X, L, C, R, J, N and *');
           continue;
         }
         break;
@@ -216,14 +216,18 @@ export default {
         const header = out.length === 1;
         let track = '';
         if (header) {
-          const mapped = (spec ? widths : []).map(item =>
-            item === 'X' || item === 'p' || /^[lcrLCRJA]$/.test(item) || /^A\[[1-9]\d?\]$/.test(item) ? '*' : item === 'auto' ? 'auto' : item);
-          track = mapped.join(',');
+          if (spec && widths.length) {
+            track = widths.map(item =>
+              item === 'X' || item === 'p' || /^[lcrLCRJA]$/.test(item) || /^A\[[1-9]\d?\]$/.test(item) ? '*' : item === 'auto' || item === 'N' ? 'auto' : item)
+              .join(',');
+          } else if (columns) {
+            track = [...columns].map(c => (c === 'N' ? 'auto' : '*')).join(',');
+          }
           const meta = [];
           if (target) meta.push('tw=' + target);
-          const types = columns || (spec ? widths.map(w => /^[lcrpX]$/.test(w) ? w : 'l').join('') : '');
-          if (types && /[crpXLCRJ]/.test(types))
-            meta.push('ct=' + types.replaceAll('*', 'l').replaceAll('X', 'l').replaceAll('p', 'l')
+          const types = columns || (spec ? widths.map(w => /^[lcrpXLCRJN]$/.test(w) ? w : 'l').join('') : '');
+          if (types && /[crpXLCRJN]/.test(types))
+            meta.push('ct=' + types.replaceAll('*', 'l').replaceAll('X', 'l').replaceAll('p', 'l').replaceAll('N', 'l')
               .replaceAll('L', 'l').replaceAll('C', 'c').replaceAll('R', 'r').replaceAll('J', 'l'));
           if (head) meta.push('ch=' + head.replaceAll('|', '\u200c').replaceAll(',', '\u200c'));
           if (foot) meta.push('ft=' + foot.replaceAll('|', '\u200c'));

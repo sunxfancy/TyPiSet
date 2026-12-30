@@ -590,7 +590,8 @@ Row measure(const Block& b,
         }
         auto align = types.empty() ? meta_value(row_payload, "ct") : std::string(types);
         if (align.size() > col) {
-            content.appearance.alignment = align[col] == 'c' ? 2 : align[col] == 'r' ? 3 : 1;
+            const char mode = align[col];
+            content.appearance.alignment = mode == 'c' ? 2 : mode == 'r' ? 3 : 1;
         }
         int wrap_room = room;
         if (cell.spanWidth > 0) {
@@ -606,10 +607,18 @@ Row measure(const Block& b,
         for (auto& line : cell.lines) {
             int shift = 0;
             auto& num = numbers[col];
-            if (!wide && !header && num.eligible && num.hasSuffix &&
+            const bool decimal_col =
+                align.size() > col && align[col] == 'N';
+            if (!wide && !header && num.eligible && (num.hasSuffix || decimal_col) &&
                 num.before + num.after <= pitch && cell.lines.size() == 1) {
                 const auto number = reading(content.text, size, fonts);
-                shift = pitch - pad - num.after - (number.left + 500) / 1000;
+                if (number.pivot != content.text.npos) {
+                    if (decimal_col) {
+                        shift = num.before - pad - (number.left + 500) / 1000;
+                    } else {
+                        shift = pitch - pad - num.after - (number.left + 500) / 1000;
+                    }
+                }
             } else if (types.empty() && !wide && !groups && b.component.grid != "labels" && col > 0 &&
                        line.line.runs.empty()) {
                 int measure = 0;

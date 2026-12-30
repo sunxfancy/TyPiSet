@@ -309,7 +309,7 @@ sptr<TextLayout> TextLayout::create(const std::wstring& text, const sptr<Font>& 
 } // namespace tex
 
 namespace typiset {
-MathResult render_math(const std::string& source, bool display) {
+MathResult render_math(const std::string& source, bool display, int column_width, int font_size) {
     if (source.size() > 8192 || source.find_first_not_of(" \t\r\n") == std::string::npos) {
         throw std::runtime_error("expected 1..8192 characters of TeX");
     }
@@ -343,12 +343,17 @@ MathResult render_math(const std::string& source, bool display) {
     } catch (const tex::ex_tex& e) {
         throw std::runtime_error(e.what());
     }
+    const bool multline = display && source.find("\\begin{multline}") != std::string::npos;
     tex::TeXRenderBuilder builder;
-    std::unique_ptr<tex::TeXRender> render(
-        builder.setTextSize(1000)
-            .setTrueValues(true)
-            .setStyle(display ? tex::TexStyle::display : tex::TexStyle::text)
-            .build(formula));
+    builder.setTextSize(1000).setTrueValues(true)
+        .setStyle(display ? tex::TexStyle::display : tex::TexStyle::text);
+    if (multline && column_width > 0 && font_size > 0) {
+        const float tex_width = float(column_width) * 1000.f / float(font_size);
+        builder.setWidth(tex::UnitType::pixel, tex_width, tex::Alignment::center);
+    } else if (multline) {
+        builder.setWidth(tex::UnitType::em, 10.f, tex::Alignment::center);
+    }
+    std::unique_ptr<tex::TeXRender> render(builder.build(formula));
     int height = render->getHeight();
     int up = height - render->getDepth();
     int width = render->getWidth();

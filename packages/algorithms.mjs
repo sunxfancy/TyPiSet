@@ -4,15 +4,15 @@ const catalog = [];
 const state = {
   layout: 'plain',
   language: 'english',
-  keywords: false,
+  keywords: true,
   custom: new Set()
 };
 
 const languages = {
   english: {
-   ifs: ['if', 'else', 'elseif', 'switch', 'case', 'otherwise'],
+    ifs: ['if', 'else', 'elseif', 'switch', 'case', 'otherwise'],
     loops: ['for', 'while', 'repeat', 'foreach', 'until'],
-    ends: ['end', 'endif', 'endfor', 'endwhile', 'endswitch', 'until']
+    ends: ['end', 'endif', 'endfor', 'endwhile', 'endswitch', 'until', 'endfunction', 'endprocedure']
   },
   french: {
     ifs: ['si', 'sinon', 'sinonsi', 'selon', 'cas', 'autre'],
@@ -34,13 +34,25 @@ function words() {
   };
 }
 
+function splitComment(code) {
+  const slash = code.search(/\s*\/\/(?:\s|$)/);
+  if (slash >= 0) return {code: code.slice(0, slash).trim(), comment: code.slice(slash).replace(/^\s*\/\/\s*/, '').trim()};
+  const block = /\/\*\s*([\s\S]*?)\s*\*\//.exec(code);
+  if (block) return {code: (code.slice(0, block.index) + code.slice(block.index + block[0].length)).trim(), comment: block[1].trim()};
+  if (code.startsWith('//')) return {code: '', comment: code.replace(/^\/\/\s*/, '')};
+  return {code, comment: ''};
+}
+
 function styleCode(code) {
-  if (!state.keywords) return {text: code, keyword: false};
-  const token = code.split(/\s+/, 1)[0].replace(/:$/, '').toLowerCase();
+  if (!state.keywords) return code;
   const {keys} = words();
-  if (!keys.has(token)) return {text: code, keyword: false};
-  const rest = code.slice(code.split(/\s+/, 1)[0].length);
-  return {text: '$\\mathbf{' + token + '}$' + rest, keyword: true};
+  return code.replace(/\b([A-Za-z][A-Za-z0-9]*)\b/g, token => {
+    return keys.has(token.toLowerCase()) ? '$\\mathbf{' + token + '}$' : token;
+  });
+}
+
+function remarkLine(comment, indent, n) {
+  return n.emphasis('Remark. ' + comment.trim(), indent);
 }
 
 function frame(kind) {
@@ -50,24 +62,45 @@ function frame(kind) {
       {draw: true, items: [['line', 0, 8, 400, 8]], height: 16, after: true}
     ];
   }
-  if (kind === 'boxed') {
-    return [
-      {draw: true, items: [['box', 0, 0, 400, 20], ['text', 200, 10, 380, 'boxed']], height: 20},
-      {draw: true, items: [['box', 0, 0, 400, 12]], height: 12, after: true}
-    ];
-  }
   return [];
 }
 
+function boxedRail(n, kind, height = 14) {
+  const left = 6, right = 394;
+  const items = [['line', left, 0, left, height], ['line', right, 0, right, height]];
+  if (kind === 'top') items.unshift(['line', left, 0, right, 0], ['line', left, 2, right, 2]);
+  if (kind === 'bottom') items.push(['line', left, height, right, height], ['line', left, height - 2, right, height - 2]);
+  return n.drawing(400, height, items);
+}
+
 function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) {
-  const out = [n.heading(heading(locale, reference, title))];
-  catalog.push(reference + (title ? '. ' + title : ''));
   const layout = /^(boxed|ruled|plain)\b/.exec(title || '');
+  const headingTitle = layout ? title.slice(layout[0].length).trim() : title;
+  const out = [n.heading(heading(locale, reference, headingTitle))];
+  catalog.push(reference + (headingTitle ? '. ' + headingTitle : ''));
   const kind = layout ? layout[1] : state.layout;
+  const boxed = kind === 'boxed';
+  let boxedOpen = false;
+  function openBox() {
+    if (!boxed || boxedOpen) return;
+    out.push(boxedRail(n, 'top'));
+    boxedOpen = true;
+  }
   for (const piece of frame(kind)) {
     if (!piece.after) out.push(n.drawing(400, piece.height, piece.items));
   }
-  let step = 0, depth = -1;
+  let step = 0, depth = -1, boxLines = 0, inSwitch = false;
+  const switchStart = new Set(['switch', 'selon', 'wahl']);
+  const switchBranch = new Set(['case', 'otherwise', 'cas', 'autre', 'fall', 'sonstfall']);
+  const switchEnd = new Set(['endswitch', 'finselon', 'endewahl']);
+  function boxPush(node) {
+    if (boxed && boxLines++) out.push(boxedRail(n, 'middle', 20));
+    out.push(node);
+  }
+  function stepKeyword(raw) {
+    const head = /^([A-Za-z][A-Za-z0-9]*)/.exec(raw.trim());
+    return head ? head[1].toLowerCase() : '';
+  }
   const source = body.split('\n');
   for (const [i, line] of source.entries()) {
     if (!line.trim()) continue;
@@ -82,39 +115,66 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
     }
     const field = /^(in|out|input|output):\s*(.+)$/i.exec(line);
     if (field) {
-      out.push(n.text(t(locale, /^in/i.test(field[1]) ? 'Input' : 'Output') + field[2]));
+      openBox();
+      boxPush(n.text(t(locale, /^in/i.test(field[1]) ? 'Input' : 'Output') + field[2]));
       continue;
     }
     const named = /^(procedure|function)\s+([A-Za-z][\w]{0,47})\((.*)\)\s*$/i.exec(line.trim());
     if (named) {
       if (/^\s/.test(line)) throw Error('Write a procedure or function at the outer level');
+      openBox();
       const namedKind = named[1][0].toUpperCase() + named[1].slice(1).toLowerCase();
-      out.push(n.emphasis(namedKind + ' ' + named[2] + '(' + named[3].trim() + ')'));
+      boxPush(n.emphasis(namedKind + ' ' + named[2] + '(' + named[3].trim() + ')'));
       depth = 0;
       continue;
     }
-    const [, space, code] = /^( *)(?:- )?(.+)$/.exec(line);
+    const [, space, rawLine] = /^( *)(?:- )?(.+)$/.exec(line);
     const d = space.length / 2;
-    if (!Number.isInteger(d) || d > depth + 1 || d > 7 || code.includes('\t'))
+    if (!Number.isInteger(d) || d > depth + 1 || d > 7 || rawLine.includes('\t'))
       throw Error('Use two spaces per nesting level at body line ' + (i + 1));
-    if (code.startsWith('//')) {
-      out.push(n.emphasis(code, d + 1));
+    const split = splitComment(rawLine);
+    if (!split.code && split.comment) {
+      openBox();
+      boxPush(n.emphasis('Remark. ' + split.comment, d + 1));
       continue;
     }
     depth = d;
-    const tag = /^#([\w:.-]{1,96}) +(\S.*)$/.exec(code);
-    if (code.startsWith('#') && (!tag || tag[2].startsWith('//')))
+    const tag = /^#([\w:.-]{1,96}) +(\S.*)$/.exec(split.code);
+    if (split.code.startsWith('#') && (!tag || tag[2].startsWith('//')))
       throw Error('Expected #id followed by a step at body line ' + (i + 1));
-    const raw = tag ? tag[2] : code;
+    const raw = tag ? tag[2] : split.code;
     const styled = styleCode(raw);
-    const row = n.step(++step + '.  ' + styled.text, d + 1);
-    out.push(tag ? {...row, id: tag[1], reference: stepReference(locale, reference, step)} : row);
+    const remark = split.comment;
+    const kw = stepKeyword(raw);
+    openBox();
+    if (switchStart.has(kw)) {
+      inSwitch = true;
+      boxPush(n.emphasis(styled, d + 1));
+      if (remark) boxPush(remarkLine(remark, d + 2, n));
+      continue;
+    }
+    if (inSwitch && switchBranch.has(kw)) {
+      boxPush(n.emphasis(styled, d + 2));
+      if (remark) boxPush(remarkLine(remark, d + 3, n));
+      continue;
+    }
+    if (switchEnd.has(kw)) {
+      inSwitch = false;
+      boxPush(n.text(styled, d + 1));
+      if (remark) boxPush(remarkLine(remark, d + 2, n));
+      continue;
+    }
+    step++;
+    const row = n.step(step + '.  ' + styled, d + 1);
+    boxPush(tag ? {...row, id: tag[1], reference: stepReference(locale, reference, step)} : row);
+    if (remark) boxPush(remarkLine(remark, d + 2, n));
   }
   if (!step) throw Error('Expected at least one step');
+  if (boxed) out.push(boxedRail(n, 'bottom'));
   for (const piece of frame(kind)) {
     if (piece.after) out.push(n.drawing(400, piece.height, piece.items));
   }
-  if (kindLabel) out[0] = n.heading(heading(locale, reference, title));
+  if (kindLabel) out[0] = n.heading(heading(locale, reference, headingTitle));
   if (anchor) catalog[catalog.length - 1] += '';
   return out;
 }
@@ -145,7 +205,8 @@ export default {
     parse({title, reference, locale}, n) {
       const out = [n.heading(heading(locale, reference || 'List of algorithms', title))];
       if (!catalog.length) out.push(n.text('No algorithms yet.'));
-      for (const item of catalog) out.push(n.text(item));
+      for (const [index, item] of catalog.entries())
+        out.push(n.text((index + 1) + '.  ' + item));
       return out;
     }
   },

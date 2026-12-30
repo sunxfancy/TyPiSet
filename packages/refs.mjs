@@ -123,7 +123,20 @@ function localizedReference(id, labels, render, locale, names, {sentence = false
   return render(id, shown);
 }
 
+function algorithmStepLine(labelText) {
+  return /, line (\d+)$/.exec(labelText)?.[1]
+    || /, Zeile (\d+)$/.exec(labelText)?.[1]
+    || /, ligne (\d+)$/.exec(labelText)?.[1]
+    || / 第 (\d+) 行$/.exec(labelText)?.[1]
+    || / 第(\d+)行$/.exec(labelText)?.[1];
+}
+
 export function expandInline(source, {labels, render, locale, literalTitles, titles, names, kinds}) {
+  source = source.replace(/\bline \[#([\w:.-]+)\]/g, (all, id) => {
+    if (!labels.has(id)) throw Error('unknown anchor ' + id);
+    const line = algorithmStepLine(labels.get(id));
+    return 'line ' + render(id, line || labels.get(id));
+  });
   source = source.replace(
     /\[#([\w:.-]+)\s+page\]|\[#([\w:.-]+)\s+name\]|\[#([\w:.-]+)\s+abbr\]/g,
     (all, pageId, nameId, abbrId) => {

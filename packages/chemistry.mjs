@@ -10,14 +10,15 @@ const greek = {
   psi:'\\psi', omega:'\\omega'
 };
 const arrows = [
-  ['<=>>', '\\longleftrightarrow'],
-  ['<<=>', '\\longleftrightarrow'],
+  ['<=>>', '\\overset{\\rightharpoonup}{\\longrightarrow}'],
+  ['<<=>', '\\overset{\\leftharpoonup}{\\longleftarrow}'],
   ['<=>', '\\rightleftharpoons'],
   ['<-->', '\\longleftrightarrow'],
   ['<->', '\\leftrightarrow'],
   ['<-', '\\leftarrow'],
   ['->', '\\rightarrow']
 ];
+const roman = /^(?:I|II|III|IV|V|VI|VII|VIII|IX|X)$/;
 
 function add(counts, symbol, number) {
   const total = (counts.get(symbol) || 0) + number;
@@ -32,27 +33,35 @@ function nearly(a, b) {
 function molecule(input, totals) {
   input = input.replace(/^(\d*\s*)e-$/, '$1e^-');
   let mark = '';
-  if (/\s+v$/.test(input)) {
+  if (/\s+\(?v\)?$/.test(input)) {
     mark = '\\downarrow ';
-    input = input.replace(/\s+v$/, '');
-  } else if (/\s+\^$/.test(input)) {
+    input = input.replace(/\s+\(?v\)?$/, '');
+  } else if (/\s+\(?\^\)?$/.test(input)) {
     mark = '\\uparrow ';
-    input = input.replace(/\s+\^$/, '');
+    input = input.replace(/\s+\(?\^\)?$/, '');
   }
+  input = input.replace(/\\\{/g, '{').replace(/\\\}/g, '}');
   const phase = /\((aq|l|s|g)\)$/.exec(input);
-  const species = phase ? input.slice(0, phase.index) : input;
+  let species = phase ? input.slice(0, phase.index) : input;
+  species = species.replace(/^([A-Z][a-z]?)\s+([IVX]{1,6})\s*$/, '$1^{$2}');
   const oxidation = /\^(?:\{([IVX]{1,6})\}|([IVX]{1,6}))$/.exec(species);
   const oxidized = oxidation ? species.slice(0, oxidation.index) : species;
-  const radical = /\^\.$/.exec(oxidized) || /\^\{\.\}$/.exec(oxidized);
+  const radical = /\^(?:\{([^}]*\.[^}]*)\}|\.)$/.exec(oxidized);
   const rooted = radical ? oxidized.slice(0, radical.index) : oxidized;
   const suffix = /\^(\d*)([+-])$/.exec(rooted) || /(?<=[A-Za-z0-9\]\)])(\d*)([+-])$/.exec(rooted);
   const charged = suffix ? rooted.slice(0, suffix.index) : rooted;
   if (suffix && (suffix[1].startsWith('0') || suffix[1].length > 6))
     throw Error('Invalid charge in '+input);
-  // Hydrates use mhchem's * or . separator. The water unit is counted with the salt.
-  const hydrate = /(?:\*|·|\.)(\d*)H2O$/.exec(charged);
-  const formula = hydrate ? charged.slice(0, hydrate.index) : charged;
-  if (formula.includes('^') && !/\^(?:\{\d{1,3}\}|\d{1,3})(?:_(?:\{\d{1,3}\}|\d{1,3}))?/.test(formula))
+  // Hydrates use mhchem's * or . separator. A leading 0.5 is a coefficient, not a hydrate.
+  const decimalLead = /^\d+\.\d+/.exec(charged);
+  const hydrateSource = decimalLead ? charged.slice(decimalLead[0].length) : charged;
+  const hydrateMatch = /(?:\*|·|\.)\s*(\d*)\s*H2O$/.exec(hydrateSource);
+  const hydrate = hydrateMatch;
+  const formula = hydrate
+    ? charged.slice(0, (decimalLead ? decimalLead[0].length : 0) + hydrateMatch.index)
+    : charged;
+  if (formula.includes('^') &&
+      !/\^(?:\{\d{1,3}\}|\d{1,3}|\{[IVX]{1,6}\}|[IVX]{1,6}|\{[^}]{0,8}\}|\.)/.test(formula))
     throw Error('Invalid isotope in '+input);
   const charge = suffix ? Number(suffix[1] || 1) * (suffix[2] === '+' ? 1 : -1) : 0;
   let pos = 0, loose = Boolean(oxidation || radical || /[_\\{}[\]=#-]/.test(formula));
@@ -62,12 +71,18 @@ function molecule(input, totals) {
     return token;
   }
   function count() {
-    const fraction = take(/^(\d+)\/(\d+)/);
+    const wrapped = take(/^\((\d+)\/(\d+)\)/);
+    const fraction = wrapped || take(/^(\d+)\/(\d+)/);
     if (fraction) {
       loose = true;
-      const [, num, den] = /^(\d+)\/(\d+)$/.exec(fraction);
+      const [, num, den] = /^\(?(\d+)\/(\d+)\)?$/.exec(fraction);
       if (den === '0' || num.startsWith('0') || den.startsWith('0')) throw Error('Invalid multiplier in '+input);
       return Number(num) / Number(den);
+    }
+    const decimal = take(/^\d+\.\d+/);
+    if (decimal) {
+      loose = true;
+      return Number(decimal);
     }
     const digits = take(/^\d+/);
     if (!digits) return 1;
@@ -76,6 +91,8 @@ function molecule(input, totals) {
   }
   function isotope() {
     if (formula[pos] !== '^') return {mass:'', atomic:''};
+    if (/^\^(?:\{[IVX]{1,6}\}|[IVX]{1,6}|\{[^}]*\.[^}]*\}|\.)/.test(formula.slice(pos)))
+      return {mass:'', atomic:''};
     pos++;
     const mass = take(/^\{(\d{1,3})\}/) || take(/^\d{1,3}/);
     if (!mass) throw Error('Invalid isotope in '+input);
@@ -90,7 +107,7 @@ function molecule(input, totals) {
   function subscript() {
     if (formula[pos] !== '_') return '';
     pos++;
-    const variable = take(/^\{([A-Za-z0-9+\-]{1,12})\}/) || take(/^[A-Za-z]/);
+        const variable = take(/^\{([A-Za-z0-9+\-]{1,12})\}/) || take(/^[A-Za-z]/) || take(/^\d+/);
     if (!variable) throw Error('Invalid subscript in '+input);
     loose = true;
     return variable.replace(/[{}]/g, '');
@@ -101,12 +118,20 @@ function molecule(input, totals) {
     let tex = '';
     while (pos < formula.length && formula[pos] !== closer && !(closer === ')' && formula[pos] === ']')) {
       let part, prefix = '';
+      const namedBond = take(/^\\bond\{([^{}]{1,8})\}/);
+      if (namedBond) {
+        const kind = /^\\bond\{([^{}]{1,8})\}$/.exec(namedBond)[1];
+        tex += kind === '#' || kind === '3' ? '\\equiv ' : kind === '=' || kind === '2' ? '=' :
+          kind === '1' || kind === '-' ? '\\text{-}' : kind === '...' ? '\\cdots ' : '-';
+        loose = true;
+        continue;
+      }
       if (take(/^\\/)) {
         const name = take(/^[A-Za-z]+/);
         if (!greek[name]) throw Error('Unknown greek letter '+name);
         loose = true;
         part = new Map();
-        tex += greek[name];
+        tex += '\\mathrm{' + greek[name] + '}';
         const n = count();
         if (n > 1) tex += '_{' + n + '}';
         continue;
@@ -117,14 +142,17 @@ function molecule(input, totals) {
         continue;
       }
       const marks = isotope();
-      const open = take(/^[([]/);
+      const open = take(/^[({\[]/);
       if (open) {
         if (marks.mass) throw Error('Isotope markers belong to a nuclide');
-        const nested = group(depth + 1, open === '(' ? ')' : ']');
-        const close = take(open === '(' ? /^\)/ : /^\]/);
+        const closer = open === '(' ? ')' : open === '{' ? '}' : ']';
+        const nested = group(depth + 1, closer);
+        const close = take(open === '(' ? /^\)/ : open === '{' ? /^\}/ : /^\]/);
         if (!close) throw Error('Unclosed group in '+input);
         part = nested.atoms;
-        tex += open + nested.tex + close;
+        const left = open === '{' ? '\\{' : open;
+        const right = close === '}' ? '\\}' : close;
+        tex += left + nested.tex + right;
       } else {
         const nucleon = take(/^[np](?![a-z])/);
         const symbol = nucleon || take(/^[A-Z][a-z]?/);
@@ -140,8 +168,17 @@ function molecule(input, totals) {
         tex += prefix + body;
         const variable = subscript();
         if (variable) {
-          tex += '_{' + variable + '}';
+          const italic = /^[A-Za-z]+$/.test(variable);
+          tex += '_{' + (italic ? '\\mathit{' + variable + '}' : variable) + '}';
           part = new Map();
+        }
+        if (formula[pos] === '^') {
+          const ox = /^\^(?:\{([IVX]{1,6})\}|([IVX]{1,6}))/.exec(formula.slice(pos));
+          if (ox && roman.test(ox[1] || ox[2])) {
+            pos += ox[0].length;
+            tex += '^{\\mathrm{' + (ox[1] || ox[2]) + '}}';
+            loose = true;
+          }
         }
       }
       const n = count();
@@ -156,6 +193,8 @@ function molecule(input, totals) {
   const k = count();
   take(/^\s*/);
   if (charge) add(totals,'charge',k*charge);
+  if (radical && /-$/.test(radical[1] || '')) add(totals,'charge',-k);
+  if (radical && /\+$/.test(radical[1] || '')) add(totals,'charge',k);
   if (formula.slice(pos)==='e') {
     if (charge!==-1 || phase || hydrate) throw Error('Expected e^- without a phase');
     const electron = k===1 ? '' : String(k);
@@ -176,14 +215,22 @@ function molecule(input, totals) {
   }
   const superscript = suffix ? '^{'+(Math.abs(charge)===1?'':suffix[1])+suffix[2]+'}' : '';
   const ox = oxidation ? '^{\\mathrm{' + (oxidation[1] || oxidation[2]) + '}}' : '';
-  const rad = radical ? '^{\\bullet}' : '';
+  const radicalBody = radical ? (radical[1] || '.') : '';
+  const radicalCharge = /([+-])$/.exec(radicalBody);
+  const dots = (radicalBody.match(/\./g) || []).length;
+  const countDots = /^(\d+)\./.exec(radicalBody);
+  const rad = radical
+    ? '^{' + (countDots ? countDots[1] : '') + (dots > 1 ? '\\bullet\\bullet' : '\\bullet') +
+      (radicalCharge ? radicalCharge[1] : '') + '}'
+    : '';
   let coeff = '';
   if (k !== 1) {
-    if (Number.isInteger(k)) coeff = String(k);
-    else {
-      const fraction = /^(\d+)\/(\d+)/.exec(input.trim());
-      coeff = fraction ? '\\frac{' + fraction[1] + '}{' + fraction[2] + '}' : String(k);
-    }
+    const lead = /^(\(\d+\/\d+\)|\d+\/\d+)\s*/.exec(charged.trim());
+    if (lead) {
+      const frac = /(\d+)\/(\d+)/.exec(lead[1]);
+      coeff = frac ? '\\frac{' + frac[1] + '}{' + frac[2] + '}' : String(k);
+    } else if (Number.isInteger(k)) coeff = String(k);
+    else coeff = String(k);
   }
   return coeff + parsed.tex + water + ox + rad + superscript + (phase?'(\\mathrm{'+phase[1]+'})':'') + (mark ? '\\,' + mark.trim() : '');
 }
