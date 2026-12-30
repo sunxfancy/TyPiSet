@@ -162,12 +162,20 @@ function drawSequence(rows,d){
     }else{
       const lost=/^(.+?)\s*->!\s*:\s*(.+)$/.exec(row);
       const found=/^!->\s*(.+?)\s*:\s*(.+)$/.exec(row);
+      const outside=/^!=>\s*(.+?)\s*:\s*(.+)$/.exec(row);
       if(lost || found){
         if(stack.length) throw Error('Lost and found messages sit outside a call');
         const id=actor((lost?lost[1]:found[1]).trim());
         messages.push({a:lost?id:-1, b:found?id:-1, from:active(id), to:active(id),
                        reply:false, delay:false, lost:!!lost, found:!!found,
                        text:lost?lost[2]:found[2], y});
+      }else if(outside){
+        if(stack.length) throw Error('Call from outside starts a new call');
+        const b=actor(outside[1].trim());
+        const msg={a:-1,b,from:0,to:active(b)+1,reply:false,delay:false,outside:true,text:outside[2],y};
+        stack.push(msg);
+        bars.push(msg);
+        messages.push(msg);
       }else{
       const m=/^(.+?)\s*(--?>|=>|~>)\s*([^:]+?)\s*:\s*(.+)$/.exec(row);
       if(!m)throw Error('Expected a message, call or return');
@@ -248,7 +256,7 @@ function drawSequence(rows,d){
     const cx=center(bar.b,bar.to);
     d.push(['box',cx-5,bar.y+(bar.a===bar.b?18:0),cx+5,bar.bottom]);
   }
-  for(const {a,b,from,to,reply,delay,lost,found,text,y} of messages){
+  for(const {a,b,from,to,reply,delay,lost,found,outside,text,y} of messages){
     function stroke(x0,y0,x1,y1){
       if(!reply){d.push(['line',x0,y0,x1,y1]);return;}
       const dx=Math.sign(x1-x0), dy=Math.sign(y1-y0);
@@ -257,6 +265,22 @@ function drawSequence(rows,d){
         const q=Math.min(p+7,length);
         d.push(['line',x0+p*dx,y0+p*dy,x0+q*dx,y0+q*dy]);
       }
+    }
+    if(outside || a<0 || b<0){
+      const target=a<0?b:a;
+      const depth=a<0?to:from;
+      const end=edge(target, depth, -1);
+      const start=16;
+      if(reply){
+        stroke(end,y,start,y);
+        d.push(['text',Math.round((start+end)/2),y-11,Math.abs(end-start)-8,text]);
+        d.push(['line',start+7,y-4,start,y],['line',start+7,y+4,start,y]);
+      }else{
+        stroke(start,y,end,y);
+        d.push(['text',Math.round((start+end)/2),y-11,Math.abs(end-start)-8,text]);
+        d.push(['line',end-7,y-4,end,y],['line',end-7,y+4,end,y]);
+      }
+      continue;
     }
     if(lost || found){
       const id=lost?a:b;
@@ -467,7 +491,7 @@ function drawTiming(rows,d){
       d.push(['line',74,y-12,394,y-12],['line',74,y+22,394,y+22],
              ['line',74,y-12,74,y+22],['line',394,y-12,394,y+22]);
     }
-    if(grid) d.push(['text',34,y+8,65,sig.name]);
+    d.push(['text',34,y+8,65,sig.name]);
     const high=y, low=y+17, floating=y+9;
     const level=bit=>bit==='H'||bit==='1'?high:bit==='L'||bit==='0'?low:floating;
     let cursor=0;

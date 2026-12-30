@@ -374,7 +374,7 @@ function parseExtended({title, body, reference, locale}, n) {
   const slotCount = Math.max(1, Math.ceil(end - 1e-9));
   const columns = (unit === 'hour' && slotCount <= 24) || (unit === 'month' && slotCount <= 12)
     ? slotCount : Math.min(8, slotCount);
-  const showRules = vrules === null ? true : vrules !== 'off';
+  const showRules = vrules === null || vrules === 'on' || vrules === 'day';
   const titleAt = (t, row) => {
     if (origin === null) return row === 'hour' ? String(Math.round(t)) : 'D' + (Math.round(t) + 1);
     return formatTitle(timeAt(origin, t, unit), row);

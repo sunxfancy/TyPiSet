@@ -145,6 +145,11 @@ U is the unknown data cell, with crossing ends and the letter U. T is a toggle t
   mark WAV 1 peak
   overlay WAV: LLHH
 
+@timing #nogrid Hidden slot grid
+  nogrid
+  CLK: 0101
+  DAT: 1010
+
 The strobe sits in the surrounding sentence.
 
 @timing The controller samples [01XZ] before the next cycle.
@@ -162,3 +167,18 @@ The strobe sits in the surrounding sentence.
   Client ->! : drop
   !-> Cache : arrive
   Cache --> Client: seen
+
+## Earlier level and outside call
+
+Level -1 moves the next message earlier. The call from outside arrives with no caller header.
+
+@sequence #earlier Earlier level
+  Client -> Cache: one
+  level -1
+  Cache -> Client: two
+  Client -> Cache: three
+
+@sequence #outside Call from outside
+  instance Cache
+  !=> Cache: boot
+  return: ready

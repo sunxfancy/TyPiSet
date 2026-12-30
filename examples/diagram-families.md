@@ -1288,3 +1288,23 @@ Each figure places one catalogue family so the symbol can be checked on its own.
 @circuit #gate15 Path inverting Schmitt and transmission gates
   IN -- pathinvschmitt IS2 -- OUT
   A -- pathtgate TG2 -- MID -- pathdtgate TG3 -- B
+
+@circuit #coil4 Variable cute and European inductors
+  IN -- lvarcute LV2 -- OUT
+  A -- lvareu LV3 -- B
+
+@circuit #diode9 Full ZZ, tunnel and photodiode
+  IN -- fullzzener DZ2 -- MID -- fulltunnel DT2 -- OUT
+  A -- fullphoto DP2 -- B
+
+@circuit #diode10 Full varicap, TVS, Shockley and bidirectional
+  IN -- fullvarcap CV2 -- MID -- fulltvs DV2 -- OUT
+  P -- fullshockley DS2 -- Q
+  A -- fullbidiode DB2 -- B
+
+@circuit #thy4 Full GTO, PUT and IGCT
+  IN -- fullgto GT2 -- MID -- fullput PU2 -- OUT
+  A -- fulligct IG2 -- B
+
+@circuit #thy5 Full bar GTO
+  IN -- fullgtobar GB2 -- MID -- fullagtobar GA2 -- OUT

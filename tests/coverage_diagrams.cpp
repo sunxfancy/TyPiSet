@@ -144,6 +144,9 @@ CHECK(circuit("IN -- thyristor TH1 -- OUT\n  OUT -- EGND").blocks.at(1).text.fin
     CHECK(circuit("IN -- fullthyristor TY2 -- OUT\n  OUT -- eugas EG1 -- GND").blocks.at(1).text.find("TY2") != std::string::npos);
     CHECK(circuit("IN -- pathnot N1 -- OUT\n  OUT -- pathschmitt SM2 -- GND").blocks.at(1).text.find("N1") != std::string::npos);
     CHECK(circuit("IN -- capsense CS2 -- OUT\n  OUT -- pathtgate TG2 -- GND").blocks.at(1).text.find("CS2") != std::string::npos);
+    CHECK(circuit("IN -- lvarcute LV2 -- OUT\n  OUT -- lvareu LV3 -- GND").blocks.at(1).text.find("LV2") != std::string::npos);
+    CHECK(circuit("IN -- fullzzener DZ2 -- OUT\n  OUT -- fullphoto DP2 -- GND").blocks.at(1).text.find("DZ2") != std::string::npos);
+    CHECK(circuit("IN -- fullgto GT2 -- OUT\n  OUT -- fulligct IG2 -- GND").blocks.at(1).text.find("GT2") != std::string::npos);
     CHECK(sequence("instance Cache\n  bias Cache 8\n  Client -> Cache: ping").blocks.at(1).text.find("Cache +8") != std::string::npos);
     CHECK(sequence("Client -> Cache: ping\n  note Cache: hit\n  Cache --> Client: pong").blocks.at(1).text.find("hit") != std::string::npos);
 }
@@ -180,6 +183,8 @@ TEST_CASE("sequence participants, delay, nesting, level, bias and time") {
     CHECK(rejects([] { sequence("instance Client\n  instance Client\n  Client -> Client: x"); }));
     CHECK(sequence("Client ->! : drop\n  !-> Cache : arrive").blocks.at(1).text.find("drop") !=
           std::string::npos);
+    CHECK(sequence("Client -> Cache: one\n  level -1\n  Cache -> Client: two").blocks.at(1).text.find("two") != std::string::npos);
+    CHECK(sequence("instance Cache\n  !=> Cache: boot\n  return: ready").blocks.at(1).text.find("boot") != std::string::npos);
 }
 
 TEST_CASE("timing slots, repeats, groups, marks, overlays and inline form") {
@@ -194,6 +199,10 @@ TEST_CASE("timing slots, repeats, groups, marks, overlays and inline form") {
     auto inline_wave = compile("@import sequence\n@timing 01XZ");
     CHECK(inline_wave.blocks.at(1).text.find("W") != std::string::npos);
     CHECK(timing("A: UTMGSD").blocks.size() == 2);
+    auto hidden = timing("nogrid\n  CLK: 0101\n  DAT: 1010");
+    auto ruled = timing("CLK: 0101\n  DAT: 1010");
+    CHECK(hidden.blocks.at(1).text.find("grid") == std::string::npos);
+    CHECK(ruled.blocks.at(1).text.find("grid") != std::string::npos);
     CHECK(rejects([] { timing("A: 01Y0"); }));
     CHECK(rejects([] { timing("A: 10\n  B: 0"); }));
     CHECK(rejects([] { timing("A: {01"); }));
