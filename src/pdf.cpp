@@ -10,6 +10,7 @@
 #include <locale>
 #include <map>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
@@ -321,6 +322,7 @@ std::string pdf(const Layout& incoming) {
         }
         std::string images;
         std::vector<std::string> streams;
+        std::set<std::pair<int, bool>> blend_states;
         for (auto& l : page) {
             if (l.anchor == "pagesize") {
                 continue;
@@ -932,7 +934,17 @@ std::string pdf(const Layout& incoming) {
                 cm << std::fixed << std::setprecision(9) << "q " << run.scale << " 0 0 "
                    << run.scale << " " << line.x + run.offset << " " << page_h - line.y
                    << " cm\n";
-                stream += cm.str() + run.content + "\nQ\n";
+                if (line.anchor == "blend") {
+                    const double alpha = std::clamp(line.size, 0, 100) / 100.0;
+                    std::ostringstream gs;
+                    gs.imbue(std::locale::classic());
+                    gs << std::fixed << std::setprecision(3) << "/GS" << line.size
+                       << (line.numberedBodyLine ? "M" : "N") << " gs\n";
+                    stream += cm.str() + gs.str() + run.content + "\nQ\n";
+                    blend_states.insert({line.size, line.numberedBodyLine});
+                } else {
+                    stream += cm.str() + run.content + "\nQ\n";
+                }
             }
             if (line.bidi && !line.runs.empty()) {
                 stream += "EMC\n";
@@ -971,9 +983,18 @@ std::string pdf(const Layout& incoming) {
         objects[page_slot] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + decimal(page_width) + " " +
                              decimal(page_height) + "] /Resources << /Font << " + base_fonts +
                              unicode_fonts +
-                             " >> /ExtGState << /GS << /ca 0.45 /CA 0.45 /BM /Multiply >> >> " +
-                             images + ">> /Contents " + to_string(id + 1) + " 0 R" + annotations +
-                             " >>";
+                             " >> /ExtGState << /GS << /ca 0.45 /CA 0.45 /BM /Multiply >> ";
+        for (const auto& state : blend_states) {
+            const double alpha = std::clamp(state.first, 0, 100) / 100.0;
+            std::ostringstream gs;
+            gs.imbue(std::locale::classic());
+            gs << std::fixed << std::setprecision(3) << "/GS" << state.first
+               << (state.second ? "M" : "N") << " << /ca " << alpha << " /CA " << alpha
+               << " /BM /" << (state.second ? "Multiply" : "Normal") << " >> ";
+            objects[page_slot] += gs.str();
+        }
+        objects[page_slot] += ">> " + images + ">> /Contents " + to_string(id + 1) + " 0 R" +
+                             annotations + " >>";
         for (auto& image : streams) {
             objects.push_back(std::move(image));
         }

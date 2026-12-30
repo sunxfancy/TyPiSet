@@ -841,6 +841,13 @@ block_boxes(const Block& b, int width, int base, int capacity, bool last, const 
                   << (fill & 255) / 255.0 << " rg 0 " << -row.height << ' ' << width << ' '
                   << row.height << " re f";
             box.runs.push_back({0, 1, paint.str()});
+            const int opacity = extra_of(b.appearance, 53, 100);
+            const int blend = extra_of(b.appearance, 62, 0);
+            if (opacity < 100 || blend == 1) {
+                box.anchor = "blend";
+                box.size = std::clamp(opacity, 0, 100);
+                box.numberedBodyLine = blend == 1;
+            }
             if (row.children.empty()) {
                 Line text = row.line;
                 text.y = text.size + row.rise;

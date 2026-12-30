@@ -363,6 +363,8 @@ Stylesheet parse(std::string css) {
             textwidth = textwidth < 0 ? page_w * std::stod(values.at("hscale"))
                                       : textwidth;
         }
+        const bool explicit_width = values.contains("textwidth") || values.contains("width");
+        const bool explicit_sides = margins.edges[1] >= 0 && margins.edges[3] >= 0;
         if (textwidth > 0 && scale != 1000) {
             textwidth = textwidth * scale / 1000;
         }
@@ -465,6 +467,28 @@ Stylesheet parse(std::string css) {
                 throw std::runtime_error("unable to complete omitted page dimensions");
             }
             margins.edges[1] += marginpar + marginsep;
+        }
+        // A named margin and an explicit text width can disagree. The scaled
+        // text width sets the measure; the left margin stays where it was set.
+        if (explicit_width && explicit_sides && textwidth > 0 &&
+            page_w - margins.edges[3] - margins.edges[1] != textwidth) {
+            margins.edges[1] = page_w - margins.edges[3] - textwidth;
+        }
+        if (margin_count == 0 && std::ranges::find(margins.edges, -1) != margins.edges.end()) {
+            const int side = std::max(36, std::min(72, page_w / 10));
+            const int vert = std::max(36, std::min(72, page_h / 12));
+            if (margins.edges[0] < 0) {
+                margins.edges[0] = vert;
+            }
+            if (margins.edges[2] < 0) {
+                margins.edges[2] = vert;
+            }
+            if (margins.edges[1] < 0) {
+                margins.edges[1] = side;
+            }
+            if (margins.edges[3] < 0) {
+                margins.edges[3] = side;
+            }
         }
         if (std::ranges::find(margins.edges, -1) != margins.edges.end()) {
             throw std::runtime_error("unable to complete omitted page dimensions");
