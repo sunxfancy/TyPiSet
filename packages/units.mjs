@@ -314,6 +314,8 @@ function measurement(source) {
     }
   }
   if (!match) {
+    const percentOnly = /^([+-]?(?:\d+\.?\d*|\.\d+))\s*%$/.exec(work);
+    if (percentOnly) return localize(percentOnly[1]) + '\\,\\%';
     if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][+-]?\d+)?$/.test(work) || /^[+-]?[eEdD][+-]?\d+$/.test(work))
       return localize(normalizeNumber(work));
     throw Error('Expected value, optional uncertainty and unit: '+source);

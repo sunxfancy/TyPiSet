@@ -47,11 +47,14 @@ Literal products, named macros, prefixes and a declared unit.
 @unit \square\metre
 @unit \celsius
 @unit angstrom
+@unit nm
 @unit kohm
 @declareunit thou = 0.0254 mm
 @unit thou
 @qty 1.25 kg
 @qty 0.5(1) nm
+@qty 60 Hz
+@qty 12.5 %
 @complexnum 3+4i ohm
 
 ## Quantities and uncertainty

@@ -55,6 +55,9 @@ Lemmas use an independent counter. Theorems keep the shared theorem counter. Num
 @definitionstar [Notation]
   Starred definitions have no number.
 
+@corollarystar [Immediate]
+  A starred corollary has no number.
+
 ## Styles
 Plain style uses an emphasised body. Definition style uses upright text. Remark style uses an italic heading and upright body.
 

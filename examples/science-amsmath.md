@@ -15,6 +15,10 @@ $$
 a^2 + b^2 = c^2
 $$
 
+$$
+\boxed{F = m a}
+$$
+
 The energy relation is \eqref{einstein}. Display \ref{einstein} names the same equation. Intermediate rows can drop the number.
 
 @align

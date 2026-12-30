@@ -76,6 +76,14 @@ See line [#gate] in [#boxed].
     advance
   endwhile
 
+@algorithmstyle ruled
+
+@algorithm Ruled refill
+  layout: ruled
+  for item in batch
+    refill(item)
+  endfor
+
 ## Languages and custom keywords
 French keywords and a custom halt word are bold. Step text can include math.
 

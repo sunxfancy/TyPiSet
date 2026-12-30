@@ -44,6 +44,8 @@ Literal products, named macros, prefixes and a declared unit.
 @unit \kilo\gram\per\second
 @unit \square\metre
 @unit \celsius
+@unit angstrom
+@unit nm
 @declareunit thou = 0.0254 mm
 @unit thou
 @qty 1.25 kg

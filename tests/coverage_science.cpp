@@ -95,6 +95,11 @@ int main() {
         check_contains("@import align\n@operatorname det A", "\\det");
         check_contains("@algorithm #boxed Search\n  #gate if ready\n    go\n  endif\n\nSee line [#gate] in [#boxed].",
                          "line 1");
+        check_contains("@import units\n@qty 12.5 %", "\\%");
+        check_contains("@import units\n@unit nm", "mathrm");
+        check_contains("@corollarystar [Note]\n  Fast.", "Corollary");
+        check_contains(R"($$\boxed{x}$$)", "\\boxed");
+        check_contains("@import chemistry\n@ce O=O", "=");
         check_contains("@import chemistry\n@ce ^{235}U", "235");
         check_contains("@import units\n@measure\n  4.2 V (rms)", "rms");
         check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");
