@@ -583,6 +583,88 @@ void add_return_link(Block& block) {
     }
 }
 
+static double listing_run_width(const Line& line, const Run& run);
+static double listing_line_width(const Line& line);
+
+static bool framed_bar_run(const Run& run) {
+    return run.scale == 0 && (run.content == "|" || run.content == " |");
+}
+
+static void isolate_framed_bar_run(Line& line) {
+    if (line.runs.empty()) {
+        return;
+    }
+    auto& last = line.runs.back();
+    if (last.scale != 0 || framed_bar_run(last)) {
+        return;
+    }
+    if (last.content.size() >= 2 && last.content.substr(last.content.size() - 2) == " |") {
+        const int bar_units = advance(Face::mono, ' ') + advance(Face::mono, '|');
+        last.content.resize(last.content.size() - 2);
+        if (last.advance > 0) {
+            last.advance = std::max(0, last.advance - bar_units);
+        }
+        Run bar{last.offset + listing_run_width(line, last), 0, " |", int(Face::mono)};
+        bar.advance = bar_units;
+        line.runs.push_back(std::move(bar));
+        return;
+    }
+    if (last.content.size() >= 1 && last.content.back() == '|') {
+        const int pipe_units = advance(Face::mono, '|');
+        const bool with_space = last.content.size() >= 2 && last.content[last.content.size() - 2] == ' ';
+        if (with_space && last.content.size() == 2) {
+            Run bar{last.offset, 0, " |", int(Face::mono)};
+            bar.advance = advance(Face::mono, ' ') + pipe_units;
+            last.content.clear();
+            last.advance = 0;
+            line.runs.back() = std::move(bar);
+            return;
+        }
+        if (last.content.back() == '|' && last.content.size() > 1) {
+            const std::string tail = with_space ? " |" : "|";
+            const int bar_units = with_space ? advance(Face::mono, ' ') + pipe_units : pipe_units;
+            last.content.resize(last.content.size() - tail.size());
+            if (last.advance > 0) {
+                last.advance = std::max(0, last.advance - bar_units);
+            }
+            Run bar{last.offset + listing_run_width(line, last), 0, tail, int(Face::mono)};
+            bar.advance = bar_units;
+            line.runs.push_back(std::move(bar));
+        }
+    }
+}
+
+static double listing_run_width(const Line& line, const Run& run) {
+    if (run.scale != 0) {
+        return 0;
+    }
+    if (run.advance > 0) {
+        return run.advance * line.size / 1000.0;
+    }
+    if (!run.content.empty()) {
+        const Face face = run.face ? Face(run.face) : line.face;
+        int units = 0;
+        for (unsigned char c : run.content) {
+            units += face == Face::mono ? 600 : advance(face, static_cast<char>(c));
+        }
+        return units * line.size / 1000.0;
+    }
+    return 0;
+}
+
+static double listing_line_width(const Line& line) {
+    double end = 0;
+    for (const auto& run : line.runs) {
+        end = std::max(end, run.offset + listing_run_width(line, run));
+    }
+    if (line.runs.empty()) {
+        for (unsigned char c : line.text) {
+            end += advance(line.face, static_cast<char>(c)) * line.size / 1000.0;
+        }
+    }
+    return end;
+}
+
 std::vector<Box>
 make_boxes(const Block& b, int width, int base, int capacity, bool last, const Fonts& fonts) {
     if (b.component.style == NodeStyle::code) {
@@ -604,6 +686,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
                     Face::mono, false, false, fonts);
                 for (auto& row : rows) {
                     row.line.x += inset;
+                    isolate_framed_bar_run(row.line);
                 }
                 return rows;
             }
@@ -639,6 +722,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
                 i = j;
             }
             line.color = b.appearance.color;
+            isolate_framed_bar_run(line);
             return {{line, line_height(b.appearance, size, size + 3, 0), 0, false}};
         }
         if (non_ascii(b.text)) {
@@ -1508,6 +1592,61 @@ struct Measurements {
 };
 } // namespace
 
+static bool framed_listing_line(const Line& line) {
+    if (line.drawWidth) {
+        return false;
+    }
+    auto starts_bar = [](std::string_view text) {
+        return text.size() >= 2 && text[0] == '|' && text[1] == ' ';
+    };
+    if (starts_bar(line.text)) {
+        return true;
+    }
+    return !line.runs.empty() && starts_bar(line.runs.front().content);
+}
+
+static double framed_bar_right(const Line& line) {
+    if (line.runs.empty() || !framed_bar_run(line.runs.back())) {
+        return listing_line_width(line);
+    }
+    const auto& bar = line.runs.back();
+    return bar.offset + listing_run_width(line, bar);
+}
+
+static void pad_framed_listing_line(Line& line, double target_right) {
+    if (line.runs.empty() || !framed_bar_run(line.runs.back())) {
+        return;
+    }
+    auto& bar = line.runs.back();
+    bar.offset += target_right - (bar.offset + listing_run_width(line, bar));
+}
+
+static void align_framed_listing_lines(Layout& layout) {
+    for (auto& page : layout.pages) {
+        size_t i = 0;
+        while (i < page.size()) {
+            if (!framed_listing_line(page[i])) {
+                ++i;
+                continue;
+            }
+            const size_t start = i;
+            while (i < page.size() && framed_listing_line(page[i])) {
+                ++i;
+            }
+            for (size_t j = start; j < i; ++j) {
+                isolate_framed_bar_run(page[j]);
+            }
+            double target = 0;
+            for (size_t j = start; j < i; ++j) {
+                target = std::max(target, framed_bar_right(page[j]));
+            }
+            for (size_t j = start; j < i; ++j) {
+                pad_framed_listing_line(page[j], target);
+            }
+        }
+    }
+}
+
 // Labels and table cells can originate outside the body shaper. Preserve
 // their measured width and column alignment when using an embedded face.
 static void embed_labels(Layout& layout) {
@@ -2164,6 +2303,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     }
     bind_reference_returns(result);
     embed_labels(result);
+    align_framed_listing_lines(result);
     return result;
 }
 

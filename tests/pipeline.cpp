@@ -789,6 +789,81 @@ def add(a, b):
     CHECK(framed);
 }
 
+TEST_CASE("framed listing lines align their right bars") {
+    auto d = compile(R"(@import listings
+@article
+# T
+:::code #frame [language=python style=boxed frame=single xleftmargin=18 escape=@@ emph=add showspaces=true]
+def add(a, b):
+    @@Shown as surrounding text.@@
+    return a + b
+:::)");
+    const auto pages = layout(decode(encode(d)), {700, 900});
+    auto line_end = [](const Line& line) {
+        double end = 0;
+        for (const auto& run : line.runs) {
+            if (run.scale != 0 || run.advance <= 0) {
+                continue;
+            }
+            end = std::max(end, run.offset + run.advance * line.size / 1000.0);
+        }
+        return line.x + end;
+    };
+    std::vector<double> rights;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (line.drawWidth || line.text.size() < 4 || line.text.front() != '|' ||
+                line.text[1] != ' ') {
+                continue;
+            }
+            rights.push_back(line_end(line));
+        }
+    }
+    std::vector<std::vector<double>> groups;
+    std::vector<double> group;
+    auto flush = [&] {
+        if (group.size() >= 2) {
+            groups.push_back(std::move(group));
+        }
+        group.clear();
+    };
+    auto is_framed = [](const Line& line) {
+        if (line.drawWidth) {
+            return false;
+        }
+        if (line.text.size() >= 2 && line.text[0] == '|' && line.text[1] == ' ') {
+            return true;
+        }
+        return !line.runs.empty() && line.runs.front().content.size() >= 2 &&
+               line.runs.front().content[0] == '|' && line.runs.front().content[1] == ' ';
+    };
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (!is_framed(line)) {
+                flush();
+                continue;
+            }
+            group.push_back(line_end(line));
+        }
+        flush();
+    }
+    REQUIRE(!groups.empty());
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (!is_framed(line) || line.runs.empty()) {
+                continue;
+            }
+            const auto& tail = line.runs.back().content;
+            CHECK((tail == " |" || tail == "|"));
+        }
+    }
+    for (const auto& bars : groups) {
+        for (double right : bars) {
+            CHECK(std::abs(right - bars.front()) < 1.0);
+        }
+    }
+}
+
 TEST_CASE("listing emph identifiers stay bold in framed listings") {
     auto d = compile(R"(@import listings
 @article
