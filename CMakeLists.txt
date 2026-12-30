@@ -20,19 +20,40 @@ FetchContent_Declare(zstd SOURCE_SUBDIR build/cmake
   URL_HASH SHA256=7897BC5D620580D9B7CD3539C44B59D78F3657D33663FE97A145E07B4EBD69A4)
 FetchContent_MakeAvailable(zstd)
 include(cmake/Licenses.cmake)
+include(cmake/Native.cmake)
+include(cmake/Resources.cmake)
 
 # Both build modes share the layout engine and the same CLI entry point.
+# Display multline is rebroken during layout, so the reader links the math renderer.
+typiset_embed_fonts()
 add_library(typiset_engine STATIC
   src/book.cpp
   src/format.cpp
   src/layout.cpp
+  src/math_render.cpp
+  src/flow.cpp
+  src/structure.cpp
+  src/publication.cpp
+  src/objects.cpp
+  src/search_segment.cpp
+  src/reading.cpp
   src/pdf.cpp
   src/shaping.cpp
   src/typeset.cpp
   src/xml.cpp
 )
 target_include_directories(typiset_engine PUBLIC include)
-target_link_libraries(typiset_engine PRIVATE harfbuzz harfbuzz-subset typiset_bidi libzstd_static)
+target_include_directories(typiset_engine PRIVATE
+  "${CMAKE_CURRENT_BINARY_DIR}/generated"
+  "${stb_SOURCE_DIR}"
+)
+target_link_libraries(typiset_engine PRIVATE harfbuzz harfbuzz-subset native_tex typiset_bidi libzstd_static)
+if(MSVC)
+  target_compile_options(typiset_engine PRIVATE /utf-8)
+endif()
+
+add_executable(typiset_flow_example EXCLUDE_FROM_ALL examples/flow/regions.cpp)
+target_link_libraries(typiset_flow_example PRIVATE typiset_engine)
 
 add_executable(typiset_navigation EXCLUDE_FROM_ALL tests/navigation.cpp)
 target_link_libraries(typiset_navigation PRIVATE typiset_engine)
@@ -41,19 +62,20 @@ if(WIN32)
 endif()
 
 add_executable(typiset src/main.cpp)
+if(MSVC)
+  target_compile_options(typiset_engine PRIVATE /utf-8)
+  target_compile_options(typiset PRIVATE /utf-8)
+endif()
 if(TYPISET_READER_ONLY)
   target_compile_definitions(typiset PRIVATE TYPISET_READER_ONLY)
   target_link_libraries(typiset PRIVATE typiset_engine)
   return()
 endif()
 
-# Only the compiler parses Markdown, executes scripts and embeds fonts.
-include(cmake/Native.cmake)
-include(cmake/Resources.cmake)
+# Only the compiler parses Markdown, executes scripts and embeds document fonts.
 include(cmake/Papers.cmake)
 typiset_embed_papers(typiset)
 typiset_embed_scripts()
-typiset_embed_fonts()
 
 add_library(typiset_compiler STATIC
   src/article.cpp
@@ -71,7 +93,6 @@ add_library(typiset_compiler STATIC
   src/bibliography.cpp
   src/syntax.cpp
   src/math.cpp
-  src/math_render.cpp
   src/styles.cpp
 )
 target_include_directories(typiset_compiler PRIVATE
@@ -84,7 +105,6 @@ target_link_libraries(typiset_compiler
 )
 if(MSVC)
   target_compile_options(typiset_compiler PRIVATE /utf-8)
-  target_compile_options(typiset PRIVATE /utf-8)
 endif()
 # Only the compiler needs transliteration. Keep indexed readers ICU-free.
 option(TYPISET_PINYIN "Enable ICU-backed pinyin bibliography sorting when available" ON)

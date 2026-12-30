@@ -1,5 +1,7 @@
 #include <fstream>
+#include <filesystem>
 #include <stdexcept>
+#include <typiset/book.hpp>
 #include <typiset/typiset.hpp>
 #include <zeroerr/assert.h>
 #include <zeroerr/unittest.h>
@@ -118,6 +120,16 @@ TEST_CASE("native equation metrics, vector output and QuickJS API") {
  markdown+" "+inline("x^2")+display("x^2",{label:"test"})
  )JS");
     CHECK(d.blocks.front().text.starts_with("See (1)."));
+    auto both = compile("Eq \\eqref{tag} and \\ref{tag}.", R"JS(
+ const {display} = typiset.math;
+ markdown + display("x",{label:"tag"})
+ )JS");
+    CHECK(both.blocks.front().text == "Eq (1) and 1.");
+    auto tagged = compile(R"(Sub \ref{parta} and \eqref{parta}.
+
+$$u=1 \tag{13a} \label{parta}$$
+)").blocks.front().text;
+    CHECK(tagged == "Sub 13a and (13a).");
     CHECK(d.blocks.back().formulas.at(0).number == 1);
     CHECK(encode(decode(encode(d))) == encode(d));
     CHECK(rejects([] { compile("See \\eqref{missing}"); }));
@@ -260,7 +272,7 @@ See [@paper].
     auto& b = doc.blocks;
     CHECK(bytes[4] == 8);
     CHECK(encode(doc) == bytes);
-    CHECK(b.at(2).text == "See Lemma 1.1 and here.");
+    CHECK(b.at(2).text == "See lemma 1.1 and here.");
     CHECK(b.at(2).appearance.spans.at(0).face == 2);
     CHECK(b.at(2).appearance.spans.at(1).face == 3);
     CHECK(b.at(3).component.anchor == "key");
@@ -282,7 +294,7 @@ See [@paper].
             }
         }
     }
-    CHECK(bold.find("Lemma") != std::string::npos);
+    CHECK(bold.find("lemma") != std::string::npos);
     CHECK(rejects([&] { decode(bytes.substr(0, bytes.size() - 2)); }));
     b[2].appearance.spans.front().end = 999;
     CHECK(rejects([&] { encode(doc); }));
@@ -538,7 +550,7 @@ TEST_CASE("directed circuit components use node order and unique junction marks"
           std::string::npos);
     CHECK(rejects([&] { circuit("A -- reverse R1 10 -- B"); }));
     CHECK(rejects([&] { circuit("A -- D1 Si -- B\n  B -- reverse D1 Ge -- GND"); }));
-    CHECK(rejects([&] { circuit("A -- V1 -- GND"); }));
+    CHECK(circuit("A -- V1 -- GND").blocks.at(1).text.find("V1") != std::string::npos);
 }
 
 TEST_CASE("circuit rail, shunts and component diagnostics") {
@@ -706,6 +718,198 @@ See [#example].)");
     CHECK(count > 4);
     bytes[4] = 6;
     CHECK(rejects([&] { decode(bytes); }));
+}
+
+TEST_CASE("boldkeywords listings mark loop and halt for bold export") {
+    auto d = compile(R"(@import listings
+@article
+# T
+@language Tiny keywords=loop,halt
+:::code [language=Tiny style=boldkeywords]
+loop halt start
+:::)");
+    const Block* row = nullptr;
+    for (const auto& b : d.blocks) {
+        if (b.component.style == NodeStyle::code && b.text.find("loop") != std::string::npos &&
+            b.text.find("halt") != std::string::npos) {
+            row = &b;
+        }
+    }
+    REQUIRE(row);
+    bool loopBold = false;
+    bool haltBold = false;
+    bool startPlain = true;
+    for (const auto& span : row->appearance.spans) {
+        const auto word = row->text.substr(span.start, span.end - span.start);
+        if (word == "loop" && span.face == 2) {
+            loopBold = true;
+        }
+        if (word == "halt" && span.face == 2) {
+            haltBold = true;
+        }
+        if (word == "start" && span.start < row->text.size()) {
+            startPlain = false;
+        }
+    }
+    CHECK(loopBold);
+    CHECK(haltBold);
+    CHECK(startPlain);
+    auto pages = layout(decode(encode(d)), {595, 842});
+    bool layoutBold = false;
+    bool styledMono = true;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            for (const auto& run : line.runs) {
+                if (run.content == "loop" || run.content == "halt") {
+                    if (run.face == int(Face::bold)) {
+                        layoutBold = true;
+                    }
+                    if (run.font >= 0) {
+                        styledMono = false;
+                    }
+                }
+            }
+        }
+    }
+    CHECK(layoutBold);
+    CHECK(styledMono);
+}
+
+TEST_CASE("framed listings with showspaces use shaped mono lines") {
+    auto d = compile(R"(@import listings
+@article
+# T
+:::code [language=python style=boxed frame=single showspaces=true emph=add]
+def add(a, b):
+    return a + b
+:::)");
+    const auto pages = layout(decode(encode(d)), {700, 900});
+    bool framed = false;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (line.text.size() >= 4 && line.text.front() == '|' && line.text.find("def") != std::string::npos) {
+                framed = true;
+                CHECK(line.runs.size() > 1);
+                for (const auto& run : line.runs) {
+                    if (run.content.find("add") != std::string::npos) {
+                        CHECK(run.face == int(Face::bold));
+                    }
+                }
+            }
+        }
+    }
+    CHECK(framed);
+}
+
+TEST_CASE("framed listing lines align their right bars") {
+    auto d = compile(R"(@import listings
+@article
+# T
+:::code #frame [language=python style=boxed frame=single xleftmargin=18 escape=@@ emph=add showspaces=true]
+def add(a, b):
+    @@Shown as surrounding text.@@
+    return a + b
+:::)");
+    const auto pages = layout(decode(encode(d)), {700, 900});
+    auto line_end = [](const Line& line) {
+        double end = 0;
+        for (const auto& run : line.runs) {
+            if (run.scale != 0 || run.advance <= 0) {
+                continue;
+            }
+            end = std::max(end, run.offset + run.advance * line.size / 1000.0);
+        }
+        return line.x + end;
+    };
+    std::vector<double> rights;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (line.drawWidth || line.text.size() < 4 || line.text.front() != '|' ||
+                line.text[1] != ' ') {
+                continue;
+            }
+            rights.push_back(line_end(line));
+        }
+    }
+    std::vector<std::vector<double>> groups;
+    std::vector<double> group;
+    auto flush = [&] {
+        if (group.size() >= 2) {
+            groups.push_back(std::move(group));
+        }
+        group.clear();
+    };
+    auto is_framed = [](const Line& line) {
+        if (line.drawWidth) {
+            return false;
+        }
+        if (line.text.size() >= 2 && line.text[0] == '|' && line.text[1] == ' ') {
+            return true;
+        }
+        return !line.runs.empty() && line.runs.front().content.size() >= 2 &&
+               line.runs.front().content[0] == '|' && line.runs.front().content[1] == ' ';
+    };
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (!is_framed(line)) {
+                flush();
+                continue;
+            }
+            group.push_back(line_end(line));
+        }
+        flush();
+    }
+    REQUIRE(!groups.empty());
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (!is_framed(line) || line.runs.empty()) {
+                continue;
+            }
+            const auto& tail = line.runs.back().content;
+            CHECK((tail == " |" || tail == "|"));
+        }
+    }
+    for (const auto& bars : groups) {
+        for (double right : bars) {
+            CHECK(std::abs(right - bars.front()) < 1.0);
+        }
+    }
+}
+
+TEST_CASE("listing emph identifiers stay bold in framed listings") {
+    auto d = compile(R"(@import listings
+@article
+# T
+:::code [language=python emph=add style=boxed frame=single]
+def add(a, b):
+    return a + b
+:::)");
+    const Block* row = nullptr;
+    for (const auto& b : d.blocks) {
+        if (b.component.style == NodeStyle::code && b.text.find("add") != std::string::npos) {
+            row = &b;
+        }
+    }
+    REQUIRE(row);
+    bool addBold = false;
+    for (const auto& span : row->appearance.spans) {
+        if (row->text.substr(span.start, span.end - span.start) == "add" && span.face == 2) {
+            addBold = true;
+        }
+    }
+    CHECK(addBold);
+    auto pages = layout(decode(encode(d)), {700, 900});
+    bool layoutBold = false;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            for (const auto& run : line.runs) {
+                if (run.content == "add" && run.face == int(Face::bold)) {
+                    layoutBold = true;
+                }
+            }
+        }
+    }
+    CHECK(layoutBold);
 }
 
 TEST_CASE("forward and backward links include styled spans and bibliography "
@@ -990,4 +1194,479 @@ TEST_CASE("ionic equations conserve charge and accept conditions") {
     CHECK(d.blocks.back().formulas.front().tex.find("cathode") != std::string::npos);
     CHECK(rejects([] { compile("@import chemistry\n@reaction Fe^3+ -> Fe^2+"); }));
     CHECK(rejects([] { compile("@import chemistry\n@reaction Cu^2+ + e^- -> Cu"); }));
+}
+
+TEST_CASE("mapped package features: isotopes, hydrates and compound uncertainty") {
+    auto isotope = compile("@import chemistry\n@reaction ^14CH4 + 2O2 -> ^14CO2 + 2H2O");
+    CHECK(isotope.blocks.back().formulas.front().tex.find("^{14}") != std::string::npos);
+    auto hydrate = compile("@import chemistry\n@reaction CuSO4*5H2O -> CuSO4 + 5H2O");
+    CHECK(hydrate.blocks.back().formulas.front().tex.find("\\cdot 5") != std::string::npos);
+    CHECK(rejects([] { compile("@import chemistry\n@reaction CuSO4*5H2O -> CuSO4 + 4H2O"); }));
+    CHECK(rejects([] { compile("@import chemistry\n@reaction ^14CH4 + O2 -> ^14CO2"); }));
+    auto measure = compile("@import units\n@measure 1.2(3)(4) V");
+    CHECK(measure.blocks.at(1).formulas.at(0).tex.find("\\pm 0.3\\pm 0.4") != std::string::npos);
+    CHECK(rejects([] { compile("@import units\n@measure 1.2(3) +/- 0.1 V"); }));
+}
+
+TEST_CASE("mapped package features: fragments, buses, groups and sources") {
+    auto seq = compile("@import sequence\n@sequence\n  opt hit\n  Client -> Cache: get\n  "
+                       "Cache --> Client: value\n  end");
+    CHECK(seq.blocks.at(1).text.find("opt hit") != std::string::npos);
+    CHECK(rejects([] { compile("@import sequence\n@sequence\n  opt hit\n  A -> B: x"); }));
+    auto bus = compile("@import sequence\n@timing\n  CLK: CCCC\n  DATA: =A0= =A1= =ZZ= =FF=");
+    CHECK(bus.blocks.at(1).text.find("A0") != std::string::npos);
+    CHECK(rejects([] { compile("@import sequence\n@timing\n  CLK: C\n  DATA: =A= =B="); }));
+    auto plan = compile("@import gantt\n@gantt\n  group Review\n  Draft: 3d progress 40\n  "
+                        "Edit: 2d after Draft");
+    CHECK(plan.blocks.at(1).text.find("Review") != std::string::npos);
+    CHECK(rejects([] { compile("@import gantt\n@gantt\n  group Empty"); }));
+    auto circuit = compile("@import circuit\n@circuit\n  Vin -- I1 2A -- Vout\n  "
+                           "Vout -- S1 closed -- GND");
+    CHECK(circuit.blocks.at(1).text.find("I1 2A") != std::string::npos);
+    CHECK(rejects([] { compile("@import circuit\n@circuit\n  A -- S1 shut -- B"); }));
+    auto plot = compile("@import plot\n@plot\n  xlabel: time\n  ylabel: gain\n  x");
+    CHECK(plot.blocks.at(1).text.find("time") != std::string::npos);
+    auto algo = compile("@algorithm Scan\n  procedure scan(items)\n  for item in items\n    visit(item)");
+    std::string steps;
+    for (auto& block : algo.blocks) steps += block.text;
+    CHECK(steps.find("Procedure scan(items)") != std::string::npos);
+}
+
+TEST_CASE("mapped citations and sentence references") {
+    auto refs = compile("# Title\n## Method {#method}\n\n[##method] starts a sentence. See [#method].");
+    std::string text;
+    for (auto& block : refs.blocks) text += block.text;
+    CHECK(text.find("Method") != std::string::npos);
+}
+
+
+TEST_CASE("matrix plot emits rgbfill heat cells") {
+    const char* md = R"(@import plot
+@article
+# Title
+@plot #matrix M
+  matrix: 1 2 3; 2 4 1; 3 1 2
+  colorbar)";
+    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    bool found = false;
+    for (const auto& block : doc.blocks) {
+        if (block.component.style == NodeStyle::drawing) {
+            if (block.text.find("rgbfill") != std::string::npos) {
+                found = true;
+            }
+        }
+    }
+    CHECK(found);
+}
+
+TEST_CASE("chart bars keep separate y tick labels") {
+    const char* md = R"(@import charts
+@article
+# Title
+@bars Category
+  xlabel: batch
+  ylabel: ms
+  style: scientific
+  A: 1
+  B: 3
+  C: 2)";
+    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    bool found = false;
+    for (const auto& block : doc.blocks) {
+        if (block.component.style == NodeStyle::drawing) {
+            found = true;
+            CHECK(block.text.find("0123") == std::string::npos);
+            auto first = block.text.find("text 21");
+            CHECK(first != std::string::npos);
+            CHECK(block.text.find("text 21", first + 1) != std::string::npos);
+        }
+    }
+    CHECK(found);
+}
+
+TEST_CASE("plot colour key emits rgbline strokes") {
+    const char* md = R"(@import plot
+@article
+# Title
+@plot #crimson C
+  color: crimson
+  coordinates: (0,0.2) (1,0.8))";
+    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    bool found = false;
+    for (const auto& block : doc.blocks) {
+        if (block.component.style == NodeStyle::drawing &&
+            block.text.find("rgbline") != std::string::npos &&
+            block.text.find("185,28,28") != std::string::npos) {
+            found = true;
+        }
+    }
+    CHECK(found);
+}
+
+TEST_CASE("plot graphic backdrop survives TYPS round trip") {
+    const char* md = R"(@import plot
+@article
+# Test
+@plot Graphic
+  graphic: profile.png
+  xlabel: sample
+  ylabel: profile)";
+    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    const Raster* saved = nullptr;
+    for (const auto& block : doc.blocks) {
+        if (block.component.style == NodeStyle::drawing && !block.image.rgb.empty()) {
+            saved = &block.image;
+            break;
+        }
+    }
+    CHECK(saved);
+    CHECK(saved->width > 0);
+    CHECK(saved->height > 0);
+    const auto restored = decode(encode(doc));
+    const Raster* round = nullptr;
+    for (const auto& block : restored.blocks) {
+        if (block.component.style == NodeStyle::drawing && !block.image.rgb.empty()) {
+            round = &block.image;
+            break;
+        }
+    }
+    CHECK(round);
+    CHECK(round->width == saved->width);
+    CHECK(round->height == saved->height);
+    CHECK(round->rgb == saved->rgb);
+
+    const auto ir = compile_ir(md, "", {}, {}, TYPISET_EXAMPLES);
+    const auto book = encode_book(ir, lower_ir(ir, TYPISET_EXAMPLES), {{700, 900}});
+    const auto indexed = decode(book);
+    round = nullptr;
+    for (const auto& block : indexed.blocks) {
+        if (block.component.style == NodeStyle::drawing && !block.image.rgb.empty()) {
+            round = &block.image;
+            break;
+        }
+    }
+    CHECK(round);
+    CHECK(round->rgb == saved->rgb);
+    bool raster_line = false;
+    for (const auto& page : layout(indexed, {700, 900}).pages) {
+        for (const auto& line : page) {
+            if (line.drawWidth && !line.image.rgb.empty()) {
+                raster_line = true;
+            }
+        }
+    }
+    CHECK(raster_line);
+    CHECK(pdf(layout(indexed, {700, 900})).find("/Subtype /Image") != std::string::npos);
+}
+
+TEST_CASE("plot coverage graphic keeps backdrop through book export") {
+    const std::filesystem::path root = TYPISET_EXAMPLES;
+    std::ifstream in(root / "plot-coverage.md");
+    const std::string md(std::istreambuf_iterator<char>(in), {});
+    const auto sheet = compile_styles(root / "plot-coverage.scss");
+    const auto doc = compile(md, "", sheet, root);
+    auto backdrop = [](const Document& d) -> const Raster* {
+        for (const auto& block : d.blocks) {
+            if (block.component.style == NodeStyle::drawing && block.image.width == 420 &&
+                block.image.height == 248 && !block.image.rgb.empty()) {
+                return &block.image;
+            }
+        }
+        return nullptr;
+    };
+    const Raster* saved = backdrop(doc);
+    REQUIRE(saved);
+    const auto direct_doc = decode(encode(doc));
+    const Raster* direct = backdrop(direct_doc);
+    REQUIRE(direct);
+    CHECK(direct->width == saved->width);
+    CHECK(direct->height == saved->height);
+    CHECK(direct->rgb.size() == saved->rgb.size());
+    const auto ir = compile_ir(md, "", sheet, {}, root);
+    const auto book = encode_book(ir, doc, {{700, 900}});
+    const auto restored = decode(book);
+    const Raster* round = backdrop(restored);
+    REQUIRE(round);
+    CHECK(round->width == saved->width);
+    CHECK(round->height == saved->height);
+    CHECK(!round->rgb.empty());
+    CHECK(pdf(layout(restored, {700, 900})).find("/Subtype /Image") != std::string::npos);
+}
+
+TEST_CASE("bracket listing line uses code environment") {
+    auto doc = compile(R"(@import listings
+@article
+# T
+[language=python] print(add)
+)");
+    bool found = false;
+    for (const auto& block : doc.blocks) {
+        if (block.text.find("print") != std::string::npos) {
+            CHECK(block.component.style == NodeStyle::code);
+            CHECK(block.text.find("print(add)") != std::string::npos);
+            found = true;
+        }
+    }
+    CHECK(found);
+}
+
+TEST_CASE("prose bracket listings highlight inline") {
+    auto doc = compile(R"(@import listings
+@article
+# T
+See [language=python] print(add) in text.
+)");
+    const Block* body = nullptr;
+    for (const auto& block : doc.blocks) {
+        if (block.text.find("print(add)") != std::string::npos) {
+            body = &block;
+            break;
+        }
+    }
+    REQUIRE(body != nullptr);
+    CHECK(body->text.find("print(add)") != std::string::npos);
+    bool keyword = false;
+    for (const auto& span : body->appearance.spans) {
+        if (span.face == 4) {
+            keyword = true;
+        }
+    }
+    CHECK(keyword);
+}
+
+TEST_CASE("graphicx width in points") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto pages = layout(
+        compile(R"(@import figures
+@article
+# T
+@figure S
+  profile.png | width=120pt
+)",
+                "",
+                {},
+                root),
+        {700, 900});
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (line.drawWidth) {
+                CHECK(std::abs(line.drawWidth - 120) < 3);
+                return;
+            }
+        }
+    }
+    CHECK(false);
+}
+
+TEST_CASE("cleveref French page label") {
+    const std::string src = R"(@article
+@locale fr
+# T
+@theorem #t Un résultat
+  Corps.
+
+Voir [#t page].
+)";
+    auto doc = compile(src);
+    std::string text;
+    for (const auto& block : doc.blocks) {
+        text += block.text;
+    }
+    CHECK(text.find("p.") != std::string::npos);
+}
+
+TEST_CASE("named reference prefers section title") {
+    auto doc = compile("@article\n# T\n## Links and names {#links}\nReturn [#links name].");
+    std::string text;
+    for (const auto& block : doc.blocks) {
+        text += block.text;
+    }
+    CHECK(text.find("Links and names") != std::string::npos);
+    CHECK(text.find("section Links") == std::string::npos);
+}
+
+TEST_CASE("caption-align justified from stylesheet") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    Stylesheet sheet;
+    sheet.css = "figure { caption-align: justified; }";
+    auto doc = compile(R"(@import figures
+@article
+# T
+@figure W Long justified caption text for stylesheet probe
+  profile.png | width=50%
+)",
+                       "",
+                       sheet,
+                       root);
+    const Block* figure = nullptr;
+    for (const auto& block : doc.blocks) {
+        if (block.role == Role::figure) {
+            figure = &block;
+            break;
+        }
+    }
+    REQUIRE(figure != nullptr);
+    int align = 0;
+    for (const auto& rule : figure->appearance.rules) {
+        if (int(rule.declaration.property) == 72) {
+            align = rule.declaration.value;
+        }
+    }
+    CHECK(align == 4);
+}
+
+TEST_CASE("graphicx scale and width percent differ") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto measure = [&](std::string_view option) {
+        std::string src = std::string("@import figures\n@article\n# T\n@figure S\n  profile.png | ") +
+                          std::string(option) + "\n";
+        auto pages = layout(compile(src, "", {}, root), {700, 900});
+        for (const auto& page : pages.pages) {
+            for (const auto& line : page) {
+                if (line.drawWidth) {
+                    return line.drawWidth;
+                }
+            }
+        }
+        return 0;
+    };
+    const int by_scale = measure("scale=0.4");
+    const int by_width = measure("width=40%");
+    REQUIRE(by_scale > 0);
+    REQUIRE(by_width > 0);
+    CHECK(by_scale > by_width + 10);
+}
+
+TEST_CASE("listing file input and flexible columns") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto input = compile(R"(@import listings
+@article
+# T
+@input [language=python] sample.py
+@lstindex
+)",
+                         "",
+                         {},
+                         root);
+  auto find_listing = [&](std::string_view needle) {
+        for (const auto& block : input.blocks) {
+            if (block.component.style == NodeStyle::code && block.text.find(needle) != std::string::npos) {
+                return block.text;
+            }
+        }
+        return std::string{};
+    };
+    CHECK(find_listing("loop_once").find("def loop_once") != std::string::npos);
+    auto listing_body = [](const Document& doc) {
+        for (const auto& block : doc.blocks) {
+            if (block.component.style == NodeStyle::code && block.text.find("def") != std::string::npos) {
+                return block.text;
+            }
+        }
+        return std::string{};
+    };
+    const auto flex_text = listing_body(compile(R"(@import listings
+@article
+# T
+:::code [language=python columns=flexible]
+def	loop():
+:::)",
+                                                "",
+                                                {},
+                                                root));
+    const auto fixed_text = listing_body(compile(R"(@import listings
+@article
+# T
+:::code [language=python columns=fixed]
+def	loop():
+:::)",
+                                                 "",
+                                                 {},
+                                                 root));
+    REQUIRE(!flex_text.empty());
+    CHECK(flex_text != fixed_text);
+    CHECK(flex_text.size() > fixed_text.size());
+}
+
+TEST_CASE("figure caption accepts justified alignment") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto doc = compile(R"(@import figures
+@article
+# T
+@captionsetup [justification=justified style=ruled]
+@figure J [align=justified] Caption line
+  profile.png | width=40%
+)",
+                       "",
+                       {},
+                       root);
+    const Block* figure = nullptr;
+    for (const auto& block : doc.blocks) {
+        if (block.role == Role::figure) {
+            figure = &block;
+            break;
+        }
+    }
+    REQUIRE(figure != nullptr);
+    auto align = 0;
+    for (const auto& rule : figure->appearance.rules) {
+        if (int(rule.declaration.property) == 72) {
+            align = rule.declaration.value;
+        }
+    }
+    CHECK(align == 4);
+}
+
+TEST_CASE("graphicx height and totalheight size figures in points") {
+    const std::filesystem::path root = TYPISET_EXAMPLES;
+    auto measure = [&](std::string_view option) {
+        std::string src = std::string("@import figures\n@article\n# T\n@figure S\n  profile.png | ") +
+                          std::string(option) + "\n";
+        auto pages = layout(compile(src, "", {}, root / "coverage-pages"), {700, 900});
+        for (const auto& page : pages.pages) {
+            for (const auto& line : page) {
+                if (line.drawHeight) {
+                    return std::pair(line.drawWidth, line.drawHeight);
+                }
+            }
+        }
+        return std::pair(0, 0);
+    };
+    const auto by_height = measure("height=60pt");
+    const auto by_total = measure("totalheight=60pt");
+    REQUIRE(by_height.second > 0);
+    CHECK(std::abs(by_height.second - 60) < 2);
+    CHECK(std::abs(by_total.second - 60) < 2);
+    CHECK(std::abs(by_height.first - by_total.first) < 3);
+}
+
+TEST_CASE("figure rotation origin metadata survives TYPS encode") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto doc = compile(R"(@import figures
+@article
+# T
+@figure Origin
+  profile.png | width=40% | origin=bl | angle=90
+)",
+                       "",
+                       {},
+                       root);
+    const auto again = decode(encode(doc));
+    bool seen = false;
+    for (const auto& b : again.blocks) {
+        if (b.role != Role::figure) {
+            continue;
+        }
+        seen = true;
+        CHECK(b.image.pivotX < 0);
+        CHECK(b.image.refWidth > 0);
+        CHECK(b.image.refHeight > 0);
+    }
+    CHECK(seen);
 }

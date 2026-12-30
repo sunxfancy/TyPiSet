@@ -1,5 +1,4 @@
-#include "book_records.hpp"
-#include <zstd.h>
+#include "book_frames.hpp"
 #include <algorithm>
 #include <fstream>
 #include <list>
@@ -8,134 +7,25 @@
 
 namespace typiset {
 namespace book {
-constexpr unsigned header_size = 24, entry_size = 24, max_entries = 1000000;
-constexpr std::string_view magic("TYPS\x0f\0\0\0", 8);
-
-void put(std::string& s, uint64_t v, unsigned width = 4) {
-    for (unsigned i = 0; i < width; ++i) {
-        s.push_back(static_cast<char>(v & 255));
-        v >>= 8;
-    }
-}
-
-unsigned get(std::string_view s, size_t pos) {
-    require(pos + 4 <= s.size());
-    unsigned v = 0;
-    for (int i = 3; i >= 0; --i) {
-        v = (v << 8) | static_cast<unsigned char>(s[pos + i]);
-    }
-    return v;
-}
-
-uint64_t offset(std::string_view s, size_t pos) {
-    return get(s, pos) | (uint64_t(get(s, pos + 4)) << 32);
-}
-
-// Accidental corruption check, not an authenticity guarantee.
-unsigned checksum(std::string_view s) {
-    unsigned h = 2166136261U;
-    for (unsigned char c : s) {
-        h = (h ^ c) * 16777619U;
-    }
-    return h;
-}
-
-struct Writer {
-    std::string data = std::string(header_size, '\0'), directory;
-
-    unsigned next() const {
-        return static_cast<unsigned>(directory.size() / entry_size);
-    }
-
-    void append(std::string_view bytes) {
-        require(next() < max_entries && !bytes.empty() && bytes.size() <= max_chunk,
-                "book chunk exceeds limit");
-        const auto begin = data.size();
-        data.resize(begin + ZSTD_compressBound(bytes.size()));
-        auto n =
-            ZSTD_compress(data.data() + begin, data.size() - begin, bytes.data(), bytes.size(), 3);
-        require(!ZSTD_isError(n), "Zstd compression failed");
-        data.resize(begin + n);
-        std::string entry;
-        put(entry, next());
-        put(entry, begin, 8);
-        put(entry, n);
-        put(entry, bytes.size());
-        put(entry, checksum(entry) ^ checksum(std::string_view(data).substr(begin)));
-        directory += entry;
-    }
-
+struct Writer : FrameWriter {
     std::string finish(Manifest& m) {
         Record r;
         m.transfer(r);
         append(r.bytes);
-        std::string header(magic);
-        put(header, next());
-        put(header, data.size(), 8);
-        put(header, checksum(header));
-        data.replace(0, header.size(), header);
-        data += directory;
-        return std::move(data);
+        return seal(current);
     }
 };
 
-struct Reader {
-    std::istream& in;
-    BookIO stats{};
-    uint64_t directory = 0;
-    unsigned count = 0;
+struct Reader : FrameReader {
     Manifest info;
 
-    std::string read(uint64_t at, size_t size) {
-        std::string data(size, '\0');
-        require(bool(in.seekg(static_cast<std::streamoff>(at))
-                         .read(data.data(), static_cast<std::streamsize>(size))),
-                "truncated book");
-        stats.bytes_read += size;
-        return data;
-    }
-
-    std::string chunk(unsigned id, unsigned limit = max_chunk) {
-        require(id < count);
-        const auto entry = read(directory + uint64_t(id) * entry_size, entry_size);
-        const auto at = offset(entry, 4);
-        const unsigned n = get(entry, 12);
-        const unsigned raw = get(entry, 16);
-        require(get(entry, 0) == id && at >= header_size && at < directory && n <= directory - at &&
-                    raw > 0 && raw <= limit && n > 0 && n <= ZSTD_compressBound(raw),
-                "invalid chunk extent");
-        const auto frame = read(at, n);
-        require((checksum(std::string_view(entry).substr(0, 20)) ^ checksum(frame)) ==
-                    get(entry, 20),
-                "book chunk checksum failed");
-        require(ZSTD_getFrameContentSize(frame.data(), n) == raw &&
-                    ZSTD_findFrameCompressedSize(frame.data(), n) == n,
-                "invalid Zstd frame");
-        std::string result(raw, '\0');
-        require(ZSTD_decompress(result.data(), raw, frame.data(), n) == raw,
-                "book decompression failed");
-        stats.bytes_expanded += raw;
-        ++stats.chunks;
-        return result;
-    }
-
-    explicit Reader(std::istream& stream) : in(stream) {
-        const auto h = read(0, header_size);
-        count = get(h, 8);
-        directory = offset(h, 12);
-        in.seekg(0, std::ios::end);
-        const auto end = in.tellg();
-        require(end >= 0 && h.starts_with(magic) &&
-                    checksum(std::string_view(h).substr(0, 20)) == get(h, 20) && count >= 3 &&
-                    count <= max_entries && directory >= header_size &&
-                    directory <= uint64_t(end) &&
-                    uint64_t(end) - directory == uint64_t(count) * entry_size,
-                "invalid book header");
+    explicit Reader(std::istream& stream) : FrameReader(stream, {magic, current}) {
+        require(count >= 3, "invalid book header");
         Record r(chunk(count - 1, 65536));
         info.transfer(r);
         require(info.nodes > 0 && info.nodes <= 200000 && info.lines <= 200000 &&
                 info.doc_start == groups(info.nodes) + groups(info.lines) && info.doc_count > 0 &&
-                info.doc_count <= 1024);
+                info.doc_count <= (format == current ? max_entries : 1024));
         unsigned next = info.doc_start + info.doc_count;
         if (info.fonts) {
             require(info.fonts == next);
@@ -153,6 +43,8 @@ struct Reader {
     }
 
     Document document() {
+        if (format == current)
+            return read_publication(*this, info.doc_start + info.doc_count - 1);
         std::string bytes;
         for (unsigned i = 0; i < info.doc_count; ++i) {
             bytes += chunk(info.doc_start + i, 262144);
@@ -226,12 +118,21 @@ void validate_ir(const DocumentIR& ir) {
 }
 
 bool is_book(std::string_view prefix) {
-    return prefix.starts_with(book::magic);
+    if (prefix.size() < 12 ||
+        (!prefix.starts_with(book::magic) && !prefix.starts_with(book::current))) {
+        return false;
+    }
+    // TYPS document versions 15 and 17 use the same first eight bytes as the book header.
+    // Books store their compressed-chunk count at offset 8; article documents store 0 or 1.
+    const unsigned entries = book::get(prefix, 8);
+    return entries >= 3 && entries <= book::max_entries;
 }
 
-std::string encode_reflow(const Document&, size_t);
-
-std::string encode_book(const DocumentIR& ir, const Document& doc, std::vector<Target> targets) {
+std::string encode_book(const DocumentIR& ir,
+                        const Document& doc,
+                        std::vector<Target> targets,
+                        std::string id,
+                        std::string revision) {
     using namespace book;
     validate_ir(ir);
     Manifest m;
@@ -261,12 +162,7 @@ std::string encode_book(const DocumentIR& ir, const Document& doc, std::vector<T
         writer.append(r.bytes);
     }
     m.doc_start = writer.next();
-    {
-        const auto bytes = encode_reflow(doc, 256 * 1024 * 1024);
-        for (size_t at = 0; at < bytes.size(); at += 262144) {
-            writer.append(std::string_view(bytes).substr(at, 262144));
-        }
-    }
+    append_publication(writer, doc, std::move(id), std::move(revision));
     m.doc_count = writer.next() - m.doc_start;
     if (!doc.fonts.empty()) {
         m.fonts = writer.next();

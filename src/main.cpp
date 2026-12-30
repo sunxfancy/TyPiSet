@@ -3,6 +3,7 @@
 #include <charconv>
 #include <cstdlib>
 #include <memory>
+#include <limits>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -18,6 +19,8 @@
 #include <iostream>
 #include <stdexcept>
 #include <typiset/book.hpp>
+#include <typiset/view.hpp>
+#include <typiset/reading.hpp>
 #include <algorithm>
 #include <set>
 namespace fs = std::filesystem;
@@ -107,28 +110,19 @@ static typiset::Target dimensions(const fs::path& arg) {
 
 static bool indexed(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
-    char prefix[8];
-    return in.read(prefix, 8) && typiset::is_book({prefix, 8});
+    char prefix[12];
+    return in.read(prefix, 12) && typiset::is_book({prefix, 12});
+}
+
+static typiset::LogicalView open_view(const fs::path& file) {
+    return typiset::LogicalView(indexed(file) ? typiset::BookReader(file).document()
+                                              : typiset::decode(read(file)));
 }
 
 // A standalone page PDF cannot link to destinations in omitted pages.
 static std::string single_page(typiset::Layout page) {
-    std::set<std::string> anchors;
-    for (const auto& line : page.pages.at(0)) {
-        if (!line.anchor.empty()) {
-            anchors.insert(line.anchor);
-        }
-        for (const auto& link : line.links) {
-            if (link.target.starts_with("fn:") || link.target.starts_with("bib:")) {
-                anchors.insert("@" + link.target);
-            }
-        }
-    }
-    for (auto& line : page.pages.at(0)) {
-        std::erase_if(line.links, [&](const auto& link) {
-            return !anchors.contains(link.target) && !typiset::reference_url(link.target);
-        });
-    }
+    // Keep link rectangles so painted label colour matches the full export.
+    // pdf() omits annotations whose destinations are not on this page.
     return typiset::pdf(page);
 }
 
@@ -147,6 +141,119 @@ int main(int argc, char** args) try {
 #endif
     using namespace typiset;
     std::string data;
+    if ((argc == 7 || argc == 9) && argv[1] == "read" && argv[5] == "--target") {
+        ReadingMode mode;
+        if (argv[3] == "topic")
+            mode = ReadingMode::topic;
+        else if (argv[3] == "compare")
+            mode = ReadingMode::compare;
+        else if (argv[3] == "evidence")
+            mode = ReadingMode::evidence;
+        else
+            throw std::runtime_error("expected topic, compare or evidence");
+        const auto target = dimensions(argv[6]);
+        PublicationReader reader(argv[2]);
+        const QueryView view(reader, path_utf8(argv[4]));
+        if (view.passages().empty())
+            throw std::runtime_error("no matching passages");
+        if (argc == 9 && argv[7] == "--pdf") {
+            if (fs::exists(argv[8]) && fs::equivalent(argv[2], argv[8]))
+                throw std::runtime_error("refusing to overwrite input");
+            auto bytes = pdf(paginate(view, mode, target).layout);
+            std::ofstream out(argv[8], std::ios::binary);
+            out.exceptions(std::ios::failbit | std::ios::badbit);
+            out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+            out.close();
+        } else {
+            if (argc == 9 && argv[7] != "--top")
+                throw std::runtime_error("expected --pdf or --top");
+            const int top = argc == 9 ? number(path_utf8(argv[8])) : 0;
+            if (top < 0 || target.height < 1 || target.height > 20000 ||
+                top > std::numeric_limits<int>::max() - target.height)
+                throw std::runtime_error("invalid viewport");
+            auto flow = continuous(view, mode, {target.width});
+            for (size_t i = 0; i < flow.lines.size(); ++i) {
+                const auto& origin = flow.origins[i];
+                if (origin.top >= top + target.height)
+                    break;
+                if (origin.bottom <= top)
+                    continue;
+                const auto& line = flow.lines[i];
+                if (i && origin.top == flow.origins[i - 1].top)
+                    std::cout << "    |    ";
+                std::cout << line.text;
+                if (i + 1 == flow.lines.size() || flow.origins[i + 1].top != origin.top)
+                    std::cout << '\n';
+            }
+        }
+        return 0;
+    }
+    if (argc == 4 && argv[1] == "search") {
+        PublicationReader reader(argv[2]);
+        reader.visit_hits(path_utf8(argv[3]), [](const SearchHit& hit) {
+            std::cout << hit.ref.document << '\t' << hit.ref.revision << '\t' << hit.ref.node
+                      << '\t' << hit.begin << '\t' << hit.end << '\n';
+            return bool(std::cout);
+        });
+        if (!std::cout)
+            throw std::runtime_error("search output failed");
+        return 0;
+    }
+    if (argc >= 4 && argv[1] == "merge") {
+        const auto& output = argv[2];
+        for (int i = 3; i < argc; ++i) {
+            if (fs::exists(output) && fs::equivalent(output, argv[i]))
+                throw std::runtime_error("refusing to overwrite input");
+        }
+        auto bytes = merge_publications(std::span(argv).subspan(3));
+        std::ofstream out(output, std::ios::binary);
+        out.exceptions(std::ios::failbit | std::ios::badbit);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        out.close();
+        return 0;
+    }
+    if (argc >= 7 && argv[1] == "preview" && argv[3] == "--viewport" && argv[5] == "--top") {
+        const auto [width, height] = dimensions(argv[4]);
+        const int top = number(path_utf8(argv[6]));
+        if (top < 0 || height < 1 || height > 20000 ||
+            top > std::numeric_limits<int>::max() - height) {
+            throw std::runtime_error("invalid viewport");
+        }
+        auto view = open_view(argv[2]);
+        if (argc > 7) {
+            std::vector<LogicalView> sources;
+            sources.push_back(std::move(view));
+            int i = 7;
+            while (i + 1 < argc && argv[i] == "--source") {
+                sources.push_back(open_view(argv[i + 1]));
+                i += 2;
+            }
+            if (i + 1 >= argc || argv[i] != "--blocks") {
+                throw std::runtime_error("expected --blocks followed by [source:]block numbers");
+            }
+            std::vector<BlockRef> order;
+            for (++i; i < argc; ++i) {
+                const auto token = path_utf8(argv[i]);
+                const auto split = token.find(':');
+                const bool qualified = split != std::string::npos;
+                const int source = qualified ? number(token.substr(0, split)) : 1;
+                const int block = number(qualified ? token.substr(split + 1) : token);
+                if (source < 1 || static_cast<size_t>(source) > sources.size()) {
+                    throw std::runtime_error("source number outside input list");
+                }
+                const auto index = static_cast<size_t>(source - 1);
+                if (block < 1 || static_cast<size_t>(block) > sources[index].size()) {
+                    throw std::runtime_error("block number outside document");
+                }
+                order.push_back({index, static_cast<size_t>(block - 1)});
+            }
+            view = LogicalView::compose(sources, std::move(order));
+        }
+        for (const auto& fragment : viewport(view, {width}, top, top + height)) {
+            std::cout << fragment.line.text << '\n';
+        }
+        return 0;
+    }
     if (argc == 3 && argv[1] == "indexes") {
         BookReader book(argv[2]);
         for (auto index : book.indexes()) {
@@ -172,11 +279,18 @@ int main(int argc, char** args) try {
         std::vector<fs::path> bold_italic_fonts;
         const fs::path* script = nullptr;
         const fs::path* style = nullptr;
-        std::string numbering;
+        std::string numbering, document_id, revision_id;
         for (int i = 4; i < argc; i += 2) {
             const auto flag = path_utf8(argv[i]);
             if (i + 1 == argc) {
                 throw std::runtime_error("missing option value");
+            }
+            if (flag == "--document-id" || flag == "--revision") {
+                auto& value = flag == "--document-id" ? document_id : revision_id;
+                if (!value.empty() || argv[i + 1].empty())
+                    throw std::runtime_error("empty or repeated identifier");
+                value = path_utf8(argv[i + 1]);
+                continue;
             }
             if (flag == "--index") {
                 targets.push_back(dimensions(argv[i + 1]));
@@ -231,18 +345,34 @@ int main(int argc, char** args) try {
         if (!numbering.empty()) {
             sheet.css += "\nh1 { typiset-line-numbers: " + numbering + "; }";
         }
-        auto ir = compile_ir(std::move(markdown), script ? read(*script) : "", sheet, packages);
+        const auto manuscript_root = fs::absolute(argv[2]).parent_path();
+        typiset::set_manuscript_root(manuscript_root);
+        auto ir = compile_ir(std::move(markdown),
+                             script ? read(*script) : "",
+                             sheet,
+                             packages,
+                             manuscript_root);
         auto doc = lower_ir(ir,
-                            fs::absolute(argv[2]).parent_path(),
+                            manuscript_root,
                             fonts,
                             bold_fonts,
                             italic_fonts,
                             bold_italic_fonts);
-        data = encode_book(ir, doc, targets);
+        data = encode_book(ir, doc, targets, document_id, revision_id);
     } else
 #endif
-        if ((argc == 8 || (argc == 10 && argv[8] == "--page")) && argv[1] == "export" &&
-            argv[4] == "--target" && argv[6] == "--format" && argv[7] == "pdf") {
+        if (argc == 4 && argv[1] == "upgrade") {
+        std::ifstream input(argv[2], std::ios::binary);
+        char header[12];
+        if (!input.read(header, 12) || !is_book({header, 12}) || header[4] != 15)
+            throw std::runtime_error("upgrade requires a v15 book");
+        BookReader reader(argv[2]);
+        std::vector<Target> targets;
+        for (const auto& index : reader.indexes())
+            targets.push_back(index.target);
+        data = encode_book(reader.ir(), reader.document(), targets);
+    } else if ((argc == 8 || (argc == 10 && argv[8] == "--page")) && argv[1] == "export" &&
+               argv[4] == "--target" && argv[6] == "--format" && argv[7] == "pdf") {
         const auto target = dimensions(argv[5]);
         if (argc == 10) {
             int page = number(path_utf8(argv[9]));
@@ -255,13 +385,13 @@ int main(int argc, char** args) try {
             std::cerr << "chunks=" << io.chunks << " bytes_read=" << io.bytes_read
                       << " bytes_expanded=" << io.bytes_expanded << "\n";
         } else {
-            auto doc = indexed(argv[2]) ? BookReader(argv[2]).document() : decode(read(argv[2]));
-            data = pdf(layout(doc, target));
+            data = pdf(paginate(open_view(argv[2]), target));
         }
     } else {
 #ifndef TYPISET_READER_ONLY
         std::cerr << "typiset init ieee|acm NEW_DIRECTORY\n"
-                  << "typiset build INPUT.md OUTPUT.typs [--font face.ttf] "
+                  << "typiset build INPUT.md OUTPUT.typs [--document-id ID] [--revision REV] "
+                     "[--font face.ttf] "
                      "[--font-bold bold.ttf] [--font-italic italic.ttf] [--font-bold-italic "
                      "bolditalic.ttf] "
                      "[--package parser.mjs] "
@@ -269,7 +399,13 @@ int main(int argc, char** args) try {
                      "[--script build.js] [--line-numbers page|continuous|none] "
                      "[--style FILE.scss|FILE.sass] [--index WIDTHxHEIGHT]...\n";
 #endif
-        std::cerr << "typiset export INPUT.typs OUTPUT.pdf --target WIDTHxHEIGHT "
+        std::cerr << "typiset read INPUT.typs topic|compare|evidence TEXT --target WIDTHxHEIGHT "
+                     "[--top Y | --pdf OUTPUT.pdf]\n"
+                     "typiset search INPUT.typs TEXT\ntypiset merge OUTPUT.typs INPUT.typs "
+                     "...\ntypiset upgrade OLD.typs NEW.typs\n"
+                     "typiset preview INPUT.typs --viewport WIDTHxHEIGHT --top Y "
+                     "[[--source INPUT.typs ...] --blocks [S:]N ...]\n"
+                     "typiset export INPUT.typs OUTPUT.pdf --target WIDTHxHEIGHT "
                      "--format pdf [--page N]\ntypiset indexes INPUT.typs\n";
         return 2;
     }

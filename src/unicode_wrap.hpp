@@ -85,7 +85,40 @@ double weight(unsigned a, unsigned b) {
 }
 
 bool hangs(unsigned cp) {
-    return cp == 0x3001 || cp == 0x3002 || cp == 0xff0c || cp == 0xff1a || cp == 0xff1b;
+    return cp == 0x3001 || cp == 0x3002 || cp == 0xff0c || cp == 0xff1a || cp == 0xff1b ||
+           cp == '.' || cp == ',' || cp == ';' || cp == ':' || cp == '-' || cp == '\'' ||
+           cp == '"' || cp == 0x2010 || cp == 0x2013 || cp == 0x2014 || cp == 0x2019 ||
+           cp == 0x201d;
+}
+
+// Character protrusion as a fraction of glyph width. `auto` (350) is 1.0.
+double hang_amount(unsigned cp, double width, int protrude, bool left) {
+    if (protrude <= 0 || width <= 0) {
+        return 0;
+    }
+    double factor = 0.22;
+    if (cp == 'T' || cp == 'V' || cp == 'W' || cp == 'Y' || cp == 'A') {
+        factor = left ? 0.55 : 0.32;
+    } else if (cp == 'L' && !left) {
+        factor = 0.42;
+    } else if (hangs(cp) || cp == 0x2018 || cp == 0x201c || cp == 0x00ab || cp == 0x00bb) {
+        factor = 0.75;
+    } else if (left && (cp == 'E' || cp == 'F' || cp == 'P' || cp == 'C')) {
+        factor = 0.38;
+    } else if (cp == 'o' || cp == 'e' || cp == 'c' || cp == 's' || cp == 'a') {
+        factor = 0.45;
+    }
+    return std::min(1.4, width * factor * (protrude / 350.0));
+}
+
+int extra_rule(const Appearance& style, int property, int fallback = 0) {
+    int value = fallback;
+    for (const auto& rule : style.rules) {
+        if (static_cast<int>(rule.declaration.property) == property) {
+            value = rule.declaration.value;
+        }
+    }
+    return value;
 }
 
 const FontGlyph* lookup_glyph(const FontResource& font, unsigned cp) {
@@ -101,6 +134,9 @@ const FontGlyph* lookup_glyph(const FontResource& font, unsigned cp) {
 std::array<int, 4> face_order(Face face) {
     if (face == Face::boldItalic) {
         return {4, 3, 2, 0};
+    }
+    if (face == Face::sans) {
+        return {5, 0, 0, 0};
     }
     return {int(face), 0, 0, 0};
 }
@@ -304,6 +340,18 @@ std::vector<size_t> visual(const std::vector<Unit>& units, size_t start, size_t 
 }
 } // namespace cjk
 
+// Variable measures reuse the shaped paragraph. Source positions remain logical
+// UTF-8 offsets even when glyphs reorder within a line.
+struct ActiveFlow {
+    const std::vector<cjk::Unit>& units;
+    bool rtl;
+    flow::Position& cursor;
+    BlockRef ref;
+    flow::RegionCursor& area;
+    const flow::FragmentSink& emit;
+    bool stopped = false;
+};
+
 std::vector<Box> unicode_wrap(const Block& b,
                               int width,
                               int base,
@@ -312,16 +360,40 @@ std::vector<Box> unicode_wrap(const Block& b,
                               bool centered,
                               bool ref,
                               const std::vector<FontResource>& fonts,
-                              bool single_line = false) {
-    bool rtl = false;
-    auto units = cjk::shape(b, face, fonts, rtl);
+                              bool single_line = false,
+                              ActiveFlow* active_flow = nullptr) {
+    bool rtl = active_flow && active_flow->rtl;
+    auto locale_of = [&] {
+        int id = 1;
+        for (const auto& rule : b.appearance.rules) {
+            if (static_cast<int>(rule.declaration.property) == 47) {
+                id = rule.declaration.value;
+            }
+        }
+        return id;
+    }();
+    int liga = 0;
+    for (const auto& rule : b.appearance.rules) {
+        if (static_cast<int>(rule.declaration.property) == 58) {
+            liga = rule.declaration.value;
+        }
+    }
+    const char* tag = locale_of == 5   ? "de"
+                      : locale_of == 6 ? "fr"
+                      : locale_of == 7 ? "es"
+                      : locale_of == 3 ? "zh-CN"
+                      : locale_of == 8 ? "ja"
+                                       : "en";
+    engine::set_shape_options(liga == 1, tag);
+    auto local = active_flow ? std::vector<cjk::Unit>{} : cjk::shape(b, face, fonts, rtl);
+    const auto& units = active_flow ? active_flow->units : local;
     const bool code = b.component.style == NodeStyle::code;
     size_t count = units.size();
     // Keep shaping clusters intact. Complex scripts, mixed Han runs and
     // discretionary breaks use the language-aware breaker below.
     const int hanging = code ? 0 : continuation_indent(b.appearance, ref, base, width, size);
     std::vector<size_t> breaks;
-    if (b.appearance.balance && !b.appearance.whiteSpace && !code && !single_line && count <= 65536 &&
+    if (!active_flow && b.appearance.balance && !b.appearance.whiteSpace && !code && !single_line && count <= 65536 &&
         !rtl) {
         std::string markers;
         markers.reserve(count);
@@ -354,12 +426,12 @@ std::vector<Box> unicode_wrap(const Block& b,
                 b.appearance.hyphens);
         }
     }
-    if (b.appearance.hyphens && !b.appearance.whiteSpace && !rtl && !single_line && !code &&
+    if (!active_flow && b.appearance.hyphens && !b.appearance.whiteSpace && !rtl && !single_line && !code &&
         breaks.empty()) {
         const auto marks = english::opportunities(b);
         std::vector<cjk::Unit> expanded;
         expanded.reserve(count);
-        for (auto& unit : units) {
+        for (auto& unit : local) {
             if (marks[unit.byte] && !expanded.empty() && expanded.back().font >= 0) {
                 const auto& prev = expanded.back();
                 if (auto glyph = cjk::lookup_glyph(fonts[prev.font], '-')) {
@@ -368,16 +440,34 @@ std::vector<Box> unicode_wrap(const Block& b,
             }
             expanded.push_back(std::move(unit));
         }
-        units = std::move(expanded);
+        local = std::move(expanded);
         count = units.size();
     }
     std::vector<Box> rows;
     size_t link = 0;
-    for (size_t start = 0; start < count;) {
+    size_t resume = 0;
+    if (active_flow) {
+        resume = std::lower_bound(units.begin(), units.end(), active_flow->cursor.byte,
+                                  [](const auto& u, size_t byte) { return u.byte < byte; }) -
+                 units.begin();
+    }
+    for (size_t start = resume; start < count;) {
         if ((b.appearance.whiteSpace != 2 && !code && units[start].cp == ' ') ||
             cjk::discretionary(units[start].cp)) {
             ++start;
             continue;
+        }
+        std::optional<flow::Rect> slot;
+        if (active_flow) {
+            const int step = size + (size + 3) / 4;
+            const int minimum = std::max(1, (units[start].advance * size + 999) / 1000);
+            const int gap = active_flow->cursor.byte ? 0 : (b.level ? base : base / 2);
+            slot = active_flow->area.take(step, minimum, gap);
+            if (!slot) {
+                active_flow->stopped = true;
+                return {};
+            }
+            width = slot->width;
         }
         int inset = rows.empty() ? 0 : hanging;
 
@@ -386,18 +476,35 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         const double limit = width - inset;
         const bool justify = !code && justify_text(b, centered, ref);
+        const int track = b.appearance.letterSpacing ? b.appearance.letterSpacing / 100 : cjk::extra_rule(b.appearance, 56, 0);
+        const bool micro = cjk::extra_rule(b.appearance, 79, 0) != 0;
+        const int kern = cjk::extra_rule(b.appearance, 57, micro ? 1 : 0);
+        const int protrude = cjk::extra_rule(b.appearance, 54, micro ? 350 : 0);
+        const int expand = cjk::extra_rule(b.appearance, 55, micro ? 20 : 0);
+        const int spacing = b.appearance.wordSpacing ? b.appearance.wordSpacing / 100 : (micro ? 40 : 0);
+        const double bound = expand > 0 ? expand / 1000.0 : 0;
+        double glyph_scale = 1;
         auto tracking = [&](size_t i) {
-            double extra = i > start ? b.appearance.letterSpacing / 1000. : 0.;
-            if (i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp)) {
-                extra += size * .1;
+            double extra = i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1
+                                                                                        : 0.;
+            if (!code && i > start && track) {
+                extra += size * track / 1000.;
+            }
+            if (!code && kern && i > start && units[i - 1].cp < 128 && units[i].cp < 128) {
+                const auto a = units[i - 1].cp, c = units[i].cp;
+                if ((a == 'A' && (c == 'V' || c == 'W' || c == 'Y')) ||
+                    (a == 'T' && (c == 'o' || c == 'e' || c == 'a')) || (a == 'V' && c == 'a') ||
+                    (a == 'W' && c == 'A')) {
+                    extra -= size * .04;
+                }
             }
             return extra;
         };
         auto measure = [&](size_t i) {
             const auto& u = units[i];
-            double w = u.advance * (size / 1000.);
+            double w = u.advance * (size / 1000.) * glyph_scale;
             if (u.cp == ' ') {
-                w += b.appearance.wordSpacing / 1000.;
+                w += spacing / 10.0;
             }
             return u.font < 0 ? std::min(limit, w) : w;
         };
@@ -433,9 +540,14 @@ std::vector<Box> unicode_wrap(const Block& b,
             used += tracking(scan) + measure(scan);
             // Allow a fraction of a terminal punctuation's blank side bearing
             // outside the measure, without changing the ink position or advance.
-            double hang = justify && width >= 8 * size && cjk::hangs(cp)
-                              ? std::min(size * .35, measure(scan) * .4)
-                              : 0.;
+            double hang = 0.;
+            if (!active_flow && width >= 8 * size) {
+                if (protrude > 0 && (cjk::hangs(cp) || scan + 1 == planned)) {
+                    hang = std::min(size * (protrude / 1000.), measure(scan) * .5);
+                } else if (justify && cjk::hangs(cp)) {
+                    hang = std::min(size * .35, measure(scan) * .4);
+                }
+            }
             if (!b.appearance.whiteSpace && used > limit + hang + 1e-7) {
                 break;
             }
@@ -445,7 +557,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             return {};
         }
         if (scan == start) {
-            throw std::runtime_error("column too narrow for a Unicode character");
+            throw flow::FrameFitError("column too narrow for a Unicode character");
         }
         size_t next = b.appearance.whiteSpace ? planned : scan;
         if (!b.appearance.whiteSpace && scan < planned) {
@@ -496,10 +608,20 @@ std::vector<Box> unicode_wrap(const Block& b,
         // Keep the last line ragged. Limit automatic stretch in short columns,
         // and use actual glyph offsets instead of PDF word-space adjustments.
         double stretch = 0;
+        if (bound > 0 && used > 0) {
+            if (used > limit && track == 0) {
+                glyph_scale = std::max(1.0 - bound, limit / used);
+            } else if (justify && next < count && used < limit) {
+                glyph_scale = std::min(1.0 + bound, limit / used);
+            } else if (used * (1.0 + bound) <= limit + 1e-7) {
+                glyph_scale = 1.0 + bound;
+            }
+            used *= glyph_scale;
+        }
         if (justify && next < count && elasticity > 0 && limit > used) {
             stretch = (limit - used) / elasticity;
             if (b.appearance.alignment != 4) {
-                stretch = std::min(size * .10, stretch);
+                stretch = std::min(size * (bound > 0 ? bound + 0.10 : .10), stretch);
             }
         }
         if (centered) {
@@ -512,6 +634,17 @@ std::vector<Box> unicode_wrap(const Block& b,
             inset += std::max(0, int(limit - used - stretch * elasticity + 1e-7));
         }
         Line line{inset, 0, size, {}, face};
+        double left_hang = 0;
+        size_t hang_first = start;
+        if (protrude > 0 && !code) {
+            while (hang_first < end && (units[hang_first].cp == ' ' || hidden(hang_first))) {
+                ++hang_first;
+            }
+            if (hang_first < end) {
+                left_hang =
+                    cjk::hang_amount(units[hang_first].cp, measure(hang_first), protrude, true);
+            }
+        }
         line.text.reserve(offset(end) - offset(start));
         // ActualText replaces a bidi line as a whole. Expand formula slots in
         // logical order before the visual pass reorders runs for painting.
@@ -520,6 +653,8 @@ std::vector<Box> unicode_wrap(const Block& b,
                                 [](const auto& unit) { return unit.level % 2 != 0; });
         int up = size;
         int down = line_height(b.appearance, size, size + (size + 3) / 4, rows.size()) - size;
+        // Hang only the first glyph into the margin. Interior positions stay
+        // put so the line width grows instead of the whole line sliding.
         double x = 0;
         size_t active = b.links.size();
         for (size_t i = start; i < end; ++i) {
@@ -559,16 +694,20 @@ std::vector<Box> unicode_wrap(const Block& b,
                 double pen = x;
                 bool first = true;
                 for (auto& g : u.glyphs) {
-                    line.runs.push_back({pen + g.x * size / 1000.,
+                    double ox = pen + g.x * size / 1000.;
+                    if (first && i == hang_first) {
+                        ox -= left_hang;
+                    }
+                    line.runs.push_back({ox,
                                          0,
                                          first ? std::string(literal) : std::string{},
                                          int(u.face),
                                          u.font,
                                          g.gid,
                                          g.y * size / 1000.,
-                                         g.advance});
+                                         int(std::lround(g.advance * glyph_scale))});
                     first = false;
-                    pen += g.advance * size / 1000.;
+                    pen += g.advance * size / 1000. * glyph_scale;
                 }
             } else if (u.cp == 0xad) {
                 line.runs.push_back({x, 0, "-", int(u.face), u.font});
@@ -591,8 +730,22 @@ std::vector<Box> unicode_wrap(const Block& b,
             }
             x += w;
         }
+        if (active_flow) {
+            auto& state = *active_flow;
+            line.x += slot->x;
+            line.y = slot->y + up;
+            state.cursor.byte = offset(next);
+            if (!state.emit({state.cursor.occurrence, state.ref.block, offset(start), offset(end),
+                             slot->y, state.area.bottom(), std::move(line), state.ref.source})) {
+                state.stopped = true;
+                return {};
+            }
+            start = next;
+            continue;
+        }
         const int gap = code || !rows.empty() ? 0 : (b.level ? base : base / 2);
         rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
+        rows.back().sourceByte = units[start].byte;
         paint_inline_line(rows.back(), b, units[start].byte, rows.back().line.text, size);
         start = next;
     }

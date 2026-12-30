@@ -1,0 +1,287 @@
+% Rich bibliography fixture covering the biblatex entry types and natbib checks.
+@article{knuth1984,
+  entryset = {coreset},
+  author = {Knuth, Donald E.},
+  title = {Literate Programming},
+  journal = {The Computer Journal},
+  year = 1984,
+  volume = 27,
+  number = 2,
+  pages = {97--111},
+  doi = {10.1093/comjnl/27.2.97}
+}
+
+@book{knuth1997,
+  author = {Donald E. Knuth and Leslie Lamport and Person Three},
+  title = {The Art of Computer Programming, Volume 1: {Fundamental Algorithms}},
+  publisher = {Addison-Wesley},
+  address = {Reading},
+  year = 1997,
+  isbn = {0201896834}
+}
+
+@inproceedings{hopper1952,
+  entryset = {coreset},
+  author = {Hopper, Grace Murray},
+  title = {The Education of a Computer},
+  booktitle = {Proceedings of the 1952 ACM National Meeting},
+  year = 1952,
+  pages = {243--249},
+  publisher = {ACM}
+}
+
+@mvbook{knuthmv,
+  editor = {Knuth, Donald E.},
+  title = {The Art of Computer Programming},
+  publisher = {Addison-Wesley},
+  address = {Reading},
+  year = 1997,
+  volumes = 3
+}
+
+@inbook{knuthvol,
+  author = {Knuth, Donald E.},
+  title = {Fundamental Algorithms},
+  chapter = 1,
+  pages = {1--20},
+  crossref = {knuthmv},
+  year = 1997
+}
+
+@bookinbook{reprintfa,
+  author = {Knuth, Donald E.},
+  title = {Fundamental Algorithms, reprint},
+  pages = {21--40},
+  crossref = {knuthmv},
+  related = {knuthvol},
+  relatedtype = {reprintof},
+  year = 1997
+}
+
+@suppbook{knuthsupp,
+  author = {Knuth, Donald E.},
+  title = {Answers to Exercises},
+  pages = {41--48},
+  crossref = {knuthmv},
+  year = 1997
+}
+
+@booklet{workshopbk,
+  author = {Lee, Ann},
+  title = {Workshop Notes},
+  howpublished = {Distributed at the Example workshop},
+  address = {Oxford},
+  year = 2019
+}
+
+@collection{essays,
+  editor = {Fox, Sam},
+  title = {Essays on Parsing},
+  publisher = {Example Press},
+  address = {Oxford},
+  year = 2018
+}
+
+@mvcollection{essaymv,
+  editor = {Fox, Sam},
+  title = {Collected Essays},
+  publisher = {Example Press},
+  year = 2018,
+  volumes = 2
+}
+
+@incollection{essayone,
+  author = {Ray, Kim},
+  title = {Essay on Proofs},
+  booktitle = {Essays on Parsing},
+  editor = {Fox, Sam},
+  pages = {11--29},
+  publisher = {Example Press},
+  year = 2018
+}
+
+@suppcollection{essayextra,
+  author = {Ray, Kim},
+  title = {Supplementary Notes},
+  booktitle = {Essays on Parsing},
+  pages = {30--34},
+  year = 2018
+}
+
+@dataset{signals,
+  author = {Nguyen, Linh},
+  title = {Synthetic Signals},
+  year = 2024,
+  version = {1.2},
+  publisher = {Example University},
+  url = {https://example.org/signals}
+}
+
+@manual{texbookman,
+  organization = {Workshop Notes},
+  title = {A Short Manual},
+  version = {0.9},
+  address = {Cambridge},
+  year = 2020
+}
+
+@misc{oddnote,
+  author = {Ng, Bo},
+  title = {Lab Memo on Notation},
+  howpublished = {Circulated manuscript},
+  year = 2012
+}
+
+@online{typohelp,
+  author = {Methods Notes},
+  title = {Citation Notes},
+  year = 2024,
+  url = {https://example.org/notes},
+  urldate = {2024-06-12}
+}
+
+@patent{clockpat,
+  author = {Nguyen, Linh},
+  title = {Stable Clock},
+  type = {Patent},
+  number = {US123},
+  holder = {Example Lab},
+  address = {US},
+  year = 2021
+}
+
+@periodical{quarterly,
+  editor = {Ng, Bo},
+  title = {Quarterly Notes},
+  publisher = {Example Press},
+  issn = {1234-5678},
+  year = 2016
+}
+
+@suppperiodical{qinsert,
+  author = {Ng, Bo},
+  title = {Insert on Clocks},
+  journal = {Quarterly Notes},
+  volume = 4,
+  pages = {3--5},
+  year = 2016
+}
+
+@proceedings{acmproc,
+  editor = {Ng, Bo},
+  title = {Proceedings of the Example Meeting},
+  venue = {Oxford},
+  publisher = {ACM},
+  year = 2015
+}
+
+@mvproceedings{acmseries,
+  editor = {Ng, Bo},
+  title = {Example Meeting Series},
+  volumes = 5,
+  publisher = {ACM},
+  year = 2015
+}
+
+@reference{handbook,
+  editor = {Ng, Bo},
+  title = {Handbook of Clocks},
+  publisher = {Example Press},
+  address = {Oxford},
+  year = 2014
+}
+
+@mvreference{handseries,
+  editor = {Ng, Bo},
+  title = {Handbook Series},
+  volumes = 2,
+  publisher = {Example Press},
+  year = 2014
+}
+
+@inreference{handentry,
+  author = {Ng, Bo},
+  title = {Drift},
+  booktitle = {Handbook of Clocks},
+  pages = {8--12},
+  year = 2014
+}
+
+@report{labreport,
+  author = {Nguyen, Linh},
+  title = {Clock Drift},
+  type = {Technical report},
+  number = {TR-07},
+  institution = {Example Lab},
+  address = {Oxford},
+  year = 2022
+}
+
+@set{coreset,
+  entryset = {knuth1984,hopper1952},
+  title = {Core readings},
+  author = {Editor},
+  year = 2024
+}
+
+@software{sampler,
+  author = {Nguyen, Linh},
+  title = {Sampler},
+  version = {2.1},
+  publisher = {Example University},
+  url = {https://example.org/sampler},
+  year = 2025
+}
+
+@phdthesis{clockthesis,
+  author = {García, Ana},
+  title = {Calibration of a Sample Clock},
+  school = {Example University},
+  address = {Oxford},
+  year = 2023
+}
+
+@unpublished{draftnote,
+  author = {Ng, Bo},
+  title = {Unpublished Clock Draft},
+  note = {Manuscript in preparation},
+  howpublished = {Private notes},
+  year = 2012
+}
+
+@article{pair1999,
+  author = {Smith, Ada and Jones, Kim and Shah, Mira},
+  title = {Two Approaches to Proof Checking},
+  journal = {Journal of Automated Notes},
+  volume = 12,
+  pages = {1--18},
+  year = 1999
+}
+
+@book{berg1999,
+  author = {van Berg, Ada and de Vries, Jan},
+  title = {Names at the Start of a Sentence},
+  publisher = {Example Press},
+  year = 1999
+}
+
+@book{datedvol,
+  author = {Ng, Bo},
+  title = {Seasonal Notes},
+  publisher = {Example Press},
+  year = 2011,
+  month = {spring},
+  isbn = {123},
+  annotation = {Read first},
+  author+an = {1=primary},
+  related = {knuth1984},
+  relatedtype = {updates},
+  relatedstring = {second edition}
+}
+
+@book{aprilday,
+  author = {Ng, Bo},
+  title = {A Dated Volume},
+  publisher = {Example Press},
+  date = {2011-04-03}
+}

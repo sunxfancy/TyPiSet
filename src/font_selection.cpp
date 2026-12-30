@@ -17,10 +17,11 @@ void embed_fonts(Document& doc,
                  const FontPaths& bold_fonts,
                  const FontPaths& italic_fonts,
                  const FontPaths& bold_italic_fonts) {
-    std::set<unsigned> glyphs[5];
+    std::set<unsigned> glyphs[6];
     const FontPaths* sources[] = {&paths, nullptr, &bold_fonts, &italic_fonts, &bold_italic_fonts};
     auto& points = glyphs[0];
-    std::set<std::vector<unsigned>> groups[5];
+    std::set<std::vector<unsigned>> groups[6];
+    bool wants_sans = false;
     bool required = !paths.empty() || !bold_fonts.empty() || !italic_fonts.empty() ||
                     !bold_italic_fonts.empty();
     auto collect = [&](const Block& b) {
@@ -41,6 +42,10 @@ void embed_fonts(Document& doc,
             auto [property, value] = rule.declaration;
             if (property == CssDeclaration::face) {
                 possible.insert(value);
+            }
+            if (static_cast<int>(property) == 73 && value == 5) {
+                wants_sans = true;
+                possible.insert(5);
             }
             if (property == CssDeclaration::weight || property == CssDeclaration::slant) {
                 auto before = possible;
@@ -94,6 +99,9 @@ void embed_fonts(Document& doc,
                         glyphs[style].insert(cp);
                     }
                 }
+                if (wants_sans) {
+                    glyphs[5].insert(cp);
+                }
             }
             if (cluster.size() > 1) {
                 groups[0].insert(cluster);
@@ -136,6 +144,9 @@ void embed_fonts(Document& doc,
                 "/usr/share/fonts/truetype/noto/NotoSansSC-Regular.ttf",
                 "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+                "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+                "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
 #endif
             };
             for (auto p : candidates) {
@@ -153,6 +164,25 @@ void embed_fonts(Document& doc,
         for (auto& font :
              subset_fonts(*sources[style], glyphs[style], style, std::move(groups[style]))) {
             doc.fonts.push_back(std::move(font));
+        }
+    }
+    if (!glyphs[5].empty()) {
+        FontPaths sans;
+#ifdef __linux__
+        const char* sans_candidates[] = {
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+        };
+        for (auto p : sans_candidates) {
+            if (std::filesystem::is_regular_file(p)) {
+                sans.emplace_back(p);
+            }
+        }
+#endif
+        if (!sans.empty()) {
+            for (auto& font : subset_fonts(sans, glyphs[5], 5, {})) {
+                doc.fonts.push_back(std::move(font));
+            }
         }
     }
 }

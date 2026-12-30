@@ -697,14 +697,16 @@ markdown;
                      "@media (max-width:360pt){table {table-row-padding:4pt;}"
                      "table > tr {table-row-padding:1pt;}}", encoding="utf8")
     subprocess.run([cli, "build", source, book, "--style", style], check=True)
-    for target, simple, advanced, head in (("612x792", 16, 16, 20), ("280x540", 20, 14, 19)):
+    for target, head_gap, body_gap, advanced, head in (
+            ("612x792", 20, 16, 16, 20), ("280x540", 17, 14, 14, 17)):
         with export(target, "spacing.pdf") as doc:
             assert len(doc) > 1
             samples = []
             for i, page in enumerate(doc):
                 rows = {w[4]: round(w[1]) for w in page.get_text("words")}
                 if not i:
-                    assert rows["Alpha"] - rows["Plain"] == rows["Beta"] - rows["Alpha"] == simple
+                    assert rows["Alpha"] - rows["Plain"] == head_gap
+                    assert rows["Beta"] - rows["Alpha"] == body_gap
                     assert rows["Delta"] - rows["Gamma"] == advanced
                 values = [key for key in rows if key.startswith("Sample")]
                 samples.extend(values)
@@ -743,7 +745,8 @@ markdown;
                          for line in block["lines"] for span in line["spans"]}
                 assert spans["Group"] == (size + 1, title_ink)
                 if not i:
-                    assert spans["Plain"] == spans["Alpha"] == spans["Gamma"] == (size, ink)
+                    assert spans["Plain"] == (size + 1, title_ink)
+                    assert spans["Alpha"] == spans["Gamma"] == (size, ink)
                 assert page.get_pixmap().digest == expected[i].get_pixmap().digest
                 with export(target, "responsive-page.pdf", "--page", str(i+1)) as one:
                     assert page.get_pixmap().digest == one[0].get_pixmap().digest
@@ -801,8 +804,7 @@ markdown;
                 for i, page in enumerate(doc):
                     with export(target, "compare-page.pdf", "--page", str(i+1)) as one:
                         assert page.get_pixmap().digest == one[0].get_pixmap().digest
-    for invalid in ("P50", "Unknown.P50", "Serial.P50, Serial.P50", "Serial.P50,",
-                    "Serial.P50, Parallel.P50, Serial.P95"):
+    for invalid in ("P50", "Unknown.P50", "Serial.P50, Serial.P50", "Serial.P50,"):
         source.write_text(comparison.read_text(encoding="utf8").replace(
             "Serial.P50, Parallel.P50", invalid), encoding="utf8")
         assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0

@@ -157,14 +157,14 @@ void link_reference(Block& block) {
             continue;
         }
         auto url = short_form ? "https://doi.org/" + std::string(token) : std::string(token);
-        if (reference_url(url)) {
+        if (bibliography_url(url)) {
             block.links.push_back({int(offset), int(offset + token.size()), std::move(url)});
         }
     }
 }
 
 void lower_inline_markers(Block& b) {
-    if (b.text.find_first_of("\x02\x03\x04\x05\x06\x07\x08\x11\x12") == b.text.npos) {
+    if (b.text.find_first_of("\x02\x03\x04\x05\x06\x07\x08\x11\x12\x7f") == b.text.npos) {
         return;
     }
     std::string clean;
@@ -179,11 +179,11 @@ void lower_inline_markers(Block& b) {
         if (c == 2 && face < 0 && i + 1 < b.text.size()) {
             face = b.text[++i] - '0';
             begin = int(clean.size());
-            span_color = -1;
-            span_decoration = 0;
         } else if (c == 3 && face >= 0) {
             b.appearance.spans.push_back({begin, int(clean.size()), face, span_color, span_decoration});
             face = -1;
+            span_color = -1;
+            span_decoration = 0;
         } else if (c == 0x11 && face < 0 && i + 8 < b.text.size()) {
             face = b.text[++i] - '0';
             const auto hex = b.text.substr(i + 1, 6);
@@ -194,6 +194,29 @@ void lower_inline_markers(Block& b) {
         } else if (c == 0x12 && face >= 0) {
             b.appearance.spans.push_back({begin, int(clean.size()), face, span_color, span_decoration});
             face = -1;
+            span_color = -1;
+            span_decoration = 0;
+        } else if (c == 0x7f && i + 1 < b.text.size()) {
+            const char mark = b.text[++i];
+            if (mark == 'F') {
+                b.appearance.face = 1;
+            } else if (mark == 'K' && face < 0) {
+                face = 4;
+                begin = int(clean.size());
+            } else if (mark == 'E' && face < 0) {
+                face = 2;
+                begin = int(clean.size());
+            } else if (mark == 'C' && face < 0) {
+                face = 3;
+                begin = int(clean.size());
+            } else if ((mark == 'k' || mark == 'e' || mark == 'c') && face >= 0) {
+                if (int(clean.size()) > begin) {
+                    b.appearance.spans.push_back({begin, int(clean.size()), face});
+                }
+                face = -1;
+            } else {
+                throw std::runtime_error("invalid listing highlight marker");
+            }
         } else if (c == 4 || c == 7) {
             // Target/key markers are independent of inline face changes.
             const auto end = b.text.find(char(c + 1), i + 1);
@@ -248,7 +271,8 @@ Document compile(std::string markdown,
                  const FontPaths& bold_fonts,
                  const FontPaths& italic_fonts,
                  const FontPaths& bold_italic_fonts) {
-    return lower_ir(compile_ir(std::move(markdown), script, sheet, packages),
+    typiset::set_manuscript_root(root);
+    return lower_ir(compile_ir(std::move(markdown), script, sheet, packages, root),
                     root,
                     fonts,
                     bold_fonts,
@@ -259,7 +283,8 @@ Document compile(std::string markdown,
 DocumentIR compile_ir(std::string markdown,
                       const std::string& script,
                       const Stylesheet& sheet,
-                      const std::vector<PackageSource>& packages) {
+                      const std::vector<PackageSource>& packages,
+                      const std::filesystem::path& root) {
     if (markdown.starts_with("\xef\xbb\xbf")) {
         markdown.erase(0, 3);
     }
@@ -290,7 +315,7 @@ DocumentIR compile_ir(std::string markdown,
         markdown[written++] = c;
     }
     markdown.resize(written);
-    auto ir = transform(markdown, sheet.css, script, packages);
+    auto ir = transform(markdown, sheet.css, script, packages, root);
     ir.profiles = sheet.pages;
     validate_ir(ir);
     return ir;

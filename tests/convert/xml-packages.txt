@@ -13,13 +13,13 @@ See [#limit].
   </theorem>
   <p>
     See [#limit].
-    <ref target="limit" ref="limit">Theorem 1</ref>
+    <ref target="limit" ref="limit">theorem 1</ref>
   </p>
 </document>
 ---
 heading [\x1eheading	academic.theorem	limit	0	] Theorem 1 (Mean bound).
 p [\x1eemphasis	academic.theorem		0	] The mean is at most $M$.
-p See \x04limit\x05Theorem 1\x06.
+p See \x04limit\x05theorem 1\x06.
 document
 
 <<<

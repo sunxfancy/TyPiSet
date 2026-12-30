@@ -1,0 +1,49 @@
+@page {
+  size: a4;
+  scale: 0.85;
+  textwidth: 420pt;
+  centering: true;
+  includemp: true;
+  marginparwidth: 48pt;
+  includehead: true;
+  twoside: true;
+  gutter: 12pt;
+  showframe: true;
+  pagecolor: #f7f1e3;
+  column-count: 1;
+  font-size: 12pt;
+  lang: de;
+}
+@color brand #1a5276;
+@colorseries ink red;
+document {
+  color: brand;
+  letter-spacing: 0.02em;
+  typiset-protrusion: auto;
+  typiset-expansion: auto;
+  typiset-kerning: extra;
+  typiset-ligatures: none;
+  typiset-fontset: roman;
+  hyphens: auto;
+}
+p { color: ink-5; background-color: red!20; }
+h1 { color: -navyblue; }
+tr { typiset-row-color: #3366cc; }
+drawing { color: #cc0000; }
+p.rgb { color: rgb(0, 128, 0); background-color: rgb(220, 255, 220); }
+p.cmyk { color: cmyk(1, 0, 0, 0); background-color: cmyk(0, 0, 0, 0.08); }
+p.gray { color: gray(0.25); background-color: gray(0.9); }
+p.hsb { color: hsb(0.66, 0.8, 0.7); background-color: hsb(0.66, 0.15, 1); }
+p.html { color: HTML(1A5276); background-color: HTML(D6E8FF); }
+p.mask { color: #1a5276; background-color: #3366cc; typiset-mask: #3366cc; }
+p.mix { color: red!40!blue; background-color: mix(yellow, white, 40); }
+p.shade { color: green!60; background-color: blue!25; }
+p.ink3 { color: ink-3; background-color: ink-1; }
+p.ink7 { color: ink-7; background-color: ink-2; }
+p.forest { color: forestgreen; background-color: forestgreen!20; }
+p.orange { color: orange; background-color: orange!20; }
+p.brand { color: brand; background-color: brand!15; }
+p.teal { color: teal; background-color: teal!20; }
+p.sans { typiset-fontset: sans; }
+p.cmy { color: cmy(1, 0, 0); background-color: cmy(0.08, 0, 0); }
+p.wave { color: wave(450); background-color: #d6f3ff; }

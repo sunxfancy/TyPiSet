@@ -50,4 +50,4 @@ page 595x842 margin=42 columns=2 size=10
   column-count: 1;
 }
 >>>
-! expected size, all page margins, column-count, font-size and optional gutter or column-gap
+page 595x842 margin=42 columns=1 size=11

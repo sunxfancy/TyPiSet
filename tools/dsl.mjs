@@ -3,8 +3,9 @@ import {grammar} from './syntax-api.mjs';
 // A registry belongs to one build and never survives into the reader.
 import {loadPackage} from 'typiset:native';
 import {builtins, preloaded} from '../packages/index.mjs';
-import {formatBib, readBib, readRef} from '../packages/bibliography.mjs';
-import {readCiteStyle} from '../packages/citations.mjs';
+import {bibStyles, formatBib, readBib, readRef, sortBibKeys} from '../packages/bibliography.mjs';
+import {readCiteOptions, readCiteStyle} from '../packages/citations.mjs';
+import {resolveLocale} from '../packages/i18n.mjs';
 import {label} from '../packages/i18n.mjs';
 import {expandSpans} from '../packages/tables.mjs';
 import {math} from './math-api.mjs';
@@ -15,6 +16,8 @@ const reserved = new Set(['article','page','ref','author','affiliation','abstrac
 const namePattern = /^[a-z][a-z0-9-]{0,47}$/;
 const check = (test, message) => { if (!test) throw new Error(message); };
 const plain = v => typeof v === 'string' && v.trim() && !/[\x00-\x1f]/.test(v);
+const plainCode = v => typeof v === 'string' && v.trim() && !/[\x00-\x1e]/.test(v);
+const bibPlain = v => typeof v === 'string' && v.trim() && !/[\x00-\x08\x0b-\x1c]/.test(v);
 const node = (type,text,indent=0) => ({type,text,indent});
 const emit = Object.freeze({
   text: (text,indent) => node('text',text,indent),
@@ -26,11 +29,21 @@ const emit = Object.freeze({
       cells.every(c=>typeof c==='string'&&!c.includes('|')),'Invalid cells');
     return {...node(header?'thead':'tr','|'+cells.join('|')+'|'),grid};
   },
-  drawing(width,height,items) {
+  drawing(width,height,items,{graphic=null,crop=null,plotInset=null}={}) {
     check(Array.isArray(items)&&items.every(op=>Array.isArray(op)&&
       op.every(v=>Number.isInteger(v)||typeof v==='string'&&!/[|$\x00-\x1f]|\[@/.test(v))),
       'Invalid drawing argument');
-    return node('drawing',[width+' '+height,...items.map(op=>op.join(' '))].join('|'));
+    const header=graphic?[width,height,...plotInset].join(' '):width+' '+height;
+    const base=node('drawing',[header,...items.map(op=>op.join(' '))].join('|'));
+    if(graphic){
+      check(plain(graphic)&&!graphic.includes('|'),'Expected graphic path');
+      check(Array.isArray(crop)&&crop.length===4&&crop.every(n=>Number.isInteger(n)&&n>=0&&n<=8192),'Invalid graphic crop');
+      check(Array.isArray(plotInset)&&plotInset.length===4&&plotInset.every(Number.isInteger)&&
+        plotInset[0]>=0&&plotInset[1]>=0&&plotInset[2]>plotInset[0]&&plotInset[3]>plotInset[1]&&
+        plotInset[2]<=width&&plotInset[3]<=height,'Invalid plot inset');
+      base.graphic=graphic;base.crop=crop;base.plotInset=plotInset;
+    }
+    return base;
   },
   image:(path,text,{width=100,crop=null,top=false,rotate=0}={})=>
     ({...node('image',text),path,width,crop,top,rotate}),
@@ -46,7 +59,8 @@ function options(spec) {
     const ok = key==='label' ? plain(value) :
       key==='counter' ? value===false || (typeof value==='string' && namePattern.test(value)) :
       key==='scope' ? ['section','document'].includes(value) :
-      key==='style' ? ['text','emphasis'].includes(value) : false;
+      key==='style' ? ['text','emphasis'].includes(value) :
+      key==='silent' ? value === true : false;
     check(ok,'Invalid environment option '+key+'='+String(value));
   }
   return spec;
@@ -123,7 +137,7 @@ export function expandDocument(markdown,css) {
   check(typeof markdown==='string','Build script must yield a Markdown string');
   check(markdown.length <= 16 * 1024 * 1024, 'source exceeds size limit');
   check(!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(markdown),'Reserved input character');
-  const lines=markdown.split(/\r\n?|\n/, 200001), parts=[], labels=new Map(), counts=new Map();
+  const lines=markdown.split(/\r\n?|\n/, 200001), parts=[], labels=new Map(), titles=new Map(), counts=new Map();
   check(lines.length <= 200000, "too many input lines");
   let figureNumber=0, equationNumber=0, section=0, started=false, display='', openedAt=0;
   const settings = new Set(), tables = new Map();
@@ -133,6 +147,9 @@ export function expandDocument(markdown,css) {
     return tables.get(id);
   }
   let first=0, citationStyle='numeric';
+  const citeOptions=readCiteOptions('');
+  const names=new Map(), aliases=new Map(), bibSets=new Map();
+  let localeOverride='', bibStyle;
   while(first<lines.length){
     const {text:line}=readHeader(lines[first],first+1);
     if(!line.trim()){first++;continue;}
@@ -143,9 +160,11 @@ export function expandDocument(markdown,css) {
     first++;
   }
   const initial=readHeader(lines[first] || '',first+1).text;
-  const chinese=initial==='@article zh-CN';
-  const locale=chinese?'zh-CN':'en';
-  const article=chinese||initial==='@article';
+  const articleMatch=/^@article(?:\s+(\S+))?$/.exec(initial);
+  const articleTag=articleMatch?.[1]||'';
+  const chinese=articleTag==='zh-CN' || resolveLocale(articleTag)==='zh-CN';
+  let locale=chinese?'zh-CN':(articleTag?resolveLocale(articleTag):'en');
+  const article=!!articleMatch;
   let displayStart=0;
   function finishDisplay(){
     const firstLine=parts[displayStart];
@@ -170,6 +189,7 @@ export function expandDocument(markdown,css) {
     }
     const header=readHeader(line,at);
     line=header.text;
+    line=line.replaceAll('<<','«').replaceAll('>>','»');
     if(header.name==='article'){
       if(i!==first) throw Error('line '+at+': misplaced @article');
     }
@@ -190,7 +210,92 @@ export function expandDocument(markdown,css) {
       check(i===styleLine&&article,'line '+at+': place @cite-style immediately after @article');
       try{citationStyle=readCiteStyle(header.args);}
       catch(e){throw Error('line '+at+': '+e.message);}
+      if(/compact|compress/.test(header.args))citeOptions.compress=true;
       if(citationStyle==='author-year')parts.push({at,text:'@cite-style author-year'});
+      continue;
+    }
+    if(['locale','bibstyle','cite-options','crefname','crefabbr','cite-alias','bibset',
+        'printbibliography','bookmark','backref','textfield','checkbox','choice','button',
+        'pagenumbering','page-style','pagestyle'].includes(header.name)){
+      check(article || header.name==='locale','line '+at+': @'+header.name+' requires @article');
+      try{
+        if(header.name==='locale'){
+          localeOverride=resolveLocale(header.args.trim());
+          check(localeOverride!=='en' || /^(en|en-US|english|american)$/i.test(header.args.trim()),
+                'Unknown locale '+header.args.trim());
+          locale=localeOverride;
+          css += '\ndocument { typiset-locale: ' + locale + '; }\n';
+        }else if(header.name==='bibstyle'){
+          const style=bibStyles[header.args.trim()];
+          check(style!==undefined,'Unknown bibliography style '+header.args.trim());
+          bibStyle=style;
+        }else if(header.name==='cite-options'){
+          Object.assign(citeOptions,readCiteOptions(header.args));
+        }else if(header.name==='crefname'||header.name==='crefabbr'){
+          const m=/^(\S+)\s+(.+?)(?:\s+\/\s+(.+))?$/.exec(header.args.trim());
+          check(m,'Expected name singular [ / plural]');
+          const current=names.get(m[1])||{};
+          if(header.name==='crefname')current.name=m[2];
+          else current.abbr=m[2];
+          names.set(m[1],current);
+          names.set(m[1].toLowerCase(),current);
+        }else if(header.name==='cite-alias'){
+          const m=/^([\w:.-]+)\s+(.+)$/.exec(header.args.trim());
+          check(m,'Expected citation key and alias');
+          aliases.set(m[1],m[2].trim());
+        }else if(header.name==='bibset'){
+          const m=/^([A-Za-z][\w-]{0,31})\s+(.+)$/.exec(header.args.trim());
+          check(m,'Expected bibliography set name and keys');
+          bibSets.set(m[1],m[2].trim().split(/[\s,]+/).filter(Boolean));
+        }else if(header.name==='bookmark'){
+          const m=/^([1-6])\s+(.+?)(?:\s+\{#([\w:.-]{1,80})\})?$/.exec(header.args.trim());
+          check(m,'Expected bookmark level and title');
+          const id=m[3]||('bm'+m[1]+'-'+m[2].toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''));
+          check(id,'Invalid bookmark id');
+          parts.push({at,text:m[2],bookmark:'bm'+m[1]+':'+id,bookmarkPublicId:m[3]||''});
+        }else if(header.name==='printbibliography'){
+          const args=header.args.trim().split(/\s+/);
+          const set=args[0] || '';
+          const sortMode=args[1] === 'author' || set === 'authororder' ? 'author' : '';
+          let keys=set ? bibSets.get(set) : [...bibliography.keys()];
+          check(keys,'Unknown bibliography set '+set);
+          if (sortMode) keys = sortBibKeys(keys, bibliography, 'author');
+          const title=set ? set[0].toUpperCase()+set.slice(1) : (chinese?'参考文献':'References');
+          parts.push({at,text:'## '+title+' {#bib-'+ (set||'main') +'}'});
+          for(const key of keys){
+            const record=bibliography.get(key);
+            check(record,'missing BibTeX record '+key);
+            const entry=formatBib(record,chinese,0,bibStyle||0,locale);
+            check(bibPlain(entry),'Invalid bibliography text for '+record.key);
+            parts.push({at,text:entry,bibPrint:key,bibPrintSet:set||'main'});
+          }
+        }else if(header.name==='backref'){
+          citeOptions.backref=header.args.trim()!=='false';
+        }else if(header.name==='textfield'){
+          const m=/^([A-Za-z][\w-]{0,31})(?:\s+(.+))?$/.exec(header.args.trim());
+          check(m,'Expected text field name');
+          parts.push({at,text:(m[2]||m[1]),bookmark:'tf:'+m[1]});
+        }else if(header.name==='checkbox'){
+          const m=/^([A-Za-z][\w-]{0,31})(?:\s+(.+))?$/.exec(header.args.trim());
+          check(m,'Expected checkbox name');
+          parts.push({at,text:(m[2]||m[1]),bookmark:'cb:'+m[1]});
+        }else if(header.name==='choice'){
+          const m=/^([A-Za-z][\w-]{0,31})\s+(.+)$/.exec(header.args.trim());
+          check(m,'Expected choice name and options');
+          const options=m[2].split(/\s*\/\s*/).map(item=>item.trim()).filter(Boolean);
+          check(options.length>=2&&options.length<=8,'Expected two to eight choice options');
+          parts.push({at,text:options.join(' / '),bookmark:'ch:'+m[1]});
+        }else if(header.name==='button'){
+          const m=/^([A-Za-z][\w-]{0,31})(?:\s+(.+))?$/.exec(header.args.trim());
+          check(m,'Expected button name');
+          parts.push({at,text:(m[2]||m[1]),bookmark:'bt:'+m[1]});
+        }else if(header.name==='pagenumbering'||header.name==='page-style'||header.name==='pagestyle'){
+          const style=header.args.trim().toLowerCase();
+          check(['roman','decimal','arabic','alpha'].includes(style),'Expected decimal, roman or alpha page labels');
+          const stored=style==='arabic'?'decimal':style;
+          parts.push({at,text:stored,bookmark:'pl:'+stored});
+        }
+      }catch(e){throw Error('line '+at+': '+e.message);}
       continue;
     }
     if(line.startsWith('![')){
@@ -266,10 +371,19 @@ export function expandDocument(markdown,css) {
         if(config.counter==='figure'&&config.scope==='document')number=String(++figureNumber);
       }
       const reference=[config.label,number].filter(Boolean).join(' ')||title;
-      if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
+      if(anchor){
+        check(reference,'Anchor requires a label or title');
+        labels.set(anchor,reference);
+        if(title?.trim())titles.set(anchor,title.trim());
+      }
       const input={equationStart:equationNumber+1,locale,readTable,readTableGroups:id=>tableGroups.get(id),form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
       let nodes=cmd.parse(Object.freeze(input),emit);
-      check(Array.isArray(nodes)&&nodes.length>0&&nodes.length<=100000,'Parser must return a non-empty node array');
+      check(Array.isArray(nodes)&&nodes.length<=100000,'Parser must return a node array');
+      if(cmd.config.silent){
+        check(!nodes.length,'Silent command must not emit nodes');
+        continue;
+      }
+      check(nodes.length>0,'Parser must return a non-empty node array');
       if(anchor&&nodes.some(item=>item?.type==='thead')){
         const rows=nodes.filter(item=>['thead','tr'].includes(item?.type))
           .map(item=>item.text.slice(1,-1).split('|').map(v=>v.trim()));
@@ -283,7 +397,8 @@ export function expandDocument(markdown,css) {
       }
       let firstAligned=true;
       for(const [index,item] of nodes.entries()){
-        check(item && plain(item.text) && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image','aligned'].includes(item.type) &&
+        const textOk=item.type==='code'?plainCode(item.text):plain(item.text);
+        check(item && textOk && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image','aligned'].includes(item.type) &&
           Number.isInteger(item.indent) && item.indent>=0 && item.indent<=8,'Invalid node '+index);
         if(item.type==='equation'&&hasEquationLabel(item.text))equationNumber++;
         let text=item.type==='equation'?'$$'+item.text+'$$':item.text;
@@ -314,6 +429,9 @@ export function expandDocument(markdown,css) {
           }
           fields.push(grid);
         }
+        if(item.type==='drawing'&&item.graphic){
+          fields.push(item.graphic,item.crop.join(','),item.plotInset.join(','));
+        }
         if(item.type==='image'){
           check(plain(item.path),'Expected image path');
           const p=item.panel;
@@ -335,12 +453,15 @@ export function expandDocument(markdown,css) {
   if(bibliography.size){
     check(article,'--bib requires @article');
     for(const record of bibliography.values()) {
-      const entry=formatBib(record,chinese);
-      check(plain(entry),'Invalid bibliography text for '+record.key);
+      const entry=formatBib(record,chinese,0,bibStyle||0,locale);
+      check(bibPlain(entry),'Invalid bibliography text for '+record.key);
       parts.push({text:'@ref '+record.key+' '+entry,at:lines.length+1});
     }
   }
-  return tree(parts,labels,css,citationStyle,bibliography,chinese);
+  if(citeOptions.compress)css += '\np, li, td, th { typiset-citation-ranges: compact; }\n';
+  if(locale && locale!=='en') css += '\ndocument { typiset-locale: ' + locale + '; }\n';
+  return tree(parts,labels,css,citationStyle,bibliography,chinese,
+              {locale, names, titles, aliases, citeOptions, bibStyle});
 }
 export function registerStyles(styles) {
   if (styles === undefined) return;

@@ -13,7 +13,7 @@ Use milliseconds throughout. Record one value per frame.
 The procedure follows Method. See also [1].
 Algorithm 1. Collect frame times
 Input: A list of frames
-1.  For each frame
+1.  \mathbf{For} each frame
 2.  Record the elapsed time
 3.  Report the arithmetic mean
 Sample 1. Frame time (ms)

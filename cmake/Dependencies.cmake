@@ -23,6 +23,15 @@ add_library(typiset_bidi STATIC "${sheenbidi_SOURCE_DIR}/Source/SheenBidi.c")
 target_include_directories(typiset_bidi PUBLIC "${sheenbidi_SOURCE_DIR}/Headers")
 target_compile_definitions(typiset_bidi PRIVATE SB_CONFIG_UNITY)
 
+# Multline reflow calls the math renderer from the shared layout engine.
+FetchContent_Declare(stb SOURCE_SUBDIR no-subproject
+  URL https://codeload.github.com/nothings/stb/zip/21866938dc8288aec83f31bb02e655a0d3847cd7
+  URL_HASH SHA256=29989d2654989c2212bbecfe689c36f54a77b383d02fdf647c90ea6c1ebca396)
+FetchContent_Declare(xml SOURCE_SUBDIR no-subproject
+  URL https://codeload.github.com/leethomason/tinyxml2/zip/refs/tags/11.0.0
+  URL_HASH SHA256=1c35b8d8a586125d5e43380fd2137abbfde645183ed1641f86c815359320412f)
+FetchContent_MakeAvailable(stb xml)
+
 if(TYPISET_READER_ONLY)
   return()
 endif()
@@ -38,16 +47,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
   target_compile_options(qjs PRIVATE -Wno-error=discarded-qualifiers)
 endif()
 
-FetchContent_Declare(stb SOURCE_SUBDIR no-subproject
-  URL https://codeload.github.com/nothings/stb/zip/21866938dc8288aec83f31bb02e655a0d3847cd7
-  URL_HASH SHA256=29989d2654989c2212bbecfe689c36f54a77b383d02fdf647c90ea6c1ebca396)
-FetchContent_Declare(xml SOURCE_SUBDIR no-subproject
-  URL https://codeload.github.com/leethomason/tinyxml2/zip/refs/tags/11.0.0
-  URL_HASH SHA256=1c35b8d8a586125d5e43380fd2137abbfde645183ed1641f86c815359320412f)
 FetchContent_Declare(libsass SOURCE_SUBDIR no-subproject
   URL https://codeload.github.com/sass/libsass/zip/9bb4ebcc1484dd2f3a94a0e735464993ecbae986
   URL_HASH SHA256=c1dfc63bbff07c8e4040f4edcdb438b09ab5aaac032497387e939187ee5d0a80)
-FetchContent_MakeAvailable(stb xml libsass)
+FetchContent_MakeAvailable(libsass)
 
 # ZeroErr is only used by the test executable.
 if(BUILD_TESTING)
