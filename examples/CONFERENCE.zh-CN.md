@@ -158,6 +158,8 @@ section > p { line-height: 12pt; margin-bottom: 2pt; }
 
 两个模板均用 `footnote { text-indent: 12pt hanging; }` 让脚注续行缩进。脚注继承正文的比例行距，不继承固定行距和段落缩进。可用 `footnote { line-height: 14pt; text-indent: 0; }` 设置固定行距并让各行左侧对齐。
 
+分栏与跨栏内容切换时，后续内容可利用已有脚注上方的空白。各栏脚注区中最高的上边界限定可用空间。新栏组如果也含脚注，会另起一页，保持脚注顺序。
+
 ## 图表浮动
 
 图注内可写交叉引用、文献引用和 Markdown 链接，例如 `![相关方法见 [@knuth1984]。](profile.png) {#trace}`。图片路径按原文读取。编译[图注示例](caption-links.md)时请指定会议样式表并加上 `--bib references.bib`。

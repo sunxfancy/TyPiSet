@@ -371,6 +371,11 @@ class VBox {
         return height;
     }
 
+    bool has_notes() const {
+        return std::any_of(
+            rows.begin(), rows.end(), [](const Box& row) { return row.noteHeight != 0; });
+    }
+
     bool page_start(size_t index) const {
         inspected = std::max(inspected, std::min(rows.size(), index + 1));
         return index < rows.size() && rows[index].breakBefore == 2;
@@ -415,7 +420,8 @@ class VBox {
               int x,
               int y,
               int bottom,
-              int columnWidth) const {
+              int columnWidth,
+              int* footerTop = nullptr) const {
         const int leading = first < end ? rows[first].continuationGap : 0;
         int height = leading;
         for (auto i = first; i < end; ++i) {
@@ -466,6 +472,9 @@ class VBox {
         if (top < y) {
             throw std::runtime_error("footnotes overlap column body");
         }
+        if (footerTop) {
+            *footerTop = std::min(*footerTop, top);
+        }
         // One hairline per column, inside the reserved leading of its first note.
         const auto extent = std::to_string(std::min(64, columnWidth / 3) * 100);
         Line divider{x, top + 3, 1, "", Face::roman};
@@ -480,7 +489,7 @@ class VBox {
             }
             top += rows[i].noteHeight;
         }
-        return bottom;
+        return footerTop ? y : bottom;
     }
 };
 

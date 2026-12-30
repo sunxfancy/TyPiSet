@@ -188,3 +188,30 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert len(doc) == 1
                     assert doc[0].search_for("Omega")[0].x0 > 300
                     assert (doc[0].search_for("Following")[0].x0 > 300) == (policy == "avoid")
+
+    # A footer under the first columns must not consume the empty space
+    # between the body and the note when a spanning block follows.
+    md.write_text("@article\n# Study\nOpening[^n].\n\nWide material.\n\nClosing.\n\n"
+                  "[^n]: Footer detail.", encoding="utf8")
+    scss.write_text("@page paper {size:420pt 360pt; margin:24pt; column-count:2; font-size:10pt;}"
+                    "p:nth-of-type(2){column-span:all;}", encoding="utf8")
+    subprocess.run([cli, "build", md, book, "--style", scss], check=True)
+    with export("span-note.pdf") as doc:
+        assert len(doc) == 1, len(doc)
+        page = doc[0]
+        boxes = [page.search_for(word)[0] for word in ("Opening", "Wide", "Closing", "Footer")]
+        assert all(a.y1 < b.y0 for a, b in zip(boxes, boxes[1:])), boxes
+        assert boxes[-1].y0 > 300
+        with export("indexed.pdf", "--page", "1") as single:
+            assert single[0].get_pixmap().digest == page.get_pixmap().digest
+
+    # A later note group keeps its own footer. The first footer must not
+    # reduce usable space on subsequent physical pages.
+    md.write_text("@article\n# Study\nOpening[^n].\n\nWide material.\n\nClosing[^m].\n\n"
+                  "[^n]: First footer.\n[^m]: Second footer.", encoding="utf8")
+    subprocess.run([cli, "build", md, book, "--style", scss], check=True)
+    with export("two-footers.pdf") as doc:
+        assert len(doc) == 2
+        assert doc[0].search_for("Wide material") and doc[0].search_for("First footer")
+        assert doc[1].search_for("Closing") and doc[1].search_for("Second footer")
+        assert doc[0].search_for("First footer")[0].y0 == doc[1].search_for("Second footer")[0].y0
