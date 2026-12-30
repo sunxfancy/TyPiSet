@@ -16,6 +16,7 @@ const reserved = new Set(['article','page','ref','author','affiliation','abstrac
 const namePattern = /^[a-z][a-z0-9-]{0,47}$/;
 const check = (test, message) => { if (!test) throw new Error(message); };
 const plain = v => typeof v === 'string' && v.trim() && !/[\x00-\x1f]/.test(v);
+const bibPlain = v => typeof v === 'string' && v.trim() && !/[\x00-\x08\x0b-\x1c]/.test(v);
 const node = (type,text,indent=0) => ({type,text,indent});
 const emit = Object.freeze({
   text: (text,indent) => node('text',text,indent),
@@ -246,7 +247,8 @@ export function expandDocument(markdown,css) {
             const record=bibliography.get(key);
             check(record,'missing BibTeX record '+key);
             const entry=formatBib(record,chinese,0,bibStyle||0,locale);
-            parts.push({at,text:entry,bibPrint:key});
+            check(bibPlain(entry),'Invalid bibliography text for '+record.key);
+            parts.push({at,text:entry,bibPrint:key,bibPrintSet:set||'main'});
           }
         }else if(header.name==='backref'){
           citeOptions.backref=header.args.trim()!=='false';
@@ -420,7 +422,7 @@ export function expandDocument(markdown,css) {
     check(article,'--bib requires @article');
     for(const record of bibliography.values()) {
       const entry=formatBib(record,chinese,0,bibStyle||0,locale);
-      check(plain(entry),'Invalid bibliography text for '+record.key);
+      check(bibPlain(entry),'Invalid bibliography text for '+record.key);
       parts.push({text:'@ref '+record.key+' '+entry,at:lines.length+1});
     }
   }

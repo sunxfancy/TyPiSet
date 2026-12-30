@@ -2,7 +2,7 @@
 // No expansion of TeX commands or external files.
 import {formatDate} from './i18n.mjs';
 export function readRef(args) {
-  const match = /^(\S+)(?:[ \t]+(.+))?$/.exec(String(args).trim());
+  const match = /^(\S+)(?:[ \t]+([\s\S]+))?$/.exec(String(args).trim());
   if (!match || !match[2]) throw Error('expected @ref key text');
   const key = match[1], entry = match[2].trimEnd();
   return {key, entry, text: '@ref ' + key + ' ' + entry};
@@ -357,7 +357,16 @@ function authorText(r, chinese, mode) {
 
 // Conference presets compose only fields supplied by the author. Keep the
 // common tail (notes, DOI, repository and access date) outside these patterns.
-function thesisLabel(r, chinese, style) {
+function thesisLabel(r, chinese, style, locale = 'en') {
+  if (r.degree) return r.degree;
+  if (locale === 'fr') {
+    const fr = {phdthesis: 'Thèse de doctorat', mastersthesis: 'Mémoire de master', thesis: 'Thèse'};
+    if (fr[r.type]) return fr[r.type];
+  }
+  if (locale === 'de') {
+    const de = {phdthesis: 'Dissertation', mastersthesis: 'Masterarbeit', thesis: 'Abschlussarbeit'};
+    if (de[r.type]) return de[r.type];
+  }
   const labels = {
     phdthesis: ['Ph.D. thesis', 'Ph.D. dissertation', 'Ph.D. Dissertation', '博士学位论文'],
     mastersthesis: ["Master's thesis", "Master's thesis", "Master's Thesis", '硕士学位论文'],
@@ -365,7 +374,7 @@ function thesisLabel(r, chinese, style) {
   };
   const row = labels[r.type];
   if (!Array.isArray(row)) return '';
-  return r.degree || row[chinese ? 3 : style];
+  return row[chinese ? 3 : style];
 }
 
 function publication(r, author, style, sentence, degree, editor) {
@@ -428,16 +437,19 @@ function bibWords(locale, chinese) {
     by:'由', pages:'页', chapter:'第', vols:'卷'};
   if (locale === 'fr') return {software:'Logiciel', dataset:'Jeu de données', version:'version ',
     accessed:'consulté le ', separator:', ', stop:'.', in:'Dans', editor:'éd.', patent:'Brevet',
-    report:'Rapport', related:'Lié : ', annotation:'Annotation : ', reprintof:'Réimpression de ',
-    update:'Mise à jour de ', by:'par', pages:'p.', chapter:'chapitre', vols:'vol.'};
+    report:'Rapport technique', related:'Lié : ', annotation:'Annotation : ', reprintof:'Réimpression de ',
+    update:'Mise à jour de ', by:'par', pages:'p.', chapter:'chapitre', vols:'vol.', organization:'Organisation',
+    holder:'Titulaire', patentNo:'nᵒ', reportNo:'nᵒ', issn:'ISSN'};
   if (locale === 'de') return {software:'Software', dataset:'Datensatz', version:'Version ',
     accessed:'abgerufen ', separator:', ', stop:'.', in:'In', editor:'Hrsg.', patent:'Patent',
     report:'Bericht', related:'Verwandt: ', annotation:'Annotation: ', reprintof:'Nachdruck von ',
-    update:'Aktualisierung von ', by:'von', pages:'S.', chapter:'Kapitel', vols:'Bde.'};
+    update:'Aktualisierung von ', by:'von', pages:'S.', chapter:'Kapitel', vols:'Bde.',
+    organization:'Organisation', holder:'Inhaber', patentNo:'Nr.', reportNo:'Nr.', issn:'ISSN'};
   return {software:'Software', dataset:'Data set', version:'version ', accessed:'accessed ',
-    separator:', ', stop:'.', in:'In', editor:'Ed.', patent:'Patent', report:'Report',
+    separator:', ', stop:'.', in:'In', editor:'Ed.', patent:'Patent', report:'Technical report',
     related:'Related ', annotation:'Annotation: ', reprintof:'Reprint of ',
-    update:'Update of ', by:'by', pages:'pp.', chapter:'Chapter', vols:'vols.'};
+    update:'Update of ', by:'by', pages:'pp.', chapter:'Chapter', vols:'vols.',
+    organization:'Organization', holder:'Holder', patentNo:'no.', reportNo:'no.', issn:'ISSN'};
 }
 
 function dateText(r, locale = 'en') {
@@ -493,6 +505,7 @@ function identifying(r, chinese, editor, degree, words) {
   const edition = r.edition && (/\bed\.?$/i.test(r.edition) ? r.edition : r.edition + (chinese ? '' : ' ed.'));
   if (degree) return [degree, r.school || r.institution, loc]
     .filter(Boolean).join(words.separator);
+  const issn = r.issn && ((words.issn || 'ISSN') + ' ' + r.issn);
   switch (r.type) {
     case 'article':
     case 'suppperiodical':
@@ -510,7 +523,7 @@ function identifying(r, chinese, editor, degree, words) {
     case 'reference':
     case 'proceedings':
     case 'periodical':
-      return [r.issuetitle, edition, r.venue || r.eventtitle, imprint || r.publisher, series, vols]
+      return [issn, r.issuetitle, edition, r.venue || r.eventtitle, imprint || r.publisher, series, vols]
         .filter(Boolean).join(words.separator);
     case 'inbook':
     case 'bookinbook':
@@ -526,7 +539,7 @@ function identifying(r, chinese, editor, degree, words) {
     case 'booklet':
       return [r.howpublished, loc, r.publisher].filter(Boolean).join(words.separator);
     case 'manual':
-      return [r.organization && r.organization !== r.author ? r.organization : '',
+      return [r.organization && (words.organization + ': ' + r.organization),
               r.version && words.version + r.version, loc, r.publisher, r.howpublished]
         .filter(Boolean).join(words.separator);
     case 'misc':
@@ -535,11 +548,13 @@ function identifying(r, chinese, editor, degree, words) {
       return [r.organization, r.url, r.urldate && words.accessed + r.urldate]
         .filter(Boolean).join(words.separator);
     case 'patent':
-      return [r.entryType || words.patent, r.number, r.holder, loc || r.address]
+      return [words.patent, r.number && (words.patentNo + ' ' + r.number),
+              r.holder && (words.holder + ': ' + r.holder), loc || r.address]
         .filter(Boolean).join(words.separator);
     case 'report':
     case 'techreport':
-      return [r.entryType || r.degree || words.report, r.number, r.institution || r.school, loc]
+      return [r.entryType || words.report, r.number && (words.reportNo + ' ' + r.number),
+              r.institution || r.school, loc]
         .filter(Boolean).join(words.separator);
     case 'software':
       return [words.software, r.version && words.version + r.version,
@@ -590,7 +605,7 @@ export function formatBib(r, chinese = false, mode = 0, style = 0, locale) {
   const editor = r.editorNames?.length && !r.editedBook
     ? authorText({author:r.editor, people:r.editorNames}, chinese, mode) +
       (chinese ? '' : ', ') + role(r.editorNames.length) : '';
-  const degree = thesisLabel(r, chinese, style > 2 ? 0 : style);
+  const degree = thesisLabel(r, chinese, style > 2 ? 0 : style, locale);
   const details = identifying(r, chinese, editor, degree, words);
   const sentence = text => text && (/[.!?。！？]$/.test(text) ? text : text + words.stop);
   const doi = (r.doi || '').replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, '');
@@ -622,21 +637,24 @@ export function formatBib(r, chinese = false, mode = 0, style = 0, locale) {
     head = style === 1
       ? [author + ',', '"' + String(r.title || '').replace(/\.$/, '') + ',"', sentence([details, stamped].filter(Boolean).join(', '))]
       : [sentence(author), sentence(r.title), sentence([details, stamped].filter(Boolean).join(', '))];
+  } else if (r.type === 'set') {
+    head = [sentence(author + ' (' + stamped + ')' + words.stop), sentence(r.title)];
   } else {
     head = [author + ' (' + stamped + ')' + words.stop, sentence(r.title), sentence(details)];
   }
   const extras = extraFields(r, chinese);
   const related = relatedText(r, chinese, locale, words);
+  const memberSep = '\u2029';
   const members = r.type === 'set' && r.members?.length
-    ? r.members.map(member => formatBib(member, chinese, mode, style, locale)).join(' ')
+    ? r.members.map(member => formatBib(member, chinese, mode, style, locale)).join(memberSep)
     : '';
   const set = r.entryset && r.type !== 'set' ? (chinese ? '属于 ' : 'In set ') + r.entryset : '';
   const unpublishedNote = r.type === 'unpublished' ? '' : r.note;
-  return [...head, sentence(unpublishedNote), sentence(r.addendum), sentence(annotationText(r, words)),
-          extras.length ? sentence(extras.join(words.separator)) : '', sentence(related), sentence(set),
-          members,
-          ...links, r.urldate && r.type !== 'online' && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
+  const body = [...head, sentence(unpublishedNote), sentence(r.addendum), sentence(annotationText(r, words)),
+                extras.length ? sentence(extras.join(words.separator)) : '', sentence(related), sentence(set),
+                ...links, r.urldate && r.type !== 'online' && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
     .filter(Boolean).join(' ');
+  return members ? (body ? body + memberSep + members : members) : body;
 }
 
 export const bibStyles = {

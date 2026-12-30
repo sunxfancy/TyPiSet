@@ -14,7 +14,7 @@
 ## Links and names {#links}
 See the [project notes](https://example.org/notes), \url{https://example.org/guide}, and \href{https://example.org/manual}{manual page}.
 Jump to [the notes heading](#links) and return to [#links name] on [#links page].
-[+@pair1999] opened the discussion with the full author list. Later the same work is [@pair1999].
+[@pair1999] opens with the full author list on first use. Later the narrative cites [+@pair1999] in shortened form.
 A parenthetical alias follows [@knuth1984 alias]. Knuth (1984) is also available as [!@berg1999].
 See [cf. @knuth1984 | p. 12] and compare [@knuth1997*].
 The laboratory report is cited locally as [@^labreport].
@@ -47,6 +47,20 @@ Each catalogue type is cited so the bibliography prints identifying fields:
 
 @bibset notes labreport
 @printbibliography notes
+
+## Sorting and locale {#sorting}
+The main References section keeps citation order. The author-ordered list below repeats the same keys sorted by family name.
+
+@bibset authororder berg1999 clockpat clockthesis draftnote essaymv hopper1952 knuth1984 knuth1997 knuthmv knuthvol labreport pair1999 sampler signals texbookman
+@printbibliography authororder
+
+@locale fr
+Chaînes biblatex en français pour manuel, thèse et logiciel : [@texbookman; @clockthesis; @sampler].
+
+@bibset frbib texbookman clockthesis sampler
+@printbibliography frbib
+
+@locale en
 
 ## Later decimal page {#later}
 @pagenumbering decimal

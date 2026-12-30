@@ -130,10 +130,12 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     }
     if(part.bibPrint){
       const key=part.bibPrint;
-      const n=add(root,'p',{id:key,ref:key},text);
+      const set=part.bibPrintSet||'main';
+      const blockId=set==='main'?key:'bib-'+set+'-'+key;
+      const n=add(root,'p',{id:blockId,ref:key},text);
       n.target=destination(n);
       labels.set(key,text);
-      rows.push({n,at});para=null;continue;
+      rows.push({n,at},{raw:''});para=null;continue;
     }
     const note=article&&/^\[\^([\w.-]{1,90})\]:[ \t]+(\S.*)$/.exec(text);
     if(note){
