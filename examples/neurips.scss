@@ -9,7 +9,7 @@ affiliation { font-style: normal; line-height: 11pt; margin-bottom: 0; margin-to
 abstract { line-height: 11pt; font-size: 10pt; text-align: justify; margin-left: 36pt; margin-right: 36pt; }
 section > p, subsection > p { text-wrap: pretty; hyphens: auto; text-align: justify; line-height: 11pt; margin-top: 3pt; margin-bottom: 3pt; }
 figure > heading, panels > heading, table > heading { font-size: 9pt; }
-reference { margin-top: 7pt; line-height: 10pt; font-size: 9pt; text-indent: 14pt hanging; }
+reference { margin-top: 6pt; line-height: 11pt; font-size: 9pt; text-indent: 14pt hanging; }
 
 abstract { typiset-label-display: block; margin-top: 0; }
 abstract > field-label { font-size: 12pt; font-weight: bold; text-align: center; margin-top: 26pt; margin-bottom: 11pt; }
@@ -17,7 +17,8 @@ author { typiset-author-columns: 2; }
 @media (min-width: 540pt) {
   figure, panels, table { float: top; }
   figure[id^="here-"], panels[id^="here-"] { float: none; }
-  table { table-row-padding: 1pt; }
+  table { table-row-padding: 0; }
+  table > heading { margin-bottom: 16pt; }
   h1 { typiset-rule-above: 4pt; typiset-rule-above-gap: 13pt;
        typiset-rule-below: 1pt; typiset-rule-below-gap: 15pt; }
 }
@@ -28,7 +29,9 @@ section > p + p, subsection > p + p { margin-top: 5.5pt; }
 section#acknowledgments > h2 { typiset-numbering: none; }
 footnote { font-size: 8pt; line-height: 9pt; }
 
-figure[id^="wide-"] > image { margin-top: 20pt; font-size: 10pt; line-height: 11pt; }
+figure > image { margin-top: 20pt; }
+figure[id^="here-"] > image { margin-top: 0; }
+figure[id^="wide-"] > image { font-size: 10pt; line-height: 11pt; }
 
 ol > li, ul > li {
   line-height: 11pt; margin-bottom: 4pt; margin-top: 4pt;
@@ -48,6 +51,6 @@ algorithm > heading, algorithm > p, algorithm > step {
 algorithm > heading { font-size: 10pt; line-height: 11pt; }
 algorithm > p, algorithm > step { font-size: 8pt; line-height: 9pt; }
 
-h1 { typiset-appendix-position: after-references; }
+h1 { typiset-top-float-limit: 2; typiset-appendix-position: after-references; }
 section.appendix > h2 { typiset-numbering: appendix; }
 aligned { line-height: 15pt; }

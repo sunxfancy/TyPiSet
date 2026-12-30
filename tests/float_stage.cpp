@@ -160,3 +160,36 @@ TEST_CASE("top floats defer together without stranding an intervening heading") 
         }
     }
 }
+
+TEST_CASE("top float limit is local to each column and can be reset by a media query") {
+    using namespace typiset;
+    Stylesheet style;
+    style.css = R"(table {float:top;} h1 {typiset-top-float-limit:1;}
+        @media (min-width:400pt) {h1 {typiset-top-float-limit:auto;}})";
+    auto doc = decode(encode(compile(R"(@import tables
+@article
+# Example
+
+@table #first First
+  Name|Rank
+  A|1
+
+@table #second Second
+  Name|Rank
+  B|2
+
+Following paragraph.
+)", "", style)));
+    auto narrow = layout(doc, {320, 640});
+    auto wide = layout(doc, {480, 640});
+    CHECK(narrow.pages.size() == 2);
+    CHECK(wide.pages.size() == 1);
+    auto contains = [](const auto& page, const std::string& text) {
+        return std::any_of(page.begin(), page.end(), [&](const auto& line) {
+            return line.text.find(text) != std::string::npos;
+        });
+    };
+    CHECK(contains(narrow.pages.front(), "First"));
+    CHECK(contains(narrow.pages.front(), "Following"));
+    CHECK(contains(narrow.pages.back(), "Second"));
+}

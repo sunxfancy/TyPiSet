@@ -2651,6 +2651,7 @@ static Layout compose_article(const Document& doc,
             return;
         }
         const auto& geometry = spanning ? wide : page;
+        body.topFloatLimit = engine::extra(title, engine::topFloatLimit, 0);
         body.resolve_groups(geometry.available_height);
         if (body.page_start(0) && !result.pages.back().empty()) {
             footer = {page.bottom, {}};

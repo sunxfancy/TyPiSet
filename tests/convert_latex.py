@@ -134,7 +134,7 @@ with tempfile.TemporaryDirectory() as directory:
     Image.new("RGB", (90, 60), "blue").save(root / "figures" / "small.png")
     group = r"\begin{figure}" + "\n".join(
         r"\begin{subfigure}[t]{.32\textwidth}\includegraphics{small.png}\caption{" +
-        name + r"}\end{subfigure}" for name in ("One", "Two", "Three")
+        name + r"}\end{subfigure}" for name in ("One", "Two", "Three", "Four", "Five", "Six")
     ) + r"\caption{Group}\label{fig:row}\end{figure}"
     grid = convert_body(group, {}, Figures(root / "figures", root / "figures"))
     assert "@panels #fig-row [columns=3]" in grid, grid
@@ -143,7 +143,8 @@ with tempfile.TemporaryDirectory() as directory:
     subprocess.run([sys.argv[1], "export", book, pdf, "--target", "360x640", "--format", "pdf"], check=True)
     with pymupdf.open(pdf) as doc:
         images = doc[0].get_image_info()
-        assert len(images) == 3 and len({info["bbox"][1] for info in images}) == 1, images
+        assert len(images) == 6 and len({info["bbox"][1] for info in images}) == 2, images
+        assert "Six" in doc[0].get_text()
     algorithm = convert_body(r"""
 \begin{algorithm}[t]
 \renewcommand{\algorithmicrequire}{\textbf{Input:}}
@@ -240,3 +241,29 @@ assert "## Proof {.appendix} {#proof}" in appendices
 assert "## Details {.appendix}" in appendices and "### Setup\n" in appendices
 assert "@align" in appendices and appendices.count(r"\nonumber") == 2
 assert r"\appendix" not in appendices and r"\begin{aligned}" not in appendices
+
+from papers.tools.convert_latex import raster_width, resolve_wide_refs
+
+with tempfile.TemporaryDirectory() as temp:
+    raster = Path(temp) / "chart.png"
+    transparent = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    transparent.putpixel((1, 1), (255, 0, 0, 128))
+    transparent.save(raster)
+    flattened = Figures(Path(temp), Path(temp) / "converted").raster("chart.png")
+    assert flattened.getpixel((0, 0)) == (255, 255, 255)
+    assert flattened.getpixel((1, 1)) == (255, 127, 127)
+    Image.new("RGB", (600, 300)).save(raster, dpi=(300, 300))
+    assert raster_width(r"\includegraphics[scale=0.5]{chart}", raster) == "72.00bp"
+    assert raster_width(r"\includegraphics{chart}", raster) == "144.00bp"
+    assert raster_width(r"\includegraphics[width=\linewidth]{chart}", raster) == "100%"
+    Image.new("RGB", (600, 300)).save(raster)
+    assert raster_width(r"\includegraphics{chart}", raster) == "100%"
+
+links = resolve_wide_refs("""Figure [#plot], Figure [#part], Table [#data].
+Figure [#unknown] and Table [#plot].
+@panels #wide-plot Results
+  a.png | #part A
+  b.png | #other B
+@table #data Values
+""")
+assert links.startswith("[#wide-plot], [#part], [#data].\nFigure [#unknown] and Table [#wide-plot].")

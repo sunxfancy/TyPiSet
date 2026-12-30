@@ -524,7 +524,8 @@ const properties = [
   {key:'runIn', inherit:false},
   {key:'numberPeriod', inherit:false},
   {key:'affiliationNotes', inherit:false},
-  {key:'appendixAfterReferences', inherit:false}
+  {key:'appendixAfterReferences', inherit:false},
+  {key:'topFloatLimit', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -694,6 +695,8 @@ function declaration(k,v) {
     check(literal || v === 'none' || v === 'auto', 'Invalid field label');
     return {key:'fieldLabel',value:literal ? literal[1] : v === 'none' ? '' : null};
   }
+  if (k === 'typiset-top-float-limit' && /^(?:auto|[1-9]|[12]\d|3[0-2])$/.test(v))
+    return {key:'topFloatLimit',value:v==='auto'?0:Number(v)};
   if (k === 'typiset-author-columns' && /^(?:[1-9]|1[0-2])$/.test(v))
     return {key:'authorColumns',value:Number(v)};
   const choice = choices.get(k);

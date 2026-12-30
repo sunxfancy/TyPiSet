@@ -206,6 +206,9 @@ class VBox {
     mutable bool touchedFloat = false;
 
   public:
+    // Zero leaves the top float count constrained only by available space.
+    int topFloatLimit = 0;
+
     std::vector<RowMetrics> metrics() const {
         std::vector<RowMetrics> result;
         result.reserve(rows.size());
@@ -473,6 +476,7 @@ class VBox {
             prose |= r.in_flow();
         }
         const bool top = rows[stop].placement == 1;
+        int queued = 1;
         int pending = rows[stop].extent(false);
         size_t next = stop;
         for (size_t i = stop + 1; i < rows.size(); ++i) {
@@ -482,9 +486,11 @@ class VBox {
             }
             if (r.placement) {
                 if (!top || r.placement != 1 || r.deferred || r.avoidAfter ||
+                    (topFloatLimit && queued >= topFloatLimit) ||
                     r.extent(false) > capacity - pending) {
                     break;
                 }
+                ++queued;
                 pending += r.extent(false);
                 continue;
             }
@@ -557,12 +563,16 @@ class VBox {
         }
         size_t end = start;
         size_t legal = start;
+        int topFloats = 0;
         bool prose = false;
         while (end < rows.size()) {
             inspected = std::max(inspected, end + 1);
             auto& r = rows[end];
             if (end != start && r.breakBefore) {
                 return end;
+            }
+            if (topFloatLimit && r.placement == 1 && ++topFloats > topFloatLimit) {
+                break;
             }
             if (!foot_reserve && r.foot) {
                 foot_reserve = r.foot;

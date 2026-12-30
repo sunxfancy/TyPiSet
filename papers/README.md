@@ -128,10 +128,22 @@ Tall formulas expand the row to fit both operands.
 
 ### Subfigure grids
 
-For two to four captioned subfigures of equal fractional width, the
+For two to twelve captioned subfigures of equal fractional width, the
 converter emits a column count such as `@panels #plots [columns=3] Results`.
 The count is a default. A stylesheet can override it with `panel-columns`,
 including in media queries for narrow screens. Mixed widths use automatic
 layout. When several top floats fit together in a fresh column, the
 paginator can move them together in source order and use the remaining
 space for the next heading and its text.
+
+
+For a single PNG or JPEG with a recorded pixel density, the converter uses
+the original physical width and applies a standalone `scale` option before
+downsampling. Without usable density metadata it retains the full-width
+fallback. Native figure and table links already supply their names, so a
+matching source prefix is removed only for a known destination.
+
+Use `h1 { typiset-top-float-limit: 2; }` to limit the number of top floats
+per column. The property accepts 1 through 32 or `auto` (the default,
+limited only by space). It applies to in-column top floats. Spanning
+figures have a separate queue. Media queries can change the limit.

@@ -294,7 +294,15 @@ class Figures:
             im = Image.open(png).convert("RGB")
             png.unlink(missing_ok=True)
             return limit_image(im)
-        return limit_image(Image.open(path).convert("RGB"))
+        with Image.open(path) as source:
+            # The book stores opaque RGB. Composite transparent pixels on
+            # paper before scaling so hidden colors cannot bleed into edges.
+            if "A" in source.getbands() or "transparency" in source.info:
+                rgba = source.convert("RGBA")
+                paper = Image.new("RGB", source.size, "white")
+                paper.paste(rgba, mask=rgba.getchannel("A"))
+                return limit_image(paper)
+            return limit_image(source.convert("RGB"))
 
     def save(self, image: Image.Image, name: str) -> str:
         path = self.dest / name
@@ -722,6 +730,26 @@ def fixed_grid(block: str, images: list[Image.Image]):
     return canvas, f"{width:.2f}bp"
 
 
+def raster_width(block: str, path: Path | None) -> str:
+    """Use the source pixel density before downsampling for the book budget."""
+    if not path or path.suffix.lower() not in (".png", ".jpg", ".jpeg"):
+        return "100%"
+    graphic = re.search(r"\\includegraphics\s*(?:\[([^]]*)\])?\s*\{", block)
+    if not graphic:
+        return "100%"
+    options = (graphic[1] or "").strip()
+    scale = re.fullmatch(r"scale\s*=\s*(\d*\.?\d+)", options)
+    if options and not scale:
+        return "100%"
+    with Image.open(path) as source:
+        dpi = source.info.get("dpi")
+        if dpi and dpi[0] > 0:
+            width = 72 * source.width / dpi[0] * (float(scale[1]) if scale else 1)
+            if 1 <= width <= 2000:
+                return f"{width:.2f}bp"
+    return "100%"
+
+
 def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool, index: int) -> str:
     cap = ""
     for m in re.finditer(r"\\caption\{", block):
@@ -747,7 +775,7 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
     if re.match(r"\\begin\{figure\}\s*\[\s*!?h!?\s*\]", block) and not wide:
         prefix = "here-"
     fid = prefix + lab
-    if 2 <= len(images) <= 4 and all(captions):
+    if 2 <= len(images) <= 12 and all(captions):
         # Panel group headings cannot host footnotes. Place their markers below the float.
         markers = re.findall(r"\[\^fn\d+\]", cap)
         cap = re.sub(r"\[\^fn\d+\]", "", cap)
@@ -762,7 +790,7 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
                 r"\\end\{subfigure\}\s*(?:\\\\|\\(?:par|newline)\b)", block):
             fractions = {float(width[1]) for width in widths}
             if len(fractions) == 1 and (fraction := fractions.pop()) > 0:
-                columns = next(n for n in range(len(images), 0, -1) if n * fraction <= 1)
+                columns = next(n for n in range(min(4, len(images)), 0, -1) if n * fraction <= 1)
                 options = f"[columns={columns}] "
         lines = [f"@panels #{fid} {options}{cap}"]
         for i, (im, sub) in enumerate(zip(images, captions)):
@@ -778,6 +806,7 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
         grid, width = fixed
         path = figs.save(grid, f"{fid}.png")
     elif len(images) == 1:
+        width = raster_width(block, figs.resolve(graphics[0][0]))
         path = figs.save(images[0], f"{fid}.png")
     else:
         cols = 2 if len(images) <= 4 else 3
@@ -817,7 +846,20 @@ def resolve_wide_refs(text: str) -> str:
                     return "[#" + prefix + key + "]"
         return match[0]
 
-    return re.sub(r"\[#([\w.-]+)\]", resolve, text)
+    text = re.sub(r"\[#([\w.-]+)\]", resolve, text)
+    # Native float links already include the object name. Only remove a
+    # matching source noun when the destination is a known float or panel.
+    names = {}
+    for kind, anchor in re.findall(r"^@(figure|table|panels) #([\w.-]+)", text, re.M):
+        names[anchor] = "Table" if kind == "table" else "Figure"
+    for group in re.finditer(r"^@panels [^\n]*(?:\n  [^\n]+)+", text, re.M):
+        for panel in re.findall(r"\| #([\w.-]+)", group[0]):
+            names[panel] = "Figure"
+
+    def link(match):
+        return match[2] if names.get(match[3]) == match[1] else match[0]
+
+    return re.sub(r"\b(Figure|Table)[ \t~]+(\[#([\w.-]+)\])", link, text)
 
 
 def extract_footnotes(text: str, macros: dict[str, str], *, prefix: str = "fn") -> tuple[str, list[tuple[str, str]]]:
