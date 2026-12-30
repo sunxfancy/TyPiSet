@@ -278,7 +278,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         const join=cjk.test(para.text.at(-1))&&cjk.test(text[0])?'':' ';
         para.text+=join+text;continue;
       }
-      para=add(parent,'p',{},text);para.target=destination(parent);rows.push({n:para,at});continue;
+      para=add(parent,'p',{},text);para.target=destination(parent);
+      rows.push({n:para,at,proseLine:at});continue;
     }
     para=null;rows.push({n,prefix,at});
   }
@@ -651,7 +652,12 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     entries.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
     slots.forEach((slot,i)=>{flow[slot].line=entries[i].line;});
   }
-  const outLines=flow.map(item=>item.line);
+  const outLines=flow.map(({row,line})=>{
+    // Source position is build-only metadata. Joined and transformed text
+    // is checked against the original line by the incremental compiler.
+    if(row.proseLine && !row.n.style?.transform)line[3]=row.proseLine;
+    return line;
+  });
   // A blank flow record binds the generated heading to its exact node.
   // User XML can have the same tag and class without becoming this title.
   if(bibliographyTitle)outLines.push([bibliographyTitle.nodeId,'','']);

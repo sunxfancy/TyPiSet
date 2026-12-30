@@ -1,8 +1,10 @@
 #pragma once
 #include "book_records.hpp"
+#include "frame_cache.hpp"
 #include <zstd.h>
 #include <istream>
 #include <map>
+#include <utility>
 
 namespace typiset::book {
 constexpr unsigned header_size = 24, entry_size = 24, max_entries = 1000000;
@@ -40,6 +42,10 @@ inline unsigned checksum(std::string_view s) {
 }
 
 struct FrameWriter {
+    FrameCache* cache = nullptr;
+    FrameCache pending;
+    size_t remaining = 32 * 1024 * 1024;
+
     std::string data = std::string(header_size, '\0'), directory;
 
     unsigned next() const {
@@ -52,26 +58,53 @@ struct FrameWriter {
         require(next() < max_entries && !bytes.empty() && bytes.size() <= max_chunk,
                 "book chunk exceeds limit");
         const auto begin = data.size();
-        data.resize(begin + ZSTD_compressBound(bytes.size()));
-        auto n =
-            ZSTD_compress(data.data() + begin, data.size() - begin, bytes.data(), bytes.size(), 3);
-        require(!ZSTD_isError(n), "Zstd compression failed");
-        data.resize(begin + n);
-        return register_frame(begin, bytes.size(), candidates);
+        const auto slot = pending.entries.size();
+        // Compare uncompressed bytes before reuse. Directory offsets and
+        // candidate deduplication are rebuilt for the current output.
+        const bool hit = cache && remaining && slot < cache->entries.size() &&
+                         cache->entries[slot].raw == bytes;
+        unsigned hash;
+        if (hit) {
+            const auto& entry = cache->entries[slot];
+            data.append(entry.compressed);
+            hash = entry.checksum;
+            ++pending.reused;
+        } else {
+            data.resize(begin + ZSTD_compressBound(bytes.size()));
+            auto n = ZSTD_compress(data.data() + begin, data.size() - begin,
+                                   bytes.data(), bytes.size(), 3);
+            require(!ZSTD_isError(n), "Zstd compression failed");
+            data.resize(begin + n);
+            hash = checksum(std::string_view(data).substr(begin));
+        }
+        if (cache) {
+            const auto cost = sizeof(FrameCache::Entry) + bytes.size() + data.size() - begin;
+            if (cost <= remaining) {
+                if (hit) {
+                    // A failed write may discard this slot, never leave a partial entry.
+                    pending.entries.push_back(std::exchange(cache->entries[slot], {}));
+                } else {
+                    pending.entries.push_back({std::string(bytes), data.substr(begin), hash});
+                }
+                remaining -= cost;
+            } else {
+                remaining = 0;
+            }
+        }
+        return register_frame(begin, bytes.size(), candidates, hash);
     }
 
     unsigned copy_frame(std::string_view compressed, unsigned raw, Candidates& candidates) {
         require(next() < max_entries);
         const auto begin = data.size();
         data.append(compressed);
-        return register_frame(begin, raw, &candidates);
+        return register_frame(begin, raw, &candidates, checksum(compressed));
     }
 
   private:
-    unsigned register_frame(size_t begin, size_t raw, Candidates* candidates) {
+    unsigned register_frame(size_t begin, size_t raw, Candidates* candidates, unsigned hash) {
         const auto frame = std::string_view(data).substr(begin);
         const auto n = frame.size();
-        const auto hash = checksum(frame);
         if (candidates) {
             // A checksum only selects a candidate. Share exact compressed bytes only.
             auto [it, last] = candidates->equal_range(hash);

@@ -1,6 +1,7 @@
 #include "pipe_row.hpp"
 #include <typiset/article_session.hpp>
 #include <map>
+#include <list>
 #include <deque>
 #include "boxes.hpp"
 #include "flow_internal.hpp"
@@ -2151,7 +2152,16 @@ bool is_paragraph(const Block& block) {
            !block.component.panelCount;
 }
 
+struct MeasureContext {
+    Target target;
+    int width, size, capacity;
+    bool last;
+
+    bool operator==(const MeasureContext&) const = default;
+};
+
 struct MeasuredParagraph {
+    MeasureContext context;
     std::vector<flow::Box> lines;
     size_t bytes;
 };
@@ -2169,7 +2179,7 @@ struct Measurements {
         }
     }
 
-    void remember(size_t index, const std::vector<flow::Box>& rows) {
+    void remember(size_t index, MeasureContext context, const std::vector<flow::Box>& rows) {
         // Count logical payload including shaped runs, outlines and links.
         size_t bytes = sizeof(MeasuredParagraph) + sizeof(flow::Box) * rows.size();
         for (const auto& row : rows) {
@@ -2189,7 +2199,7 @@ struct Measurements {
             }
         }
         if (bytes <= (budget - budget / 4) - retained &&
-            entries.emplace(index, MeasuredParagraph{rows, bytes}).second) {
+            entries.emplace(index, MeasuredParagraph{context, rows, bytes}).second) {
             retained += bytes;
         }
     }
@@ -2965,27 +2975,28 @@ static Layout compose_article(const Document& doc,
         }
         auto measure = [&] {
             const bool memoize = cache && cache->budget && is_paragraph(block);
-            if (memoize) {
-                if (auto hit = cache->entries.find(index); hit != cache->entries.end()) {
-                    ++cache->reused;
-                    return hit->second.lines;
-                }
-            }
             const int note_width = extra_of(block.appearance, 64, 0);
             const int box_width = block.component.anchor == "marginpar" && note_width > 0
                                       ? std::min(front ? page.content_width : track_width, note_width)
                                       : (front ? page.content_width : track_width);
             const int box_size =
                 block.component.anchor == "marginpar" ? 7 : page.profile.size;
-            auto rows = block_boxes(block,
-                                    box_width,
-                                    box_size,
-                                    page.available_height,
-                                    index + 1 == doc.blocks.size() ||
-                                        doc.blocks[index + 1].role != Role::tableRow,
-                                    doc.fonts);
+            const bool last = index + 1 == doc.blocks.size() ||
+                              doc.blocks[index + 1].role != Role::tableRow;
+            const MeasureContext context{profile.target, box_width, box_size,
+                                         page.available_height, last};
             if (memoize) {
-                cache->remember(index, rows);
+                auto hit = cache->entries.find(index);
+                if (hit != cache->entries.end() && hit->second.context == context) {
+                    ++cache->reused;
+                    return hit->second.lines;
+                }
+                cache->erase(index);
+            }
+            auto rows = block_boxes(block, box_width, box_size, page.available_height,
+                                    last, doc.fonts);
+            if (memoize) {
+                cache->remember(index, context, rows);
             }
             return rows;
         };
@@ -3846,16 +3857,43 @@ void flow::finish_story(Layout& layout) {
 
 struct ArticleSession::Impl {
     Document article;
-    Measurements cache;
+    std::list<Measurements> caches;
+    size_t capacity = 1;
+    size_t per_target = 0;
+
+    Measurements& select(Target target) {
+        auto hit = std::find_if(caches.begin(), caches.end(), [&](const Measurements& entry) {
+            return entry.target == target;
+        });
+        if (hit != caches.end()) {
+            caches.splice(caches.begin(), caches, hit);
+        } else {
+            if (caches.size() == capacity) {
+                caches.pop_back();
+            }
+            auto& entry = caches.emplace_front();
+            entry.target = target;
+            entry.budget = per_target;
+        }
+        return caches.front();
+    }
 };
 
-ArticleSession::ArticleSession(Document article, size_t budget) : impl(std::make_unique<Impl>()) {
+ArticleSession::ArticleSession(Document article, size_t budget)
+    : ArticleSession(std::move(article), budget, 1) {}
+
+ArticleSession::ArticleSession(Document article, size_t budget, size_t target_capacity)
+    : impl(std::make_unique<Impl>()) {
+    if (!target_capacity) {
+        throw std::invalid_argument("expected a positive target capacity");
+    }
     validate(article);
     if (!article.article) {
         throw std::invalid_argument("expected compiled article");
     }
     impl->article = std::move(article);
-    impl->cache.budget = budget;
+    impl->capacity = target_capacity;
+    impl->per_target = budget / target_capacity;
 }
 
 ArticleSession::~ArticleSession() = default;
@@ -3872,6 +3910,9 @@ void ArticleSession::replace_paragraph(size_t index, Block paragraph) {
         block.component.anchor != paragraph.component.anchor) {
         throw std::invalid_argument("expected a paragraph with unchanged anchor");
     }
+    if (block == paragraph) {
+        return;
+    }
     std::swap(block, paragraph);
     try {
         validate(impl->article);
@@ -3879,18 +3920,66 @@ void ArticleSession::replace_paragraph(size_t index, Block paragraph) {
         std::swap(block, paragraph);
         throw;
     }
-    impl->cache.erase(index);
+    for (auto& cache : impl->caches) {
+        cache.erase(index);
+    }
+}
+
+void ArticleSession::clear_cache() {
+    impl->caches.clear();
+}
+
+void ArticleSession::update_document(Document article) {
+    validate(article);
+    if (!article.article) {
+        throw std::invalid_argument("expected compiled article");
+    }
+    const auto& before = impl->article.blocks;
+    const auto& after = article.blocks;
+    if (impl->article.fonts != article.fonts) {
+        clear_cache();
+    } else {
+        // Match the shifted suffix first, then independent edits at fixed indices.
+        size_t left = before.size();
+        size_t right = after.size();
+        while (left && right && before[left - 1] == after[right - 1]) {
+            --left;
+            --right;
+        }
+        for (auto& cache : impl->caches) {
+            if (left == right) {
+                // No index shift. Leave the unchanged suffix in place.
+                auto it = cache.entries.begin();
+                while (it != cache.entries.end() && it->first < left) {
+                    const auto index = it->first;
+                    ++it;
+                    if (before[index] != after[index]) {
+                        cache.erase(index);
+                    }
+                }
+                continue;
+            }
+            decltype(cache.entries) kept;
+            while (!cache.entries.empty()) {
+                auto node = cache.entries.extract(cache.entries.begin());
+                const auto index = node.key();
+                if (index >= left) {
+                    node.key() = right + (index - left);
+                } else if (index >= right || before[index] != after[index]) {
+                    cache.retained -= node.mapped().bytes;
+                    continue;
+                }
+                kept.insert(kept.end(), std::move(node));
+            }
+            cache.entries.swap(kept);
+        }
+    }
+    impl->article = std::move(article);
 }
 
 Layout ArticleSession::reflow(Target target) {
-    auto& cache = impl->cache;
     const auto profile = resolve(impl->article, target);
-    if (cache.target != target) {
-        cache.entries.clear();
-        cache.pagination.sections.clear();
-        cache.retained = 0;
-        cache.target = target;
-    }
+    auto& cache = impl->select(target);
     cache.reused = 0;
     cache.pagination.begin(cache.budget / 4);
     auto result = compose_article(impl->article, profile, &cache);
@@ -3900,14 +3989,14 @@ Layout ArticleSession::reflow(Target target) {
 }
 
 size_t ArticleSession::reused_page_plans() const {
-    return impl->cache.pagination.reused;
+    return impl->caches.empty() ? 0 : impl->caches.front().pagination.reused;
 }
 
 size_t ArticleSession::computed_page_plans() const {
-    return impl->cache.pagination.computed;
+    return impl->caches.empty() ? 0 : impl->caches.front().pagination.computed;
 }
 
 size_t ArticleSession::reused_paragraphs() const {
-    return impl->cache.reused;
+    return impl->caches.empty() ? 0 : impl->caches.front().reused;
 }
 } // namespace typiset
