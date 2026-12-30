@@ -20,9 +20,13 @@ using namespace typiset;
 namespace {
 struct ConvertCase {
     std::string preamble;
-    std::string input;
+    std::vector<std::string> inputs;
     std::string expected;
     size_t line = 0;
+
+    const std::string& input() const {
+        return inputs.front();
+    }
 };
 
 struct ConvertFile {
@@ -117,6 +121,10 @@ ConvertFile parse_convert_file(const fs::path& path) {
     file.path = path;
     file.kind = kind_of(path);
     const auto text = normalize(read_file(path));
+    if (text.find("examples/") != std::string::npos ||
+        text.find("examples\\") != std::string::npos) {
+        throw std::runtime_error(path.string() + ": conversion fixtures cannot read examples");
+    }
     std::istringstream in(text);
     std::string line;
     size_t number = 0;
@@ -124,6 +132,11 @@ ConvertFile parse_convert_file(const fs::path& path) {
     ConvertCase current;
     std::string block_key;
     std::string pending;
+    std::string current_input;
+    auto finish_input = [&] {
+        current.inputs.push_back(normalize(current_input));
+        current_input.clear();
+    };
     auto finish_case = [&] {
         if (mode == Mode::header) {
             return;
@@ -132,7 +145,6 @@ ConvertFile parse_convert_file(const fs::path& path) {
             throw std::runtime_error(path.string() + ": unclosed input starting at line " +
                                      std::to_string(current.line));
         }
-        current.input = normalize(current.input);
         current.expected = normalize(current.expected);
         file.cases.push_back(std::move(current));
         current = {};
@@ -171,9 +183,13 @@ ConvertFile parse_convert_file(const fs::path& path) {
     while (std::getline(in, line)) {
         ++number;
         if (delimiter(line, "<<<")) {
-            finish_case();
+            if (mode == Mode::input) {
+                finish_input();
+            } else {
+                finish_case();
+                current.line = number;
+            }
             mode = Mode::input;
-            current.line = number;
             block_key.clear();
             continue;
         }
@@ -182,12 +198,13 @@ ConvertFile parse_convert_file(const fs::path& path) {
                 throw std::runtime_error(path.string() + ": >>> without <<< at line " +
                                          std::to_string(number));
             }
+            finish_input();
             mode = Mode::output;
             continue;
         }
         if (mode == Mode::input) {
-            current.input += line;
-            current.input += '\n';
+            current_input += line;
+            current_input += '\n';
             continue;
         }
         if (mode == Mode::output) {
@@ -207,6 +224,11 @@ ConvertFile parse_convert_file(const fs::path& path) {
         if (!read_option(line) && !line.empty() && !line.starts_with('#')) {
             throw std::runtime_error(path.string() + ": expected option at line " +
                                      std::to_string(number));
+        }
+        auto key = trim(line.substr(0, line.find(':')));
+        if (key == "style" || key == "css" || key == "module") {
+            throw std::runtime_error(path.string() +
+                                     ": stylesheet belongs in a <<< input, not a header");
         }
     }
     if (mode == Mode::output) {
@@ -236,37 +258,75 @@ fs::path repo_root() {
     return fs::path(TYPISET_CONVERT).parent_path().parent_path();
 }
 
+bool under_examples(const fs::path& path) {
+    const auto examples = (repo_root() / "examples").lexically_normal();
+    const auto resolved = path.lexically_normal();
+    auto left = examples.begin();
+    auto right = resolved.begin();
+    for (; left != examples.end() && right != resolved.end(); ++left, ++right) {
+        if (*left != *right) {
+            return false;
+        }
+    }
+    return left == examples.end();
+}
+
 fs::path resolve_path(const std::string& value) {
     fs::path path = value;
     if (path.is_relative()) {
         path = repo_root() / path;
     }
+    if (under_examples(path)) {
+        throw std::runtime_error("conversion fixtures cannot read examples: " + value);
+    }
     return path;
 }
 
-void copy_modules(const ConvertFile& file, const fs::path& scratch) {
-    std::istringstream in(option(file, "module"));
-    for (std::string item; in >> item;) {
-        auto source = resolve_path(item);
-        fs::copy_file(source, scratch / source.filename(), fs::copy_options::overwrite_existing);
+std::vector<std::string> used_modules(const std::string& source) {
+    std::vector<std::string> names;
+    std::istringstream in(source);
+    for (std::string line; std::getline(in, line);) {
+        auto text = trim(line);
+        if (!text.starts_with("@use")) {
+            continue;
+        }
+        auto quote = text.find_first_of("\"'");
+        if (quote == text.npos) {
+            continue;
+        }
+        auto end = text.find(text[quote], quote + 1);
+        if (end == text.npos) {
+            continue;
+        }
+        names.push_back(text.substr(quote + 1, end - quote - 1));
+    }
+    return names;
+}
+
+void write_modules(const std::vector<std::string>& inputs,
+                   size_t first,
+                   const std::string& sheet,
+                   const fs::path& scratch) {
+    auto names = used_modules(sheet);
+    if (inputs.size() - first != names.size()) {
+        if (inputs.size() > first) {
+            throw std::runtime_error("stylesheet module inputs do not match @use names");
+        }
+        return;
+    }
+    for (size_t i = 0; i < names.size(); ++i) {
+        write_file(scratch / ("_" + names[i] + ".scss"), inputs[first + i]);
     }
 }
 
-Stylesheet load_sheet(const ConvertFile& file, const fs::path& scratch) {
-    Stylesheet sheet;
-    auto style = option(file, "style");
-    auto css = option(file, "css");
-    if (!style.empty()) {
-        sheet = compile_styles(resolve_path(style));
+Stylesheet load_sheet(const ConvertCase& item, const fs::path& scratch, size_t first) {
+    if (item.inputs.size() <= first) {
+        return {};
     }
-    if (!css.empty()) {
-        auto path = scratch / "inline.scss";
-        write_file(path, css.back() == '\n' ? css : css + '\n');
-        auto extra = compile_styles(path);
-        sheet.pages.insert(sheet.pages.end(), extra.pages.begin(), extra.pages.end());
-        sheet.css += extra.css;
-    }
-    return sheet;
+    write_modules(item.inputs, first + 1, item.inputs[first], scratch);
+    auto path = scratch / "inline.scss";
+    write_file(path, item.inputs[first]);
+    return compile_styles(path);
 }
 
 std::string visible(std::string_view text) {
@@ -384,8 +444,12 @@ std::string convert_case(const ConvertFile& file,
                          const ConvertCase& item,
                          const fs::path& scratch) {
     try {
+        for (const auto& entry : fs::directory_iterator(scratch)) {
+            fs::remove(entry.path());
+        }
         if (file.kind == "xml") {
-            auto ir = compile_ir(item.input, option(file, "script"), load_sheet(file, scratch));
+            auto ir =
+                compile_ir(item.input(), option(file, "script"), load_sheet(item, scratch, 1));
             auto out = dump_xml(ir);
             out += "---\n";
             for (const auto& line : ir.flow) {
@@ -412,9 +476,9 @@ std::string convert_case(const ConvertFile& file,
             if (syntax != "sass" && syntax != "scss") {
                 throw std::runtime_error("expected syntax sass or scss");
             }
-            copy_modules(file, scratch);
+            write_modules(item.inputs, 1, item.input(), scratch);
             auto path = scratch / ("sheet." + syntax);
-            write_file(path, item.input);
+            write_file(path, item.input());
             if (file.kind == "sass") {
                 auto css = compile_css(path);
                 if (!css.empty() && css.back() != '\n') {
@@ -426,9 +490,9 @@ std::string convert_case(const ConvertFile& file,
         }
         if (file.kind == "pdf") {
             auto root = option(file, "root");
-            auto doc = compile(item.input,
+            auto doc = compile(item.input(),
                                option(file, "script"),
-                               load_sheet(file, scratch),
+                               load_sheet(item, scratch, 1),
                                root.empty() ? fs::path{} : resolve_path(root));
             Target target{595, 842};
             auto specified = option(file, "target");
@@ -478,8 +542,10 @@ std::string render_file(const ConvertFile& file, const std::vector<std::string>&
     for (size_t i = 0; i < file.cases.size(); ++i) {
         const auto& item = file.cases[i];
         out << item.preamble;
-        out << "<<<\n";
-        out << item.input;
+        for (const auto& input : item.inputs) {
+            out << "<<<\n";
+            out << input;
+        }
         out << ">>>\n";
         out << outputs[i];
     }
