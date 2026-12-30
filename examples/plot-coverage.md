@@ -9,7 +9,7 @@
 
 ## Axis environment, coordinates and files
 
-[#axis] is an axis environment with a coordinate list. [#file] reads the named sample table. [#expr] evaluates `y^2` on those rows. [#pts] reads the manuscript sidecar `pts.txt` beside this page.
+[#axis] is an axis environment with a coordinate list. [#file] reads the named sample table. [#expr] evaluates `y^2` on those rows. [#pts] reads the manuscript sidecar `pts.txt` beside this page. [#ptsraw] plots amplitude from that file without an expression.
 
 @table #samples Oscillator samples
   Time | Amplitude | Current
@@ -53,9 +53,16 @@
   legend: 2y
   mark: circle
 
+@plot #ptsraw File amplitude only
+  file: pts.txt
+  xlabel: time
+  ylabel: amplitude
+  legend: pts file
+  mark: circle
+
 ## Dual ordinates, colours and named styles
 
-[#dual] puts amplitude on the left axis and current on the right. [#crimson] and [#navy] paint different stroke colours. [#cycle] cycles marks, dashes and inks.
+[#dual] puts amplitude on the left axis and current on the right. [#crimson] and [#navy] paint different stroke colours. [#styles], [#marks] and [#dense] use named style sets. [#cycle] cycles marks, dashes and inks.
 
 @plot #dual Voltage and current
   xlabel: time
@@ -86,6 +93,20 @@
   xlabel: x
   ylabel: y
   legend: primary, secondary
+
+@plot #marks Named marks style
+  style: marks
+  coordinates: (0,0.4) (1,1.0) (2,0.7) (3,1.2)
+  xlabel: x
+  ylabel: y
+  legend: marks
+
+@plot #dense Named dense style
+  style: dense
+  coordinates: (0,0.3) (1,0.9) (2,0.5) (3,1.1)
+  xlabel: x
+  ylabel: y
+  legend: dense
 
 @plot #cycle Cycle list
   cycle

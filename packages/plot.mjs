@@ -956,7 +956,27 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       push(draw, ['text', 368, 50 + i * 24, 24, fmt(lo + (hi - lo) * dens)]);
     }
     push(draw, ['text', 378, 170, 56, 'colormap']);
-    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(420, 188, fitCanvas(draw, 420, 188))];
+    for (let c = 0; c < cols; c++) {
+      const cx = 60 + c * cellW + cellW / 2;
+      push(draw, ['text', Math.round(cx), 36 + rows * cellH + 14, Math.max(20, cellW - 4), String(c + 1)]);
+    }
+    for (let r = 0; r < rows; r++) {
+      const cy = 36 + r * cellH + cellH / 2;
+      push(draw, ['text', 42, Math.round(cy), 24, String(r + 1)]);
+    }
+    if (labels.xlabel) push(draw, ['text', 200, 36 + rows * cellH + 32, 120, labels.xlabel]);
+    if (labels.ylabel) push(draw, ['text', 18, 36 + (rows * cellH) / 2, 48, labels.ylabel]);
+    const matrixLegends = legendNames.length ? legendNames : (labels.legend ? [] : []);
+    const names = matrixLegends.length ? matrixLegends : [];
+    if (legendNames.length) {
+      legendNames.forEach((name, j) => {
+        shadeCell(draw, 50 + j * 90, 6, 66 + j * 90, 22, 0.55);
+        push(draw, ['text', 108 + j * 90, 14, 72, name]);
+      });
+    }
+    const matrixHeight = labels.xlabel ? Math.max(200, 36 + rows * cellH + 48) : 188;
+    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
+            n.drawing(420, matrixHeight, fitCanvas(draw, 420, matrixHeight))];
   }
 
   const xsAll = curves.flatMap(c => c.points.map(p => p[0])).filter(Number.isFinite);
