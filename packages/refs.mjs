@@ -1,4 +1,4 @@
-import {abbreviateName, catalogKey, joinList, label, pageWord, pluralize, resolveLocale, t} from './i18n.mjs';
+import {abbreviateLabel, abbreviateName, catalogKey, joinList, label, pageWord, pluralize, resolveLocale, t} from './i18n.mjs';
 
 // A group is an inline list of existing anchors, not a second counter system.
 
@@ -29,7 +29,9 @@ function displayName(name, locale, {abbr = false, names} = {}) {
   const key = catalogKey(locale, name);
   const custom = crefOverride(name, locale, names);
   let shown = custom?.name || label(locale, key);
-  if (abbr) shown = custom?.abbr || abbreviateName(shown);
+  if (abbr) {
+    shown = custom?.abbr || abbreviateLabel(locale, key) || abbreviateName(shown);
+  }
   return shown;
 }
 

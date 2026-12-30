@@ -206,6 +206,21 @@ export function pageWord(locale, plural = false) {
   return t(locale, plural ? 'pages' : 'page');
 }
 
+const catalogAbbr = {
+  fr: {
+    Theorem: 'théor.', Lemma: 'lem.', Corollary: 'corol.', Proposition: 'prop.',
+    Assumption: 'hyp.', Definition: 'déf.', Example: 'ex.', Remark: 'rem.',
+    Proof: 'préuv.', Algorithm: 'alg.', Table: 'tabl.', Figure: 'fig.',
+    Listing: 'list.', Equation: 'éq.'
+  }
+};
+
+export function abbreviateLabel(locale, key) {
+  const lang = resolveLocale(locale);
+  const table = catalogAbbr[lang];
+  return table?.[key] ?? null;
+}
+
 export function abbreviateName(name) {
   if (!name) return name;
   const words = name.trim().split(/\s+/);
