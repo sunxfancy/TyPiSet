@@ -516,3 +516,7 @@ python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifIt
 ### 引用学位论文
 
 在示例目录内选择 IEEE 或 ACM 样式，使用 `--bib theses.bib` 编译[示例](theses.md)。[文献库](theses.bib) 展示了 `@phdthesis`、`@mastersthesis` 和 `@thesis`。请用 `school` 或 `institution` 填写学校。城市可用 `address` 或 `location` 指定。若需准确标注学位，可用 `type` 填写具体名称，例如 `M.A. thesis`。
+
+### 引用文集章节
+
+用 `--bib chapters.bib` 和任一会议样式编译 [chapters.md](chapters.md)。在[文献库](chapters.bib)中，用 `@incollection` 填写章节作者和标题。书名可直接写入 `booktitle`，也可用 `crossref` 引用同文件中的 `@book`。章节继承书名、编者、版次和出版信息。章号、页码和 DOI 各自填写。单章可以覆盖编者。只有编者的书也可以用自己的键单独引用。

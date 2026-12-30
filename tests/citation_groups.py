@@ -308,3 +308,18 @@ See [#trace].
     bib.write_text("@phdthesis{one, author={Lee}, title={Test}, year=2020}", encoding="utf8")
     bad = subprocess.run([cli, "build", md, book, "--bib", bib], capture_output=True)
     assert bad.returncode and b"Missing school or institution in one" in bad.stderr, bad.stderr
+
+    for venue, labels in (("ieee", ("J. Doe and L. Hill, Eds.", "S. Fox, Ed.", "ch. 2")),
+                          ("acm", ("Jane Doe and Lee Hill, Eds.", "Sam Fox, Ed.", "Chapter 2"))):
+        subprocess.run([cli, "build", samples / "chapters.md", book,
+                        "--style", samples / (venue + ".scss"),
+                        "--bib", samples / "chapters.bib"], check=True)
+        for size in ("612x792", "280x540"):
+            with export("chapters.pdf") as doc:
+                text = " ".join(" ".join(p.get_text() for p in doc).split())
+                for phrase in (*labels, "15-29", "31-40", "2nd ed."):
+                    assert phrase in text, text
+                assert text.count("Type Handbook") == text.count("North Press") == 3, text
+    bib.write_text("@incollection{one, author={Lee}, title={Test}, year=2020}", encoding="utf8")
+    bad = subprocess.run([cli, "build", md, book, "--bib", bib], capture_output=True)
+    assert bad.returncode and b"Missing booktitle in one" in bad.stderr, bad.stderr

@@ -516,3 +516,7 @@ Use `@proceedings` as a metadata record in the same file, before or after its pa
 ### Cite a thesis
 
 Build [the example](theses.md) with `--bib theses.bib` and either conference stylesheet from the examples directory. The [records](theses.bib) show `@phdthesis`, `@mastersthesis` and `@thesis`. Supply `school` or `institution`. Use `address` or `location` for the city and `type` to specify the exact degree label, such as `M.A. thesis`.
+
+### Cite chapters in an edited book
+
+Build [chapters.md](chapters.md) with `--bib chapters.bib` and either conference stylesheet. In [the bibliography](chapters.bib), `@incollection` names the chapter author and title. Set `booktitle` directly or use `crossref` to a same-file `@book`. Chapters inherit the book title, editors, edition and publication details. Specify chapter numbers, pages and DOIs separately. A chapter can override the editors. A book with only editors can also be cited by its own key.

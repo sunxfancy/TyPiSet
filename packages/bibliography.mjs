@@ -136,7 +136,9 @@ export function readBib(source) {
   while (pos < source.length) {
     expect('@');
     const type = token(/[a-z]+/iy, 'entry type').toLowerCase();
-    if (type !== 'string' && !thesisTypes.has(type) && !['article', 'book', 'inproceedings', 'proceedings', 'misc', 'software', 'dataset', 'online', 'techreport', 'unpublished'].includes(type)) fail('Unsupported type ' + type);
+    if (type !== 'string' && !thesisTypes.has(type) &&
+        !['article', 'book', 'incollection', 'inproceedings', 'proceedings',
+          'misc', 'software', 'dataset', 'online', 'techreport', 'unpublished'].includes(type)) fail('Unsupported type ' + type);
     const end = take('{') ? '}' : take('(') ? ')' : null;
     if (!end) fail('Expected { or (');
     if (type === 'string') {
@@ -156,20 +158,21 @@ export function readBib(source) {
     const location = pos;
     expect(',');
     const fields = Object.create(null);
-    let authors = '';
+    let authors = '', editors = '';
     while (!take(end)) {
       const field = token(/[a-z][a-z0-9_-]*/iy, 'field name').toLowerCase();
       if (Object.hasOwn(fields, field)) fail('Duplicate field ' + field + ' in ' + key);
       expect('=');
       const raw = value();
       if (field === 'author') authors = raw.replace(/\s+/g, ' ').trim();
+      if (field === 'editor') editors = raw.replace(/\s+/g, ' ').trim();
       fields[field] = plain(raw);
       if (!take(',')) {
         expect(end);
         break;
       }
     }
-    entries.set(key, {type, fields, authors, location});
+    entries.set(key, {type, fields, authors, editors, location});
     spaces();
   }
 
@@ -179,21 +182,29 @@ export function readBib(source) {
   // parent can follow its papers without reordering citations.
   for (const [key, entry] of entries) {
     const {type, fields} = entry;
-    let {authors} = entry;
+    let {authors, editors} = entry;
     pos = entry.location;
     if (fields.crossref !== undefined) {
-      if (type !== 'inproceedings') fail('Unexpected crossref in ' + key);
+      const expected = type === 'incollection' ? 'book' : 'proceedings';
+      if (type !== 'inproceedings' && type !== 'incollection') fail('Unexpected crossref in ' + key);
       const parent = entries.get(fields.crossref);
-      if (parent?.type !== 'proceedings')
-        fail('Expected proceedings ' + fields.crossref + ' for ' + key);
+      if (parent?.type !== expected)
+        fail('Expected ' + expected + ' ' + fields.crossref + ' for ' + key);
       const shared = parent.fields;
-      const inherit = (field, value) => {
+      const inherit = (field, value, cost = value?.length) => {
         if (fields[field] !== undefined || !value) return;
-        remaining -= value.length;
+        remaining -= cost;
         if (remaining < 0) fail('Expanded bibliography too large');
         fields[field] = value;
       };
       inherit('booktitle', shared.booktitle || shared.title);
+      if (type === 'incollection') {
+        inherit('edition', shared.edition);
+        if (fields.editor === undefined && shared.editor) {
+          inherit('editor', shared.editor, parent.editors.length);
+          editors = parent.editors;
+        }
+      }
       if (!fields.date) inherit('year', shared.year || yearFromDate(shared.date));
       for (const field of ['publisher', 'address', 'volume', 'number', 'series', 'month'])
         inherit(field, shared[field]);
@@ -202,6 +213,12 @@ export function readBib(source) {
       if (!fields.title && !fields.booktitle) fail('Missing proceedings title in ' + key);
       if (fields.year && !/^\d{4}$/.test(fields.year)) fail('Expected four-digit year in ' + key);
       continue;
+    }
+    if (type === 'incollection' && !fields.booktitle) fail('Missing booktitle in ' + key);
+    const editedBook = type === 'book' && !fields.author && !!fields.editor;
+    if (editedBook) {
+      fields.author = fields.editor;
+      authors = editors;
     }
     if (!fields.author && fields.organization) {
       fields.author = fields.organization;
@@ -219,7 +236,9 @@ export function readBib(source) {
       fields.degree = fields.type;
     }
     const people=names(authors);
-    const record = {...fields, type, key, people, familyNames:people.map(p=>p.family)};
+    const editorNames = type === 'incollection' && fields.editor ? names(editors) : [];
+    const record = {...fields, type, key, people, editorNames, editedBook,
+                    familyNames:people.map(p=>p.family)};
     records.push(record);
   }
   return records;
@@ -256,7 +275,7 @@ function thesisLabel(r, chinese, style) {
   return r.degree || row[chinese ? 3 : style];
 }
 
-function publication(r, author, style, sentence, degree) {
+function publication(r, author, style, sentence, degree, editor) {
   const join = parts => parts.filter(Boolean).join(', ');
   const pages = r.pages?.replace(/--/g, '-');
   const edition = r.edition && (/\bed\.?$/i.test(r.edition) ? r.edition : r.edition + ' ed.');
@@ -270,6 +289,9 @@ function publication(r, author, style, sentence, degree) {
               sentence(join([imprint, r.volume && 'vol. ' + r.volume, r.year, pageRange]))];
     }
     const title = /[!?]$/.test(r.title) ? r.title : r.title.replace(/\.$/, '') + ',';
+    if (r.type === 'incollection')
+      return [author + ',', '"' + title + '"', sentence(join(['in ' + r.booktitle, edition, editor])),
+              sentence(join([imprint, r.year, r.chapter && 'ch. ' + r.chapter, pageRange]))];
     if (degree)
       return [author + ',', '"' + title + '"', sentence(join([degree, r.school, r.address, r.year]))];
     const venue = article ? r.journal : r.booktitle && 'in ' + r.booktitle;
@@ -278,6 +300,9 @@ function publication(r, author, style, sentence, degree) {
       r.number && 'no. ' + r.number, article && pageRange, r.year, !article && pageRange]))];
   }
   const start = [sentence(author), r.year + '.'];
+  if (r.type === 'incollection')
+    return [...start, sentence(r.title), sentence(join(['In ' + r.booktitle, edition, editor])),
+            sentence(join([r.publisher, r.address, r.chapter && 'Chapter ' + r.chapter, pages]))];
   if (degree)
     return [...start, sentence(r.title), sentence(degree), sentence(join([r.school, r.address]))];
   if (article) {
@@ -295,10 +320,17 @@ function publication(r, author, style, sentence, degree) {
 export function formatBib(r, chinese = false, mode = 0, style = 0) {
   const journal = [r.journal, r.volume && r.volume + (r.number ? '(' + r.number + ')' : '')]
     .filter(Boolean).join(' ');
+  const role = count => chinese ? '编' : count === 1 ? 'Ed.' : 'Eds.';
+  const editor = r.editorNames?.length
+    ? authorText({author:r.editor, people:r.editorNames}, chinese, mode) +
+      (chinese ? '' : ', ') + role(r.editorNames.length) : '';
   const degree = thesisLabel(r, chinese, style);
   const venue = degree ? [degree, r.school, r.address].filter(Boolean).join(chinese ? '，' : ', ') :
     r.type === 'article' ? journal :
     r.type === 'book' ? r.publisher :
+    r.type === 'incollection' ? [r.booktitle, editor, r.publisher, r.address,
+      r.chapter && (chinese ? '第' + r.chapter + '章' : 'Chapter ' + r.chapter)]
+      .filter(Boolean).join(chinese ? '，' : ', ') :
     r.type === 'inproceedings' ? r.booktitle :
     r.type === 'techreport' ? [r.institution, r.number].filter(Boolean).join(', ') :
     r.howpublished || r.publisher;
@@ -320,9 +352,10 @@ export function formatBib(r, chinese = false, mode = 0, style = 0) {
   else if (r.eprint) links.push([archive, r.eprint].filter(Boolean).join(' '));
   if (r.url && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi))
     links.push(r.url);
-  const author = authorText(r,chinese,mode);
-  const head = style && !chinese && (degree || ['article','inproceedings','book'].includes(r.type))
-    ? publication(r, author, style, sentence, degree)
+  const author = authorText(r,chinese,mode) +
+    (r.editedBook ? (chinese ? '' : ', ') + role(r.people.length) : '');
+  const head = style && !chinese && (degree || ['article','inproceedings','incollection','book'].includes(r.type))
+    ? publication(r, author, style, sentence, degree, editor)
     : [author + ' (' + r.year + ')' + words.stop, sentence(r.title), sentence(details)];
   return [...head, sentence(r.note), ...links, r.urldate && (chinese ? '（' : '(') + words.accessed + r.urldate + (chinese ? '）' : ')')]
     .filter(Boolean).join(' ');
