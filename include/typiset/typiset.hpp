@@ -79,7 +79,10 @@ struct MathResult {
     std::string svg;
 };
 
-MathResult render_math(const std::string& source, bool display = false);
+MathResult render_math(const std::string& source,
+                       bool display = false,
+                       int column_width = 0,
+                       int font_size = 0);
 
 struct Raster {
     int width = 0, height = 0;

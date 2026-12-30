@@ -107,7 +107,8 @@ std::vector<Box> wrap(
     std::vector<Box> rows;
     auto& text = b.text;
     if (!b.formulas.empty() && b.formulas.front().display) {
-        const auto& f = b.formulas.front();
+        auto f = b.formulas.front();
+        const bool multline = f.tex.find("\\begin{multline}") != std::string::npos;
         auto label = f.number ? "(" + std::to_string(f.number) + ")" : "";
         int label_width = 0;
         for (char c : label) {
@@ -118,6 +119,9 @@ std::vector<Box> wrap(
         if (available <= 0) {
             throw std::runtime_error("no room for equation number");
         }
+        if (multline) {
+            f = render_math(f.tex, true, available, size).formula;
+        }
         auto cuts = flow::split(f, available, size);
         for (size_t i = 1; i < cuts.size(); i++) {
             auto prev = cuts[i - 1];
@@ -127,7 +131,9 @@ std::vector<Box> wrap(
             int up = static_cast<int>(std::ceil(scale * f.ascent));
             int down = static_cast<int>(std::ceil(scale * f.descent));
             Line line{0, 0, size, "", face};
-            double left = std::min((width - scale * span) / 2, available - scale * span);
+            const double centered =
+                std::min((width - scale * span) / 2., double(available - scale * span));
+            double left = multline ? 0. : centered;
             line.runs.push_back({left - scale * prev.x,
                                  scale,
                                  f.paths.substr(prev.offset, end.offset - prev.offset)});
