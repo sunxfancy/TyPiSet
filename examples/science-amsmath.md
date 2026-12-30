@@ -70,6 +70,10 @@ Gathered rows stay centred. Aligned rows share one relation axis. An interjectio
   v(t) &= v_0 + at
   x(t) &= x_0 + v_0 t + \frac{1}{2}at^2
 
+@align #tagged Custom tag on a row
+  v &= v_0 + a t \tag{M}
+  x &= x_0
+
 ## Multiple alignment points
 Two equals signs line up independently, and the columns stretch across the line.
 

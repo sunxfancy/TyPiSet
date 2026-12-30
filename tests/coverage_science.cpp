@@ -48,6 +48,7 @@ int main() {
         check_contains("@import align\n@alignat Grid\n  x &= 1 & y &= 2\n  xx &= 3 & yy &= 4", "alignedat");
         check_contains("@import align\n@alignat Grid\n  x &= 1 & y &= 2", "\\qquad");
         check_contains("@import align\n@gather Named\n  a = b \\tag{Sum}", "Sum");
+        check_contains("@import align\n@align Row\n  v &= 1 \\tag{M}", "M");
         check_contains("@import align\n@tags left\n@gather Named\n  a = b", "\\mathrm{(1)}");
         check_contains("@import align\n@subequations Split\n  u = 1\n  v = 2", "1a");
         check_contains("@import align\n@matrix pmatrix\n  a & b\n  c & d", "pmatrix");
