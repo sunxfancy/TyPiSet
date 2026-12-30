@@ -1275,6 +1275,8 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     for (let i = 0; i < 4; i++) shadeCell(draw, 392, 52 + i * 28, 410, 76 + i * 28, i / 3);
     push(draw, ['text', 400, 168, 28, fmt(yMin)]);
     push(draw, ['text', 400, 44, 28, fmt(yMax)]);
+    push(draw, ['text', 400, 106, 28, fmt(yMin + (yMax - yMin) / 2)]);
+    if (kind === 'mesh') push(draw, ['text', 424, 106, 36, 'value']);
   }
   const cats = curves[0]?.points?.map(p => p[2]).filter(name => typeof name === 'string' && name);
   if (cats?.length) cats.forEach((name, i) => {

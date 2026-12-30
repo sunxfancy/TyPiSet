@@ -78,6 +78,14 @@
   coordinates: (0,0.9) (1,0.3) (2,0.7) (3,0.2)
   legend: navy
 
+@plot #styles Named report style
+  style: report
+  coordinates: (0,0.5) (1,1.2) (2,0.8) (3,1.1)
+  coordinates: (0,1.0) (1,0.7) (2,1.3) (3,0.9)
+  xlabel: x
+  ylabel: y
+  legend: primary, secondary
+
 @plot #cycle Cycle list
   cycle
   coordinates: (0,1) (1,2) (2,1.4) (3,2.2)
@@ -96,6 +104,8 @@
 @plot #stairs Constant stairs
   const
   coordinates: (0,0.2) (1,0.8) (2,0.4) (3,0.9)
+  xlabel: step
+  ylabel: level
   legend: stairs
 
 @plot #jump Jump discontinuity
@@ -120,21 +130,30 @@
 @plot #comb Comb stems
   comb
   coordinates: (0,1) (1,2) (2,1.4) (3,2.2)
+  xlabel: x
+  ylabel: y
+  legend: count
 
 @plot #quiver Local field
   quiver: 0 0 1 0.4; 1 0 1 -0.1; 2 0.5 1 0.2
   xlabel: x
   ylabel: y
+  legend: field
 
 @plot #stack Stacked series
   stacked
   coordinates: (0,1) (1,1.2) (2,0.8)
   coordinates: (0,0.6) (1,0.7) (2,0.9)
+  xlabel: x
+  ylabel: total
   legend: base, extra
 
 @plot #area Area under the samples
   area
   coordinates: (0,0.4) (1,1.1) (2,0.7) (3,1.3)
+  xlabel: x
+  ylabel: y
+  legend: area
 
 @plot #closed Closed filled path
   closed
@@ -148,6 +167,9 @@
   colormap
   colorbar
   coordinates: (0,0.2) (1,0.8) (2,0.4) (3,0.9)
+  xlabel: x
+  ylabel: value
+  legend: mesh
 
 @plot #gap Interrupted axis
   x: 0..6
@@ -156,6 +178,9 @@
 
 @plot #patch Triangular patch
   patch: (0,0) (1.4,1.1) (2.2,0.1)
+  xlabel: x
+  ylabel: y
+  legend: patch
 
 @plot #matrix Matrix map
   matrix: 1 2 3; 2 4 1; 3 1 2
@@ -266,3 +291,38 @@
   ylabel: amplitude
   legend: track
   style: report
+
+@smooth #chartSmooth Smooth track
+  from #samples: Time -> Amplitude
+  xlabel: time
+  ylabel: amplitude
+  legend: smooth
+  mark: circle
+
+@stacked #chartStack Stacked samples
+  from #samples: Time -> Amplitude, Current
+  xlabel: time
+  ylabel: value
+  legend: amplitude, current
+
+@quiver #chartQuiver Chart vectors
+  xlabel: x
+  ylabel: y
+  legend: flow
+  0 0 1 0.5
+  1 1 0.6 -0.4
+  2 0.5 0.5 0.3
+
+@comb #chartComb Comb bars
+  xlabel: slot
+  ylabel: count
+  legend: comb
+  t0: 1
+  t1: 2
+  t2: 1.4
+
+@boxplot #chartBox Sample spreads
+  from #samples: Time -> Amplitude, Current
+  xlabel: series
+  ylabel: value
+  legend: amplitude, current
