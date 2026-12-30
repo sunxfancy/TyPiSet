@@ -42,7 +42,7 @@ example > p { font-style: italic; }
 example > p + p { break-after: avoid; }
 example > equation { margin-top: 2pt; margin-bottom: 2pt; }
 lemma { break-inside: avoid; break-after: avoid; }
-remark > aligned { margin-top: 10pt; margin-bottom: 10pt; }
+remark > equation, remark > aligned { margin-top: 10pt; margin-bottom: 10pt; }
 algorithm > step { line-height: 14pt; margin-top: 0; margin-bottom: 0; }
 proof > p + aligned + p { margin-top: 10pt; }
 
