@@ -547,6 +547,9 @@ std::string pdf(const Layout& incoming) {
                             if (run.advance > 0 && run.content.size() == 1) {
                                 width = run.advance * line.size / 1000.0;
                             }
+                            if (c == ' ' && line.face != Face::mono) {
+                                width += line.spacing;
+                            }
                             const double mid = x + width / 2;
                             for (const auto& area : line.links) {
                                 if (mid + 0.01 >= area.left && mid < area.right) {
@@ -806,6 +809,9 @@ std::string pdf(const Layout& incoming) {
                                 }
                                 const auto c = static_cast<unsigned char>(run.content[b]);
                                 x += glyph_width(c, face) * line.size / 1000.0;
+                                if (c == ' ' && line.face != Face::mono) {
+                                    x += line.spacing;
+                                }
                                 ++b;
                             }
                             if (piece >= 0) {

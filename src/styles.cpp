@@ -373,16 +373,31 @@ Stylesheet parse(std::string css) {
             textheight = page_h - margins.edges[0] - margins.edges[2];
         }
         const bool centering = flag("centering") || flag("hcentering") || !values.contains("asymmetric");
+        const bool geometry_keys =
+            values.contains("textwidth") || values.contains("textheight") ||
+            values.contains("width") || values.contains("height") || values.contains("scale") ||
+            values.contains("hscale") || values.contains("vscale") || values.contains("lines") ||
+            values.contains("includemp") || values.contains("includeall") ||
+            values.contains("includehead") || values.contains("includefoot") ||
+            values.contains("includeheadfoot") || values.contains("centering") ||
+            values.contains("hcentering") || values.contains("vcentering") ||
+            values.contains("asymmetric");
+        if (scale != 1000 && textwidth < 0) {
+            textwidth = page_w * scale / 1000;
+        }
+        if (scale != 1000 && textheight < 0) {
+            textheight = page_h * scale / 1000;
+        }
         if (textwidth < 0) {
             const int remain_l = margins.edges[3] >= 0 ? margins.edges[3] : -1;
             const int remain_r = margins.edges[1] >= 0 ? margins.edges[1] : -1;
             if (remain_l >= 0 && remain_r >= 0) {
                 textwidth = page_w - remain_l - remain_r;
-            } else if (remain_l >= 0) {
+            } else if (geometry_keys && remain_l >= 0) {
                 textwidth = page_w - remain_l - std::max(36, page_w / 12);
-            } else if (remain_r >= 0) {
+            } else if (geometry_keys && remain_r >= 0) {
                 textwidth = page_w - remain_r - std::max(36, page_w / 12);
-            } else {
+            } else if (geometry_keys) {
                 textwidth = page_w - 2 * std::max(36, std::min(72, page_w / 10));
             }
         }
@@ -391,7 +406,7 @@ Stylesheet parse(std::string css) {
             const int remain_b = margins.edges[2] >= 0 ? margins.edges[2] : -1;
             if (remain_t >= 0 && remain_b >= 0) {
                 textheight = page_h - remain_t - remain_b;
-            } else {
+            } else if (geometry_keys) {
                 textheight = page_h - 2 * std::max(36, std::min(72, page_h / 12));
             }
         }
@@ -406,28 +421,52 @@ Stylesheet parse(std::string css) {
                 b = std::max(0, paper - body - a);
             }
         };
-        complete_pair(margins.edges[3], margins.edges[1], page_w, textwidth,
-                      flag("centering") || flag("hcentering") ||
-                          (margins.edges[1] < 0 && margins.edges[3] < 0));
-        complete_pair(margins.edges[0], margins.edges[2], page_h, textheight,
-                      flag("centering") || flag("vcentering") ||
-                          (margins.edges[0] < 0 && margins.edges[2] < 0));
+        const bool center_h =
+            values.contains("centering") || values.contains("hcentering")
+                ? flag("centering") || flag("hcentering")
+                : !(values.contains("asymmetric") && flag("asymmetric"));
+        const bool center_v =
+            values.contains("centering") || values.contains("vcentering")
+                ? flag("centering") || flag("vcentering")
+                : !(values.contains("asymmetric") && flag("asymmetric"));
+        if (geometry_keys && textwidth > 0) {
+            complete_pair(margins.edges[3], margins.edges[1], page_w, textwidth, center_h);
+        }
+        if (geometry_keys && textheight > 0) {
+            complete_pair(margins.edges[0], margins.edges[2], page_h, textheight, center_v);
+        }
         (void)centering;
         const int head = length_or("headheight", 12) + length_or("headsep", 8);
         const int foot = length_or("footskip", std::max(12, font * 2));
         if (flag("includehead") || flag("includeheadfoot") || flag("includeall")) {
+            if (margins.edges[0] < 0) {
+                throw std::runtime_error("unable to complete omitted page dimensions");
+            }
             margins.edges[0] += head;
         }
         if (flag("includefoot") || flag("includeheadfoot") || flag("includeall")) {
+            if (margins.edges[2] < 0) {
+                throw std::runtime_error("unable to complete omitted page dimensions");
+            }
             margins.edges[2] += foot;
         }
-        const int marginpar = length_or("marginparwidth", 0);
+        int marginpar = length_or("marginparwidth", 0);
         const int marginsep = length_or("marginparsep", 8);
+        if ((flag("includemp") || flag("includeall") || flag("reversemp")) && marginpar <= 0) {
+            marginpar = std::max(36, page_w / 12);
+        }
         if ((flag("includemp") || flag("includeall") || flag("reversemp")) && marginpar > 0) {
+            if (margins.edges[1] < 0) {
+                throw std::runtime_error("unable to complete omitted page dimensions");
+            }
             margins.edges[1] += marginpar + marginsep;
         }
         if (std::ranges::find(margins.edges, -1) != margins.edges.end()) {
             throw std::runtime_error("unable to complete omitted page dimensions");
+        }
+        if (margins.edges[1] + margins.edges[3] >= page_w ||
+            margins.edges[0] + margins.edges[2] >= page_h) {
+            throw std::runtime_error("page margins leave no body");
         }
         profiles.push_back({{page_w, page_h}, margins.edges[0], columns, font});
         auto& profile = profiles.back();
