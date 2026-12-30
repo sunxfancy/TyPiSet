@@ -16,6 +16,90 @@ struct Equation {
 
 using Labels = std::map<std::string, Equation>;
 
+struct EquationTag {
+    std::string text;
+    bool starred = false;
+    bool left = false;
+    bool present = false;
+};
+
+std::string trim_copy(std::string_view text) {
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == text.npos) {
+        return {};
+    }
+    const auto last = text.find_last_not_of(" \t\r\n");
+    return std::string(text.substr(first, last - first + 1));
+}
+
+EquationTag take_equation_tag(std::string& tex) {
+    EquationTag tag;
+    if (equation_command(tex, "leqno") != std::string::npos) {
+        tag.left = true;
+        const auto pos = equation_command(tex, "leqno");
+        tex.erase(pos, 6);
+    }
+    if (equation_command(tex, "reqno") != std::string::npos) {
+        tag.left = false;
+        const auto pos = equation_command(tex, "reqno");
+        tex.erase(pos, 6);
+    }
+    auto pos = equation_command(tex, "tag*");
+    bool starred = pos != std::string::npos;
+    if (!starred) {
+        pos = equation_command(tex, "tag");
+    }
+    if (pos == std::string::npos) {
+        tex = trim_copy(tex);
+        return tag;
+    }
+    const auto open = tex.find_first_not_of(" \t\r\n", pos + (starred ? 5 : 4));
+    if (open == std::string::npos || tex[open] != '{') {
+        throw std::runtime_error("expected equation tag in braces");
+    }
+    int depth = 0;
+    size_t close = std::string::npos;
+    for (size_t i = open; i < tex.size(); ++i) {
+        if (tex[i] == '{') {
+            ++depth;
+        } else if (tex[i] == '}' && --depth == 0) {
+            close = i;
+            break;
+        }
+    }
+    if (close == std::string::npos) {
+        throw std::runtime_error("unclosed equation tag");
+    }
+    tag.text = trim_copy(std::string_view(tex).substr(open + 1, close - open - 1));
+    if (tag.text.empty() || tag.text.size() > 64 || tag.text.find_first_of("$\\\x01") != std::string::npos) {
+        throw std::runtime_error("invalid equation tag");
+    }
+    tex.erase(pos, close - pos + 1);
+    if (equation_command(tex, "tag") != std::string::npos ||
+        equation_command(tex, "tag*") != std::string::npos) {
+        throw std::runtime_error("multiple equation tags");
+    }
+    tag.starred = starred;
+    tag.present = true;
+    tex = trim_copy(tex);
+    return tag;
+}
+
+std::string render_tag(const EquationTag& tag) {
+    if (!tag.present) {
+        return {};
+    }
+    return tag.starred ? "\\mathrm{" + tag.text + "}" : "\\mathrm{(" + tag.text + ")}";
+}
+
+std::string apply_tag(std::string tex, const EquationTag& tag) {
+    if (!tag.present) {
+        return tex;
+    }
+    const auto mark = render_tag(tag);
+    return tag.left ? mark + "\\qquad " + tex : tex + "\\qquad " + mark;
+}
+
 } // namespace
 
 void prepare_math(Document& doc) {
@@ -61,7 +145,9 @@ void prepare_math(Document& doc) {
             if (second > first + 1) {
                 append(s.substr(first + 1, second - first - 1), true);
             }
-            append(s.substr(second + 1), true, number);
+            auto right = s.substr(second + 1);
+            const auto tag = take_equation_tag(right);
+            append(apply_tag(right, tag), true, tag.present ? 0 : number);
             s.assign(b.formulas.size(), '\x01');
             continue;
         }
@@ -80,7 +166,8 @@ void prepare_math(Document& doc) {
                     throw std::runtime_error("multiple equation labels");
                 }
             }
-            append(tex, true, number);
+            const auto tag = take_equation_tag(tex);
+            append(apply_tag(tex, tag), true, tag.present ? 0 : number);
             s = "\x01";
             continue;
         }
