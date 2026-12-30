@@ -198,7 +198,7 @@ TEST_CASE("cascade: inheritance, quoted attributes, importance and source order"
     auto b = layout(doc, {361, 600});
     CHECK(b.pages.at(0).at(0).color == 255);
     CHECK(b.pages.at(0).at(0).size == 13);
-    for (const auto& invalid : {"@media (width: 42px) {p {color:red;}}",
+    for (const auto& invalid : {"@media (width: 42) {p {color:red;}}",
                                 "@media (max-width:200pt) and (min-width:300pt){p{color:red;}}",
                                 "@media (height:500pt){p{typiset-js:paint;}}",
                                 "p, {color:red;}"}) {

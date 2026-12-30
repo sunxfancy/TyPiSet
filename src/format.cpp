@@ -136,6 +136,19 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::tableRowPadding, &Appearance::tableRowPadding, 0, 72, -1},
     {CssDeclaration::tableRuleGap, &Appearance::tableRuleGap, 0, 72, 0},
     {CssDeclaration::panelWeight, &Appearance::panelWeight, 1, 100, 1},
+    {CssDeclaration::insetRight, &Appearance::insetRight, 0, 256, 0},
+    {CssDeclaration::paddingLeft, &Appearance::paddingLeft, 0, 256, -1},
+    {CssDeclaration::paddingRight, &Appearance::paddingRight, 0, 256, -1},
+    {CssDeclaration::paddingTop, &Appearance::paddingTop, 0, 256, -1},
+    {CssDeclaration::paddingBottom, &Appearance::paddingBottom, 0, 256, -1},
+    {CssDeclaration::background, &Appearance::background, 0, 0xffffff, -1},
+    {CssDeclaration::decoration, &Appearance::decoration, 0, 1, 0},
+    {CssDeclaration::letterSpacing, &Appearance::letterSpacing, 0, 20000, 0},
+    {CssDeclaration::fontFamily, &Appearance::fontFamily, 0, 3, 0},
+    {CssDeclaration::whiteSpace, &Appearance::whiteSpace, 0, 2, 0},
+    {CssDeclaration::borderWidth, &Appearance::borderWidth, 0, 16, 0},
+    {CssDeclaration::borderColor, &Appearance::borderColor, 0, 0xffffff, -1},
+    {CssDeclaration::wordSpacing, &Appearance::wordSpacing, 0, 20000, 0},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {
@@ -342,7 +355,20 @@ void validate(const Document& d) {
                            r.declaration.property != CssDeclaration::floating &&
                            r.declaration.property != CssDeclaration::groupKeep &&
                            r.declaration.property != CssDeclaration::groupBefore &&
-                           r.declaration.property != CssDeclaration::groupAfter;
+                           r.declaration.property != CssDeclaration::groupAfter &&
+                           r.declaration.property != CssDeclaration::insetRight &&
+                           r.declaration.property != CssDeclaration::paddingLeft &&
+                           r.declaration.property != CssDeclaration::paddingRight &&
+                           r.declaration.property != CssDeclaration::paddingTop &&
+                           r.declaration.property != CssDeclaration::paddingBottom &&
+                           r.declaration.property != CssDeclaration::background &&
+                           r.declaration.property != CssDeclaration::decoration &&
+                           r.declaration.property != CssDeclaration::letterSpacing &&
+                           r.declaration.property != CssDeclaration::fontFamily &&
+                           r.declaration.property != CssDeclaration::whiteSpace &&
+                           r.declaration.property != CssDeclaration::borderWidth &&
+                           r.declaration.property != CssDeclaration::borderColor &&
+                           r.declaration.property != CssDeclaration::wordSpacing;
                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||
@@ -353,7 +379,8 @@ void validate(const Document& d) {
         int prev = 0;
         for (auto span : a.spans) {
             if (span.start < prev || span.end <= span.start || span.end > int(b.text.size()) ||
-                span.face < 1 || span.face > 4) {
+                span.face < 0 || span.face > 4 || span.color < -1 || span.color > 0xffffff ||
+                span.decoration < 0 || span.decoration > 1) {
                 throw std::runtime_error("invalid inline style");
             }
             prev = span.end;
@@ -556,6 +583,13 @@ static int required_version(const Document& doc) {
         })) {
         return 14;
     }
+    if (std::ranges::any_of(doc.blocks, [](const Block& b) {
+            return std::ranges::any_of(b.appearance.spans, [](const Span& span) {
+                return span.color >= 0 || span.decoration;
+            });
+        })) {
+        return 16;
+    }
     if (std::ranges::any_of(doc.blocks,
                             [](const Block& b) { return b.appearance.wire_rule_count() != 0; })) {
         return 14;
@@ -690,6 +724,12 @@ std::string encode_reflow(const Document& d, size_t limit) {
                 put(span.start);
                 put(span.end);
                 put(span.face);
+                if (version >= 16) {
+                    const int rgba = span.color + 1;
+                    put(rgba >> 16);
+                    put(rgba & 65535);
+                    put(span.decoration);
+                }
             }
         }
         if (version >= 8) {
@@ -842,7 +882,17 @@ class DocumentReader {
             throw std::runtime_error("too many inline styles");
         }
         while (n-- > 0) {
-            a.spans.push_back({get(), get(), get()});
+            Span span{get(), get(), get()};
+            if (version >= 16) {
+                const int hi = get();
+                const int lo = get();
+                if (hi > 256 || lo > 65535) {
+                    throw std::runtime_error("invalid text color");
+                }
+                span.color = hi * 65536 + lo - 1;
+                span.decoration = get(1);
+            }
+            a.spans.push_back(span);
         }
         if (version >= 8) {
             int count = get();
@@ -897,7 +947,7 @@ class DocumentReader {
 
     Document read() {
         int version = s.starts_with("TYPS") ? get() : 0;
-        if (version < 1 || version > 14) {
+        if (version < 1 || version > 16 || version == 15) {
             throw std::runtime_error("unsupported TYPS file");
         }
         Document d;

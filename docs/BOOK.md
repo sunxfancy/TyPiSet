@@ -13,7 +13,7 @@ typiset export demo.typs full.pdf --target 361x600 --format pdf
 
 The CLI writes v15 by default. Explicit targets select the indexed layouts. Otherwise, all declared profiles are indexed, falling back to 595×842 pt. Keys use full page dimensions. Pages start at 1. `indexes` prints dimensions and page counts. `--page` rejects an unindexed size or out-of-range page. Single-page PDFs omit links to other pages. The reader API retains original link data.
 
-Without `--page`, export reads the reflow data and lays out the full book. This supports new sizes and v1–v14 files. The standalone reader executes no JS or SCSS. Indexed pages use per-page display lists generated at build time, including images, tables, equations, glyph positions and folios. No previous pagination state is needed. Each extra indexed size costs build time and storage.
+Without `--page`, export reads the reflow data and lays out the full book. This supports new sizes and v1–v14 plus v16 files. The standalone reader executes no JS or SCSS. Indexed pages use per-page display lists generated at build time, including images, tables, equations, glyph positions and folios. No previous pagination state is needed. Each extra indexed size costs build time and storage.
 
 ## Memory and persistence
 
@@ -31,7 +31,7 @@ void inspect(const std::filesystem::path& path) {
 ~~~
 
 - `encode_book(ir, doc, targets)` expects matching `compile_ir()` and `lower_ir()` results. `ir()` restores the complete compiled snapshot including ordered XML elements, attributes, text, inline nodes, matched base styles, ordered conditional declarations, flow, prefixes, optional line payloads and stylesheet profiles. Original Sass variables, selector source, JS and build callbacks are excluded. Recompiling the snapshot still requires build inputs such as external image paths. Reading and reflow use embedded resources.
-- `document()` or `decode(bytes)` loads the reflowable `Document`. Legacy `encode(Document)` preserves v1–v14 behavior. It lacks the source tree and cannot rewrite v15 losslessly.
+- `document()` or `decode(bytes)` loads the reflowable `Document`. Legacy `encode(Document)` preserves v1–v14 behavior and writes v16 when an inline span carries color or underline. It lacks the source tree and cannot rewrite v15 losslessly.
 - `node()` and `flow_line()` use zero-based indices and cache one group each. `page()` fetches just the requested display list plus the cached document font bundle when needed. `stats()` counts cumulative bytes requested, bytes expanded and chunks. Physical I/O depends on filesystem read-ahead and caching.
 
 ## File layout

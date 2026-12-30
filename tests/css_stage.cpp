@@ -1,6 +1,7 @@
 #include <typiset/book.hpp>
 #include <zeroerr/assert.h>
 #include <zeroerr/unittest.h>
+#include <set>
 #include <stdexcept>
 
 TEST_CASE("css: physical lengths, inherited leading and non-inherited margins survive TYPS") {
@@ -238,5 +239,186 @@ TEST_CASE("css: only prose immediately after a heading loses its first-line inde
             rejected = true;
         }
         CHECK(rejected);
+    }
+}
+
+TEST_CASE("css: habitual shorthands, aliases, relative units and paint survive TYPS") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{360, 640}, 24, 1, 12});
+    sheet.css = R"(
+        document { font-size: 12pt; }
+        p { margin: 0.5em 1em; padding: 2pt 4pt; background-color: #def;
+            text-decoration: underline; letter-spacing: 0.5pt; color: crimson; }
+        p:nth-of-type(2) { font-weight: 700; font-style: oblique; text-align: end;
+                          hyphens: none; page-break-before: always; line-height: 140%; }
+        h2 ~ p { text-indent: 1.5em; }
+        p:not(.lead) { margin-right: 6pt; }
+        @media (max-width: 400px) { p { padding-left: 8px; } }
+    )";
+    auto ir = compile_ir("## Head\n\nLead paragraph with extra words for wrapping.\n\n"
+                         "<p class=\"lead\">Second paragraph stays distinct.</p>",
+                         "",
+                         sheet);
+    const auto doc = decode(encode(lower_ir(ir)));
+    CHECK(doc.blocks.size() >= 3);
+    const auto& first = doc.blocks.at(1).appearance;
+    CHECK(first.marginTop == 6);
+    CHECK(first.marginBottom == 6);
+    CHECK(first.inset == 12);
+    CHECK(first.insetRight == 6);
+    CHECK(first.paddingTop == 2);
+    CHECK(first.paddingLeft == 4);
+    CHECK(first.background == 0xddeeff);
+    CHECK(first.decoration == 1);
+    CHECK(first.letterSpacing == 500);
+    CHECK(first.color == 0xdc143c);
+    CHECK(first.firstIndent == 18);
+    const auto narrow = first.resolved({300, 640});
+    CHECK(narrow.paddingLeft == 6);
+    const auto& second = doc.blocks.at(2).appearance;
+    CHECK(second.face == 4);
+    CHECK(second.alignment == 3);
+    CHECK(second.breakBefore == 2);
+    CHECK(second.lineHeight == 256 + 1400);
+    CHECK(second.insetRight == 12);
+    const auto page = layout(doc, {360, 640});
+    CHECK(!page.pages.empty());
+    CHECK(pdf(page).find(" h f") != std::string::npos);
+    CHECK(encode(doc) == encode(decode(encode(doc))));
+}
+
+TEST_CASE("css: tables, listings and aligned rows carry box paint into layout") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{360, 640}, 24, 1, 12});
+    sheet.css = R"(
+        table { margin-left: 12pt; margin-right: 18pt; background-color: #eef5ff;
+                text-decoration: underline; }
+        code { letter-spacing: 2pt; background-color: #eef5ff; }
+        aligned { margin-left: 10pt; background-color: #eef5ff; text-decoration: underline; }
+    )";
+    const auto table = layout(compile("| Left | Right |\n| --- | --- |\n| alpha | beta |", "", sheet),
+                              {360, 640});
+    bool table_text = false, table_fill = false, table_rule = false;
+    int table_x = 1000;
+    for (const auto& line : table.pages.front()) {
+        if (line.text == "alpha" || (!line.runs.empty() && line.runs.front().content == "alpha")) {
+            table_text = true;
+            table_x = std::min(table_x, line.x);
+        }
+        if (line.color == 0xeef5ff) {
+            table_fill = true;
+        }
+        if (line.runs.size() == 1 && line.runs.front().scale == .01 && line.color != 0xeef5ff) {
+            table_rule = true;
+        }
+    }
+    CHECK(table_text);
+    CHECK(table_fill);
+    CHECK(table_rule);
+    CHECK(table_x >= 24 + 12);
+
+    const auto code =
+        layout(compile("@import listings\n\n:::code\nABCD\n:::", "", sheet), {360, 640});
+    bool tracked = false, code_fill = false;
+    for (const auto& line : code.pages.front()) {
+        if (line.face == Face::mono && line.runs.size() >= 4) {
+            tracked = line.runs[1].offset > line.size * 0.6 + 1;
+        }
+        if (line.color == 0xeef5ff) {
+            code_fill = true;
+        }
+    }
+    CHECK(tracked);
+    CHECK(code_fill);
+
+    const auto aligned = layout(
+        compile("@import align\n\n@align\n  a &= b\n", "", sheet), {360, 640});
+    bool aligned_fill = false, aligned_shift = false;
+    for (const auto& line : aligned.pages.front()) {
+        if (line.color == 0xeef5ff) {
+            aligned_fill = true;
+        }
+        if (!line.runs.empty() && line.runs.front().scale > 0 && line.x >= 24 + 10) {
+            aligned_shift = true;
+        }
+    }
+    CHECK(aligned_fill);
+    CHECK(aligned_shift);
+    CHECK(pdf(table).find("0.933333 0.960784 1.000000") != std::string::npos);
+}
+
+TEST_CASE("css: inline paint, borders, families and language selectors reach layout") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{360, 640}, 24, 1, 12});
+    sheet.css = R"(
+        p { border: 1pt solid navy; font-family: monospace; }
+        term { color: crimson; text-decoration: underline; }
+        :lang(en) p { white-space: nowrap; }
+        h2 { text-transform: uppercase; line-height: 1.2em; }
+    )";
+    const auto doc = decode(encode(compile(
+        "## Intro\n\nSee <term>word</term> here and more words that would wrap on a narrow line.",
+        "",
+        sheet)));
+    CHECK(doc.blocks.at(0).text == "INTRO");
+    CHECK(doc.blocks.at(0).appearance.lineHeight == 256 + 1200);
+    CHECK(doc.blocks.at(1).appearance.fontFamily == 2);
+    CHECK(doc.blocks.at(1).appearance.borderWidth == 1);
+    CHECK(doc.blocks.at(1).appearance.whiteSpace == 1);
+    CHECK(doc.blocks.at(1).appearance.spans.at(0).color == 0xdc143c);
+    CHECK(doc.blocks.at(1).appearance.spans.at(0).decoration == 1);
+    CHECK(encode(doc)[4] == 16);
+    const auto page = layout(doc, {360, 640});
+    bool crimson = false, border = false;
+    for (const auto& line : page.pages.front()) {
+        if (line.color == 0xdc143c) {
+            crimson = true;
+        }
+        if (line.color == 128 && !line.runs.empty()) {
+            border = true;
+        }
+    }
+    CHECK(crimson);
+    CHECK(border);
+    std::set<int> prose_y;
+    bool mono = false;
+    for (const auto& line : page.pages.front()) {
+        bool hit = line.text.find("narrow") != std::string::npos ||
+                   line.text.find("See") != std::string::npos;
+        bool run_mono = false;
+        for (const auto& run : line.runs) {
+            hit = hit || run.content.find("narrow") != std::string::npos ||
+                  run.content.find("See") != std::string::npos;
+            run_mono = run_mono || Face(run.face) == Face::mono;
+        }
+        if (hit) {
+            prose_y.insert(line.y);
+            mono = mono || line.face == Face::mono || run_mono;
+        }
+    }
+    CHECK(prose_y.size() == 1);
+    CHECK(mono);
+    CHECK(pdf(page).find("0.862745 0.078431 0.235294") != std::string::npos);
+}
+
+TEST_CASE("css: unsupported paint and relative values still fail closed") {
+    using namespace typiset;
+    for (const auto* css : {"p { outline: none; }",
+                            "p { letter-spacing: -1pt; }",
+                            "p { margin: 1em 2em 3em 4em 5em; }",
+                            "p:not(p q) { color: red; }",
+                            "@media (max-width: 12em) { p { color: red; } }"}) {
+        Stylesheet sheet;
+        sheet.css = css;
+        bool failed = false;
+        try {
+            compile_ir("Text", "", sheet);
+        } catch (const std::runtime_error&) {
+            failed = true;
+        }
+        CHECK(failed);
     }
 }
