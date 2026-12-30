@@ -67,7 +67,7 @@ This snapshot refers to commit `101acd5`. Current commands use `.typs`. This imp
 - [Profile selection](../src/layout.cpp) accepts width and height each in 120–20000 pt. Exact matches win. Otherwise use one column, 12 pt type, zero binding gutter and `min(36, width / 12, height / 12)` pt margins with integer division.
 - The [CLI](../src/main.cpp) exports PDF. HTML and EPUB exports and full acceptance coverage remain targets.
 
-v14 extends this baseline with conditional declarations on text blocks. See the cascade specification above. Chunking and page indexes remain in design.
+v14 extends this baseline with conditional declarations on text blocks. See the cascade specification above. The [v15 book container](BOOK.md) adds independently compressed chunks and page indexes around the reflowable document. See the reader guide for random access and cache limits.
 
 ## 6. Open decisions
 
