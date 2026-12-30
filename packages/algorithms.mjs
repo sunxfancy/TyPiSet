@@ -51,16 +51,6 @@ function styleCode(code) {
   });
 }
 
-function frameRule(width) {
-  return '+' + '-'.repeat(Math.max(2, width - 2)) + '+';
-}
-
-function frameLine(text, width) {
-  const inner = Math.max(0, width - 4);
-  const body = text.length > inner ? text.slice(0, inner) : text + ' '.repeat(inner - text.length);
-  return '| ' + body + ' |';
-}
-
 function frame(kind) {
   if (kind === 'ruled') {
     return [
@@ -71,13 +61,11 @@ function frame(kind) {
   return [];
 }
 
-function boxedBody(nodes, lines, n) {
-  const width = Math.max(8, ...lines.map(line => line.width));
-  const first = nodes.length + 1;
-  nodes.push(n.code(frameRule(width)));
-  for (const line of lines) nodes.push(n.code(frameLine(line.text, width)));
-  nodes.push(n.code(frameRule(width)));
-  return first;
+function boxedRail(n, kind, height = 14) {
+  const items = [['line', 8, 0, 8, height], ['line', 392, 0, 392, height]];
+  if (kind === 'top') items.unshift(['line', 8, 0, 392, 0]);
+  if (kind === 'bottom') items.push(['line', 8, height, 392, height]);
+  return n.drawing(400, height, items);
 }
 
 function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) {
@@ -87,11 +75,20 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
   catalog.push(reference + (headingTitle ? '. ' + headingTitle : ''));
   const kind = layout ? layout[1] : state.layout;
   const boxed = kind === 'boxed';
-  const boxedLines = [];
+  let boxedOpen = false;
+  function openBox() {
+    if (!boxed || boxedOpen) return;
+    out.push(boxedRail(n, 'top'));
+    boxedOpen = true;
+  }
   for (const piece of frame(kind)) {
     if (!piece.after) out.push(n.drawing(400, piece.height, piece.items));
   }
-  let step = 0, depth = -1;
+  let step = 0, depth = -1, boxLines = 0;
+  function boxPush(node) {
+    if (boxed && boxLines++) out.push(boxedRail(n, 'middle', 20));
+    out.push(node);
+  }
   const source = body.split('\n');
   for (const [i, line] of source.entries()) {
     if (!line.trim()) continue;
@@ -106,18 +103,16 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
     }
     const field = /^(in|out|input|output):\s*(.+)$/i.exec(line);
     if (field) {
-      const text = t(locale, /^in/i.test(field[1]) ? 'Input' : 'Output') + field[2];
-      if (boxed) boxedLines.push({text, width: text.length});
-      else out.push(n.text(text));
+      openBox();
+      boxPush(n.text(t(locale, /^in/i.test(field[1]) ? 'Input' : 'Output') + field[2]));
       continue;
     }
     const named = /^(procedure|function)\s+([A-Za-z][\w]{0,47})\((.*)\)\s*$/i.exec(line.trim());
     if (named) {
       if (/^\s/.test(line)) throw Error('Write a procedure or function at the outer level');
+      openBox();
       const namedKind = named[1][0].toUpperCase() + named[1].slice(1).toLowerCase();
-      const head = namedKind + ' ' + named[2] + '(' + named[3].trim() + ')';
-      if (boxed) boxedLines.push({text: head, width: head.length});
-      else out.push(n.emphasis(head));
+      boxPush(n.emphasis(namedKind + ' ' + named[2] + '(' + named[3].trim() + ')'));
       depth = 0;
       continue;
     }
@@ -127,9 +122,8 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
       throw Error('Use two spaces per nesting level at body line ' + (i + 1));
     const split = splitComment(rawLine);
     if (!split.code && split.comment) {
-      const text = '  '.repeat(d) + '/* ' + split.comment + ' */';
-      if (boxed) boxedLines.push({text, width: text.length});
-      else out.push(n.emphasis('/* ' + split.comment + ' */', d + 1));
+      openBox();
+      boxPush(n.emphasis('/* ' + split.comment + ' */', d + 1));
       continue;
     }
     depth = d;
@@ -139,26 +133,13 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
     const raw = tag ? tag[2] : split.code;
     const styled = styleCode(raw);
     const comment = split.comment ? '  /* ' + split.comment + ' */' : '';
+    openBox();
     step++;
-    const stepText = step + '.  ' + styled + comment;
-    if (boxed) {
-      const plain = '  '.repeat(d) + stepText;
-      boxedLines.push({text: plain, width: plain.length, id: tag?.[1], step});
-      continue;
-    }
-    const row = n.step(stepText, d + 1);
-    out.push(tag ? {...row, id: tag[1], reference: stepReference(locale, reference, step)} : row);
+    const row = n.step(step + '.  ' + styled + comment, d + 1);
+    boxPush(tag ? {...row, id: tag[1], reference: stepReference(locale, reference, step)} : row);
   }
   if (!step) throw Error('Expected at least one step');
-  if (boxed) {
-    const first = boxedBody(out, boxedLines, n);
-    boxedLines.forEach((line, index) => {
-      if (!line.id) return;
-      const node = out[first + index];
-      node.id = line.id;
-      node.reference = stepReference(locale, reference, line.step);
-    });
-  }
+  if (boxed) out.push(boxedRail(n, 'bottom'));
   for (const piece of frame(kind)) {
     if (piece.after) out.push(n.drawing(400, piece.height, piece.items));
   }

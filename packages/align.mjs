@@ -276,8 +276,9 @@ export default {
       const id = ids[0]?.id || '';
       const last = parsed.at(-1);
       const lines = parsed.map((row, i) => {
-        const bodyTex = shove(row.tex);
+        const bodyTex = row.tex.trim();
         if (parsed.length === 1) return bodyTex;
+        if (/^\\shove(left|right)\s*\{/.test(bodyTex)) return bodyTex;
         if (i === 0) return '\\shoveleft{' + bodyTex + '}';
         if (i === parsed.length - 1) return '\\shoveright{' + bodyTex + '}';
         return bodyTex;
@@ -384,19 +385,18 @@ export default {
     label: 'Operator', counter: false,
     parse({title, body}, node) {
       const spec = (title || body).trim();
+      const tail = title ? (body || '').trim().replace(/\s+/g, '') : '';
       const declared = /^([A-Za-z]{1,32})\s*=\s*([A-Za-z]{1,32})(?:\s+(limits|nolimits))?$/.exec(spec);
       if (declared) {
         const core = '\\mathop{\\mathrm{' + declared[2] + '}}';
         const limits = declared[3] === 'limits' ? '\\limits' : '\\nolimits';
-        const script = (body || '').trim().replace(/\s+/g, '');
-        return [node.equation(core + limits + script)];
+        return [node.equation(core + limits + tail)];
       }
       const mod = /^(pmod|mod|pod)\s+(.+)$/.exec(spec);
       if (mod) return [node.equation('\\' + mod[1] + '{' + mod[2] + '}')];
       const m = /^([A-Za-z]{1,32})\s+(.+)$/.exec(spec);
       if (!m) throw Error('Expected operator name and argument');
-      const script = (body || '').trim().replace(/\s+/g, '');
-      return [node.equation('\\operatorname{' + m[1] + '}' + m[2].trim() + script)];
+      return [node.equation('\\operatorname{' + m[1] + '}' + m[2].trim() + tail)];
     }
   },
   mathtext: {
