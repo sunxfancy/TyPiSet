@@ -1,4 +1,5 @@
 #include "doi.hpp"
+#include "reading_html.hpp"
 #include "incremental.hpp"
 #include <chrono>
 #include <thread>
@@ -142,10 +143,15 @@ static std::string build_book(const std::vector<fs::path>& argv, typiset::Compil
     const fs::path* script = nullptr;
     const fs::path* style = nullptr;
     std::string numbering, document_id, revision_id;
+    bool source_trace = false;
     for (int i = 4; i < argc; i += 2) {
         const auto flag = path_utf8(argv[i]);
         if (i + 1 == argc) {
             throw std::runtime_error("missing option value");
+        }
+        if (flag == "--trace" && argv[i + 1] == "source" && !source_trace) {
+            source_trace = true;
+            continue;
         }
         if (flag == "--document-id" || flag == "--revision") {
             auto& value = flag == "--document-id" ? document_id : revision_id;
@@ -214,6 +220,7 @@ static std::string build_book(const std::vector<fs::path>& argv, typiset::Compil
     if (cache && !plain) {
         cache->source = {};
     }
+    const auto manuscript = source_trace ? markdown : std::string{};
     auto ir = plain ? incremental_ir(std::move(markdown), cache->source, manuscript_root, sheet)
                     : compile_ir(std::move(markdown), script ? read(*script) : "",
                                  sheet, packages, manuscript_root);
@@ -222,6 +229,8 @@ static std::string build_book(const std::vector<fs::path>& argv, typiset::Compil
                                          italic_fonts, bold_italic_fonts)
                      : lower_ir(ir, manuscript_root, fonts, bold_fonts, italic_fonts,
                                 bold_italic_fonts);
+    if (source_trace)
+        attach_trace(ir, doc, manuscript, path_utf8(argv[2].filename()), script != nullptr);
     if (cache) {
         return incremental_book(ir, std::move(doc), std::move(targets), document_id,
                                 revision_id, cache->book);
@@ -314,7 +323,7 @@ int main(int argc, char** args) try {
 #endif
     using namespace typiset;
     std::string data;
-    if ((argc == 7 || argc == 9) && argv[1] == "read" && argv[5] == "--target") {
+    if ((argc == 7 || argc == 9 || argc == 11) && argv[1] == "read" && argv[5] == "--target") {
         ReadingMode mode;
         if (argv[3] == "topic")
             mode = ReadingMode::topic;
@@ -329,17 +338,25 @@ int main(int argc, char** args) try {
         const QueryView view(reader, path_utf8(argv[4]));
         if (view.passages().empty())
             throw std::runtime_error("no matching passages");
-        if (argc == 9 && argv[7] == "--pdf") {
+        if (argc == 11 && (argv[7] != "--html" || argv[9] != "--trace"))
+            throw std::runtime_error("expected --html OUTPUT --trace LEVEL");
+        if (argc >= 9 && (argv[7] == "--pdf" || argv[7] == "--html")) {
             if (fs::exists(argv[8]) && fs::equivalent(argv[2], argv[8]))
                 throw std::runtime_error("refusing to overwrite input");
-            auto bytes = pdf(paginate(view, mode, target).layout);
+            std::string bytes;
+            if (argv[7] == "--html") {
+                const auto limit = argc == 11 ? path_utf8(argv[10]) : "line";
+                bytes = reading_html(view, mode, target.width, reader, argv[2], limit);
+            } else {
+                bytes = pdf(paginate(view, mode, target).layout);
+            }
             std::ofstream out(argv[8], std::ios::binary);
             out.exceptions(std::ios::failbit | std::ios::badbit);
             out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
             out.close();
         } else {
             if (argc == 9 && argv[7] != "--top")
-                throw std::runtime_error("expected --pdf or --top");
+                throw std::runtime_error("expected --pdf, --html or --top");
             const int top = argc == 9 ? number(path_utf8(argv[8])) : 0;
             if (top < 0 || target.height < 1 || target.height > 20000 ||
                 top > std::numeric_limits<int>::max() - target.height)
@@ -464,7 +481,7 @@ int main(int argc, char** args) try {
                 flag == "--bib" || flag == "--font" || flag == "--font-bold" ||
                 flag == "--font-italic" || flag == "--font-bold-italic") {
                 inputs.push_back(argv[i + 1]);
-            } else if (flag != "--index" && flag != "--line-numbers" &&
+            } else if (flag != "--trace" && flag != "--index" && flag != "--line-numbers" &&
                        flag != "--document-id" && flag != "--revision") {
                 throw std::runtime_error("unknown build flag: " + flag);
             }
@@ -511,11 +528,11 @@ int main(int argc, char** args) try {
                      "bolditalic.ttf] "
                      "[--package parser.mjs] "
                      "[--bib references.bib] "
-                     "[--script build.js] [--line-numbers page|continuous|none] "
+                     "[--trace source] [--script build.js] [--line-numbers page|continuous|none] "
                      "[--style FILE.scss|FILE.sass] [--index WIDTHxHEIGHT]...\n";
 #endif
         std::cerr << "typiset read INPUT.typs topic|compare|evidence TEXT --target WIDTHxHEIGHT "
-                     "[--top Y | --pdf OUTPUT.pdf]\n"
+                     "[--top Y | --pdf OUTPUT.pdf | --html OUTPUT.html [--trace revision|section|block|line|source]]\n"
                      "typiset search INPUT.typs TEXT\ntypiset merge OUTPUT.typs INPUT.typs "
                      "...\ntypiset upgrade OLD.typs NEW.typs\n"
                      "typiset preview INPUT.typs --viewport WIDTHxHEIGHT --top Y "

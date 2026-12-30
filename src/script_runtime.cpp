@@ -431,14 +431,15 @@ DocumentIR read_ir(const Field& result, SourceCache* source) {
         auto row = flow[i];
         auto& line = ir.flow.emplace_back();
         line.node = static_cast<NodeId>(row[0].integer());
+        line.sourceLine = static_cast<unsigned>(row[3].integer());
         line.prefix = row[1].text(remaining);
         auto content = row[2].text(remaining);
         if (!line.node || ir.nodes.at(line.node).text != content) {
             line.payload = std::move(content);
-        } else if (source && line.prefix.empty() && row.count(4) == 4) {
+        } else if (source && line.prefix.empty() && row.count(5) == 5) {
             const auto& node = ir.nodes.at(line.node);
             if (node.tag == "p" && node.children.empty() && node.attributes.empty()) {
-                source->prose.emplace(row[3].integer(), line.node);
+                source->prose.emplace(row[4].integer(), line.node);
             }
         }
     }

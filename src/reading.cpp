@@ -185,11 +185,21 @@ std::vector<ReadingRow> QueryView::rows(ReadingMode mode) const {
     return ordered;
 }
 
+size_t reading_columns(const QueryView& view, ReadingMode mode, ContinuousRequest request) {
+    const auto [width, margin, size] = request;
+    const auto count = static_cast<long long>(view.fonts().size());
+    if (mode == ReadingMode::compare && count > 1 &&
+        width - 2LL * margin >= count * (13LL * size) - size)
+        return view.fonts().size();
+    return 1;
+}
+
 namespace {
 struct Cell {
     size_t passage;
     std::vector<flow::Box> boxes;
     size_t labels;
+    std::shared_ptr<const ContentRef> ref;
 };
 
 Cell compose_cell(
@@ -213,7 +223,7 @@ Cell compose_cell(
         for (const auto& link : b.links)
             title += " | ref " + label_id(link.target);
     }
-    Cell cell{i, {}, 0};
+    Cell cell{i, {}, 0, std::make_shared<const ContentRef>(p.ref)};
     if (!title.empty()) {
         Block label{0, std::move(title)};
         label.appearance.alignment = 1;
@@ -252,9 +262,8 @@ int arrange(const QueryView& view,
         out.fonts.insert(out.fonts.end(), fonts.begin(), fonts.end());
     }
     const int available = width - 2 * margin;
+    const bool parallel = reading_columns(view, mode, request) > 1;
     const int sources = static_cast<int>(offsets.size());
-    const bool parallel = mode == ReadingMode::compare && sources > 1 &&
-                          available >= sources * (12 * size + size) - size;
     const flow::Region frame{
         {margin, margin, available, (height ? height : 1000000000) - 2 * margin}, {}};
     const auto tracks = flow::columns(frame, parallel ? sources : 1, size);
@@ -320,12 +329,18 @@ int arrange(const QueryView& view,
                     const auto source = view.passages()[c.passage].source;
                     auto& lines = out.pages.back();
                     auto before = lines.size();
+                    const bool label = k < labels;
+                    const auto next = label ? 0 : k - labels + c.labels + 1;
+                    const size_t end = label ? 0 : next < c.boxes.size()
+                        ? c.boxes[next].sourceByte
+                        : view.passages()[c.passage].block.text.size();
                     box->place(lines, tracks[parallel ? source : 0].bounds.x, y);
                     for (; before < lines.size(); ++before) {
                         for (auto& run : lines[before].runs)
                             if (run.font >= 0)
                                 run.font += offsets[source];
-                        result.origins.back().push_back({r, c.passage, k < labels, y, y + band});
+                        result.origins.back().push_back(
+                            {r, c.passage, label, y, y + band, c.ref, label ? 0 : box->sourceByte, end});
                     }
                 }
             }
@@ -344,6 +359,46 @@ int arrange(const QueryView& view,
     return area.bottom() + margin;
 }
 } // namespace
+
+std::optional<ReadingPosition> ReadingOrigin::capture(TraceDepth depth) const {
+    if (label || !ref)
+        return {};
+    ReadingPosition position{*ref, {}};
+    if (depth == TraceDepth::revision)
+        position.ref.node.clear();
+    if (depth == TraceDepth::line)
+        position.byte = begin;
+    return position;
+}
+
+static std::optional<ReadingLocation> locate(std::span<const ReadingOrigin> lines,
+                                             const ReadingPosition& position,
+                                             size_t page) {
+    const auto& ref = position.ref;
+    if (ref.node.empty() && position.byte)
+        return {};
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const auto& line = lines[i];
+        if (line.label || !line.ref || line.ref->document != ref.document ||
+            line.ref->revision != ref.revision || (!ref.node.empty() && line.ref->node != ref.node))
+            continue;
+        if (!position.byte || *position.byte == line.begin ||
+            (line.begin < *position.byte && *position.byte < line.end))
+            return ReadingLocation{page, i, line.top};
+    }
+    return {};
+}
+
+std::optional<ReadingLocation> ReadingPages::restore(const ReadingPosition& position) const {
+    for (size_t i = 0; i < origins.size(); ++i)
+        if (auto location = locate(origins[i], position, i))
+            return location;
+    return {};
+}
+
+std::optional<ReadingLocation> ReadingFlow::restore(const ReadingPosition& position) const {
+    return locate(origins, position, 0);
+}
 
 ReadingPages paginate(const QueryView& view, ReadingMode mode, Target target) {
     auto profile = resolve(Document{}, target);

@@ -294,7 +294,13 @@ struct Block {
     Component component;
     Appearance appearance;
     std::vector<LinkSpan> links;
-    bool operator==(const Block&) const = default;
+    unsigned sourceLine = 0; // Transient manuscript line, before inline lowering.
+    // Moving a block in the manuscript changes its trace, not its layout or stored content.
+    bool operator==(const Block& other) const {
+        return level == other.level && text == other.text && role == other.role &&
+               formulas == other.formulas && image == other.image && component == other.component &&
+               appearance == other.appearance && links == other.links;
+    }
 };
 
 struct FontGlyph {
@@ -406,6 +412,7 @@ struct FlowLine {
     NodeId node = 0;
     std::string prefix;
     std::optional<std::string> payload;
+    unsigned sourceLine = 0; // Compiler only. Zero for generated rows.
 
     const std::string& content(const std::vector<XmlNode>& nodes) const {
         return payload ? *payload : nodes.at(node).text;

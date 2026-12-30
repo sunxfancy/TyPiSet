@@ -37,7 +37,29 @@ typiset search combined.typs "research"
 typiset read library.typs topic "research" --target 320x600 --top 0
 typiset read library.typs compare "research" --target 840x600 --pdf compare.pdf
 typiset read library.typs evidence "research" --target 595x842 --pdf evidence.pdf
+typiset read library.typs topic "research" --target 480x720 --html reader.html
 ~~~
+
+打开 `reader.html`，点击正文查看来源。**来源追踪**控制点击时显示的层级，**阅读进度**独立控制滚动或点击后保存在浏览器 localStorage 的位置。重新打开同一路径时恢复。清除位置保留设置，关闭则清除并停止记录。浏览器限制本地文件存储时可通过本地 HTTP 服务打开。HTML 按目标宽度断行，显示纯文本。
+
+### 限制来源追踪层级
+
+~~~sh
+typiset build paper.md paper.typs --trace source
+typiset read paper.typs topic "research" --target 480x720 --html reader.html --trace source
+~~~
+
+导出时用 `--trace` 限制写入 HTML 的定位数据和菜单选项。各级包含上一级的信息。切换页面菜单只改变显示或进度记录，分享前请按需要重新导出。
+
+| 导出上限 | 新增信息 |
+|---|---|
+| `revision` | 文档和修订 |
+| `section` | 最近的所属标题和章节键，无标题时为文档根 |
+| `block` | 内容块键 |
+| `line`（默认） | 排版行在块内的 UTF-8 字节范围 |
+| `source` | Markdown 文件名和从 1 开始的源码行号 |
+
+源码级需要用 `--trace source` 编译单书。编译器在书的 IR 根节点中保存文件名和块内字节到行号的映射，不写入目录路径或额外的原稿副本。连续普通文本行合并后仍能按点击位置区分。内联标记和宏展开等无法逐字对应时标注来源块起始行。脚本变换后不能核对的内容不提供精确映射。旧书和合并书库请用较低层级。
 
 主题视图按来源修订分组，比较视图按相同锚点或无锚点命中顺序配对，证据视图列出来源键、字节范围与链接目标。详见[架构设计第 4.1 节](ARCHITECTURE.zh-CN.md)。
 

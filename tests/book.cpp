@@ -366,6 +366,46 @@ TEST_CASE("reading: pin matching blocks and compare anchors independently of sou
     }
 }
 
+TEST_CASE("reading: capture depth and restore across reflow and pagination") {
+    Sample file{"reading-position.typs"};
+    Document doc;
+    doc.blocks = {{0, "Red first"}, {0, "Red second"}};
+    for (int i = 0; i < 100; ++i)
+        doc.blocks[1].text += " some more words";
+    const DocumentSnapshot docs[] = {{doc, "A", "1", {"first", "second"}}};
+    file.save(encode_publication(docs));
+    PublicationReader reader(file.path);
+    QueryView view(reader, "red");
+    auto flow = continuous(view, ReadingMode::topic, {180});
+    CHECK(!flow.origins.front().capture());
+    const auto& last = flow.origins.back();
+    auto revision = last.capture(TraceDepth::revision).value();
+    CHECK(revision.ref.node.empty());
+    CHECK(!revision.byte);
+    auto block = last.capture(TraceDepth::block).value();
+    CHECK(block.ref.node == "second");
+    CHECK(!block.byte);
+    auto position = last.capture().value();
+    CHECK(position.byte.value() > 0);
+    CHECK(flow.restore(position).value().line == flow.lines.size() - 1);
+    auto pages = paginate(view, ReadingMode::evidence, {300, 150});
+    auto first = pages.restore(revision).value();
+    CHECK(pages.origins.at(first.page).at(first.line).passage == 0);
+    auto second = pages.restore(block).value();
+    CHECK(pages.origins.at(second.page).at(second.line).passage == 1);
+    auto found = pages.restore(position).value();
+    CHECK(found.page > second.page);
+    const auto& line = pages.origins.at(found.page).at(found.line);
+    CHECK(!line.label);
+    CHECK(line.top == found.top);
+    CHECK(line.begin <= *position.byte);
+    CHECK(*position.byte < line.end);
+    position.ref.revision = "2";
+    CHECK(!pages.restore(position));
+    block.ref.node = "missing";
+    CHECK(!flow.restore(block));
+}
+
 TEST_CASE("reading: evidence keeps link provenance and projects inline formulas") {
     Sample file{"reading-math.typs"};
     auto ir = compile_ir("See $x$ here.");
