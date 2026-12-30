@@ -472,6 +472,44 @@ function polyFillBetween(draw, topPoints, bottomPoints) {
   }
 }
 
+function hatchFillBand(draw, points, baseline) {
+  if (points.length < 2) return;
+  const minX = Math.min(...points.map(p => p[0])), maxX = Math.max(...points.map(p => p[0]));
+  for (let x = minX; x <= maxX && draw.length < 500; x += 8) {
+    const y = interpY(points, x);
+    const top = Math.round(Math.min(y, baseline)), bot = Math.round(Math.max(y, baseline));
+    if (bot > top) {
+      const dx = Math.min(20, bot - top);
+      push(draw, ['grid', Math.round(x), bot, Math.round(x) + dx, top]);
+    }
+  }
+}
+
+function hatchClosedRegion(draw, points) {
+  if (points.length < 3) return;
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  for (let x = minX; x <= maxX && draw.length < 500; x += 9) {
+    const seg = [];
+    for (let k = 0; k < points.length; k++) {
+      const [xa, ya] = points[k], [xb, yb] = points[(k + 1) % points.length];
+      if ((xa - x) * (xb - x) <= 0 && xa !== xb) {
+        const t = (x - xa) / (xb - xa);
+        seg.push(ya + (yb - ya) * t);
+      }
+    }
+    seg.sort((a, b) => a - b);
+    for (let h = 0; h + 1 < seg.length; h += 2) {
+      const top = Math.round(Math.min(seg[h], seg[h + 1]));
+      const bot = Math.round(Math.max(seg[h], seg[h + 1]));
+      if (bot > top) {
+        const dx = Math.min(18, bot - top);
+        push(draw, ['grid', Math.round(x), bot, Math.round(x) + dx, top]);
+      }
+    }
+  }
+}
+
 function polyFillClosed(draw, points) {
   if (points.length < 3) return;
   const ring = points.concat([points[0]]);
@@ -1114,7 +1152,11 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       }
       if (kind === 'area') {
         const vis = mapped.filter(Boolean);
-        if (vis.length) polyFill(draw, vis.map(p => [p[0], p[1]]), bottom);
+        if (vis.length) {
+          const band = vis.map(p => [p[0], p[1]]);
+          polyFill(draw, band, bottom);
+          hatchFillBand(draw, band, bottom);
+        }
       } else if (kind === 'stacked') {
         const bandTop = [], bandBot = [];
         for (let i = 0; i < mapped.length; i++) {
@@ -1132,7 +1174,11 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       }
       if (kind === 'closed') {
         const vis = mapped.filter(Boolean);
-        if (vis.length) polyFillClosed(draw, vis.map(p => [p[0], p[1]]));
+        if (vis.length) {
+          const ring = vis.map(p => [p[0], p[1]]);
+          polyFillClosed(draw, ring);
+          hatchClosedRegion(draw, ring);
+        }
       }
       if (kind === 'comb') {
         for (const p of mapped) if (p) {
@@ -1156,8 +1202,10 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
         if (j === 0 && curves[1]) {
           const other = curves[1].points;
           curve.points.forEach((p, i) => {
-            if (other[i] && Number.isFinite(p[1]) && Number.isFinite(other[i][1]))
-              dashLine(draw, X(p[0]), Y(p[1]), X(other[i][0]), Y(other[i][1]), 'dotted');
+            if (!other[i] || !Number.isFinite(p[1]) || !Number.isFinite(other[i][1])) return;
+            const x = X(p[0]);
+            if (!Number.isFinite(x)) return;
+            push(draw, ['grid', Math.round(x), Math.round(Y(p[1])), Math.round(x), Math.round(Y(other[i][1]))]);
           });
         }
       } else {
@@ -1173,7 +1221,8 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
           } else if (!domainBreaks.some(([lo, hi]) => Math.min(p[2], q[2]) < hi && Math.max(p[2], q[2]) > lo))
             dashLine(draw, p[0], p[1], q[0], q[1], style, ink);
         }
-        if (mk !== 'none' && (kind === 'linear' || kind === 'smooth' || kind === 'const' || kind === 'constant')) {
+        if (mk !== 'none' && (kind === 'linear' || kind === 'smooth' || kind === 'const' || kind === 'constant' ||
+            kind === 'jump')) {
           const stride = Math.max(1, Math.ceil(mapped.length / 12));
           mapped.forEach((p, idx) => {
             if (p && idx % stride === 0) marker(draw, p[0], p[1], treatment === 'dot' ? 'circle' : mk, 3);
@@ -1285,6 +1334,9 @@ function drawSmith(draw, curves, style) {
     const centerY = cy - radius / x;
     const rad = Math.abs(radius / x);
     drawArc(draw, cx + radius, centerY, rad, 0, 2 * Math.PI, 36, inside);
+    const tag = smithPoint(0.35, x, cx, cy, radius);
+    const label = (x > 0 ? '+j' : '-j') + Math.abs(x);
+    push(draw, ['text', Math.round(tag[0]), Math.round(tag[1]), 32, label]);
   }
   push(draw, ['text', cx + radius + 8, cy, 20, '0']);
   push(draw, ['text', cx, cy - radius - 8, 24, 'x']);
@@ -1337,6 +1389,7 @@ function parseGroup(input, n) {
       else push(draw, [op, nums[0], nums[1], nums[2], nums[3]]);
     }
     push(draw, ['text', shift + 100, 12, 80, 'P' + (i + 1)]);
+    if (i + 1 < panels.length) push(draw, ['grid', shift + 198, 28, shift + 198, 208]);
   });
   return [n.heading(heading(input.locale, input.reference, input.form !== 'line' ? input.title : '')),
           n.drawing(width, 220, fitCanvas(draw, width, 220))];

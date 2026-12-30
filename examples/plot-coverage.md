@@ -27,6 +27,9 @@
   style: scientific
   legend: samples
   axis: box
+  ticks x: 0, 1, 2, 3, 4
+  ticks y: 0, 0.5, 1, 1.5
+  annotate 2,1.1: peak
 
 @plot #file Table coordinates
   xlabel: time
@@ -94,6 +97,12 @@
   coordinates: (0,0.2) (1,0.8) (2,0.4) (3,0.9)
   legend: stairs
 
+@plot #jump Jump discontinuity
+  jump
+  coordinates: (0,0.2) (1,0.8) (1,0.35) (2,1.0) (3,0.5)
+  mark: circle
+  legend: jump
+
 @plot #hist Sample histogram
   hist
   coordinates: (0,1) (1,2) (2,2) (3,4) (4,3) (5,5) (6,2) (7,4)
@@ -110,6 +119,8 @@
 
 @plot #quiver Local field
   quiver: 0 0 1 0.4; 1 0 1 -0.1; 2 0.5 1 0.2
+  xlabel: x
+  ylabel: y
 
 @plot #stack Stacked series
   stacked
@@ -203,13 +214,20 @@
 
 @plot Pair Grouped panels
   group:
-  x
+  x: 0..2
+  exp(-x)
+  xlabel: x
+  ylabel: decay
   group:
-  -x
+  x: 0..2
+  0.5*x^2
+  xlabel: x
+  ylabel: growth
 
 @histogram #chartHist Chart histogram
   xlabel: runtime
   ylabel: count
+  legend: samples
   1
   2
   2
@@ -220,6 +238,8 @@
 @bars #bars Category bars
   xlabel: batch
   ylabel: ms
+  style: scientific
+  legend: runtime
   A: 1
   B: 3
   C: 2
