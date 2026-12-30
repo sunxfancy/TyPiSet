@@ -147,6 +147,8 @@ CHECK(circuit("IN -- thyristor TH1 -- OUT\n  OUT -- EGND").blocks.at(1).text.fin
     CHECK(circuit("IN -- lvarcute LV2 -- OUT\n  OUT -- lvareu LV3 -- GND").blocks.at(1).text.find("LV2") != std::string::npos);
     CHECK(circuit("IN -- fullzzener DZ2 -- OUT\n  OUT -- fullphoto DP2 -- GND").blocks.at(1).text.find("DZ2") != std::string::npos);
     CHECK(circuit("IN -- fullgto GT2 -- OUT\n  OUT -- fulligct IG2 -- GND").blocks.at(1).text.find("GT2") != std::string::npos);
+    CHECK(circuit("IN -- strokeschottky D14 -- OUT\n  OUT -- fulllaser DL2 -- GND").blocks.at(1).text.find("D14") != std::string::npos);
+    CHECK(circuit("IN -- strokethyristor TY3 -- OUT\n  OUT -- strokeigct IG3 -- GND").blocks.at(1).text.find("TY3") != std::string::npos);
     CHECK(sequence("instance Cache\n  bias Cache 8\n  Client -> Cache: ping").blocks.at(1).text.find("Cache +8") != std::string::npos);
     CHECK(sequence("Client -> Cache: ping\n  note Cache: hit\n  Cache --> Client: pong").blocks.at(1).text.find("hit") != std::string::npos);
 }
@@ -203,6 +205,7 @@ TEST_CASE("timing slots, repeats, groups, marks, overlays and inline form") {
     auto ruled = timing("CLK: 0101\n  DAT: 1010");
     CHECK(hidden.blocks.at(1).text.find("grid") == std::string::npos);
     CHECK(ruled.blocks.at(1).text.find("grid") != std::string::npos);
+    CHECK(timing("CLK: 3.2H 0.8L\n  DAT: 1.6H 2.4L").blocks.at(1).text.find("CLK") != std::string::npos);
     CHECK(rejects([] { timing("A: 01Y0"); }));
     CHECK(rejects([] { timing("A: 10\n  B: 0"); }));
     CHECK(rejects([] { timing("A: {01"); }));

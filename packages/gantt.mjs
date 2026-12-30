@@ -223,7 +223,7 @@ function parseExtended({title, body, reference, locale}, n) {
   const tasks = [], names = new Map(), extras = [];
   const groups = [], stack = [];
   let origin = null, unit = 'day', end = 0;
-  let titles = null, vrules = null, barStyle = 'fill', labelMode = 'left';
+  let titles = null, vrules = null, barStyle = 'fill', labelMode = 'left', hgrid = false;
   let today = null, startWritten = '';
   const lines = body.trim().split(/\n+/);
   for (const raw of lines) {
@@ -259,8 +259,12 @@ function parseExtended({title, body, reference, locale}, n) {
       barStyle = m[1] === 'outline' ? 'box' : m[1];
       continue;
     }
-    if ((m = /^labels\s+(left|bar|inside|progress)$/.exec(line))) {
+    if ((m = /^labels\s+(left|bar|inside|progress|inline)$/.exec(line))) {
       labelMode = m[1] === 'inside' ? 'bar' : m[1];
+      continue;
+    }
+    if ((m = /^hgrid\s+(on|off)$/.exec(line))) {
+      hgrid = m[1] === 'on';
       continue;
     }
     if ((m = /^today\s+(.+)$/.exec(line))) {
@@ -412,6 +416,12 @@ function parseExtended({title, body, reference, locale}, n) {
     if (origin === null) throw Error('Specify start before calendar marks');
     return slotOf(parseAnyDate(token), origin, unit);
   };
+  if (hgrid) {
+    for (let r = 0; r <= rows.length; r++) {
+      const yy = header + 8 + r * rowH;
+      emit(d, ['line', leftPad, yy, 378, yy]);
+    }
+  }
   if (vrules && vrules !== 'on' && vrules !== 'off' && origin !== null) {
     const step = unit === 'month'
       ? (vrules === 'month' ? 1 : vrules === 'week' ? 0.25 : 1 / 30)
@@ -469,7 +479,8 @@ function parseExtended({title, body, reference, locale}, n) {
   for (const task of tasks) {
     const cy = y(task.row), cx = x(task.start), stop = Math.max(cx + 1, x(task.end));
     const shown = task.caption || task.name;
-    emit(d, ['text', 78, cy, 88, shown]);
+    if (labelMode !== 'inline') emit(d, ['text', 78, cy, 88, shown]);
+    else emit(d, ['text', Math.min(360, cx + 28), cy - 12, 56, shown]);
     if (task.milestone) emit(d, ['diamond', cx - 6, cy - 6, cx + 6, cy + 6]);
     else if (task.progress === null) {
       emit(d, [barStyle === 'fill' ? 'fill' : 'box', cx, cy - 6, stop, cy + 6]);

@@ -154,7 +154,13 @@ const ALIAS = {
   fullzzener:'fullzzener', fulltunnel:'fulltunnel', fullphoto:'fullphoto',
   fullvarcap:'fullvarcap', fulltvs:'fulltvs', fullshockley:'fullshockley', fullbidiode:'fullbidiode',
   fullgto:'fullgto', fullput:'fullput', fulligct:'fulligct',
-  fullgtobar:'fullgtobar', fullagtobar:'fullagtobar'
+  fullgtobar:'fullgtobar', fullagtobar:'fullagtobar',
+  fulllaser:'fulllaser',
+  strokeschottky:'strokeschottky', strokezener:'strokezener', strokezzener:'strokezzener',
+  stroketunnel:'stroketunnel', strokephoto:'strokephoto', strokeled:'strokeled',
+  strokelaser:'strokelaser', strokevarcap:'strokevarcap', stroketvs:'stroketvs',
+  strokethyristor:'strokethyristor', strokeput:'strokeput', strokegto:'strokegto',
+  strokegtobar:'strokegtobar', strokeagtobar:'strokeagtobar', strokeigct:'strokeigct'
 };
 
 const MULTI = new Set(['npn','pnp','nmos','pmos','njfet','pjfet','nigbt','pigbt','triode','tetrode','pentode',
@@ -262,6 +268,7 @@ function looksExtended(body){
   if(/\b(cvsourcec|cisourcec|sparkcircle|lamerican|lvaram|iamp|tcore|dblbipole|boxinstamp|jksr|cutearrowup|cutearrowmid|cutearrowdown)\b/i.test(body)) return true;
   if(/\b(ccurve|cc|fullzener|fullschottky|fullled|fullthyristor|fulltriac|eugas|amgas|pathnot|pathbuffer|pathschmitt|pathinvschmitt|pathtgate|pathdtgate|capsense)\b/i.test(body)) return true;
   if(/\b(lvarcute|lvareu|fullzzener|fulltunnel|fullphoto|fullvarcap|fulltvs|fullshockley|fullbidiode|fullgto|fullput|fulligct|fullgtobar|fullagtobar)\b/i.test(body)) return true;
+  if(/\b(fulllaser|strokeschottky|strokezener|strokezzener|stroketunnel|strokephoto|strokeled|strokelaser|strokevarcap|stroketvs|strokethyristor|strokeput|strokegto|strokegtobar|strokeagtobar|strokeigct)\b/i.test(body)) return true;
   if(/\bS\d*\s+(push|spdt|toggle|opening|closing)\b/.test(body)) return true;
     if(/\b[A-Za-z][A-Za-z0-9]*\.[A-Za-z+-]+\b/.test(body)) return true;
   return false;
@@ -1071,8 +1078,8 @@ function extendedParse({title,body,reference,form,locale}, n){
     else if(k==='pathtgate'){ leadL=16; leadR=16; }
     else if(k==='pathdtgate'){ leadL=28; leadR=28; }
     else if(k==='eugas'||k==='amgas'||k==='fullthyristor'||k==='fulltriac'||k==='fullgto'||k==='fullput'){ leadL=14; leadR=12; }
-    else if(k==='fulltunnel'){ leadL=13; leadR=10; }
-    else if(['fullzzener','fullphoto','fullvarcap','fulltvs','fullshockley','fullbidiode','fulligct','fullgtobar','fullagtobar'].includes(k)){ leadL=12; leadR=12; }
+    else if(k==='fulltunnel'||k==='stroketunnel'){ leadL=13; leadR=10; }
+    else if(['fullzzener','fullphoto','fullvarcap','fulltvs','fullshockley','fullbidiode','fulligct','fullgtobar','fullagtobar','fulllaser','strokeschottky','strokezener','strokezzener','strokephoto','strokeled','strokelaser','strokevarcap','stroketvs','strokethyristor','strokeput','strokegto','strokegtobar','strokeagtobar','strokeigct'].includes(k)){ leadL=12; leadR=12; }
     else if(k==='varicap'){ leadL=10; leadR=12; }
     else if(k==='tunnel'){ leadL=13; leadR=10; }
     else if(k==='S'||k==='switch'){ leadL=12; leadR=12; }
@@ -1185,20 +1192,20 @@ function extendedParse({title,body,reference,form,locale}, n){
       if(k==='thrp'){ stroke(-12,12,12,12); text(...point(16,12), 16, '+t'); }
       if(k==='thrn'){ stroke(-12,12,12,12); text(...point(16,12), 16, '-t'); }
       if(k==='photoR'){ stroke(-8,-14,-3,-19); stroke(8,-14,3,-19); }
-    }else if(['D','zener','schottky','led','photoD','tunnel','varicap','tvs','fulldiode','laser','strokediode'].includes(k)){
+    }else if(['D','zener','schottky','led','photoD','tunnel','varicap','tvs','fulldiode','laser','strokediode','strokeschottky','strokezener','stroketunnel','strokephoto','strokeled','strokelaser','strokevarcap','stroketvs'].includes(k)){
       stroke(-10,-11,-10,11);
       for(const q of [-11,11]) stroke(-10,q,10,0);
-      if(k==='zener'){ stroke(10,-11,10,11); stroke(10,-11,14,-11); stroke(10,11,6,11); }
-      else if(k==='schottky'){ stroke(10,-11,10,11); stroke(10,-11,6,-6); stroke(10,11,14,6); }
-      else if(k==='tvs'){ stroke(10,-11,10,11); stroke(10,-11,14,-11); stroke(10,11,6,11); }
-      else if(k==='varicap'){ stroke(8,-11,8,11); stroke(12,-11,12,11); }
+      if(k==='zener'||k==='strokezener'){ stroke(10,-11,10,11); stroke(10,-11,14,-11); stroke(10,11,6,11); }
+      else if(k==='schottky'||k==='strokeschottky'){ stroke(10,-11,10,11); stroke(10,-11,6,-6); stroke(10,11,14,6); }
+      else if(k==='tvs'||k==='stroketvs'){ stroke(10,-11,10,11); stroke(10,-11,14,-11); stroke(10,11,6,11); }
+      else if(k==='varicap'||k==='strokevarcap'){ stroke(8,-11,8,11); stroke(12,-11,12,11); }
       else stroke(10,-11,10,11);
-      if(k==='led'){ stroke(2,-14,8,-20); stroke(7,-12,13,-18); }
-      if(k==='photoD'){ stroke(2,-20,8,-14); stroke(7,-18,13,-12); }
-      if(k==='tunnel'){ stroke(-13,-11,-13,11); stroke(-13,-11,-9,-11); stroke(-13,11,-9,11); }
+      if(k==='led'||k==='strokeled'){ stroke(2,-14,8,-20); stroke(7,-12,13,-18); }
+      if(k==='photoD'||k==='strokephoto'){ stroke(2,-20,8,-14); stroke(7,-18,13,-12); }
+      if(k==='tunnel'||k==='stroketunnel'){ stroke(-13,-11,-13,11); stroke(-13,-11,-9,-11); stroke(-13,11,-9,11); }
       if(k==='fulldiode'){ stroke(-8,-8,-8,8); stroke(-8,-8,6,0); stroke(-8,8,6,0); }
-      if(k==='strokediode') stroke(-6,-8,6,8);
-      if(k==='laser'){ stroke(2,-20,8,-14); stroke(7,-18,13,-12); stroke(8,-14,4,-14); stroke(8,-14,8,-18); }
+      if(k==='strokediode'||k.startsWith('stroke')) stroke(-6,-8,6,8);
+      if(k==='laser'||k==='strokelaser'){ stroke(2,-20,8,-14); stroke(7,-18,13,-12); stroke(8,-14,4,-14); stroke(8,-14,8,-18); }
     }else if(k==='fullzener'||k==='fullschottky'||k==='fullled'){
       stroke(-10,-11,-10,11);
       for(const q of [-11,11]) stroke(-10,q,10,0);
@@ -1434,10 +1441,11 @@ function extendedParse({title,body,reference,form,locale}, n){
         stroke(10,-3,14,0); stroke(10,3,14,0);
         text(...point(0,1), 24, part.value||'H');
       }
-    }else if(k==='thyristor'){
+    }else if(k==='thyristor'||k==='strokethyristor'){
       stroke(-10,-11,-10,11);
       for(const q of [-11,11]) stroke(-10,q,10,0);
       stroke(10,-11,10,11);
+      if(k==='strokethyristor') stroke(-6,-8,6,8);
       stroke(4,4,4,16); stroke(4,16,12,16);
     }else if(k==='triac'){
       stroke(-10,-10,-10,10); stroke(10,-10,10,10);
@@ -1574,7 +1582,7 @@ function extendedParse({title,body,reference,form,locale}, n){
       ringStroke();
       stroke(-7,-7,-3,-4); stroke(-7,7,-3,4); stroke(-3,-4,-3,4);
       stroke(7,-7,3,-4); stroke(7,7,3,4); stroke(3,-4,3,4);
-    }else if(k==='gto'||k==='fullgto'){
+    }else if(k==='gto'||k==='fullgto'||k==='strokegto'){
       stroke(-10,-11,-10,11);
       for(const q of [-11,11]) stroke(-10,q,10,0);
       if(k==='fullgto') for(let i=-8;i<=6;i+=2){
@@ -1582,9 +1590,10 @@ function extendedParse({title,body,reference,form,locale}, n){
         stroke(i,-half,i,half);
       }
       stroke(10,-11,10,11);
+      if(k==='strokegto') stroke(-6,-8,6,8);
       stroke(4,2,4,16); stroke(4,16,14,16);
       stroke(10,8,14,12); stroke(10,16,14,12);
-    }else if(k==='put'||k==='fullput'){
+    }else if(k==='put'||k==='fullput'||k==='strokeput'){
       stroke(-10,-11,-10,11);
       for(const q of [-11,11]) stroke(-10,q,10,0);
       if(k==='fullput') for(let i=-8;i<=6;i+=2){
@@ -1592,6 +1601,7 @@ function extendedParse({title,body,reference,form,locale}, n){
         stroke(i,-half,i,half);
       }
       stroke(10,-11,10,11);
+      if(k==='strokeput') stroke(-6,-8,6,8);
       stroke(-10,-6,-10,-16); stroke(-10,-16,2,-16);
     }else if(k==='osjumper'||k==='csjumper'){
       stroke(-10,-4,-4,-4); stroke(-4,-4,-4,4); stroke(-4,4,-10,4); stroke(-10,4,-10,-4);
@@ -1752,7 +1762,7 @@ function extendedParse({title,body,reference,form,locale}, n){
         stroke(-14,-22,-6,-12); stroke(-6,-12,-12,-12); stroke(-6,-12,-6,-18);
         stroke(14,-22,6,-12); stroke(6,-12,12,-12); stroke(6,-12,6,-18);
       }
-    }else if(k==='zzener'||k==='fullzzener'){
+    }else if(k==='zzener'||k==='fullzzener'||k==='strokezzener'){
       stroke(-10,-11,-10,11);
       for(const q of [-11,11]) stroke(-10,q,10,0);
       if(k==='fullzzener') for(let i=-8;i<=6;i+=2){
@@ -1760,6 +1770,16 @@ function extendedParse({title,body,reference,form,locale}, n){
         stroke(i,-half,i,half);
       }
       stroke(10,-11,10,11); stroke(10,-11,14,-7); stroke(10,11,14,7);
+      if(k==='strokezzener') stroke(-6,-8,6,8);
+    }else if(k==='fulllaser'){
+      stroke(-10,-11,-10,11);
+      for(const q of [-11,11]) stroke(-10,q,10,0);
+      for(let i=-8;i<=6;i+=2){
+        const half=Math.round(10*(6-i)/14);
+        stroke(i,-half,i,half);
+      }
+      stroke(10,-11,10,11);
+      stroke(2,-20,8,-14); stroke(7,-18,13,-12); stroke(8,-14,4,-14); stroke(8,-14,8,-18);
     }else if(k==='fulltunnel'||k==='fullphoto'||k==='fullvarcap'||k==='fulltvs'){
       stroke(-10,-11,-10,11);
       for(const q of [-11,11]) stroke(-10,q,10,0);
@@ -1788,7 +1808,7 @@ function extendedParse({title,body,reference,form,locale}, n){
         const half=Math.round(7*(1-Math.abs(i)/9));
         stroke(i,-half,i,half);
       }
-    }else if(k==='gtobar'||k==='agtobar'||k==='igct'||k==='fullgtobar'||k==='fullagtobar'||k==='fulligct'){
+    }else if(k==='gtobar'||k==='agtobar'||k==='igct'||k==='fullgtobar'||k==='fullagtobar'||k==='fulligct'||k==='strokegtobar'||k==='strokeagtobar'||k==='strokeigct'){
       stroke(-10,-11,-10,11);
       for(const q of [-11,11]) stroke(-10,q,10,0);
       if(k==='fullgtobar'||k==='fullagtobar'||k==='fulligct') for(let i=-8;i<=6;i+=2){
@@ -1796,9 +1816,10 @@ function extendedParse({title,body,reference,form,locale}, n){
         stroke(i,-half,i,half);
       }
       stroke(10,-11,10,11);
-      if(k==='agtobar'||k==='fullagtobar'){ stroke(-4,2,-4,16); stroke(-8,16,0,16); }
+      if(k==='strokegtobar'||k==='strokeagtobar'||k==='strokeigct') stroke(-6,-8,6,8);
+      if(k==='agtobar'||k==='fullagtobar'||k==='strokeagtobar'){ stroke(-4,2,-4,16); stroke(-8,16,0,16); }
       else { stroke(4,2,4,16); stroke(0,16,8,16); }
-      if(k==='igct'||k==='fulligct'){ const [gx,gy]=point(4,16); ringAt(gx, gy, sc(3)); }
+      if(k==='igct'||k==='fulligct'||k==='strokeigct'){ const [gx,gy]=point(4,16); ringAt(gx, gy, sc(3)); }
     }else if(k==='baertty'){
       stroke(-4,-12,-4,12); stroke(4,-7,4,7);
       stroke(-16,0,-4,0); stroke(4,0,16,0);

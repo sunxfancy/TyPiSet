@@ -1308,3 +1308,24 @@ Each figure places one catalogue family so the symbol can be checked on its own.
 
 @circuit #thy5 Full bar GTO
   IN -- fullgtobar GB2 -- MID -- fullagtobar GA2 -- OUT
+
+@circuit #diode11 Stroke Schottky, Zener and ZZ diodes
+  IN -- strokeschottky D14 -- MID -- strokezener D15 -- OUT
+  A -- strokezzener D16 -- B
+
+@circuit #diode12 Stroke tunnel, photo, LED and laser
+  IN -- stroketunnel D17 -- MID -- strokephoto D18 -- OUT
+  P -- strokeled D19 -- Q
+  A -- strokelaser D20 -- B
+
+@circuit #diode13 Stroke varicap and TVS, full laser
+  IN -- strokevarcap CV3 -- MID -- stroketvs DV3 -- OUT
+  A -- fulllaser DL2 -- B
+
+@circuit #thy6 Stroke thyristor, PUT and GTO
+  IN -- strokethyristor TY3 -- MID -- strokeput PU3 -- OUT
+  A -- strokegto GT3 -- B
+
+@circuit #thy7 Stroke bar GTO and IGCT
+  IN -- strokegtobar GB3 -- MID -- strokeagtobar GA3 -- OUT
+  A -- strokeigct IG3 -- B

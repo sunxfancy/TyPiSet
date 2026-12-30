@@ -357,11 +357,24 @@ function drawTiming(rows,d){
       while(src[i]===' '||src[i]==='\t') i++;
       if(i>=src.length) break;
       let rep=1;
+      let width=1;
       // 0 and 1 stay levels so classic traces such as 01ZZ keep every slot.
       // A count is a single digit 2-9, or any count immediately before '{'.
-      if(/[2-9]/.test(peek()) && /[{A-Za-z=]/.test(src[i+1]||'')){
+      // A decimal width such as 3.2H sets the next character width.
+      if(/[0-9]/.test(peek()||'')){
+        let j=i;
+        while(/[0-9]/.test(src[j]||'')) j++;
+        if(src[j]==='.' && /[0-9]/.test(src[j+1]||'')){
+          let k=j+1;
+          while(/[0-9]/.test(src[k]||'')) k++;
+          width=Number(src.slice(i,k));
+          if(!(width>0) || width>8) throw Error('Signal width is 0-8');
+          i=k;
+        }
+      }
+      if(width===1 && /[2-9]/.test(peek()) && /[{A-Za-z=]/.test(src[i+1]||'')){
         rep=Number(eat());
-      }else if(/[1-9]/.test(peek())){
+      }else if(width===1 && /[1-9]/.test(peek())){
         let j=i;
         while(/[0-9]/.test(src[j]||'')) j++;
         if(src[j]==='{'){
@@ -413,6 +426,7 @@ function drawTiming(rows,d){
           }
         }
       }else throw Error('Expected signal: 01XZ, C, UTMGS or =data=');
+      if(width!==1) chunk=chunk.map(bit=>({...bit, span:width*(bit.half?0.5:1)}));
       for(let r=0;r<rep;r++) for(const bit of chunk) out.push({...bit});
     }
     if(!out.length) throw Error('Expected signal: 01XZ, C or =data=');
@@ -420,7 +434,7 @@ function drawTiming(rows,d){
   }
 
   function units(bits){
-    return bits.reduce((n,b)=>n+(b.half?0.5:1),0);
+    return bits.reduce((n,b)=>n+(b.span??(b.half?0.5:1)),0);
   }
 
   for(const row of rows){
@@ -497,8 +511,9 @@ function drawTiming(rows,d){
     let cursor=0;
     for(let j=0;j<bits.length;j++){
       const bit=bits[j], prev=bits[j-1];
-      const left=x(cursor), right=x(cursor+(bit.half?0.5:1));
-      cursor += bit.half?0.5:1;
+      const span=bit.span??(bit.half?0.5:1);
+      const left=x(cursor), right=x(cursor+span);
+      cursor += span;
       if(bit.kind==='C'){
         const q=Math.round(left+(right-left)/4), r=Math.round(left+3*(right-left)/4);
         d.push(['line',left,low,q,low],['line',q,low,q,high],
@@ -597,8 +612,9 @@ function drawTiming(rows,d){
     const span=units(bits);
     const x=j=>Math.round(74+j*320/Math.max(length, span));
     for(const bit of bits){
-      const left=x(cursor), right=x(cursor+(bit.half?0.5:1));
-      cursor += bit.half?0.5:1;
+      const bitSpan=bit.span??(bit.half?0.5:1);
+      const left=x(cursor), right=x(cursor+bitSpan);
+      cursor += bitSpan;
       const yy=bit.kind==='H'||bit.kind==='1'||bit.kind==='D'?y-8:y-2;
       d.push(['line',left,yy,right,yy]);
     }

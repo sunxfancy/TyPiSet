@@ -150,6 +150,10 @@ U is the unknown data cell, with crossing ends and the letter U. T is a toggle t
   CLK: 0101
   DAT: 1010
 
+@timing #wide Fractional slot width
+  CLK: 3.2H 0.8L
+  DAT: 1.6H 2.4L
+
 The strobe sits in the surrounding sentence.
 
 @timing The controller samples [01XZ] before the next cycle.
