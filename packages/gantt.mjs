@@ -472,7 +472,7 @@ function parseExtended({title, body, reference, locale}, n) {
     emit(d, ['text', 78, cy, 88, shown]);
     if (task.milestone) emit(d, ['diamond', cx - 6, cy - 6, cx + 6, cy + 6]);
     else if (task.progress === null) {
-      emit(d, [barStyle === 'box' ? 'box' : 'fill', cx, cy - 6, stop, cy + 6]);
+      emit(d, [barStyle === 'fill' ? 'fill' : 'box', cx, cy - 6, stop, cy + 6]);
     } else {
       const done = cx + Math.round((stop - cx) * task.progress / 100);
       emit(d, ['box', cx, cy - 6, stop, cy + 6]);

@@ -160,6 +160,15 @@ function drawSequence(rows,d){
       messages.push({a:frame.b,b:frame.a,from:frame.to,to:frame.from,
                      reply:true,delay:false,text:result[1],y});
     }else{
+      const lost=/^(.+?)\s*->!\s*:\s*(.+)$/.exec(row);
+      const found=/^!->\s*(.+?)\s*:\s*(.+)$/.exec(row);
+      if(lost || found){
+        if(stack.length) throw Error('Lost and found messages sit outside a call');
+        const id=actor((lost?lost[1]:found[1]).trim());
+        messages.push({a:lost?id:-1, b:found?id:-1, from:active(id), to:active(id),
+                       reply:false, delay:false, lost:!!lost, found:!!found,
+                       text:lost?lost[2]:found[2], y});
+      }else{
       const m=/^(.+?)\s*(--?>|=>|~>)\s*([^:]+?)\s*:\s*(.+)$/.exec(row);
       if(!m)throw Error('Expected a message, call or return');
       const a=actor(m[1].trim()), b=actor(m[3].trim());
@@ -173,6 +182,7 @@ function drawSequence(rows,d){
         bars.push(msg);
       }
       messages.push(msg);
+      }
     }
     if(++steps>24)throw Error('Use at most 24 messages');
     const last=messages[messages.length-1];
@@ -238,7 +248,7 @@ function drawSequence(rows,d){
     const cx=center(bar.b,bar.to);
     d.push(['box',cx-5,bar.y+(bar.a===bar.b?18:0),cx+5,bar.bottom]);
   }
-  for(const {a,b,from,to,reply,delay,text,y} of messages){
+  for(const {a,b,from,to,reply,delay,lost,found,text,y} of messages){
     function stroke(x0,y0,x1,y1){
       if(!reply){d.push(['line',x0,y0,x1,y1]);return;}
       const dx=Math.sign(x1-x0), dy=Math.sign(y1-y0);
@@ -247,6 +257,19 @@ function drawSequence(rows,d){
         const q=Math.min(p+7,length);
         d.push(['line',x0+p*dx,y0+p*dy,x0+q*dx,y0+q*dy]);
       }
+    }
+    if(lost || found){
+      const id=lost?a:b;
+      const dir=lost?1:-1;
+      const start=lost?edge(a,from,1):Math.max(18, x(b)-52);
+      const end=lost?Math.min(382, x(a)+52):edge(b,to,-1);
+      stroke(start,y,end,y);
+      d.push(['text',Math.round((start+end)/2),y-11,36,text]);
+      const tipX=lost?end:start;
+      d.push(['diamond',tipX-5,y-5,tipX+5,y+5]);
+      const arrow=found?1:-1;
+      if(found) d.push(['line',end-7,y-4,end,y],['line',end-7,y+4,end,y]);
+      continue;
     }
     const self=a===b, dir=self?inward(a):Math.sign(b-a);
     const start=edge(a,from,dir), end=edge(b,to,self?dir:-dir);

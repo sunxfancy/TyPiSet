@@ -155,3 +155,10 @@ The strobe sits in the surrounding sentence.
   Client -> Cache: ping
   note Cache: hit
   Cache --> Client: pong
+
+## Lost and found
+
+@sequence #lost Lost and found messages
+  Client ->! : drop
+  !-> Cache : arrive
+  Cache --> Client: seen

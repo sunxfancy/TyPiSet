@@ -21,3 +21,9 @@ When both drivers are enabled, the resolved value may be unknown. The final two 
   Grant A: 1111 1100 0000
   Grant B: 0000 1111 1100
   Data:    0110 XX10 01ZZ
+
+## Named data window
+
+@timing #window Address and data
+  ADDR:  =A5=  =B2=  =C3=  =D4=
+  DATA:  Z  =RD=  =WR=  Z

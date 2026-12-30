@@ -1209,3 +1209,56 @@ Each figure places one catalogue family so the symbol can be checked on its own.
 
 @circuit #misc12 Gas-filled spark gap
   IN -- sparksgas SG2 -- OUT
+
+@circuit #source14 Cute controlled sources
+  IN -- cvsourcec VC3 -- MID -- cisourcec IC3 -- OUT
+
+@circuit #misc13 Enclosed spark and American inductors
+  IN -- sparkcircle SC1 -- MID -- lamerican LA1 -- OUT
+  P -- lvaram LV1 -- Q
+
+@circuit #core2 Transformer core and double bipole
+  place tcore TC1 at 120 90 l=TC1
+  place dblbipole DB1 at 250 170 l=DB1
+  TC1.p1 -- IN
+  TC1.p2 -- GND
+  TC1.s1 -- OUT
+  TC1.s2 -- GND
+  DB1.p1 -- P
+  DB1.p2 -- Q
+  DB1.s1 -- A
+  DB1.s2 -- B
+
+@circuit #amp8 Boxed and path instrumentation amplifiers
+  P -- iamp IA3 -- Q
+  place boxinstamp IA2 at 160 150 l=IA2
+  IA2.+ -- IN
+  IA2.- -- REF
+  IA2.out -- OUT
+
+@circuit #ff3 JK with asynchronous set and reset
+  place jksr U6 at 160 110 l=JKSR
+  U6.j -- J
+  U6.k -- K
+  U6.set -- SET
+  U6.rst -- RST
+  U6.q -- OUT
+
+@circuit #sw16 Cute SPDT arrows
+  place cutearrowup SU2 at 120 70 l=SU2
+  place cutearrowmid SU3 at 120 120 l=SU3
+  place cutearrowdown SU4 at 120 170 l=SU4
+  SU2.in -- IN
+  SU2.o1 -- A
+  SU3.in -- MID
+  SU3.o1 -- B
+  SU4.in -- N
+  SU4.o2 -- C
+
+@circuit #seg4 Hex seven segment
+  place sevenseg DS8 at 110 100 A l=HA
+  place sevenseg DS9 at 270 100 F l=HF
+  DS8.in -- IN
+  DS8.out -- MID
+  DS9.in -- MID
+  DS9.out -- OUT

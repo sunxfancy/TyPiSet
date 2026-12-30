@@ -131,6 +131,15 @@ CHECK(circuit("IN -- thyristor TH1 -- OUT\n  OUT -- EGND").blocks.at(1).text.fin
     CHECK(circuit("place onebit OA1 at 140 100 l=OA1\n  OA1.a -- IN\n  OA1.y -- OUT").blocks.at(1).text.find("OA1") != std::string::npos);
     CHECK(circuit("IN -- cosw CO1 -- OUT\n  OUT -- sparksgas SG2 -- GND").blocks.at(1).text.find("CO1") != std::string::npos);
     CHECK(circuit("IN -- vsourcec VC2 -- OUT\n  OUT -- cvsourceam VA2 -- GND").blocks.at(1).text.find("VC2") != std::string::npos);
+    CHECK(circuit("IN -- cvsourcec VC3 -- OUT\n  OUT -- sparkcircle SC1 -- GND").blocks.at(1).text.find("VC3") != std::string::npos);
+    CHECK(circuit("IN -- lamerican LA1 -- OUT\n  OUT -- lvaram LV1 -- GND").blocks.at(1).text.find("LA1") != std::string::npos);
+    CHECK(circuit("place tcore TC1 at 120 100 l=TC1\n  TC1.p1 -- IN\n  TC1.s1 -- OUT").blocks.at(1).text.find("TC1") != std::string::npos);
+    CHECK(circuit("place dblbipole DB1 at 160 100 l=DB1\n  DB1.p1 -- IN\n  DB1.s1 -- OUT").blocks.at(1).text.find("DB1") != std::string::npos);
+    CHECK(circuit("place boxinstamp IA2 at 140 100 l=IA2\n  IA2.+ -- IN\n  IA2.out -- OUT").blocks.at(1).text.find("IA2") != std::string::npos);
+    CHECK(circuit("IN -- iamp IA3 -- OUT").blocks.at(1).text.find("IA3") != std::string::npos);
+    CHECK(circuit("place jksr U6 at 160 110 l=JKSR\n  U6.j -- J\n  U6.q -- OUT").blocks.at(1).text.find("JKSR") != std::string::npos);
+    CHECK(circuit("place cutearrowup SU2 at 120 110 l=SU2\n  SU2.in -- IN\n  SU2.o1 -- OUT").blocks.at(1).text.find("SU2") != std::string::npos);
+    CHECK(circuit("place sevenseg DS8 at 120 100 A l=HA\n  DS8.in -- IN\n  DS8.out -- OUT").blocks.at(1).text.find("HA") != std::string::npos);
     CHECK(sequence("instance Cache\n  bias Cache 8\n  Client -> Cache: ping").blocks.at(1).text.find("Cache +8") != std::string::npos);
     CHECK(sequence("Client -> Cache: ping\n  note Cache: hit\n  Cache --> Client: pong").blocks.at(1).text.find("hit") != std::string::npos);
 }
@@ -165,6 +174,8 @@ TEST_CASE("sequence participants, delay, nesting, level, bias and time") {
     CHECK(rejects([] { sequence("bias A 40\n  A -> B: x"); }));
     CHECK(rejects([] { sequence("opt hit\n  A -> B: x"); }));
     CHECK(rejects([] { sequence("instance Client\n  instance Client\n  Client -> Client: x"); }));
+    CHECK(sequence("Client ->! : drop\n  !-> Cache : arrive").blocks.at(1).text.find("drop") !=
+          std::string::npos);
 }
 
 TEST_CASE("timing slots, repeats, groups, marks, overlays and inline form") {

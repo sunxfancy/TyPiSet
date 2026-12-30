@@ -137,7 +137,12 @@ const ALIAS = {
   cosw:'cosw', ccgsw:'ccgsw', cogsw:'cogsw',
   vsourcec:'vsourcec', isourcec:'isourcec',
   cvsourceam:'cvsourceam', cisourceam:'cisourceam',
-  sparksgas:'sparksgas'
+  sparksgas:'sparksgas',
+  cvsourcec:'cvsourcec', cisourcec:'cisourcec',
+  sparkcircle:'sparkcircle', lamerican:'lamerican', lvaram:'lvaram',
+  iamp:'iamp', tcore:'tcore', dblbipole:'dblbipole', boxinstamp:'boxinstamp',
+  jksr:'jksr',
+  cutearrowup:'cutearrowup', cutearrowmid:'cutearrowmid', cutearrowdown:'cutearrowdown'
 };
 
 const MULTI = new Set(['npn','pnp','nmos','pmos','njfet','pjfet','nigbt','pigbt','triode','tetrode','pentode',
@@ -155,7 +160,9 @@ const MULTI = new Set(['npn','pnp','nmos','pmos','njfet','pjfet','nigbt','pigbt'
   'pigfete','circnpn','filamenttube','fdinstamp','plainmono','instampra',
   'ieeenot','ieeebuffer','ieeexnor','ieeeschmitt','ieeetgate','alu',
   'cutespdtup','cutespdtmid','cutespdtdown','ieeeinvschmitt','ieeedtgate',
-  'gmmono','vfd','onebit','spdtnode','dotseg','blankport','blanknot']);
+  'gmmono','vfd','onebit','spdtnode','dotseg','blankport','blanknot',
+  'tcore','dblbipole','boxinstamp','jksr',
+  'cutearrowup','cutearrowmid','cutearrowdown']);
 
 const GROUND = /^(GND|SGND|PGND|CGND|NGND|TGND|TLGND|RGND|EGND|EGND2)$/i;
 const SUPPLY = /^(VCC|VDD|VEE|VSS)$/i;
@@ -240,6 +247,7 @@ function looksExtended(body){
   if(/\b(twoport|twoportsplit|highpass2|lowpass2|vallpass|ngenerator|vtattenuator|tdcac|tacac|lowpassp|highpassp|bandpassp|bandstopp|resonantp|notchp|trx|swr|power|gridnode|dcvsource|diodetube|nullor|odsjumper|cdsjumper|ldsjumper|rdsjumper|tjumper|nos|ncs|spst|cspst|oncs|trarrow|tdax|notcirc|wedgeinv|elmech|schottkypnp|bjtnpn|bjtpnp|nigfete|nigfetd|pigfetd|muxdemux|pentodesc|fdsoi|bodydiode|bare7seg|rotaryswitch|flipflop)\b/i.test(body)) return true;
   if(/\b(singeneric|sresistor|sr|scapacitor|sc|sinductor|sl|choke|cutechoke|zzener|shockley|bidiode|gtobar|agtobar|igct|baertty|vsourceam|isourceam|dcisource|rmeterwa|iloop2|neonlampac|rbuzzer|multiwire|vcobox|lowpassi|baretline|ncpb|nopbc|cncs|squarepole|odiamondpole|osquarepole|iecplugl|iecsocketr|nullatorw|noratorw|eusurge|amsurge|pigfete|circnpn|filamenttube|fdinstamp|plainmono|instampra|ieeenot|ieeebuffer|ieeexnor|ieeeschmitt|ieeetgate|alu)\b/i.test(body)) return true;
   if(/\b(bmultiwire|tmultiwire|iecsocketl|iecplugr|onos|cnos|ncpbo|ccsw|rmeter|cvsourcesin|cisourcesin|ecsource|highpassi|bandpassi|inputarrow|cutespdtup|cutespdtmid|cutespdtdown|ieeeinvschmitt|ieeedtgate|gmmono|vfd|onebit|spdtnode|dotseg|blankport|blanknot|cosw|ccgsw|cogsw|vsourcec|isourcec|cvsourceam|cisourceam|sparksgas)\b/i.test(body)) return true;
+  if(/\b(cvsourcec|cisourcec|sparkcircle|lamerican|lvaram|iamp|tcore|dblbipole|boxinstamp|jksr|cutearrowup|cutearrowmid|cutearrowdown)\b/i.test(body)) return true;
   if(/\bS\d*\s+(push|spdt|toggle|opening|closing)\b/.test(body)) return true;
     if(/\b[A-Za-z][A-Za-z0-9]*\.[A-Za-z+-]+\b/.test(body)) return true;
   return false;
@@ -519,6 +527,11 @@ function extendedParse({title,body,reference,form,locale}, n){
     if(kind==='relay') return {coil:[-22,0], a:[22,-10], b:[22,10]};
     if(kind==='chip') return {p1:[-24,-8], p2:[-24,8], p3:[24,-8], p4:[24,8]};
     if(kind==='sevenseg') return {in:[-22,0], out:[22,0]};
+    if(kind==='tcore'||kind==='dblbipole') return {p1:[-22,-12], p2:[-22,12], s1:[22,-12], s2:[22,12]};
+    if(kind==='boxinstamp') return {'+':[-22,-10], '-':[-22,10], out:[22,0]};
+    if(kind==='jksr') return {j:[-22,-10], k:[-22,10], q:[22,0], set:[0,-24], rst:[0,24]};
+    if(kind==='cutearrowup'||kind==='cutearrowmid'||kind==='cutearrowdown')
+      return {in:[-22,0], o1:[22,-12], o2:[22,12]};
     return {};
   }
 
@@ -812,7 +825,8 @@ function extendedParse({title,body,reference,form,locale}, n){
       S(-16,-18,-16,18); S(-16,-18,14,-10); S(-16,18,14,10); S(14,-10,14,10);
       text(x-1,y,22,'ALU');
       S(0,18,0,24); S(-22,-10,-16,-10); S(-22,10,-16,10); S(14,0,22,0);
-    }else if(k==='cutespdtup'||k==='cutespdtmid'||k==='cutespdtdown'||k==='spdtnode'){
+    }else if(k==='cutespdtup'||k==='cutespdtmid'||k==='cutespdtdown'||k==='spdtnode'||
+             k==='cutearrowup'||k==='cutearrowmid'||k==='cutearrowdown'){
       S(-22,0,-10,0);
       if(k==='spdtnode'){
         S(-10,-4,-10,4); S(10,-12,22,-12); S(10,12,22,12);
@@ -821,10 +835,37 @@ function extendedParse({title,body,reference,form,locale}, n){
         const diamond=(cx,cy)=>{ S(cx-4,cy,cx,cy-4); S(cx,cy-4,cx+4,cy); S(cx+4,cy,cx,cy+4); S(cx,cy+4,cx-4,cy); };
         diamond(-8,0); diamond(8,-12); diamond(8,12);
         S(8,-12,22,-12); S(8,12,22,12);
-        if(k==='cutespdtup') S(-4,0,6,-10);
-        else if(k==='cutespdtdown') S(-4,0,6,10);
-        else S(-4,0,8,0);
+        const arrow=k.startsWith('cutearrow');
+        const up=k==='cutespdtup'||k==='cutearrowup';
+        const down=k==='cutespdtdown'||k==='cutearrowdown';
+        if(up){ S(-4,0,6,-10); if(arrow){ S(6,-10,1,-8); S(6,-10,4,-5); } }
+        else if(down){ S(-4,0,6,10); if(arrow){ S(6,10,1,8); S(6,10,4,5); } }
+        else { S(-4,0,8,0); if(arrow){ S(8,0,4,-3); S(8,0,4,3); } }
       }
+    }else if(k==='tcore'){
+      S(-22,-12,-8,-12); S(-22,12,-8,12); S(8,-12,22,-12); S(8,12,22,12);
+      S(-4,-16,-4,16); S(4,-16,4,16);
+    }else if(k==='dblbipole'){
+      S(-16,-16,16,-16); S(16,-16,16,-2); S(16,-2,-16,-2); S(-16,-2,-16,-16);
+      S(-16,2,16,2); S(16,2,16,16); S(16,16,-16,16); S(-16,16,-16,2);
+      S(-22,-12,-16,-12); S(-22,12,-16,12); S(16,-12,22,-12); S(16,12,22,12);
+      text(x, y-9, 18, 'A');
+      text(x, y+9, 18, 'v');
+    }else if(k==='boxinstamp'){
+      S(-20,-18,20,-18); S(20,-18,20,18); S(20,18,-20,18); S(-20,18,-20,-18);
+      S(-14,-12,-14,12); S(-14,-12,12,0); S(-14,12,12,0);
+      text(x-8,y-6,10,'+'); text(x-8,y+8,10,'-');
+      S(-11,-4,-8,-1); S(-11,4,-8,1); S(-9,-6,-9,6);
+      S(-22,-10,-20,-10); S(-22,10,-20,10); S(20,0,22,0);
+    }else if(k==='jksr'){
+      box(x-16,y-18,x+16,y+18);
+      text(x-6,y-8,16,'J');
+      text(x+8,y,12,'Q');
+      text(x,y-12,12,'S');
+      text(x,y+12,12,'R');
+      S(-16,8,-10,8); S(-10,8,-13,4); S(-10,8,-13,12);
+      S(-22,-8,-16,-8); S(-22,8,-16,8); S(16,0,22,0);
+      S(0,-24,0,-18); S(0,18,0,24);
     }else if(k==='ieeeinvschmitt'){
       S(-16,-14,16,-14); S(16,-14,16,14); S(16,14,-16,14); S(-16,14,-16,-14);
       S(-6,6,-2,6); S(-2,6,-2,-2); S(-2,-2,4,-2); S(4,-2,4,6); S(4,6,8,6);
@@ -860,7 +901,9 @@ function extendedParse({title,body,reference,form,locale}, n){
       const digit=String(part.value||'8');
       const on={
         '0':'abcdef','1':'bc','2':'abged','3':'abgcd','4':'fgbc','5':'afgcd',
-        '6':'afgedc','7':'abc','8':'abcdefg','9':'abcfgd'
+        '6':'afgedc','7':'abc','8':'abcdefg','9':'abcfgd',
+        A:'abcefg', B:'cdefg', C:'adef', D:'bcdeg', E:'adefg', F:'aefg',
+        a:'abcefg', b:'cdefg', c:'deg', d:'bcdeg', e:'adefg', f:'aefg'
       }[digit]||'abcdefg';
       box(x-14,y-22,x+14,y+22);
       const seg={
@@ -889,6 +932,9 @@ function extendedParse({title,body,reference,form,locale}, n){
     else if(k==='instamp'||k==='fdopamp'||k==='plainamp'||k==='enamp'||k==='fdinstamp'||k==='plainmono'||k==='instampra') text(x, Math.max(12, y-40), 48, part.label);
     else if(k==='filamenttube') text(x+42, Math.max(12, y-30), 36, part.label);
     else if(k==='alu'||k==='ieeetgate'||k==='ieeedtgate'||k==='onebit'||k==='cutespdtup'||k==='cutespdtmid'||k==='cutespdtdown'||k==='spdtnode') text(x, Math.max(12, y-40), 48, part.label);
+    else if(k==='cutearrowup'||k==='cutearrowmid'||k==='cutearrowdown') text(Math.min(360, x+40), Math.max(12, y-22), 40, part.label);
+    else if(k==='tcore'||k==='dblbipole'||k==='boxinstamp') text(x, Math.max(12, y-44), 48, part.label);
+    else if(k==='jksr') text(Math.max(28, x-36), Math.max(12, y-32), 44, part.label);
     else if(k==='vfd') text(x+48, y+8, 36, part.label);
     else if(k==='gmmono'||k==='ieeeinvschmitt'||k==='blankport'||k==='blanknot') text(x, Math.max(12, y-40), 48, part.label);
     else if(below) text(x, Math.max(12, y-36), 52, part.label);
@@ -945,6 +991,14 @@ function extendedParse({title,body,reference,form,locale}, n){
       if(dy>0 && Math.abs(dx)<2) return [0, 18*r];
       return [sx*16*m, dy*r];
     }
+    if(kind==='tcore'||kind==='dblbipole') return [sx*16*m, dy*r];
+    if(kind==='boxinstamp') return [sx*18*m, dy*r];
+    if(kind==='jksr'){
+      if(Math.abs(dy)>Math.abs(dx)) return [0, sy*18*r];
+      return [sx*16*m, dy*r];
+    }
+    if(kind==='cutearrowup'||kind==='cutearrowmid'||kind==='cutearrowdown')
+      return dx<0 ? [-10*m, 0] : [10*m, dy*r];
     if(kind==='dotseg') return [sx*16*m, 0];
     if(kind==='instampra' && Math.abs(dy)>Math.abs(dx)) return [0, sy*18*r];
     if(kind==='wilkinson'||kind==='splitter'||kind==='genericsplitter') return dx<0 ? [-14*m, 0] : [14*m, dy*r];
@@ -1035,7 +1089,8 @@ function extendedParse({title,body,reference,form,locale}, n){
     else if(k==='rmeter'||k==='cvsourcesin'||k==='cisourcesin'||k==='ecsource'){ leadL=14; leadR=14; }
     else if(k==='inputarrow'){ leadL=16; leadR=4; }
     else if(k==='cosw'||k==='ccgsw'||k==='cogsw'){ leadL=12; leadR=12; }
-    else if(k==='vsourcec'||k==='isourcec'||k==='cvsourceam'||k==='cisourceam'||k==='sparksgas'){ leadL=14; leadR=14; }
+    else if(k==='vsourcec'||k==='isourcec'||k==='cvsourceam'||k==='cisourceam'||k==='sparksgas'||k==='sparkcircle'||k==='cvsourcec'||k==='cisourcec'){ leadL=14; leadR=14; }
+    else if(k==='iamp'){ leadL=16; leadR=12; }
     else if(k==='currarrow'||k==='voltarrow'){ leadL=16; leadR=16; }
     line(a,b,...point(-leadL,0)); line(...point(leadR,0),c,e);
     if(k==='C'||k==='cvar'||k==='cpol'||k==='ccute'||k==='piezo'||k==='cpe'||k==='fec'){
@@ -1062,6 +1117,9 @@ function extendedParse({title,body,reference,form,locale}, n){
       stroke(-4,0,-2,-8); stroke(-2,-8,2,-8); stroke(2,-8,4,0);
       stroke(4,0,6,-8); stroke(6,-8,10,-8); stroke(10,-8,12,0);
       stroke(12,0,16,0);
+    }else if(k==='lamerican'||k==='lvaram'){
+      stroke(-16,0,-12,-7); stroke(-12,-7,-6,7); stroke(-6,7,0,-7); stroke(0,-7,6,7); stroke(6,7,12,-7); stroke(12,-7,16,0);
+      if(k==='lvaram'){ stroke(-10,12,10,-12); stroke(10,-12,5,-10); stroke(10,-12,8,-7); }
     }else if(k==='L'||k==='lvar'){
       if(style==='european' && k==='L'){
         for(const q of [-8,8]) stroke(-16,q,16,q);
@@ -1753,6 +1811,23 @@ function extendedParse({title,body,reference,form,locale}, n){
       stroke(-4,-7,-4,7); stroke(4,-7,4,7);
       const [dx,dy]=point(0,-9);
       fill(dx-2,dy-2,dx+2,dy+2);
+    }else if(k==='sparkcircle'){
+      ringStroke();
+      stroke(-10,0,-4,0); stroke(10,0,4,0);
+      stroke(-4,-7,-4,7); stroke(4,-7,4,7);
+    }else if(k==='cvsourcec'||k==='cisourcec'){
+      ringStroke();
+      stroke(-8,-8,8,8);
+      if(k==='cvsourcec'){
+        text(...point(-5,2), 12, '+');
+        text(...point(6,-2), 12, '-');
+      }else{
+        stroke(-7,1,5,-3); stroke(5,-3,1,-6); stroke(5,-3,7,1);
+      }
+    }else if(k==='iamp'){
+      stroke(-16,-10,-16,10); stroke(-16,-10,12,0); stroke(-16,10,12,0);
+      stroke(-12,-3,-9,0); stroke(-12,3,-9,0); stroke(-10,-5,-10,5);
+      text(...point(-8,-4), 8, '+'); text(...point(-8,6), 8, '-');
     }else{
       for(const q of [-6,6]) stroke(-16,q,16,q);
       for(const p of [-16,16]) stroke(p,-6,p,6);
