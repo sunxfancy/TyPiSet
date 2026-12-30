@@ -89,7 +89,8 @@ function formatTypeRef(match, locale, names, {sentence = false, abbr = false} = 
   const key = catalogKey(locale, match[1]);
   const custom = crefOverride(match[1], locale, names);
   const namePart = custom ? displayName(match[1], locale, {names, abbr}) : label(locale, key);
-  const lower = !sentence && (custom || crefSentenceKinds.has(key));
+  const lang = resolveLocale(locale);
+  const lower = !sentence && lang !== 'fr' && (custom || crefSentenceKinds.has(key));
   const typeShown = sentence ? capital(namePart, locale) : (lower ? lowerLabelName(namePart, locale) : namePart);
   return typeShown + ' ' + match[2];
 }

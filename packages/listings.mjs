@@ -118,7 +118,13 @@ function languageOf(name, extra) {
   if (!base && !extra) fail('Unknown listing language ' + name);
   const words = new Set(((base?.keywords || '') + ' ' + (extra || '')).trim().split(/\s+/).filter(Boolean));
   const more = new Set((base?.more || '').trim().split(/\s+/).filter(Boolean));
-  return {keywords: words, more, comment: base?.comment || '//', block: base?.block || null};
+  return {
+    keywords: words,
+    more,
+    comment: base?.comment || '//',
+    block: base?.block || null,
+    keywordFace: base?.keywordFace
+  };
 }
 
 function wrapMark(kind, text) {
