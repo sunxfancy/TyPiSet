@@ -378,13 +378,40 @@ int main(int argc, char** args) try {
         }
         return 0;
     }
-    if (argc == 4 && argv[1] == "search") {
+    if (argc == 3 && argv[1] == "shelves") {
+        PublicationReader reader(argv[2]);
+        unsigned id = 0;
+        for (const auto& shelf : reader.shelves()) {
+            std::cout << id++;
+            for (auto child : shelf.children)
+                std::cout << "\tshelf " << child;
+            for (auto entry : shelf.documents) {
+                const auto& e = reader.entries()[entry];
+                std::cout << "\tbook " << e.document << ' ' << e.revision;
+            }
+            std::cout << '\n';
+        }
+        return std::cout ? 0 : 1;
+    }
+    if (argc >= 4 && argv[1] == "search") {
+        std::vector<unsigned> scope;
+        for (int i = 4; i < argc; i += 2) {
+            if (argv[i] != "--shelf" || i + 1 >= argc)
+                throw std::runtime_error("expected --shelf INDEX");
+            const auto value = path_utf8(argv[i + 1]);
+            unsigned id;
+            const auto end = value.data() + value.size();
+            const auto [ptr, ec] = std::from_chars(value.data(), end, id);
+            if (ec != std::errc{} || ptr != end)
+                throw std::runtime_error("invalid shelf index");
+            scope.push_back(id);
+        }
         PublicationReader reader(argv[2]);
         reader.visit_hits(path_utf8(argv[3]), [](const SearchHit& hit) {
             std::cout << hit.ref.document << '\t' << hit.ref.revision << '\t' << hit.ref.node
                       << '\t' << hit.begin << '\t' << hit.end << '\n';
             return bool(std::cout);
-        });
+        }, scope);
         if (!std::cout)
             throw std::runtime_error("search output failed");
         return 0;
@@ -533,7 +560,7 @@ int main(int argc, char** args) try {
 #endif
         std::cerr << "typiset read INPUT.typs topic|compare|evidence TEXT --target WIDTHxHEIGHT "
                      "[--top Y | --pdf OUTPUT.pdf | --html OUTPUT.html [--trace revision|section|block|line|source]]\n"
-                     "typiset search INPUT.typs TEXT\ntypiset merge OUTPUT.typs INPUT.typs "
+                     "typiset shelves INPUT.typs\ntypiset search INPUT.typs TEXT [--shelf INDEX]...\ntypiset merge OUTPUT.typs INPUT.typs "
                      "...\ntypiset upgrade OLD.typs NEW.typs\n"
                      "typiset preview INPUT.typs --viewport WIDTHxHEIGHT --top Y "
                      "[[--source INPUT.typs ...] --blocks [S:]N ...]\n"
