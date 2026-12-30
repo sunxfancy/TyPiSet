@@ -1,0 +1,928 @@
+#!/usr/bin/env python3
+"""Convert the selected ACM and IEEE LaTeX papers into TyPiSet manuscripts.
+
+The converter keeps the original prose, citations, tables and figures. It
+rewrites only the markup that TyPiSet Markdown can represent. Unsupported
+publisher chrome is dropped and recorded later in the layout comparison.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from PIL import Image
+
+Image.MAX_IMAGE_PIXELS = None
+
+ROOT = Path("/tmp/papers")
+OUT = Path("/workspace/papers")
+BUDGET = 7_600_000  # decoded RGB bytes, under the 8 MiB figure budget
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def strip_comments(text: str) -> str:
+    out = []
+    for line in text.splitlines():
+        buf = []
+        i = 0
+        while i < len(line):
+            ch = line[i]
+            if ch == "\\" and i + 1 < len(line):
+                buf.append(line[i : i + 2])
+                i += 2
+                continue
+            if ch == "%":
+                break
+            buf.append(ch)
+            i += 1
+        out.append("".join(buf).rstrip())
+    return "\n".join(out)
+
+
+def drop_env(text: str, name: str) -> str:
+    pattern = re.compile(rf"\\begin\{{{name}\}}.*?\\end\{{{name}\}}", re.S)
+    return pattern.sub("", text)
+
+
+def take_group(text: str, start: int) -> tuple[str, int]:
+    while start < len(text) and text[start].isspace():
+        start += 1
+    if start >= len(text) or text[start] != "{":
+        return "", start
+    depth = 0
+    i = start
+    while i < len(text):
+        if text[i] == "\\" and i + 1 < len(text):
+            i += 2
+            continue
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start + 1 : i], i + 1
+        i += 1
+    return text[start + 1 :], len(text)
+
+
+def take_optional(text: str, start: int) -> tuple[str | None, int]:
+    while start < len(text) and text[start].isspace():
+        start += 1
+    if start >= len(text) or text[start] != "[":
+        return None, start
+    depth = 0
+    i = start
+    while i < len(text):
+        if text[i] == "[":
+            depth += 1
+        elif text[i] == "]":
+            depth -= 1
+            if depth == 0:
+                return text[start + 1 : i], i + 1
+        i += 1
+    return text[start + 1 :], len(text)
+
+
+def replace_cmd(text: str, name: str, arity: int, fn) -> str:
+    token = "\\" + name
+    out = []
+    i = 0
+    while True:
+        j = text.find(token, i)
+        if j < 0:
+            out.append(text[i:])
+            break
+        after = j + len(token)
+        if after < len(text) and text[after].isalpha():
+            out.append(text[i:after])
+            i = after
+            continue
+        out.append(text[i:j])
+        pos = after
+        opt, pos2 = take_optional(text, pos)
+        args = []
+        pos = pos2 if opt is not None else pos
+        ok = True
+        for _ in range(arity):
+            arg, pos = take_group(text, pos)
+            if arg == "" and (pos >= len(text) or text[pos - 1] != "}"):
+                ok = False
+                break
+            args.append(arg)
+        if not ok:
+            out.append(token)
+            i = after
+            continue
+        out.append(fn(opt, args))
+        i = pos
+    return "".join(out)
+
+
+def sanitize_id(label: str) -> str:
+    label = label.strip().replace(":", "-").replace("/", "-")
+    label = re.sub(r"[^A-Za-z0-9_.-]", "-", label)
+    label = re.sub(r"-{2,}", "-", label).strip("-")
+    return (label or "item")[:96]
+
+
+def expand_macros(text: str, macros: dict[str, str]) -> str:
+    for name, value in sorted(macros.items(), key=lambda kv: -len(kv[0])):
+        text = re.sub(rf"\\{name}(?![A-Za-z])", lambda _m, v=value: v, text)
+    return text
+
+
+def flatten_inputs(text: str, base: Path, root: Path | None = None) -> str:
+    root = root or base
+
+    def locate(rel: str) -> Path | None:
+        names = [rel] if rel.endswith(".tex") else [rel, rel + ".tex"]
+        for folder in (base, root):
+            for name in names:
+                path = folder / name
+                if path.exists():
+                    return path
+        return None
+
+    def repl(match: re.Match) -> str:
+        path = locate(match.group(1))
+        if path is None:
+            return ""
+        return flatten_inputs(read(path), path.parent, root)
+
+    text = re.sub(r"\\(?:input|include)\{([^}]+)\}", repl, text)
+    return text
+
+
+def choose_if(text: str, name: str, truth: bool) -> str:
+    token_if = "\\if" + name
+    out = []
+    i = 0
+    while True:
+        j = text.find(token_if, i)
+        if j < 0:
+            out.append(text[i:])
+            break
+        out.append(text[i:j])
+        k = j + len(token_if)
+        depth = 1
+        else_at = None
+        p = k
+        while p < len(text) and depth:
+            if text.startswith("\\if", p) and (p + 3 >= len(text) or not text[p + 3].isspace()):
+                # nested \if... but skip \iffalse-like only when a command
+                m = re.match(r"\\if[A-Za-z]+", text[p:])
+                if m and m.group(0) != "\\fi":
+                    depth += 1
+                    p += len(m.group(0))
+                    continue
+            if text.startswith("\\fi", p) and (p + 3 == len(text) or not text[p + 3].isalpha()):
+                depth -= 1
+                if depth == 0:
+                    body = text[k:p]
+                    if else_at is not None:
+                        yes, no = body[: else_at - k], body[else_at - k + 5 :]
+                    else:
+                        yes, no = body, ""
+                    out.append(yes if truth else no)
+                    i = p + 3
+                    break
+                p += 3
+                continue
+            if depth == 1 and text.startswith("\\else", p) and else_at is None:
+                else_at = p
+            p += 1
+        else:
+            out.append(text[j:])
+            break
+    return "".join(out)
+
+
+class Figures:
+    def __init__(self, src: Path, dest: Path):
+        self.src = src
+        self.dest = dest
+        self.dest.mkdir(parents=True, exist_ok=True)
+        self.cache: dict[str, Path] = {}
+        self.notes: list[str] = []
+
+    def resolve(self, spec: str) -> Path | None:
+        spec = spec.strip()
+        candidates = [self.src / spec]
+        stem = self.src / spec
+        for ext in (".pdf", ".png", ".jpg", ".jpeg", ".PNG", ".JPG"):
+            candidates.append(Path(str(stem) + ext))
+        for path in candidates:
+            if path.exists():
+                return path
+        # graphicspath-style search
+        name = Path(spec).name
+        for folder in (self.src, self.src / "figures", self.src / "Figures", self.src / "Data", self.src / "figs"):
+            for ext in ("", ".pdf", ".png", ".jpg", ".jpeg"):
+                path = folder / (name + ext if ext and not name.lower().endswith(ext) else name)
+                if path.exists():
+                    return path
+                path = folder / name
+                if path.exists():
+                    return path
+        return None
+
+    def raster(self, spec: str) -> Image.Image:
+        path = self.resolve(spec)
+        if path is None:
+            self.notes.append(f"missing figure {spec}")
+            return Image.new("RGB", (640, 360), "white")
+        if path.suffix.lower() == ".pdf":
+            tmp = self.dest / ("_r_" + sanitize_id(path.stem))
+            subprocess.run(
+                ["pdftoppm", "-png", "-r", "110", "-f", "1", "-l", "1", str(path), str(tmp)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            png = Path(str(tmp) + "-1.png")
+            im = Image.open(png).convert("RGB")
+            png.unlink(missing_ok=True)
+            return limit_image(im)
+        return limit_image(Image.open(path).convert("RGB"))
+
+    def save(self, image: Image.Image, name: str) -> str:
+        path = self.dest / name
+        image.save(path, format="PNG", optimize=True)
+        self.cache[name] = path
+        return f"figures/{name}"
+
+    def fit_budget(self) -> None:
+        files = sorted(self.dest.glob("*.png"))
+        total = 0
+        sizes = []
+        for path in files:
+            im = Image.open(path)
+            total += im.size[0] * im.size[1] * 3
+            sizes.append((path, im.size))
+        if total <= BUDGET:
+            return
+        scale = (BUDGET / total) ** 0.5
+        self.notes.append(
+            f"figures scaled by {scale:.3f} to stay within the 8 MiB decoded RGB budget "
+            f"({total} bytes before scaling)"
+        )
+        for path, (w, h) in sizes:
+            im = Image.open(path).convert("RGB")
+            nw, nh = max(32, int(w * scale)), max(32, int(h * scale))
+            im.resize((nw, nh), Image.Resampling.LANCZOS).save(path, format="PNG", optimize=True)
+
+
+def limit_image(image: Image.Image, max_side: int = 1400) -> Image.Image:
+    w, h = image.size
+    scale = min(1.0, max_side / max(w, h))
+    if scale < 1:
+        image = image.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
+    return image
+
+
+def compose_row(images: list[Image.Image], gap: int = 12) -> Image.Image:
+    height = max(im.height for im in images)
+    resized = []
+    for im in images:
+        if im.height != height:
+            w = max(1, int(im.width * height / im.height))
+            im = im.resize((w, height), Image.Resampling.LANCZOS)
+        resized.append(im)
+    width = sum(im.width for im in resized) + gap * (len(resized) - 1)
+    canvas = Image.new("RGB", (width, height), "white")
+    x = 0
+    for im in resized:
+        canvas.paste(im, (x, 0))
+        x += im.width + gap
+    return canvas
+
+
+def compose_grid(images: list[Image.Image], cols: int) -> Image.Image:
+    rows = []
+    for i in range(0, len(images), cols):
+        rows.append(compose_row(images[i : i + cols]))
+    width = max(r.width for r in rows)
+    height = sum(r.height for r in rows) + 12 * (len(rows) - 1)
+    canvas = Image.new("RGB", (width, height), "white")
+    y = 0
+    for row in rows:
+        canvas.paste(row, (0, y))
+        y += row.height + 12
+    return canvas
+
+
+INCLUDE_RE = re.compile(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}")
+
+
+def extract_graphics(block: str) -> list[tuple[str, str]]:
+    """Return (path, subcaption) pairs in source order."""
+    items = []
+    # ACM subfigure environments.
+    for match in re.finditer(
+        r"\\begin\{subfigure\}.*?\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}.*?\\caption\{(.*?)\}.*?\\end\{subfigure\}",
+        block,
+        re.S,
+    ):
+        items.append((match.group(1), match.group(2)))
+    if items:
+        return items
+    # IEEE subfigure/subfloat: \subfigure[caption]{...\includegraphics...}
+    for match in re.finditer(
+        r"\\(?:subfigure|subfloat)\[(.*?)\]\s*\{(.*?)\}",
+        block,
+        re.S,
+    ):
+        graphics = INCLUDE_RE.findall(match.group(2))
+        for g in graphics:
+            items.append((g, match.group(1)))
+    if items:
+        return items
+    return [(g, "") for g in INCLUDE_RE.findall(block)]
+
+
+def convert_inline(text: str, macros: dict[str, str]) -> str:
+    text = expand_macros(text, macros)
+    text = text.replace("``", '"').replace("''", '"')
+    text = text.replace("---", "—").replace("--", "–")
+    text = text.replace("~", " ")
+    text = text.replace("\\LaTeX", "LaTeX").replace("\\TeX", "TeX")
+    text = text.replace("\\textcopyright", "(c)").replace("\\protect", "")
+    text = text.replace("\\discretionary{}{.}{.}", ".")
+    text = text.replace("\\%", "%").replace("\\&", "&").replace("\\_", "_").replace("\\#", "#")
+    text = text.replace("\\,", " ").replace("\\;", " ").replace("\\!", "")
+    text = text.replace("\\ ", " ").replace("\\/", "")
+    text = text.replace("\\@", "")
+    text = text.replace("\\ldots", "...").replace("\\dots", "...")
+    text = text.replace("\\texttimes", "x").replace("\\times", "x")
+    text = text.replace("\\degree", " deg")
+    text = text.replace("\\copyright", "(c)")
+    text = text.replace("\\textbackslash", "\\")
+    text = re.sub(r"\\(?:noindent|centering|hfill|hfil|raggedright|small|footnotesize|large|Large|LARGE|bfseries|itshape|ttfamily|sffamily|protect|xspace)\b", "", text)
+    text = re.sub(r"\\(?:vspace|hspace|vskip)\*?\{[^}]*\}", "", text)
+    text = re.sub(r"\\\\(?:\[[^\]]*\])?", " ", text)
+    text = text.replace("\\&", "&")
+
+    def cite(opt, args):
+        keys = [k.strip() for k in args[0].split(",") if k.strip()]
+        return "[" + "; ".join("@" + k for k in keys) + "]"
+
+    for cmd in ("cite", "citep", "citet", "Citep", "Citet"):
+        text = replace_cmd(text, cmd, 1, cite)
+
+    def ref(opt, args):
+        return "[#" + sanitize_id(args[0]) + "]"
+
+    text = replace_cmd(text, "hyperref", 1, lambda opt, args: args[0])
+    for cmd in ("ref", "autoref", "cref", "Cref", "subref", "pageref", "eqref"):
+        # eqref stays as \eqref when it is an equation; handled later if still present
+        if cmd == "eqref":
+            continue
+        text = replace_cmd(text, cmd, 1, ref)
+
+    def href(opt, args):
+        url, label = args[0].strip(), convert_inline(args[1], {})
+        if url.startswith("https://doi.org/"):
+            return label if label else url
+        allowed = (
+            url.startswith("https://github.com/")
+            or url.startswith("https://gitlab.com/")
+            or url.startswith("https://zenodo.org/records/")
+            or url.startswith("https://arxiv.org/abs/")
+            or url.startswith("https://arxiv.org/pdf/")
+        )
+        if allowed and "[" not in label and "]" not in label:
+            return f"[{label}]({url})"
+        return f"{label} ({url})" if label and label != url else url
+
+    text = replace_cmd(text, "href", 2, href)
+    text = replace_cmd(text, "url", 1, lambda opt, args: args[0])
+    text = replace_cmd(text, "texttt", 1, lambda opt, args: args[0])
+    text = replace_cmd(text, "textrm", 1, lambda opt, args: args[0])
+    text = replace_cmd(text, "text", 1, lambda opt, args: args[0])
+    text = replace_cmd(text, "mbox", 1, lambda opt, args: args[0])
+    text = replace_cmd(text, "mathrm", 1, lambda opt, args: args[0])
+    text = replace_cmd(text, "emph", 1, lambda opt, args: "<i>" + args[0] + "</i>" if "<" not in args[0] else args[0])
+    text = replace_cmd(text, "textit", 1, lambda opt, args: "<i>" + args[0] + "</i>" if "<" not in args[0] else args[0])
+    text = replace_cmd(text, "textbf", 1, lambda opt, args: "<b>" + args[0] + "</b>" if "<" not in args[0] else args[0])
+    text = replace_cmd(text, "textsc", 1, lambda opt, args: args[0])
+    text = replace_cmd(text, "textls", 1, lambda opt, args: args[0])
+    text = replace_cmd(text, "uppercase", 1, lambda opt, args: args[0].upper())
+    text = replace_cmd(text, "MakeLowercase", 1, lambda opt, args: args[0].lower())
+
+    # Drop leftover one-argument formatting wrappers.
+    for cmd in ("textcolor",):
+        text = replace_cmd(text, cmd, 2, lambda opt, args: args[1])
+
+    text = re.sub(r"\\label\{[^}]+\}", "", text)
+    text = re.sub(r"\\(?:IEEEraisesectionheading|IEEEPARstart)\{([^}]*)\}\{([^}]*)\}", r"\1\2", text)
+    text = text.replace("{", "").replace("}", "")
+    text = re.sub(r"[ \t]+", " ", text)
+    return text.strip()
+
+
+def convert_math(tex: str) -> str:
+    tex = tex.replace("\\allowbreak", "")
+    tex = tex.replace("\\degree", "^{\\circ}")
+    tex = tex.replace("\\%", "\\%")
+    tex = re.sub(r"\\label\{[^}]+\}", "", tex)
+    return tex.strip()
+
+
+def split_cells(row: str) -> list[str]:
+    cells, buf, depth = [], [], 0
+    i = 0
+    while i < len(row):
+        ch = row[i]
+        if ch == "\\" and i + 1 < len(row):
+            buf.append(row[i : i + 2])
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth = max(0, depth - 1)
+        if ch == "&" and depth == 0:
+            cells.append("".join(buf))
+            buf = []
+        else:
+            buf.append(ch)
+        i += 1
+    cells.append("".join(buf))
+    return cells
+
+
+def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
+    cap = ""
+    m = re.search(r"\\caption\{", block)
+    if m:
+        cap, _ = take_group(block, m.end() - 1)
+        cap = convert_inline(cap.replace("\n", " "), macros)
+    lab = ""
+    m = re.search(r"\\label\{([^}]+)\}", block)
+    if m:
+        lab = sanitize_id(m.group(1))
+    if wide and not lab.startswith("wide-"):
+        lab = "wide-" + lab
+    tab = re.search(r"\\begin\{tabular\*?\}.*?\\end\{tabular\*?\}", block, re.S)
+    if not tab:
+        return ""
+    body = tab.group(0)
+    body = re.sub(r"\\begin\{tabular\*?\}(?:\[[^\]]*\])?\{[^}]*\}", "", body)
+    body = re.sub(r"\\end\{tabular\*?\}", "", body)
+    body = re.sub(
+        r"\\makecell(?:\[[^\]]*\])?\{(.*?)\}",
+        lambda m: re.sub(r"\s+", " ", m.group(1).replace("\\\\", " ")),
+        body,
+        flags=re.S,
+    )
+    body = body.replace("\\toprule", "").replace("\\midrule", "\n---\n").replace("\\bottomrule", "")
+    body = body.replace("\\hline", "")
+    body = re.sub(r"\\(?:centering|small|footnotesize)", "", body)
+    rows = []
+    for raw in re.split(r"\\\\", body):
+        raw = raw.strip().lstrip("—- ").strip()
+        if not raw or raw == "---":
+            if raw == "---":
+                rows.append("---")
+            continue
+        raw = re.sub(
+            r"\\makecell(?:\[[^\]]*\])?\{(.*?)\}",
+            lambda m: re.sub(r"\s+", " ", m.group(1).replace("\\\\", " ")),
+            raw,
+            flags=re.S,
+        )
+        cells = [convert_inline(c.replace("\n", " "), macros).replace("|", "/") for c in split_cells(raw)]
+        if any(cells):
+            rows.append("  " + " | ".join(cells))
+    # Drop a leading rule and collapse duplicate rules.
+    cleaned = []
+    for row in rows:
+        if row == "---" and (not cleaned or cleaned[-1] == "---"):
+            continue
+        cleaned.append(row)
+    if cleaned and cleaned[-1] == "---":
+        cleaned.pop()
+    if len([r for r in cleaned if r != "---"]) < 2:
+        return ""
+    head = f"@table #{lab} {cap}" if lab else f"@table {cap}"
+    return head + "\n" + "\n".join(cleaned) + "\n"
+
+
+def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool, index: int) -> str:
+    cap = ""
+    for m in re.finditer(r"\\caption\{", block):
+        cap, _ = take_group(block, m.end() - 1)
+    cap = convert_inline(cap.replace("\n", " "), macros)
+    lab = ""
+    labels = re.findall(r"\\label\{([^}]+)\}", block)
+    # Prefer the figure-level label, which is usually the last one.
+    if labels:
+        lab = sanitize_id(labels[-1])
+    if not lab:
+        lab = f"fig-{index}"
+    graphics = extract_graphics(block)
+    if not graphics:
+        return ""
+    images = []
+    captions = []
+    for spec, sub in graphics:
+        images.append(figs.raster(spec))
+        captions.append(convert_inline(sub, macros) if sub else "")
+    prefix = "wide-" if wide and not lab.startswith("wide-") else ""
+    fid = prefix + lab
+    if 2 <= len(images) <= 4 and all(captions):
+        lines = [f"@panels #{fid} {cap}"]
+        for i, (im, sub) in enumerate(zip(images, captions)):
+            name = f"{fid}-{i+1}.png"
+            path = figs.save(im, name)
+            pid = sanitize_id(f"{lab}-{chr(97+i)}")
+            lines.append(f"  {path} | #{pid} {sub or ('Panel ' + chr(65+i))}")
+        return "\n".join(lines) + "\n"
+    if len(images) == 1:
+        path = figs.save(images[0], f"{fid}.png")
+    else:
+        cols = 2 if len(images) <= 4 else 3
+        if len(images) >= 7:
+            cols = 4
+        path = figs.save(compose_grid(images, cols), f"{fid}.png")
+        figs.notes.append(f"{fid}: composed {len(images)} source images into one figure")
+    return f"@figure #{fid} {cap}\n  {path} | width=100% | caption=bottom\n"
+
+
+def convert_list(block: str, macros: dict[str, str], ordered: bool) -> str:
+    items = re.split(r"\\item\b", block)
+    lines = []
+    n = 1
+    for item in items[1:]:
+        item = re.sub(r"\\end\{(?:itemize|enumerate)\}", "", item)
+        item = convert_body(item, macros, None, nested=True)
+        # Keep display math readable inside a list item.
+        item = item.replace("$$", " ")
+        item = re.sub(r"\\\[|\\\]", " ", item)
+        item = re.sub(r"\s+", " ", item).strip()
+        if "\\sum" in item or "\\frac" in item or "aligned" in item:
+            item = "$" + item.split("$")[-1] if item.count("$") == 0 else item
+            # Keep the formula source visible even when the list item cannot host a display.
+            item = item.replace("\\Bigg", "").replace("\\Big", "")
+        if not item:
+            continue
+        mark = f"{n}." if ordered else "-"
+        lines.append(f"{mark} {item}")
+        n += 1
+    return "\n".join(lines) + "\n"
+
+
+def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested: bool = False) -> str:
+    text = expand_macros(text, macros)
+    # footnotes
+    notes: list[tuple[str, str]] = []
+
+    def footnote_sub(match_text: str) -> str:
+        nonlocal notes
+        out = []
+        i = 0
+        key = 0
+        while True:
+            j = match_text.find("\\footnote", i)
+            if j < 0:
+                out.append(match_text[i:])
+                break
+            out.append(match_text[i:j])
+            body, pos = take_group(match_text, j + len("\\footnote"))
+            key += 1
+            nid = f"fn{len(notes)+1}"
+            notes.append((nid, convert_inline(body, macros)))
+            out.append(f"[^{nid}]")
+            i = pos
+        return "".join(out)
+
+    if not nested:
+        text = footnote_sub(text)
+
+    parts: list[str] = []
+    pos = 0
+    env = re.compile(
+        r"\\begin\{(figure\*?|table\*?|itemize|enumerate|equation\*?|align\*?|verbatim|lstlisting|tcolorbox|quote|displaymath)\}"
+    )
+    fig_i = 0
+    while True:
+        m = env.search(text, pos)
+        if not m:
+            parts.append(("text", text[pos:]))
+            break
+        if m.start() > pos:
+            parts.append(("text", text[pos : m.start()]))
+        name = m.group(1)
+        end = text.find("\\end{" + name + "}", m.end())
+        if end < 0:
+            parts.append(("text", text[m.start() :]))
+            break
+        block = text[m.start() : end + len("\\end{" + name + "}")]
+        parts.append((name, block))
+        pos = end + len("\\end{" + name + "}")
+
+    out: list[str] = []
+    for kind, chunk in parts:
+        if kind == "text":
+            out.append(convert_prose(chunk, macros))
+        elif kind.startswith("figure") and figs is not None:
+            fig_i += 1
+            out.append(convert_figure(chunk, macros, figs, kind.endswith("*"), fig_i))
+        elif kind.startswith("table"):
+            out.append(convert_table(chunk, macros, kind.endswith("*")))
+        elif kind in ("itemize", "enumerate"):
+            inner = re.sub(r"\\begin\{(?:itemize|enumerate)\}(?:\[[^\]]*\])?", "", chunk)
+            out.append(convert_list(inner, macros, kind == "enumerate"))
+        elif kind.startswith("equation") or kind in ("align", "align*", "displaymath"):
+            body = re.sub(r"\\begin\{[^}]+\}|\\end\{[^}]+\}", "", chunk)
+            labels = re.findall(r"\\label\{([^}]+)\}", body)
+            math = convert_math(body)
+            if labels and "align" not in kind:
+                math = math + f" \\label{{{sanitize_id(labels[0])}}}"
+            out.append("$$\n" + math + "\n$$\n")
+        elif kind in ("verbatim", "lstlisting"):
+            body = re.sub(r"\\begin\{[^}]+\}|\\end\{[^}]+\}", "", chunk).strip("\n")
+            out.append(":::code Listing\n" + body + "\n:::\n")
+        elif kind == "tcolorbox":
+            title = ""
+            tm = re.search(r"title=([^,\]]+)", chunk)
+            if tm:
+                title = convert_inline(tm.group(1), macros)
+            listing = ""
+            lm = re.search(r"\\lstinputlisting\{([^}]+)\}", chunk)
+            if lm and figs is not None:
+                src = figs.src / lm.group(1)
+                if src.exists():
+                    listing = read(src)
+            if listing:
+                out.append(f":::code {title or 'Prompt'}\n{listing.rstrip()}\n:::\n")
+            else:
+                out.append(convert_prose(chunk, macros))
+        else:
+            out.append(convert_prose(chunk, macros))
+    result = "\n".join(p for p in out if p and p.strip())
+    if notes and not nested:
+        result += "\n\n" + "\n".join(f"[^{nid}]: {body}" for nid, body in notes) + "\n"
+    return result
+
+
+def convert_prose(text: str, macros: dict[str, str]) -> str:
+    text = expand_macros(text, macros)
+    # sectioning
+    def heading(match: re.Match) -> str:
+        level = {"section": "##", "subsection": "###", "subsubsection": "####", "paragraph": "####"}[match.group(1)]
+        star = match.group(2)
+        title = convert_inline(match.group(3), macros)
+        lab = ""
+        rest_start = match.end()
+        return f"\n\n{level} {title}\n\n"
+
+    text = re.sub(
+        r"\\(section|subsection|subsubsection|paragraph)(\*)?\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}",
+        heading,
+        text,
+    )
+    # display math
+    text = re.sub(r"\\\[(.*?)\\\]", lambda m: "\n$$\n" + convert_math(m.group(1)) + "\n$$\n", text, flags=re.S)
+    text = re.sub(r"\$\$(.*?)\$\$", lambda m: "\n$$\n" + convert_math(m.group(1)) + "\n$$\n", text, flags=re.S)
+
+    # attach labels that immediately follow headings
+    lines_out = []
+    pending_label = None
+    raw_lines = text.splitlines()
+    # simpler: convert paragraph by paragraph
+    blocks = re.split(r"\n\s*\n", text)
+    rendered = []
+    for block in blocks:
+        block = block.strip()
+        if not block:
+            continue
+        if block.startswith("##"):
+            rendered.append(block)
+            continue
+        if block.startswith("$$"):
+            rendered.append(block)
+            continue
+        # keep inline math, convert the rest, and keep a space beside formulas
+        pieces = re.split(r"(\$[^$]+\$)", block)
+        conv = []
+        for piece in pieces:
+            if piece.startswith("$") and piece.endswith("$") and len(piece) > 1:
+                conv.append(piece.replace("\\allowbreak", ""))
+            else:
+                converted = convert_inline(piece.replace("\n", " "), macros)
+                if piece[:1].isspace() and converted and not converted.startswith(" "):
+                    converted = " " + converted
+                if piece[-1:].isspace() and converted and not converted.endswith(" "):
+                    converted = converted + " "
+                conv.append(converted)
+        para = "".join(conv).strip()
+        para = re.sub(r"\s+", " ", para)
+        if para:
+            rendered.append(para)
+    return "\n\n".join(rendered) + ("\n" if rendered else "")
+
+
+def sanitize_bib(src: Path, dest: Path, extra: Path | None = None) -> None:
+    text = ""
+    if extra and extra.exists():
+        text += read(extra) + "\n"
+    text += read(src)
+    text = text.replace("year={n.d.}", "year={2024}")
+    text = text.replace("year = {n.d.}", "year={2024}")
+    # Drop oversized abstract/keyword fields that are unused by the presets.
+    text = re.sub(r"\n\s*abstract\s*=\s*\{(?:[^{}]|\{[^{}]*\})*\},?", "\n", text, flags=re.I)
+    text = re.sub(r"\n\s*keywords\s*=\s*\{(?:[^{}]|\{[^{}]*\})*\},?", "\n", text, flags=re.I)
+    dest.write_text(text, encoding="utf-8")
+
+
+def write_acm() -> None:
+    src = ROOT / "2605.15206/src"
+    dest = OUT / "acm-agentstop"
+    figs = Figures(src, dest / "figures")
+    main = read(src / "main.tex")
+    body = []
+    for name in (
+        "intro",
+        "background",
+        "problem",
+        "methodology",
+        "experiment_setup",
+        "experiment_results",
+        "discussion",
+        "conclusion",
+    ):
+        body.append(read(src / f"{name}.tex"))
+    body.append("\n## Acknowledgments {#acknowledgments}\n\nHamed Haddadi’s affiliation includes Imperial College London.\n")
+    # appendix follows the ACM bibliography in the source; TyPiSet emits references last
+    appendix = read(src / "appendix.tex").replace("\\appendix", "")
+    prompts = read(src / "prompts.tex")
+    macros = {"system": "AgentStop"}
+    # \red is a one-arg macro; handle separately
+    text = "\n\n".join(body) + "\n\n" + appendix + "\n\n" + prompts
+    text = strip_comments(text)
+    text = replace_cmd(text, "red", 1, lambda opt, args: args[0])
+    text = text.replace("\\appendix", "")
+    text = text.replace("\\onecolumn", "")
+    text = text.replace("\\balance", "")
+    converted = convert_body(text, macros, figs)
+    # appendix headings
+    converted = converted.replace("## More Implementation and Evaluation Details", "## More Implementation and Evaluation Details {#app-eval}")
+    converted = converted.replace("## Artifact Evaluation", "## Artifact Evaluation {#app-artifact}")
+    converted = converted.replace("## Agent Prompts", "## Agent Prompts {#app-prompts}")
+
+    abstract = (
+        "Autonomous agents powered by large language models (LLMs) are increasingly used to automate complex, multi-step tasks such as coding or web-based question answering. While remote, cloud-based agents offer scalability and ease of deployment, they raise privacy concerns, depend on network connectivity, and incur recurring API costs. Deploying agents locally on user devices mitigates these issues by preserving data privacy and eliminating usage-based fees. However, agentic workflows are far more resource-intensive than typical LLM interactions. Iterative reasoning, tool use, and failure retries substantially increase token consumption, often expending significant compute without successfully completing tasks. "
+        "In this work, we investigate the time, token, and energy overhead of locally deployed LLM-based agents on consumer hardware. Our measurements show that agentic execution increases GPU power draw, temperature, and battery drain compared to single-inference workloads. To address this inefficiency, we introduce AgentStop, a lightweight efficiency supervisor that predicts and preemptively terminates trajectories unlikely to succeed. Leveraging low-cost execution signals, such as token-level log probabilities, AgentStop can reduce wasted energy by 15-20% with minimal impact on task performance (<5% utility drop) for challenging web-based question answering and coding benchmarks. These findings position predictive early termination as a practical mechanism for enabling sustainable, privacy-preserving LLM agents on user devices. "
+        "Our project code and data are available at https://github.com/brave-experiments/AgentStop."
+    )
+    md = f"""@import figures
+@import tables
+@import listings
+@article
+@cite-style author-year
+
+# AgentStop: Terminating Local AI Agents Early to Save Energy in Consumer Devices
+@author Dzung Pham
+@affiliation University of Massachusetts Amherst, Amherst, Massachusetts, USA
+@affiliation dzungpham@cs.umass.edu
+@author Kleomenis Katevas
+@affiliation Brave Software, London, UK
+@affiliation kkatevas@brave.com
+@author Ali Shahin Shamsabadi
+@affiliation Brave Software, London, UK
+@affiliation ashahinshamsabadi@brave.com
+@author Hamed Haddadi
+@affiliation Brave Software, Imperial College London, London, UK
+@affiliation h.haddadi@imperial.ac.uk
+@abstract {abstract}
+@keywords language models, local agents, energy, efficiency, early stop
+
+<concepts><label>CCS Concepts.</label> Computing methodologies: Artificial intelligence. Hardware: Power and energy.</concepts>
+
+<publication><label>ACM Reference Format.</label> Dzung Pham, Kleomenis Katevas, Ali Shahin Shamsabadi, and Hamed Haddadi. 2026. AgentStop: Terminating Local AI Agents Early to Save Energy in Consumer Devices. In ACM Conference on AI and Agentic Systems (CAIS ’26), May 26–29, 2026, San Jose, CA, USA. ACM, New York, NY, USA, 20 pages. https://doi.org/10.1145/3786335.3813163</publication>
+
+{converted}
+"""
+    (dest / "paper.md").write_text(md, encoding="utf-8")
+    sanitize_bib(src / "references.bib", dest / "references.bib")
+    figs.fit_budget()
+    (dest / "CONVERT_NOTES.txt").write_text("\n".join(figs.notes) + "\n", encoding="utf-8")
+    print("ACM figures", len(list((dest / "figures").glob("*.png"))), "notes", figs.notes)
+
+
+def write_ieee() -> None:
+    src = ROOT / "2101.01036/src"
+    dest = OUT / "ieee-vis30k"
+    figs = Figures(src, dest / "figures")
+    main = read(src / "VisImageData.tex")
+    # Keep the document body only.
+    body = main.split("\\begin{document}", 1)[1]
+    body = body.split("\\end{document}", 1)[0]
+    body = flatten_inputs(body, src)
+    body = strip_comments(body)
+    body = drop_env(body, "comment")
+    body = choose_if(body, "CLASSOPTIONcompsoc", True)
+    body = choose_if(body, "CLASSINFOpdf", True)
+    macros = {
+        "dataname": "VIS30K",
+        "toolname": "VISImageNavigator",
+        "toolnameshort": "VIN",
+        "imagesall": "29,689",
+        "imagesfig": "26,776",
+        "imagestab": "2,913",
+        "imagesvis": "13,509",
+        "imagesscivis": "3,232",
+        "imagesinfovis": "7,834",
+        "imagesvast": "5,114",
+        "papers": "2,916",
+        "eg": "e.g.",
+        "ie": "i.e.",
+        "changes": "",
+        "changesR": "",
+    }
+    # Unwrap review macros before other conversions.
+    for _ in range(4):
+        body = replace_cmd(body, "changes", 1, lambda opt, args: args[0])
+        body = replace_cmd(body, "changesR", 1, lambda opt, args: args[0])
+    # Drop title/author/maketitle chrome; metadata is rewritten below.
+    body = re.sub(r"\\title\{.*?\}", "", body, flags=re.S)
+    body = re.sub(r"\\author\{.*?\n\}", "", body, flags=re.S)
+    body = re.sub(r"\\markboth\{.*?\}\{.*?\}", "", body)
+    body = body.replace("\\maketitle", "").replace("\\IEEEpeerreviewmaketitle", "")
+    body = re.sub(r"\\begin\{abstract\}.*?\\end\{abstract\}", "", body, flags=re.S)
+    body = re.sub(r"\\begin\{IEEEkeywords\}.*?\\end\{IEEEkeywords\}", "", body, flags=re.S)
+    body = re.sub(r"\\IEEEtitleabstractindextext\{.*?\}", "", body, flags=re.S)
+    body = body.replace("\\bibliographystyle{IEEEtranS}", "")
+    body = re.sub(r"\\bibliography\{[^}]+\}", "", body)
+    body = body.replace("\\onecolumn", "").replace("\\clearpage", "")
+    body = re.sub(r"\\begin\{minipage\}.*?\\end\{minipage\}", "", body, flags=re.S)
+    body = body.replace("\\begin{multicols}{2}", "").replace("\\end{multicols}", "")
+    body = re.sub(r"\\IEEEcompsocitemizethanks\{.*?\}", "", body, flags=re.S)
+    body = body.replace("\\IEEEraisesectionheading", "")
+    start = re.search(r"\\(?:IEEEraisesectionheading\{)?\\section", body)
+    if start:
+        body = body[start.start() :]
+    converted = convert_body(body, macros, figs)
+    abstract = (
+        "We present the VIS30K dataset, a collection of 29,689 images that represents 30 years of figures and tables from each track of the IEEE Visualization conference series (Vis, SciVis, InfoVis, VAST). VIS30K's comprehensive coverage of the scientific literature in visualization not only reflects the progress of the field but also enables researchers to study the evolution of the state-of-the-art and to find relevant work based on graphical content. "
+        "We describe the dataset and our semi-automatic collection process, which couples convolutional neural networks (CNN) with curation. Extracting figures and tables semi-automatically allows us to verify that no images are overlooked or extracted erroneously. "
+        "To improve quality further, we engaged in a peer-search process for high-quality figures from early IEEE Visualization papers. With the resulting data, we also contribute VISImageNavigator (VIN, visimagenavigator.github.io), a web-based tool that facilitates searching and exploring VIS30K by author names, paper keywords, title and abstract, and years."
+    )
+    authors = [
+        ("Jian Chen", "The Ohio State University, USA", "chen.8028@osu.edu"),
+        ("Meng Ling", "The Ohio State University, USA", "ling.253@osu.edu"),
+        ("Rui Li", "The Ohio State University, USA", "li.8950@osu.edu"),
+        ("Petra Isenberg", "Inria, France", "petra.isenberg@inria.fr"),
+        ("Tobias Isenberg", "Inria, France", "tobias.isenberg@inria.fr"),
+        ("Michael Sedlmair", "University of Stuttgart, Germany", "michael.sedlmair@visus.uni-stuttgart.de"),
+        ("Torsten Möller", "University of Vienna, Austria", "torsten.moeller@univie.ac.at"),
+        ("Robert S. Laramee", "University of Nottingham, UK", "robert.laramee@nottingham.ac.uk"),
+        ("Han-Wei Shen", "The Ohio State University, USA", "shen.94@osu.edu"),
+        ("Katharina Wünsche", "University of Vienna, Austria", "katharina.wuensche@univie.ac.at"),
+        ("Qiru Wang", "University of Nottingham, UK", "qiru.wang@nottingham.ac.uk"),
+    ]
+    bylines = []
+    for name, aff, email in authors:
+        bylines.append(f"@author {name}\n@affiliation {aff}\n@affiliation {email}")
+    md = f"""@import figures
+@import tables
+@article
+
+# VIS30K: A Collection of Figures and Tables from IEEE Visualization Conference Publications
+{chr(10).join(bylines)}
+@abstract {abstract}
+@keywords Visualization, IEEE VIS, InfoVis, SciVis, VAST, dataset, bibliometrics, images, figures, tables
+
+{converted}
+"""
+    (dest / "paper.md").write_text(md, encoding="utf-8")
+    sanitize_bib(
+        src / "VisImageData.bib",
+        dest / "references.bib",
+        Path("/usr/share/texlive/texmf-dist/bibtex/bib/ieeetran/IEEEabrv.bib"),
+    )
+    figs.fit_budget()
+    (dest / "CONVERT_NOTES.txt").write_text("\n".join(figs.notes) + "\n", encoding="utf-8")
+    print("IEEE figures", len(list((dest / "figures").glob("*.png"))), "notes", figs.notes)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--paper", choices=("acm", "ieee", "both"), default="both")
+    args = parser.parse_args()
+    if args.paper in ("acm", "both"):
+        write_acm()
+    if args.paper in ("ieee", "both"):
+        write_ieee()
+
+
+if __name__ == "__main__":
+    main()

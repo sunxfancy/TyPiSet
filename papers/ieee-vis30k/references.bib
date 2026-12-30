@@ -1,0 +1,983 @@
+@STRING{IEEE_J_ANNE       = "{IEEE} Trans. Aeronaut. Navig. Electron."}
+@STRING{IEEE_J_AES        = "{IEEE} Trans. Aerosp. Electron. Syst."}
+@STRING{IEEE_J_ANE        = "{IEEE} Trans. Aerosp. Navig. Electron."}
+@STRING{IEEE_J_AS         = "{IEEE} Trans. Aerosp."}
+@STRING{IEEE_J_AIRE       = "{IEEE} Trans. Airborne Electron."}
+@STRING{IEEE_J_MIL        = "{IEEE} Trans. Mil. Electron."}
+@STRING{IEEE_J_ITS        = "{IEEE} Trans. Intell. Transp. Syst."}
+@STRING{IEEE_J_IV         = "{IEEE} Trans. Intell. Veh."}
+@STRING{IEEE_J_TTE        = "{IEEE} Trans. Transport. Electrific."}
+@STRING{IEEE_J_VC         = "{IEEE} Trans. Veh. Commun."}
+@STRING{IEEE_J_VT         = "{IEEE} Trans. Veh. Technol."}
+@STRING{IEEE_J_STSP       = "{IEEE} J. Sel. Topics Signal Process."}
+@STRING{IEEE_J_SPL        = "{IEEE} Signal Process. Lett."}
+@STRING{IEEE_J_SYST       = "{IEEE} Syst. J."}
+@STRING{IEEE_J_ASSP       = "{IEEE} Trans. Acoust., Speech, Signal Process."}
+@STRING{IEEE_J_AU         = "{IEEE} Trans. Audio"}
+@STRING{IEEE_J_AUEA       = "{IEEE} Trans. Audio Electroacoust."}
+@STRING{IEEE_J_ASLP       = "{IEEE/ACM} Trans. Audio, Speech, Language Process."}
+@STRING{IEEE_J_ASL        = "{IEEE} Audio, Speech, Language Process."}
+@STRING{IEEE_J_AC         = "{IEEE} Trans. Autom. Control"}
+@STRING{IEEE_J_CAS        = "{IEEE} Trans. Circuits Syst."}
+@STRING{IEEE_J_CASVT      = "{IEEE} Trans. Circuits Syst. Video Technol."}
+@STRING{IEEE_J_CASI       = "{IEEE} Trans. Circuits Syst. {I}"}
+@STRING{IEEE_J_CASII      = "{IEEE} Trans. Circuits Syst. {II}"}
+@STRING{IEEE_J_CASI_RP    = "{IEEE} Trans. Circuits Syst. {I}"}
+@STRING{IEEE_J_CASII_EB   = "{IEEE} Trans. Circuits Syst. {II}"}
+@STRING{IEEE_J_CT         = "{IEEE} Trans. Circuit Theory"}
+@STRING{IEEE_J_CST        = "{IEEE} Trans. Control Syst. Technol."}
+@STRING{IEEE_J_ETCAS      = "{IEEE} Trans. Emerg. Sel. Topics Circuits Syst."}
+@STRING{IEEE_J_SP         = "{IEEE} Trans. Signal Process."}
+@STRING{IEEE_J_SU         = "{IEEE} Trans. Sonics Ultrason."}
+@STRING{IEEE_J_SAP        = "{IEEE} Trans. Speech Audio Process."}
+@STRING{IEEE_J_UE         = "{IEEE} Trans. Ultrason. Eng."}
+@STRING{IEEE_J_UFFC       = "{IEEE} Trans. Ultrason., Ferroelectr., Freq. Control"}
+@STRING{IEEE_J_COML       = "{IEEE} Commun. Lett."}
+@STRING{IEEE_J_JSAC       = "{IEEE} J. Sel. Areas Commun."}
+@STRING{IEEE_J_COM        = "{IEEE} Trans. Commun."}
+@STRING{IEEE_J_COMT       = "{IEEE} Trans. Commun. Technol."}
+@STRING{IEEE_J_WCOM       = "{IEEE} Trans. Wireless Commun."}
+@STRING{IEEE_J_WCOML      = "{IEEE} Wireless Commun. Lett."}
+@STRING{IEEE_J_ADVP       = "{IEEE} Trans. Adv. Packag."}
+@STRING{IEEE_J_CHMT       = "{IEEE} Trans. Compon., Hybrids, Manuf. Technol."}
+@STRING{IEEE_J_CPMT       = "{IEEE} Trans. Compon. Packag. Manuf. Technol."}
+@STRING{IEEE_J_CPMTA      = "{IEEE} Trans. Compon., Packag., Manuf. Technol. {A}"}
+@STRING{IEEE_J_CPMTB      = "{IEEE} Trans. Compon., Packag., Manuf. Technol. {B}"}
+@STRING{IEEE_J_CPMTC      = "{IEEE} Trans. Compon., Packag., Manuf. Technol. {C}"}
+@STRING{IEEE_J_CAPTS      = "{IEEE} Trans. Compon. Packag. Technol."}
+@STRING{IEEE_J_CAPT       = "{IEEE} Trans. Compon. Packag. Technol."}
+@STRING{IEEE_J_CPART      = "{IEEE} Trans. Compon. Parts"}
+@STRING{IEEE_J_EPM        = "{IEEE} Trans. Electron. Packag. Manuf."}
+@STRING{IEEE_J_MFT        = "{IEEE} Trans. Manuf. Technol."}
+@STRING{IEEE_J_PHP        = "{IEEE} Trans. Parts, Hybrids, Packag."}
+@STRING{IEEE_J_PMP        = "{IEEE} Trans. Parts, Mater., Packag."}
+@STRING{IEEE_J_TCAD       = "{IEEE} J. Technol. Comput. Aided Design"}
+@STRING{IEEE_J_CAD        = "{IEEE} Trans. Comput.-Aided Design Integr. Circuits Syst."}
+@STRING{IEEE_J_BD         = "{IEEE} Trans. Big Data"}
+@STRING{IEEE_J_IFS        = "{IEEE} Trans. Inf. Forensics Security"}
+@STRING{IEEE_J_IT         = "{IEEE} Trans. Inf. Theory"}
+@STRING{IEEE_J_KDE        = "{IEEE} Trans. Knowl. Data Eng."}
+@STRING{IEEE_J_CAL        = "{IEEE} Comput. Archit. Lett."}
+@STRING{IEEE_J_ES         = "{IEEE} Embedded Syst. Lett."}
+@STRING{IEEE_J_IOT        = "{IEEE} Internet Things J."}
+@STRING{IEEE_J_XCDC       = "{IEEE} J. Explor. Solid-State Computat. Devices Circuits"}
+@STRING{IEEE_J_MMCT       = "{IEEE} J. Multiscale and Multiphys. Comput. Techn."}
+@STRING{IEEE_J_SUSC       = "{IEEE} Sustain. Comput."}
+@STRING{IEEE_J_CC         = "{IEEE} Trans. on Cloud Comput."}
+@STRING{IEEE_J_CSS        = "{IEEE} Trans. Comput. Social Syst."}
+@STRING{IEEE_J_C          = "{IEEE} Trans. Comput."}
+@STRING{IEEE_J_CNS        = "{IEEE} Trans. Control Netw. Syst."}
+@STRING{IEEE_J_DSC        = "{IEEE} Trans. Depend. Sec. Comput."}
+@STRING{IEEE_J_ECOMP      = "{IEEE} Trans. Electron. Comput."}
+@STRING{IEEE_J_ETC        = "{IEEE} Trans. Emerg. Topics Comput."}
+@STRING{IEEE_J_EVC        = "{IEEE} Trans. Evol. Comput."}
+@STRING{IEEE_J_FUZZ       = "{IEEE} Trans. Fuzzy Syst."}
+@STRING{IEEE_J_MC         = "{IEEE} Trans. Mobile Comput."}
+@STRING{IEEE_J_MSCS       = "{IEEE} Trans. Multi-Scale Comput. Syst."}
+@STRING{IEEE_J_NET        = "{IEEE/ACM} Trans. Netw."}
+@STRING{IEEE_J_NSE        = "{IEEE} Trans. Netw. Sci. Eng."}
+@STRING{IEEE_J_NSM        = "{IEEE} Trans. Netw. Service Manag."}
+@STRING{IEEE_J_NN         = "{IEEE} Trans. Neural Netw."}
+@STRING{IEEE_J_NNLS       = "{IEEE} Trans. Neural Netw. Learn. Syst."}
+@STRING{IEEE_J_PDS        = "{IEEE} Trans. Parallel Distrib. Syst."}
+@STRING{IEEE_J_SC         = "{IEEE} Trans. Serv. Comput."}
+@STRING{IEEE_J_SIPN       = "{IEEE} Trans. Signal Inf. Process. Netw."}
+@STRING{IEEE_J_SE         = "{IEEE} Trans. Softw. Eng."}
+@STRING{IEEE_J_JDT        = "{IEEE/OSA} J. Display Technol."}
+@STRING{IEEE_J_IP         = "{IEEE} Trans. Image Process."}
+@STRING{IEEE_J_MM         = "{IEEE} Trans. Multimedia"}
+@STRING{IEEE_J_VCG        = "{IEEE} Trans. Vis. Comput. Graphics"}
+@STRING{IEEE_J_JAS        = "{IEEE/CAA} J. Autom. Sinica"}
+@STRING{IEEE_J_JRA        = "{IEEE} J. Robot. Autom."}
+@STRING{IEEE_J_AFFC       = "{IEEE} Trans. Affect. Comput."}
+@STRING{IEEE_J_ASE        = "{IEEE} Trans. Autom. Sci. Eng."}
+@STRING{IEEE_J_AMD        = "{IEEE} Trans. Auton. Mental Develop."}
+@STRING{IEEE_J_CCN        = "{IEEE} Trans. on Cogn. Commun. Netw."}
+@STRING{IEEE_J_CDS        = "{IEEE} Trans. Cogn. Develop. Syst."}
+@STRING{IEEE_J_CIAIG      = "{IEEE} Trans. Comput. Intell. {AI} in Games"}
+@STRING{IEEE_J_CYB        = "{IEEE} Trans. Cybern."}
+@STRING{IEEE_J_H          = "{IEEE} Trans. Haptics"}
+@STRING{IEEE_J_HFE        = "{IEEE} Trans. Hum. Factors Electron."}
+@STRING{IEEE_J_HMS        = "{IEEE} Trans. Human-Mach. Syst."}
+@STRING{IEEE_J_MMS        = "{IEEE} Trans. Man-Mach. Syst."}
+@STRING{IEEE_J_PAMI       = "{IEEE} Trans. Pattern Anal. Mach. Intell."}
+@STRING{IEEE_J_RA         = "{IEEE} Trans. Robot. Autom."}
+@STRING{IEEE_J_RAL        = "{IEEE} Robot. Autom. Lett."}
+@STRING{IEEE_J_RO         = "{IEEE} Trans. Robot."}
+@STRING{IEEE_J_SMC        = "{IEEE} Trans. Syst., Man, Cybern."}
+@STRING{IEEE_J_SMCA       = "{IEEE} Trans. Syst., Man, Cybern. {A}"}
+@STRING{IEEE_J_SMCB       = "{IEEE} Trans. Syst., Man, Cybern. {B}"}
+@STRING{IEEE_J_SMCC       = "{IEEE} Trans. Syst., Man, Cybern. {C}"}
+@STRING{IEEE_J_SMCS       = "{IEEE} Trans. Syst., Man, Cybern., Syst."}
+@STRING{IEEE_J_SSC        = "{IEEE} Trans. Syst. Sci. Cybern."}
+@STRING{IEEE_J_GRSL       = "{IEEE} Geosci. Remote Sens. Lett."}
+@STRING{IEEE_J_GE         = "{IEEE} Trans. Geosci. Electron."}
+@STRING{IEEE_J_GRS        = "{IEEE} Trans. Geosci. Remote Sens."}
+@STRING{IEEE_J_OE         = "{IEEE} J. Ocean. Eng."}
+@STRING{IEEE_J_STARS      = "{IEEE} J. Sel. Topics Appl. Earth Observ. Remote Sens."}
+@STRING{IEEE_J_CJECE      = "Canadian J. Elect. Comput. Eng."}
+@STRING{IEEE_J_PROC       = "Proc. {IEEE}"}
+@STRING{IEEE_J_RITA       = "{IEEE} Revista Iberoamericana de Technolog{\'{i}}as del Aprendizaje"}
+@STRING{IEEE_J_EDU        = "{IEEE} Trans. Educ."}
+@STRING{IEEE_J_EM         = "{IEEE} Trans. Eng. Manag."}
+@STRING{IEEE_J_EWS        = "{IEEE} Trans. Eng. Writing Speech"}
+@STRING{IEEE_J_LT         = "{IEEE} Trans. Learn. Technol."}
+@STRING{IEEE_J_PC         = "{IEEE} Trans. Prof. Commun."}
+@STRING{IEEE_J_AWPL       = "{IEEE} Antennas Wireless Propag. Lett."}
+@STRING{IEEE_J_MAGL       = "{IEEE} Magn. Lett."}
+@STRING{IEEE_J_MGWL       = "{IEEE} Microw. Guided Wave Lett."}
+@STRING{IEEE_J_MWCL       = "{IEEE} Microw. Wireless Compon. Lett."}
+@STRING{IEEE_J_RFIC       = "{IEEE} {RFIC} J."}
+@STRING{IEEE_J_RFID       = "{IEEE} {RFID} J."}
+@STRING{IEEE_J_AP         = "{IEEE} Trans. Antennas Propag."}
+@STRING{IEEE_J_EMC        = "{IEEE} Trans. Electromagn. Compat."}
+@STRING{IEEE_J_MAG        = "{IEEE} Trans. Magn."}
+@STRING{IEEE_J_MTT        = "{IEEE} Trans. Microw. Theory Techn."}
+@STRING{IEEE_J_RFI        = "{IEEE} Trans. Radio Freq. Interference"}
+@STRING{IEEE_J_TTHZ       = "{IEEE} Trans. {THz} Sci. Technol."}
+@STRING{IEEE_J_TJMJ       = "{IEEE} Transl. J. Magn. Jpn."}
+@STRING{IEEE_J_PHOT       = "{IEEE} J. Photovolt."}
+@STRING{IEEE_J_PEL        = "{IEEE} Power Electron. Lett."}
+@STRING{IEEE_J_PETS       = "{IEEE} Power Energy Technol. Syst. J."}
+@STRING{IEEE_J_ESTPE      = "{IEEE} Trans. Emerg. Sel. Topics Power Electron."}
+@STRING{IEEE_J_EC         = "{IEEE} Trans. Energy Convers."}
+@STRING{IEEE_J_PWRAS      = "{IEEE} Trans. Power App. Syst."}
+@STRING{IEEE_J_PWRD       = "{IEEE} Trans. Power Del."}
+@STRING{IEEE_J_PWRE       = "{IEEE} Trans. Power Electron."}
+@STRING{IEEE_J_PWRS       = "{IEEE} Trans. Power Syst."}
+@STRING{IEEE_J_SG         = "{IEEE} Trans. Smart Grid"}
+@STRING{IEEE_J_STE        = "{IEEE} Trans. Sustain. Energy"}
+@STRING{IEEE_J_PSE        = "{IEEE} J. Product Safety Eng."}
+@STRING{IEEE_J_APPIND     = "{IEEE} Trans. Appl. Ind."}
+@STRING{IEEE_J_BC         = "{IEEE} Trans. Broadcast."}
+@STRING{IEEE_J_BCTV       = "{IEEE} Trans. Broadcast Television Receivers"}
+@STRING{IEEE_J_CE         = "{IEEE} Trans. Consum. Electron."}
+@STRING{IEEE_J_IE         = "{IEEE} Trans. Ind. Electron."}
+@STRING{IEEE_J_IECI       = "{IEEE} Trans. Ind. Electron. Contr. Instrum."}
+@STRING{IEEE_J_IA         = "{IEEE} Trans. Ind. Appl."}
+@STRING{IEEE_J_IGA        = "{IEEE} Trans. Ind. Gen. Appl."}
+@STRING{IEEE_J_IINF       = "{IEEE} Trans. Ind. Informat."}
+@STRING{IEEE_J_IM         = "{IEEE} Trans. Instrum. Meas."}
+@STRING{IEEE_J_JEM        = "{IEEE/TMS} J. Electron. Mater."}
+@STRING{IEEE_J_DEI        = "{IEEE} Trans. Dielectr. Electr. Insul."}
+@STRING{IEEE_J_EI         = "{IEEE} Trans. Electr. Insul."}
+@STRING{IEEE_J_MEMS       = "J. Microelectromech. Syst."}
+@STRING{IEEE_J_MEMSI      = "J. Microelectromech. Syst."}
+@STRING{IEEE_J_MECH       = "{IEEE/ASME} Trans. Mechatronics"}
+@STRING{IEEE_J_BHI        = "{IEEE} J. Biomed. Health Inform."}
+@STRING{IEEE_J_TEHM       = "{IEEE} J. Transl. Eng. Health Med."}
+@STRING{IEEE_J_LS         = "{IEEE} Life Sci. Lett."}
+@STRING{IEEE_J_RBME       = "{IEEE} Rev. Biomed. Eng."}
+@STRING{IEEE_J_BCAS       = "{IEEE} Trans. Biomed. Circuits Syst."}
+@STRING{IEEE_J_BMELC      = "{IEEE} Trans. Bio-Med. Electron."}
+@STRING{IEEE_J_BME        = "{IEEE} Trans. Biomed. Eng."}
+@STRING{IEEE_J_B-ME       = "{IEEE} Trans. Bio-Med. Eng."}
+@STRING{IEEE_J_CBB        = "{IEEE/ACM} Trans. Comput. Biol. Bioinformatics"}
+@STRING{IEEE_J_ITBM       = "{IEEE} Trans. Inf. Technol. Biomed."}
+@STRING{IEEE_J_ME         = "{IEEE} Trans. Med. Electron."}
+@STRING{IEEE_J_MI         = "{IEEE} Trans. Med. Imag."}
+@STRING{IEEE_J_MBSC       = "{IEEE} Trans. Mol. Biol. Multi-Scale Commun."}
+@STRING{IEEE_J_NB         = "{IEEE} Trans. Nanobiosci."}
+@STRING{IEEE_J_NSRE       = "{IEEE} Trans. Neural Syst. Rehabil. Eng."}
+@STRING{IEEE_J_RE         = "{IEEE} Trans. Rehabil. Eng."}
+@STRING{IEEE_J_JLT        = "J. Lightw. Technol."}
+@STRING{IEEE_J_OCN        = "{IEEE} J. Opt. Commun. Netw."}
+@STRING{IEEE_J_PJ         = "{IEEE} Photon. J."}
+@STRING{IEEE_J_PTL        = "{IEEE} Photon. Technol. Lett."}
+@STRING{IEEE_J_EDL        = "{IEEE} Electron Device Lett."}
+@STRING{IEEE_J_EDS        = "{IEEE} J. Electron Devices Soc."}
+@STRING{IEEE_J_JQE        = "{IEEE} J. Quantum Electron."}
+@STRING{IEEE_J_JSTQE      = "{IEEE} J. Sel. Topics Quantum Electron."}
+@STRING{IEEE_J_ENANO      = "{IEEE} Nanotechnol. Express"}
+@STRING{IEEE_J_ED         = "{IEEE} Trans. Electron Devices"}
+@STRING{IEEE_J_NANO       = "{IEEE} Trans. Nanotechnol."}
+@STRING{IEEE_J_NS         = "{IEEE} Trans. Nucl. Sci."}
+@STRING{IEEE_J_PS         = "{IEEE} Trans. Plasma Sci."}
+@STRING{IEEE_J_DMR        = "{IEEE} Trans. Device Mater. Rel."}
+@STRING{IEEE_J_R          = "{IEEE} Trans. Rel."}
+@STRING{IEEE_J_ESSL       = "{IEEE/ECS} Electrochem. Solid-State Lett."}
+@STRING{IEEE_J_JSSC       = "{IEEE} J. Solid-State Circuits"}
+@STRING{IEEE_J_ASC        = "{IEEE} Trans. Appl. Supercond."}
+@STRING{IEEE_J_SM         = "{IEEE} Trans. Semicond. Manuf."}
+@STRING{IEEE_J_SENSOR     = "{IEEE} Sensors J."}
+@STRING{IEEE_J_VLSI       = "{IEEE} Trans. {VLSI} Syst."}
+@STRING{IEEE_O_ACC        = "{IEEE} Access"}
+@STRING{IEEE_M_AES        = "{IEEE} Aerosp. Electron. Syst. Mag."}
+@STRING{IEEE_M_HIST       = "{IEEE} Ann. Hist. Comput."}
+@STRING{IEEE_M_AP         = "{IEEE} Antennas Propag. Mag."}
+@STRING{IEEE_M_ASSP       = "{IEEE} {ASSP} Mag."}
+@STRING{IEEE_M_CHINAC     = "China Commun."}
+@STRING{IEEE_M_CD         = "{IEEE} Circuits Devices Mag."}
+@STRING{IEEE_M_CAS        = "{IEEE} Circuits Syst. Mag."}
+@STRING{IEEE_M_COM        = "{IEEE} Commun. Mag."}
+@STRING{IEEE_M_COMSOC     = "{IEEE} Commun. Soc. Mag."}
+@STRING{IEEE_O_CSTO       = "{IEEE} Commun. Surveys Tuts."}
+@STRING{IEEE_M_CIM        = "{IEEE} Comput. Intell. Mag."}
+@STRING{IEEE_M_CSE        = "{IEEE} Comput. Sci. Eng."}
+@STRING{IEEE_M_CSEM       = "{IEEE} Comput. Sci. Eng. Mag."}
+@STRING{IEEE_M_C          = "Computer"}
+@STRING{IEEE_M_CAP        = "{IEEE} Comput. Appl. Power"}
+@STRING{IEEE_M_CGA        = "{IEEE} Comput. Graph. Appl."}
+@STRING{IEEE_M_CONC       = "{IEEE} Concurrency"}
+@STRING{IEEE_M_CS         = "{IEEE} Control Syst. Mag."}
+@STRING{IEEE_M_DT         = "{IEEE} Des. Test"}
+@STRING{IEEE_M_DTC        = "{IEEE} Des. Test. Comput."}
+@STRING{IEEE_O_DSO        = "{IEEE} Distrib. Syst. Online"}
+@STRING{IEEE_M_EI         = "{IEEE} Electr. Insul. Mag."}
+@STRING{IEEE_M_ETF        = "{IEEE} Electrific. Mag."}
+@STRING{IEEE_M_EMC        = "{IEEE} Electromagn. Compat."}
+@STRING{IEEE_M_ETR        = "{IEEE} ElectroTechnol. Rev."}
+@STRING{IEEE_M_EMR        = "{IEEE} Eng. Manag. Rev."}
+@STRING{IEEE_M_EMB        = "{IEEE} Eng. Med. Biol. Mag."}
+@STRING{IEEE_M_EXP        = "{IEEE} Expert"}
+@STRING{IEEE_M_GRS        = "{IEEE} Geosci. Remote Sens. Mag."}
+@STRING{IEEE_M_IA         = "{IEEE} Ind. Appl. Mag."}
+@STRING{IEEE_M_IE         = "{IEEE} Ind. Electron. Mag."}
+@STRING{IEEE_M_IM         = "{IEEE} Instrum. Meas. Mag."}
+@STRING{IEEE_M_IS         = "{IEEE} Intell. Syst."}
+@STRING{IEEE_M_ITS        = "{IEEE} Intell. Transp. Syst. Mag."}
+@STRING{IEEE_M_IC         = "{IEEE} Internet Comput."}
+@STRING{IEEE_M_ITP        = "{IEEE} {IT} Prof."}
+@STRING{IEEE_M_MICRO      = "{IEEE} Micro"}
+@STRING{IEEE_M_MW         = "{IEEE} Microw. Mag."}
+@STRING{IEEE_M_MM         = "{IEEE} Multimedia"}
+@STRING{IEEE_M_NANO       = "{IEEE} Nanotechnol. Mag."}
+@STRING{IEEE_M_NET        = "{IEEE} Netw."}
+@STRING{IEEE_M_PCOM       = "{IEEE} Personal Commun. Mag."}
+@STRING{IEEE_M_PVC        = "{IEEE} Pervasive Comput."}
+@STRING{IEEE_M_POT        = "{IEEE} Potentials"}
+@STRING{IEEE_M_PEL        = "{IEEE} Power Electron. Mag."}
+@STRING{IEEE_M_PE         = "{IEEE} Power Energy Mag."}
+@STRING{IEEE_M_PER        = "{IEEE} Power Eng. Rev."}
+@STRING{IEEE_M_PULSE      = "{IEEE} Pulse"}
+@STRING{IEEE_M_RA         = "{IEEE} Robot. Autom. Mag."}
+@STRING{IEEE_M_SAP        = "{IEEE} Security Privacy"}
+@STRING{IEEE_M_SP         = "{IEEE} Signal Process. Mag."}
+@STRING{IEEE_M_S          = "{IEEE} Softw."}
+@STRING{IEEE_M_SSC        = "{IEEE} Solid-State Circuits Mag."}
+@STRING{IEEE_M_SPECT      = "{IEEE} Spectr."}
+@STRING{IEEE_M_SMC        = "{IEEE} Syst., Man, Cybern. Mag."}
+@STRING{IEEE_M_TS         = "{IEEE} Technol. Soc. Mag."}
+@STRING{IEEE_M_VT         = "{IEEE} Veh. Technol. Mag."}
+@STRING{IEEE_M_WC         = "{IEEE} Wireless Commun."}
+@STRING{IEEE_M_TODAY      = "Today's Engineer"}
+
+
+
+@inproceedings{tsirikoglou2020survey,
+  title={A Survey of Image Synthesis Methods for Visual Machine Learning},
+  author={Tsirikoglou, Apostolia and Eilertsen, Gabriel and Unger, Jonas},
+  booktitle={Computer Graphics Forum},
+  volume={39},
+  number={6},
+  pages={426--451},
+  year={2020},
+  doi={10.1111/cgf.14047}
+}
+
+
+@inproceedings{lopez2009grobid,
+  title={{GROBID}: Combining automatic bibliographic data recognition and term extraction for scholarship publications},
+  author={Lopez, Patrice},
+  booktitle={Proc.\ International Conference on Theory and Practice of Digital Libraries},
+  pages={473--474},
+  year={2009},
+  publisher={Springer},
+	address = {Ber\-lin},
+	OPTaddress = {Ber\-lin\discretionary{/}{}{/}Hei\-del\-berg},
+  doi={10.1007/978-3-642-04346-8_62},
+}
+
+
+@inproceedings{antol2015vqa,
+  title={{VQA}: Visual question answering},
+  author={Antol, Stanislaw and Agrawal, Aishwarya and Lu, Jiasen and Mitchell, Margaret and Batra, Dhruv and Lawrence Zitnick, C and Parikh, Devi},
+  booktitle={Proceedings of the IEEE international conference on computer vision},
+  pages={2425--2433},
+  year={2015},
+  
+}
+@article{liu2014survey,
+  title={A survey on information visualization: recent advances and challenges},
+  author={Liu, Shixia and Cui, Weiwei and Wu, Yingcai and Liu, Mengchen},
+  journal={The Visual Computer},
+  volume={30},
+  number={12},
+  pages={1373--1393},
+  year={2014},
+  publisher={Springer}, 
+  doi={10.1007/s00371-013-0892-3}
+}
+
+
+@inproceedings{paliwal2019tablenet,
+  title={{TableNet}: Deep Learning model for end-to-end Table detection and Tabular data extraction from Scanned Document Images},
+  author={Paliwal, Shubham Singh and Vishwanath, D and Rahul, Rohit and Sharma, Monika and Vig, Lovekesh},
+  booktitle={Proc.\ International Conference on Document Analysis and Recognition},
+  pages={128--133},
+  year={2019},
+  doi         = {10.1109/ICDAR.2019.00029},
+}
+
+@article{Blascheck:2019:GVS,
+  author      = {Blascheck, Tanja and Besan{\c c}on, Lonni and Bezerianos,
+  Anastasia and Lee, Bongshin and Isenberg, Petra},
+  title       = {Glanceable Visualization: Studies of Data Comparison Performance on Smartwatches},
+  journal     = {IEEE Transactions on Visualization and Computer Graphics},
+  year        = {2019},
+  volume      = {25},
+  number      = {1},
+	month = jan,
+  pages       = {616--629},
+  doi         = {10.1109/TVCG.2018.2865142},
+  doi_url     = {https://doi.org/10.1109/TVCG.2018.2865142},
+  url         = {https://www.aviz.fr/smartwatchperception},
+  pdf         = {https://petra.isenberg.cc/publications/papers/Blascheck_2019_GVS.pdf},
+}
+
+@book{ware2010visual,
+  title={Visual thinking: For design},
+  author={Ware, Colin},
+  year={2010},
+  publisher={Elsevier}
+}
+
+
+@article{isenberg2016visualization,
+  title={Visualization as seen through its research paper keywords},
+  author={Isenberg, Petra and Isenberg, Tobias and Sedlmair, Michael and Chen, Jian and M{\"o}ller, Torsten},
+  journal={IEEE Transactions on Visualization and Computer Graphics},
+  volume={23},
+  number={1},
+	month = jan,
+  pages={771--780},
+  year={2016},
+  publisher={IEEE},
+  doi={10.1109/TVCG.2016.2598827},
+}
+
+@article{khusro2015methods,
+  title={On methods and tools of table detection, extraction and annotation in {PDF} documents},
+  author={Khusro, Shah and Latif, Asima and Ullah, Irfan},
+  journal={Journal of Information Science},
+  volume={41},
+  number={1},
+	month = feb,
+  pages={41--57},
+  year={2015},
+	doi = {10.1177/0165551514551903},
+  publisher={Sage Publications Sage UK: London, England}
+}
+
+@inproceedings{long2005model,
+  title={A model for detecting and merging vertically spanned table cells in plain text documents},
+  author={Long, Vanessa and Dale, Robert and Cassidy, Steve},
+  booktitle={Proc.\ International Conference on Document Analysis and Recognition},
+  pages={1242--1246},
+  year={2005},
+	doi = {10.1109/ICDAR.2005.21},
+}
+
+@article{hurst2006towards,
+  title={Towards a theory of tables},
+  author={Hurst, Matthew},
+  journal={International Journal of Document Analysis and Recognition},
+  volume={8},
+  number={2--3},
+	month = mar,
+  pages={123--131},
+  year={2006},
+  publisher={Springer},
+	doi = {10.1007/s10032-006-0016-y}
+}
+
+@inproceedings{siegel2018extracting,
+  title={Extracting scientific figures with distantly supervised neural networks},
+  author={Siegel, Noah and Lourie, Nicholas and Power, Russell and Ammar, Waleed},
+  booktitle={Proc.\ ACM/IEEE-CS Joint Conference on Digital Libraries},
+  pages={223--232},
+  year={2018},
+  doi={10.1145/3197026.3197040},
+	publisher = {ACM},
+	address = {New York},
+}
+
+@inproceedings{siegel2016figureseer,
+  author={Siegel, Noah and Horvitz, Zachary and Levin, Roie and Divvala, Santosh and Farhadi, Ali},
+  title={{FigureSeer}: Parsing result-figures in research papers},
+  booktitle={Proc.\ European Conference on Computer Vision},
+  pages={664--680},
+  year={2016},
+  publisher={Springer},
+	address = {Ber\-lin},
+	OPTaddress = {Ber\-lin\discretionary{/}{}{/}Hei\-del\-berg},
+	doi = {10.1007/978-3-319-46478-7_41},
+}
+
+@inproceedings{li2018toward,
+  title={Toward A Deep Understanding of What Makes a Scientific Visualization Memorable},
+  author={Li, Rui and Chen, Jian},
+  booktitle={Short Papers of IEEE Visualization/SciVis},
+  pages={26--31},
+  year={2018},
+doi = {10.1109/SciVis.2018.8823764},
+}
+
+@inproceedings{mcnabb2017survey,
+  title={Survey of Surveys (SoS)-Mapping The Landscape of Survey Papers in Information Visualization},
+  author={McNabb, Liam and Laramee, Robert S},
+  booktitle={Computer Graphics Forum},
+  volume={36},
+  number={3},
+  pages={589--617},
+  year={2017},
+  organization={Wiley Online Library}
+}
+
+@article{cleveland1984graphs,
+  title={Graphs in scientific publications},
+  author={Cleveland, William S},
+  journal={The American Statistician},
+  volume={38},
+  number={4},
+  pages={261--269},
+  year={1984},
+  publisher={Taylor \& Francis}
+}
+
+@article{isenberg2013systematic,
+  title={A systematic review on the practice of evaluating visualization},
+  author={Isenberg, Tobias and Isenberg, Petra and Chen, Jian and Sedlmair, Michael and M{\"o}ller, Torsten},
+  journal={IEEE Transactions on Visualization and Computer Graphics},
+  volume={19},
+  number={12},
+	month = dec,
+  pages={2818--2827},
+  year={2013},
+  doi = 	 {10.1109/TVCG.2013.126},
+}
+
+@article{lam2011empirical,
+  title={Empirical studies in information visualization: Seven scenarios},
+  author={Lam, Heidi and Bertini, Enrico and Isenberg, Petra and Plaisant, Catherine and Carpendale, Sheelagh},
+  journal={IEEE Transactions on Visualization and Computer Graphics},
+  volume={18},
+  number={9},
+  pages={1520--1536},
+  month = sep,
+  year = {2012},
+  doi = {10.1109/TVCG.2011.279},
+}
+
+@misc{Xu2014VIS25,
+  title={{VIS 25} -- All the papers and citations},
+  author={Xu, Panpan and Stolper, C.D. and Sainath, A. and Stasko, John},
+  howpublished={Online tool set: \url{http://www.cc.gatech.edu/gvu/ii/citevis/VIS25/}},
+  url={http://www.cc.gatech.edu/gvu/ii/citevis/VIS25/},
+  year={2014}
+}
+
+@article{lee2017viziometrics,
+  title={Viziometrics: Analyzing visual in\-for\-ma\-tion in the scientific literature},
+  author={Lee, Poshen and West, Jevin D. and Howe, Bill},
+  journal={IEEE Transactions on Big Data},
+  volume={4},
+  number={1},
+	month = mar,
+  pages={117--129},
+  year={2017},
+  publisher={IEEE},
+	doi = {10.1109/TBDATA.2017.2689038},
+}
+
+@article{russell2008labelme,
+  title={{LabelMe}: A database and web-based tool for image annotation},
+  author={Russell, Bryan C and Torralba, Antonio and Murphy, Kevin P and Freeman, William T},
+  journal={International Journal of Computer Vision},
+  volume={77},
+  number={1--3},
+  pages={157--173},
+  year={2008},
+  publisher={Springer}
+}
+
+@article{Stasko2013Vis25,
+  title={{CiteVis}: Exploring conference paper citation data visually},
+  author={Stasko, John and Xu, Panpan and Stolper, C. D. and Sainath, A.},
+  journal={Posters IEEE InfoVis},
+  year={2013},
+	url = {https://www.cc.gatech.edu/~stasko/papers/infovis13-poster-citevis.pdf},
+}
+
+@techreport{howard2013some,
+  title={Some improvements on deep convolutional neural network based image classification},
+  author={Howard, Andrew G.},
+  tpe={arXiv preprint},
+	number = {1312.5402},
+  year={2013},
+	url = {https://arxiv.org/abs/1312.5402}
+}
+
+@techreport{redmon2018yolov3,
+  title={{YOLOv3}: An incremental improvement},
+  author={Redmon, Joseph and Farhadi, Ali},
+  type={arXiv preprint},
+	number = {1804.02767},
+	month = apr,
+	url = {https://arxiv.org/abs/1804.02767},
+  year={2018}
+}
+
+@inproceedings{redmon2016you,
+  title={You only look once: Unified, real-time object detection},
+  author={Redmon, Joseph and Divvala, Santosh and Girshick, Ross and Farhadi, Ali},
+  booktitle={Proc.\ IEEE Conference on Computer Vision and Pattern Recognition},
+	doi = {10.1109/CVPR.2016.91},
+  pages={779--788},
+  year={2016},
+}
+
+@article{ren2015faster,
+  title={Faster {R-CNN}: Towards real-time object detection with region proposal networks},
+  author={Ren, Shaoqing and He, Kaiming and Girshick, Ross and Sun, Jian},
+  OPTbooktitle={Advances in Neural Information processing systems},
+  OPTpages={91--99},
+  OPTyear={2015},
+	journal = {IEEE Transactions on Pattern Analysis and Machine Intelligence},
+	year = {2017},
+	volume = {39},
+	number = {6},
+	doi = {10.1109/TPAMI.2016.2577031},
+	month = jun,
+	pages = {1137--1149},
+}
+
+@inproceedings{firat2018towards,
+  author={F{\i}rat, Elif E. and Laramee, Robert S.},
+  title={Towards a Survey of Interactive Visualization for Education},
+	booktitle = {Proc.\ Computer Graphics and Visual Computing},
+  year={2018},
+	pages = {91--101},
+	DOI = {10.2312/cgvc.20181211},
+}
+
+@article{isenberg2016vispubdata,
+  title={Vispubdata.org: A metadata collection about {IEEE} visualization ({VIS}) publications},
+  author={Isenberg, Petra and Heimerl, Florian and Koch, Steffen and Isenberg, Tobias and Xu, Panpan and Stolper, Charles D and Sedlmair, Michael and Chen, Jian and M{\"o}ller, Torsten and Stasko, John},
+  journal={IEEE Transactions on Visualization and Computer Graphics},
+  volume={23},
+  number={9},
+  month       = sep,
+  pages={2199--2206},
+  year={2016},
+	doi = {10.1109/TVCG.2016.2615308},
+}
+
+@book{ware2019information,
+  title={Information visualization: perception for design},
+  author={Ware, Colin},
+  year={2019},
+  publisher={Morgan Kaufmann},
+}
+
+@inproceedings{rao1994table,
+  title={The table lens: Merging graphical and symbolic representations in an interactive focus+context visualization for tabular information},
+  author={Rao, Ramana and Card, Stuart K},
+  booktitle={Proc.\ CHI},
+	publisher = {ACM},
+  pages={318--322, 481--482},
+	doi = {10.1145/191666.191776},
+  year={1994}
+}
+
+@inproceedings{hullman2018picturing,
+  title={Picturing science: Design patterns in graphical abstracts},
+  author={Hullman, Jessica and Bach, Benjamin},
+  booktitle={International Conference on Theory and Application of Diagrams},
+  pages={183--200},
+  year={2018},
+  publisher={Springer}
+}
+
+@article{strobelt2009document,
+  title={Document cards: A top trumps visualization for documents},
+  author={Strobelt, Hendrik and Oelke, Daniela and Rohrdantz, Christian and Stoffel, Andreas and Keim, Daniel A. and Deussen, Oliver},
+  journal={IEEE Transactions on Visualization and Computer Graphics},
+  volume={15},
+  number={6},
+	month = nov #{/}# dec,
+  pages={1145--1152},
+  year={2009},
+	doi = {10.1109/TVCG.2009.139},
+  publisher={IEEE}
+}
+
+@article{sedlmair2013empirical,
+  title={Empirical guidance on scatterplot and dimension reduction technique choices},
+  author={Sedlmair, Michael and Munzner, Tamara and Tory, Melanie},
+  journal={IEEE Transactions on Visualization and Computer Graphics},
+  volume={19},
+  number={12},
+  pages={2634--2643},
+  year={2013},
+  publisher={IEEE}
+}
+
+@article{purchase2014twelve,
+  title={Twelve years of diagrams research},
+  author={Purchase, Helen C.},
+  journal={Journal of Visual Languages \& Computing},
+  volume={25},
+  number={2},
+  pages={57--75},
+  year={2014},
+  publisher={Elsevier}
+}
+
+@article{borkin2013makes,
+  title={What makes a visualization memorable?},
+  author={Borkin, Michelle A. and Vo, Azalea A. and Bylinskii, Zoya and Isola, Phillip and Sunkavalli, Shashank and Oliva, Aude and Pfister, Hanspeter},
+  journal={IEEE Transactions on Visualization and Computer Graphics},
+  volume={19},
+  number={12},
+  pages={2306--2315},
+  year={2013},
+	month = dec,
+  publisher={IEEE},
+	doi={10.1109/TVCG.2013.234}, 
+}
+
+@book{munzner2014visualization,
+  title={Visualization Analysis and Design},
+  author={Munzner, Tamara},
+  year={2014},
+  publisher={CRC Press},
+	address = {New York},
+  doi = {10.1201/b17511},
+}
+
+@book{wilkinson2013grammar,
+  title={The grammar of graphics},
+  author={Wilkinson, Leland},
+  year={2013},
+  publisher={Springer Science \& Business Media}
+}
+
+@book{cleveland1985elements,
+  title={The elements of graphing data},
+  author={Cleveland, William S},
+  year={1985},
+  publisher={Wadsworth Publ. Co.}
+}
+
+@book{bertin1983semiology,
+  author = {Jacques Bertin},
+  title = {Semiology of Graphics: Diagrams, Networks, Maps},
+	year = {1983},
+	OPTedition = {},
+	publisher = {{ESRI} Press},
+	url = {http://esripress.esri.com/display/index.cfm?fuseaction=display&websiteID=190},
+}
+
+@book{tufte2001visual,
+  title={The Visual Display of Quantitative Information},
+  author={Tufte, Edward R.},
+  edition={2\textsuperscript{nd}},
+  year={2001},
+  publisher={Graphics Press},
+	address = {Cheshire, CT, USA}
+}
+
+@inproceedings{ling2020deeppapercomposer,
+  title={{DeepPaperComposer}: A Simple Solution for Training Data Preparation for Parsing Research Papers},
+  author={Ling, Meng and Chen, Jian},
+  booktitle={Proc.\ EMNLP/Scholarly Document Processing},
+  pages={91--96},
+  year={2020},
+	publisher = {ACL},
+	address = {Stroudsburg, PA, USA},
+  doi={10.18653/v1/2020.sdp-1.10}
+}
+
+
+@misc{stribling2005scigen,
+  title={{SCIgen} -- {A}n automatic {CS} paper generator},
+  author={Stribling, Jeremy and Krohn, Max and Aguayo, Dan},
+	howpublished = {Online tool: \url{https://pdos.csail.mit.edu/archive/scigen/}},
+  year = {2005},
+	url = {https://pdos.csail.mit.edu/archive/scigen/}
+}
+
+@inproceedings{clark2016pdffigures,
+  title={{PDFFigures 2.0}: Mining figures from research papers},
+  author={Clark, Christopher and Divvala, Santosh},
+  booktitle={Proc.\ ACM/IEEE-CS Joint Conference on Digital Libraries},
+  pages={143--152},
+  year={2016},
+	doi = {10.1145/2910896.2910904},
+	publisher = {ACM},
+	address = {New York},
+}
+
+@article{margulies2013visualizing,
+  author={Margulies, Daniel S. and B{\"o}ttger, Joachim and Watanabe, Aimi and Gorgolewski, Krzysztof J.},
+	title = {Visualizing the Human Connectome},
+	journal = {NeuroImage},
+	volume = {80},
+	number = {15},
+	month = oct,
+	pages = {445--461},
+	year = {2013},
+	doi = {10.1016/j.neuroimage.2013.04.111},
+}
+
+@ARTICLE{Sicat:2014:SPV,
+  author={Ronell Sicat and Jens Kr{\"u}ger and Torsten M{\"o}ller and Markus Hadwiger},
+  journal={IEEE Transactions on Visualization and Computer Graphics}, 
+  title={Sparse {PDF} Volumes for Consistent Multi-Resolution Volume Rendering}, 
+  year={2014},
+  volume={20},
+  number={12},
+	month = dec,
+  pages={2417-2426},
+	doi = {10.1109/TVCG.2014.2346324}
+}
+
+@article{Isenberg:2007:ITC,
+  author      = {Petra Isenberg and Sheelagh Carpendale},
+  title       = {Interactive Tree Comparison for Co-located Collaborative Information Visualization},
+  journal     = {IEEE Transactions on Visualization and Computer Graphics},
+  year        = {2007},
+  volume      = {13},
+  number      = {6},
+  month       = nov #{/}# dec,
+  pages       = {1232--1239},
+  doi         = {10.1109/TVCG.2007.70568},
+}
+
+@article{schulz2011treevis,
+  title={Treevis.net: A tree visualization reference},
+  author={Schulz, Hans-Jorg},
+  journal={IEEE Computer Graphics and Applications},
+  volume={31},
+  number={6},
+	month = nov #{/}# dec,
+  pages={11--15},
+  year={2011},
+  doi={10.1109/MCG.2011.103}
+}
+
+@ARTICLE{Yu:2010:FDT,
+  author = {Lingyun Yu and Pjotr Svetachov and Petra Isenberg and Maarten H. Everts and Tobias Isenberg},
+  title = {{FI3D}: Direct-Touch Interaction for the Exploration of {3D} Scientific Visualization Spaces},
+  journal = {IEEE Transactions on Visualization and Computer Graphics},
+  year = {2010},
+  volume = {16},
+  pages = {1613--1622},
+  number = {6},
+  month = nov # {/} # dec,
+  doi = {10.1109/TVCG.2010.157},
+}
+
+@INPROCEEDINGS{He:2010:GTF,
+  author={Taosong He and Lichan Hong and Arie Kaufman and Hanspeter Pfister},
+  title={Generation of transfer functions with stochastic search techniques}, 
+  booktitle={Proc.\ Visualization}, 
+  year={1996},
+  pages={227--234},
+	doi = {10.1109/VISUAL.1996.568113},
+}
+
+@ARTICLE{Perer:2006:BSF,
+  author={Adam Perer and Ben Shneiderman},
+  title={Balancing Systematic and Flexible Exploration of Social Networks}, 
+  journal={IEEE Transactions on Visualization and Computer Graphics}, 
+  year={2006},
+  volume={12},
+  number={5},
+  month = sep # {/} # oct,
+  pages={693-700},
+	doi = {10.1109/TVCG.2006.122},
+}
+
+@ARTICLE{Dasgupta:2020:SWC,
+  author={Aritra Dasgupta and Hong Wang and Nancy O'Brien and Susannah Burrows},
+  title={Separating the Wheat from the Chaff: Comparative Visual Cues for Transparent Diagnostics of Competing Models}, 
+  journal={IEEE Transactions on Visualization and Computer Graphics}, 
+  year={2020},
+  volume={26},
+  number={1},
+	month = jan,
+	doi = {10.1109/TVCG.2019.2934540},
+  pages={1043--1053},
+}
+
+@INPROCEEDINGS{Dovey:1995:VPI,
+  author={Don Dovey},
+  booktitle={Proc.\ Visualization}, 
+  title={Vector plots for irregular grids}, 
+  year={1995},
+  pages={248--253},
+	doi = {10.1109/VISUAL.1995.480819},
+}
+
+@inproceedings {Smith:2020:IEP,
+	author = {Smith, Lucy Faye and J{\"a}nicke, Stefan},
+	title = {The Impact of {EuroVis} Publications},
+	booktitle = {EuroVis Posters},
+	year = {2020},
+	pages = {25--27},
+	DOI = {10.2312/eurp.20201120}
+}
+
+@article{dong2019vistory,
+  title={{VIS}tory: Interactive Storyboard for Exploring Visual Information in Scientific Publications},
+  author={Zeng, Wei and Dong, Ao and Chen, Xi and Cheng, Zhanglin},
+  journal={Journal of Visualization},
+  OPTpages={},
+  year={2021},
+	doi = {10.1007/s12650-020-00688-1},
+	note = {To appear},
+}
+
+@article{Kucher2018a,
+    author = {Kucher, Kostiantyn and Paradis, Carita and Kerren, Andreas},
+    doi = {10.1111/cgf.13217},
+    issn = {01677055},
+    journal = {Computer Graphics Forum},
+    month = Feb,
+    number = {1},
+    pages = {71--96},
+    title = {The State of the Art in Sentiment Visualization},
+    url = {http://doi.wiley.com/10.1111/cgf.13217},
+    volume = {37},
+    year = {2018}
+}
+
+@article{li2019figure,
+  title={Figure and caption extraction from biomedical documents},
+  author={Li, Pengyuan and Jiang, Xiangying and Shatkay, Hagit},
+  journal={Bioinformatics},
+  volume={35},
+  number={21},
+  pages={4381--4388},
+  year={2019},
+  doi={10.1093/bioinformatics/btz228},
+  url={https://doi.org/10.1093/bioinformatics/btz228}
+}
+
+@inproceedings{ray2015automatic,
+  title={Automatic extraction of figures from scholarly documents},
+  author={Choudhury, Sagnik Ray and Mitra, Prasenjit and Giles, Clyde Lee},
+  booktitle={Proc.\ DocEng},
+  pages={47--50},
+  year={2015},
+  doi={10.1145/2682571.2797085},
+  url={https://doi.org/10.1145/2682571.2797085}
+}
+
+
+@article{McNabb2017c,
+    author = {McNabb, Liam and Laramee, Robert S.},
+    doi = {10.1111/cgf.13212},
+    issn = {0167-7055},
+    journal = {Computer Graphics Forum},
+    month = jun,
+    number = {3},
+    pages = {589--617},
+    title = {Survey of Surveys ({SoS}) -- {M}apping The Landscape of Survey Papers in Information Visualization},
+    url = {https://onlinelibrary.wiley.com/doi/abs/10.1111/cgf.13212},
+    volume = {36},
+    year = {2017}
+}
+
+@article{Kerren2017a,
+    author = {Kerren, Andreas and Kucher, Kostiantyn and Li, Yuan-Fang and Schreiber, Falk},
+    doi = {10.1371/journal.pone.0187341},
+    editor = {Liu, Bin},
+    issn = {1932-6203},
+    journal = {PLoS One},
+    month = nov,
+    number = {11},
+    pages = {e0187341:1--e0187341:14},
+    title = {{BioVis Explorer}: A visual guide for biological data visualization techniques},
+    url = {https://dx.plos.org/10.1371/journal.pone.0187341},
+    volume = {12},
+    year = {2017}
+}
+
+@article{Chatzimparmpas2020,
+    author = {Chatzimparmpas, A. and Jusufi, I.},
+    doi = {10.1111/cgf.14034},
+    file = {:Users/Henry/Documents/Mendeley Desktop/Chatzimparmpas, Jusufi - 2020 - The State of the Art in Enhancing Trust in Machine Learning Models with the Use of Visualizations.pdf:pdf},
+    journal = {Computer Graphics Forum},
+    keywords = {Computer Graphics Forum,EUROGRAPHICS,acm ccs,explainable machine learning,human-centered computing,information systems,information visualization,interpretable machine learning,machine,machine learning,semi-supervised learning,super-,trust,trustworthy machine learning,unsupervised learning,vised learning,visual analytics,visualization,visualization systems and tools},
+    number = {3},
+    title = {The State of the Art in Enhancing Trust in Machine Learning Models with the Use of Visualizations},
+    volume = {39},
+    year = {2020},
+		pages = {713--756},
+		month = jun
+}
+
+@article{Kehrer2013a,
+    author = {Kehrer, Johannes and Hauser, Helwig},
+    doi = {10.1109/TVCG.2012.110},
+    issn = {1077-2626},
+    journal = {IEEE Transactions on Visualization and Computer Graphics},
+    month = mar,
+    number = {3},
+    pages = {495--513},
+    title = {Visualization and Visual Analysis of Multifaceted Scientific Data: A Survey},
+    url = {http://ieeexplore.ieee.org/document/6185547/},
+    volume = {19},
+    year = {2013}
+}
+
+@inproceedings{Diehl2018,
+    author = {Diehl, Alexandra and Abdul-Rahman, Alfie and El-Assady, Mennatallah and Bach, Benjamin and Keim, Daniel A and Chen, Min},
+    doi = {10.2312/eurovisshort.20181079},
+    file = {:Users/Henry/Documents/Mendeley Desktop/Diehl et al. - 2018 - VisGuides A Forum for Discussing Visualization Guidelines.pdf:pdf},
+    booktitle = {EuroVis Short Papers},
+    keywords = {Computer Graphics Forum, EUROGRAPHICS},
+    pages = {61--65},
+    title = {{VisGuides}: A Forum for Discussing Visualization Guidelines},
+		publisher = {Eurographics Association},
+		address = {Goslar, Germany},
+    url = {https://doi.org/10.2312/eurovisshort.20181079},
+    year = {2018}
+}
+
+@incollection{Aigner2011,
+address = {London},
+author = {Aigner, Wolfgang and Miksch, Silvia and Schumann, Heidrun and Tominski, Christian},
+booktitle = {Visualization of Time-Oriented Data},
+doi = {10.1007/978-0-85729-079-3_7},
+chapter = {7},
+pages = {147--254},
+publisher = {Springer},
+title = {Survey of Visualization Techniques},
+url = {http://link.springer.com/10.1007/978-0-85729-079-3_7},
+year = {2011}
+}
+
+@inproceedings{Kucher2015,
+author = {Kucher, Kostiantyn and Kerren, Andreas},
+booktitle = {Proc.\ IEEE Pacific Visualization Symposium},
+doi = {10.1109/PACIFICVIS.2015.7156366},
+isbn = {978-1-4673-6879-7},
+pages = {117--121},
+title = {Text visualization techniques: Taxonomy, visual survey, and community insights},
+url = {http://ieeexplore.ieee.org/document/7156366/},
+year = {2015},
+}
+
+@techreport{Deng:2020:VLH,
+  author = {Dazhen Deng and Yihong Wu and Xinhuan Shu and Mengye Xu and Jiang Wu and Siwei Fu and Yingcai Wu},
+	title = {Vis{I}mages: A Large-scale, High-quality Image Corpus in Visualization Publications},
+	type = {arXiv preprint},
+	number = {2007.04584},
+	year = {2020},
+	month = jul,
+	url = {https://arxiv.org/abs/2007.04584},
+}

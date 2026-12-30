@@ -1,0 +1,2 @@
+fig-logprob_dist_swebench: composed 4 source images into one figure
+figures scaled by 0.544 to stay within the 8 MiB decoded RGB budget (25674534 bytes before scaling)

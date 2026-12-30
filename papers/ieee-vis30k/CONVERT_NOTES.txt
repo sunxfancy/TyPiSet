@@ -1,0 +1,7 @@
+wide-fig-allYearsCount: composed 2 source images into one figure
+wide-fig-compositionComplexity: composed 8 source images into one figure
+fig-dummyPaperExample: composed 2 source images into one figure
+fig-VIN: composed 3 source images into one figure
+wide-fig-cleaningTools: composed 2 source images into one figure
+wide-fig-app: composed 2 source images into one figure
+figures scaled by 0.322 to stay within the 8 MiB decoded RGB budget (73109691 bytes before scaling)
