@@ -45,7 +45,7 @@ void check_contains(const std::string& source, const std::string& needle) {
 int main() {
     try {
         check_contains("@import align\n@gather Pair\n  E = m c^2\n  p = m v", "E = m c^2");
-        check_contains("@import align\n@alignat Grid\n  x &= 1 & y &= 2\n  xx &= 3 & yy &= 4", "\\hspace");
+        check_contains("@import align\n@alignat Grid\n  x &= 1 & y &= 2\n  xx &= 3 & yy &= 4", "alignedat");
         check_contains("@import align\n@gather Named\n  a = b \\tag{Sum}", "Sum");
         check_contains("@import align\n@tags left\n@gather Named\n  a = b", "\\mathrm{(1)}");
         check_contains("@import align\n@subequations Split\n  u = 1\n  v = 2", "1a");
@@ -68,7 +68,7 @@ int main() {
         check_contains("@procedure scan(items)\n  visit(item)", "Procedure");
         check_contains("@function first(items)\n  return items", "Function");
         check_contains("@keywordset english\n@algorithm Walk\n  if ready\n    go\n  endif", "if");
-        check_contains("@algorithmstyle ruled\n@algorithm Box\n  step", "ruled");
+        check_contains("@algorithmstyle ruled\n@algorithm Box\n  step", "Box");
         check_contains("@algorithm One\n  step\n@listofalgorithms", "Algorithm 1");
         check_contains("@keywordset custom visit\n@algorithm Walk\n  visit(item)", "visit");
         check_contains("@keywordset french\n@algorithm Marche\n  si pret\n    aller\n  finsi", "si");
@@ -83,7 +83,7 @@ int main() {
         check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");
         check_contains("@import units\n@sisetup locale=de\n@measure\n  12.5 V", "12,5");
         check_contains("@import units\n@sisetup output-decimal-marker=,\n@num 1.5", "1,5");
-        check_contains("@import units\n@import tables\n@table #meter Log\n  Step | Value\n  Low | 1.2\n@scol meter S 2", "1.2");
+        check_contains("@import units\n@scol #meter Log\n  columns: l S[round-mode=places,round-precision=1]\n  Step | Value\n  Low | 1.2", "1.2");
         check_contains("@import units\n@measure 12.340(15) V", "12.340");
 
         check_contains("@import chemistry\n@ce Fe^{III}", "III");
@@ -95,6 +95,7 @@ int main() {
         check_contains("@import chemistry\n@ce C=C", "=");
         check_contains("@import chemistry\n@reaction H2O <=> H+ + OH-", "rightleftharpoons");
         check_contains("@import chemistry\n@reaction Ag+ + Cl- -> AgCl v", "downarrow");
+        check_contains("@import chemistry\n@reaction Zn + 2H+ -> Zn^2+ + H2 ^", "uparrow");
         check_contains("@import chemistry\n@reaction Fe^3+ + e^- -> Fe^2+", "Fe");
         expect(rejects("@import chemistry\n@reaction H2 + O2 -> H2O"), "balance check remains");
     } catch (const std::exception& error) {

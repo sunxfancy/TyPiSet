@@ -1,5 +1,4 @@
 @import units
-@import tables
 @article
 @page 595 842 50 1 12
 
@@ -21,14 +20,21 @@ The readings below use lists, an angle and a complex impedance.
 
 @declareunit thou = 0.0254 mm
 
+@unit thou
+
+@convert 1 thou -> mm
+
 @sisetup locale=de
 
 @measure #local Local reading
   12.5 V
 
-@table #meter Meter log
+@sisetup locale=en; inter-unit-product=\cdot
+
+@unit kg.m/s
+
+@scol #meter Meter log
+  columns: l S[round-mode=places,round-precision=1]
   Step | Value
   Low  | 1.2
   High | 12
-
-@scol meter S[round-mode=places,round-precision=1] 2

@@ -7,6 +7,8 @@
 ## Standalone routines
 A procedure and a function can stand outside an algorithm float.
 
+@keywordset english
+
 @procedure scan(items)
   for item in items
     visit(item)
@@ -18,8 +20,6 @@ A procedure and a function can stand outside an algorithm float.
   else
     return items[0]
   endif
-
-@keywordset english
 
 @algorithmstyle ruled
 

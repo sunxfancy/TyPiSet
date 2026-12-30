@@ -1,6 +1,12 @@
 import {heading, t} from './i18n.mjs';
 
 const tagPlace = {side: 'right'};
+const silent = () => [{type: 'text', text: '\u200b', indent: 0}];
+let equationSeq = 0;
+function takeNumber(equationStart) {
+  equationSeq = Math.max(equationSeq, equationStart);
+  return equationSeq++;
+}
 
 function takeTag(tex) {
   let side = tagPlace.side, starred = false, text = '';
@@ -78,7 +84,7 @@ export default {
       const value = (title || body).trim().toLowerCase();
       if (value !== 'left' && value !== 'right') throw Error('Expected tags left or tags right');
       tagPlace.side = value;
-      return [{type: 'text', text: 'Equation tags: ' + value, indent: 0}];
+      return silent();
     }
   },
   align: {
@@ -131,14 +137,14 @@ export default {
     parse({title, anchor, body, reference, locale, equationStart}, node) {
       const out = [];
       if (anchor || title) out.push(node.heading(heading(locale, reference, title)));
-      let next = equationStart;
       const ids = new Set([anchor]);
       for (const row of readRows(body)) {
         const tagged = takeTag(row.tex);
         if (row.id && ids.has(row.id)) throw Error('Duplicate anchor ' + row.id);
         if (row.id) ids.add(row.id);
-        const number = next++;
-        const label = row.id || ('gather' + number);
+        const custom = Boolean(tagged.tag);
+        const number = custom ? 0 : takeNumber(equationStart);
+        const label = row.id || (custom ? '' : 'gather' + number);
         const tex = withTag(tagged.tex, tagged.tag || String(number), tagged.tag ? tagged.starred : false,
           tagged.side, label);
         out.push(numberedEquation(node, locale, tex, row.id, tagged.tag || number));
@@ -152,7 +158,7 @@ export default {
       const out = [];
       if (anchor || title) out.push(node.heading(heading(locale, reference, title)));
       const rows = readRows(body);
-      const number = equationStart;
+      const number = takeNumber(equationStart);
       const parsed = rows.map(row => ({...row, ...takeTag(row.tex)}));
       if (parsed.slice(0, -1).some(row => row.tag)) throw Error('Place a multline tag on the last line');
       const ids = parsed.filter(row => row.id);
@@ -178,17 +184,18 @@ export default {
       });
       const cols = Math.max(...rows.map(row => row.cells.length));
       if (rows.some(row => row.cells.length !== cols)) throw Error('Each alignat row needs the same cell count');
-      const widths = Array(cols).fill(0);
-      for (const row of rows)
-        row.cells.forEach((cell, i) => { widths[i] = Math.max(widths[i], measure(cell || '\\,')); });
-      let next = equationStart;
-      for (const row of rows) {
-        const number = next++;
-        const pieces = row.cells.map((cell, i) => padCell(cell, widths[i], i % 2 === 0));
-        const tex = withTag(pieces.join('\\quad '), row.tag || String(number),
-          row.tag ? row.starred : false, row.side, row.id || ('alignat' + number));
-        out.push(numberedEquation(node, locale, tex, row.id, row.tag || number));
-      }
+      if (cols % 2) throw Error('alignat rows need relation pairs');
+      const lines = rows.map(row => {
+        const custom = Boolean(row.tag);
+        const number = custom ? 0 : takeNumber(equationStart);
+        const mark = row.tag || String(number);
+        return row.cells.join(' & ') + ' \\qquad (' + mark + ')';
+      });
+      const pairs = cols / 2;
+      const id = rows.find(row => row.id)?.id || '';
+      if (rows.filter(row => row.id).length > 1) throw Error('Use only one alignat label');
+      const tex = '\\begin{alignedat}{' + pairs + '}' + lines.join('\\\\') + '\\end{alignedat}';
+      out.push(numberedEquation(node, locale, tex, id, equationStart));
       return out;
     }
   },
@@ -201,7 +208,8 @@ export default {
       if (rows.length > 26) throw Error('Expected at most 26 subequations');
       rows.forEach((row, i) => {
         const tagged = takeTag(row.tex);
-        const mark = tagged.tag || (String(equationStart) + String.fromCharCode(97 + i));
+        if (i === 0) takeNumber(equationStart);
+        const mark = tagged.tag || (String(equationSeq - 1) + String.fromCharCode(97 + i));
         const last = i === rows.length - 1;
         const label = last ? (row.id || ('subeq' + equationStart)) : '';
         const tex = withTag(tagged.tex, mark, tagged.tag ? tagged.starred : false, tagged.side, label);

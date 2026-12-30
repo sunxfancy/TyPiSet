@@ -35,3 +35,6 @@ The half-equation uses a fractional coefficient. Structural formulae keep bonds 
 
 @reaction #salt Precipitate
   Ag+ + Cl- -> AgCl v
+
+@reaction #gas Hydrogen
+  Zn + 2H+ -> Zn^2+ + H2 ^

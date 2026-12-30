@@ -35,12 +35,12 @@ function words() {
 }
 
 function styleCode(code) {
-  if (!state.keywords) return {text: code, emphasis: false};
+  if (!state.keywords) return {text: code, keyword: false};
   const token = code.split(/\s+/, 1)[0].replace(/:$/, '').toLowerCase();
   const {keys} = words();
-  if (!keys.has(token)) return {text: code, emphasis: false};
+  if (!keys.has(token)) return {text: code, keyword: false};
   const rest = code.slice(code.split(/\s+/, 1)[0].length);
-  return {text: token + rest, emphasis: true};
+  return {text: '$\\mathbf{' + token + '}$' + rest, keyword: true};
 }
 
 function frame(kind) {
@@ -107,11 +107,7 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
       throw Error('Expected #id followed by a step at body line ' + (i + 1));
     const raw = tag ? tag[2] : code;
     const styled = styleCode(raw);
-    const math = /\$[^$\n]+\$/.test(styled.text);
-    const row = styled.emphasis || math
-      ? n.emphasis((step + 1) + '.  ' + styled.text, d + 1)
-      : n.step(++step + '.  ' + styled.text, d + 1);
-    if (styled.emphasis || math) step++;
+    const row = n.step(++step + '.  ' + styled.text, d + 1);
     out.push(tag ? {...row, id: tag[1], reference: stepReference(locale, reference, step)} : row);
   }
   if (!step) throw Error('Expected at least one step');
@@ -161,13 +157,13 @@ export default {
       if (lang) {
         state.language = lang[1].toLowerCase();
         state.keywords = true;
-        return [{type: 'text', text: 'Keyword language: ' + state.language, indent: 0}];
+        return [{type: 'text', text: '\u200b', indent: 0}];
       }
       const custom = /^custom\s+([A-Za-z][A-Za-z0-9 ,_-]{0,80})$/.exec(spec);
       if (!custom) throw Error('Expected english, french, german, or custom words');
       for (const word of custom[1].split(/[,\s]+/).filter(Boolean)) state.custom.add(word.toLowerCase());
       state.keywords = true;
-      return [{type: 'text', text: 'Custom keywords: ' + custom[1], indent: 0}];
+      return [{type: 'text', text: '\u200b', indent: 0}];
     }
   },
   algorithmstyle: {
@@ -177,7 +173,7 @@ export default {
       if (!['boxed', 'ruled', 'plain'].includes(value)) throw Error('Expected boxed, ruled or plain');
       state.layout = value;
       if (value !== 'plain') state.keywords = true;
-      return [{type: 'text', text: 'Algorithm layout: ' + value, indent: 0}];
+      return [{type: 'text', text: '\u200b', indent: 0}];
     }
   }
 };

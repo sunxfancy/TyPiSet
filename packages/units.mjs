@@ -258,8 +258,8 @@ export default {
       if (!m) throw Error('Expected name = unit expression');
       const parsed = unit(m[3]);
       const factor = m[2] ? Number(m[2]) : 1;
-      custom.set(m[1], {scale: parsed.scale * factor, dims: parsed.dims, tex: parsed.tex, symbol: m[3]});
-      return [{type:'text', text:'Unit ' + m[1] + ' = ' + title.trim().split('=').slice(1).join('=').trim(), indent:0}];
+      custom.set(m[1], {scale: parsed.scale * factor, dims: parsed.dims, tex: '\\mathrm{' + m[1] + '}', symbol: m[1]});
+      return [{type:'text', text:'\u200b', indent:0}];
     }
   },
   sisetup: {
@@ -279,22 +279,25 @@ export default {
         else if (key === 'tight-spacing') print.tight = value === 'true';
         else throw Error('Unknown print option '+key);
       }
-      return [{type:'text', text:'Print options updated.', indent:0}];
+      return [{type:'text', text:'\u200b', indent:0}];
     }
   },
   scol: {
     label:'S column', counter:false, document:true,
-    parse({title, body, readTable}, node) {
-      const m = /^#?([\w:.-]+)\s+(S(?:\[[^\]]*\])?)(?:\s+(\d+))?$/.exec(title.trim());
-      if (!m) throw Error('Expected #table S[options] and an optional column index');
-      const rows = readTable(m[1]);
-      const index = Number(m[3] || 2) - 1;
-      const out = [node.heading('S column')];
-      for (const row of rows.slice(1)) {
-        if (index < 0 || index >= row.length) throw Error('S column index outside the table');
-        out.push(node.text(row[0] + ': ' + scolumn(m[2], row[index])));
-      }
-      if (body.trim()) out.push(node.text(body.trim()));
+    parse({title, body, reference, locale}, node) {
+      const lines = body.trim().split(/\n+/);
+      const spec = /^columns:\s*(.+)$/.exec(lines[0] || '');
+      if (!spec) throw Error('Expected columns: followed by S specifications');
+      const columns = spec[1].split(/\s+/);
+      const rows = lines.slice(1).map(line => line.split('|').map(cell => cell.trim()));
+      if (rows.length < 2 || columns.length !== rows[0].length)
+        throw Error('Expected a header and S specifications for every column');
+      const out = [node.heading(heading(locale, reference, title))];
+      rows.forEach((cells, i) => {
+        if (cells.length !== columns.length) throw Error('S column row length mismatch');
+        const formatted = cells.map((cell, c) => i === 0 || columns[c] === 'l' ? cell : scolumn(columns[c], cell));
+        out.push(node.row(formatted, i === 0));
+      });
       return out;
     }
   }

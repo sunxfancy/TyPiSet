@@ -59,6 +59,7 @@ function bodyStyle(config, fallback) {
   const chosen = styles.custom.get(styles.current);
   if (chosen) return chosen.body;
   if (styles.current === 'definition' || styles.current === 'remark') return 'text';
+  if (fallback === 'text') return 'text';
   if (styles.current === 'plain') return fallback;
   return config.style;
 }
@@ -122,13 +123,13 @@ export default {
       if (named) {
         styles.current = named[1].toLowerCase();
         styles.custom.delete('custom');
-        return [{type:'text', text:'Theorem style: ' + styles.current, indent:0}];
+        return [{type:'text', text:'\u200b', indent:0}];
       }
       const custom = /^([A-Za-z][A-Za-z0-9-]{0,31})\s+body=(text|emphasis)$/.exec(spec);
       if (!custom) throw Error('Expected plain, definition, remark, or Name body=text|emphasis');
       styles.current = 'custom';
       styles.custom.set('custom', {name:custom[1], body:custom[2]});
-      return [{type:'text', text:'Theorem style: ' + custom[1], indent:0}];
+      return [{type:'text', text:'\u200b', indent:0}];
     }
   }
 };
