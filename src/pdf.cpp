@@ -52,6 +52,7 @@ std::string pdf(const Layout& doc) {
     int mathFont = -1;
     int carrierAdvance = 0;
     std::string carrierCode;
+    size_t carrierIndex = 0;
     for (size_t i = 0; i < fonts.size(); ++i) {
         const auto& glyphs = fonts[i].glyphs;
         auto glyph = std::find_if(glyphs.begin(), glyphs.end(), [](const auto& g) {
@@ -60,7 +61,7 @@ std::string pdf(const Layout& doc) {
         if (glyph != glyphs.end()) {
             mathFont = int(i);
             carrierAdvance = glyph->advance;
-            pdf_fonts::hex16(carrierCode, unsigned(glyph - glyphs.begin() + 1));
+            carrierIndex = size_t(glyph - glyphs.begin());
             break;
         }
     }
@@ -68,7 +69,16 @@ std::string pdf(const Layout& doc) {
         for (const auto& line : page) {
             for (const auto& run : line.runs) {
                 if (!run.mathSource.empty() && mathFont >= 0) {
-                    coverage[mathFont].nominal = true;
+                    auto& nominal = coverage[mathFont].nominal;
+                    nominal.try_emplace(carrierIndex, 0);
+                    if (!line.bidi) {
+                        for (size_t pos = 0; pos < run.mathSource.size();) {
+                            auto cp = next_utf8(run.mathSource, pos);
+                            nominal.try_emplace(pdf_fonts::Coverage::lookup(
+                                                    fonts[mathFont], cp < 32 ? ' ' : cp, true),
+                                                0);
+                        }
+                    }
                 }
                 if (run.gid && run.font < 0) {
                     throw std::runtime_error("missing PDF font for shaped glyph");
@@ -83,7 +93,11 @@ std::string pdf(const Layout& doc) {
                 if (run.gid) {
                     used.shaped.try_emplace(pdf_fonts::Coverage::key(run), 0);
                 } else {
-                    used.nominal = true;
+                    for (size_t pos = 0; pos < run.content.size();) {
+                        const auto cp = next_utf8(run.content, pos);
+                        used.nominal.try_emplace(pdf_fonts::Coverage::lookup(fonts[run.font], cp),
+                                                 0);
+                    }
                 }
             }
         }
@@ -91,6 +105,9 @@ std::string pdf(const Layout& doc) {
     std::string unicode_fonts;
     for (size_t i = 0; i < fonts.size(); ++i) {
         unicode_fonts += pdf_fonts::embed(objects, fonts[i], i, coverage[i]);
+    }
+    if (mathFont >= 0 && coverage[mathFont].nominal.contains(carrierIndex)) {
+        pdf_fonts::hex16(carrierCode, coverage[mathFont].nominal.at(carrierIndex));
     }
     // Each page owns its page dictionary, content stream and optional images.
     // Index the final physical positions before emitting forward links.
@@ -366,21 +383,10 @@ std::string pdf(const Layout& doc) {
                             codes += char(cp);
                             nominal += 600;
                         } else {
-                            const auto& glyphs = fonts[mathFont].glyphs;
-                            auto find = [&](unsigned c) {
-                                return std::lower_bound(
-                                    glyphs.begin(),
-                                    glyphs.end(),
-                                    c,
-                                    [](const FontGlyph& g, unsigned v) { return g.codepoint < v; });
-                            };
-                            auto glyph = find(cp);
-                            if (glyph == glyphs.end() || glyph->codepoint != cp ||
-                                glyph->advance <= 0) {
-                                glyph = find('?');
-                            }
-                            pdf_fonts::hex16(codes, unsigned(glyph - glyphs.begin() + 1));
-                            nominal += glyph->advance;
+                            const auto index =
+                                pdf_fonts::Coverage::lookup(fonts[mathFont], cp, true);
+                            pdf_fonts::hex16(codes, coverage[mathFont].nominal.at(index));
+                            nominal += fonts[mathFont].glyphs[index].advance;
                         }
                     }
                     stream += "> >> BDC q BT /";

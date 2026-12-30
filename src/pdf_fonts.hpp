@@ -40,7 +40,23 @@ inline void utf16(std::string& out, unsigned cp) {
 struct Coverage {
     using Key = std::tuple<unsigned, int, std::string_view>;
     std::map<Key, unsigned> shaped;
-    bool nominal = false;
+    // Nominal glyph table index to compact PDF character ID.
+    std::map<size_t, unsigned> nominal;
+
+    static size_t lookup(const FontResource& font, unsigned cp, bool math = false) {
+        const auto& glyphs = font.glyphs;
+        const auto it = std::lower_bound(
+            glyphs.begin(), glyphs.end(), cp, [](const FontGlyph& g, unsigned value) {
+                return g.codepoint < value;
+            });
+        if (it != glyphs.end() && it->codepoint == cp && (!math || it->advance > 0)) {
+            return size_t(it - glyphs.begin());
+        }
+        if (math && cp != '?') {
+            return lookup(font, '?', true);
+        }
+        throw std::runtime_error("character missing from embedded PDF font");
+    }
 
     static Key key(const Run& run) {
         return {run.gid, run.advance, run.content};
@@ -129,8 +145,8 @@ inline std::string stream(const std::string& data, bool ttf = false) {
 // Shaped display lists already identify every glyph. Retaining IDs keeps
 // CIDToGIDMap valid while HarfBuzz closes over composite components.
 inline std::string page_subset(const FontResource& font, const Coverage& coverage) {
-    if (font.data.size() < 256 * 1024 || coverage.nominal || coverage.shaped.empty() ||
-        coverage.shaped.size() * 2 >= font.glyphs.size()) {
+    if (font.data.size() < 256 * 1024 ||
+        (coverage.shaped.size() + coverage.nominal.size()) * 2 >= font.glyphs.size()) {
         return {};
     }
     using Blob = std::unique_ptr<hb_blob_t, decltype(&hb_blob_destroy)>;
@@ -149,6 +165,13 @@ inline std::string page_subset(const FontResource& font, const Coverage& coverag
     }
     hb_subset_input_set_flags(input.get(), HB_SUBSET_FLAGS_RETAIN_GIDS);
     auto* glyphs = hb_subset_input_glyph_set(input.get());
+    for (const auto& item : coverage.nominal) {
+        const auto gid = font.glyphs.at(item.first).gid;
+        if (gid >= hb_face_get_glyph_count(face.get())) {
+            return {};
+        }
+        hb_set_add(glyphs, gid);
+    }
     for (const auto& item : coverage.shaped) {
         const auto gid = std::get<0>(item.first);
         if (gid >= hb_face_get_glyph_count(face.get())) {
@@ -176,8 +199,11 @@ inline std::string embed(std::vector<std::string>& objects,
                          const FontResource& font,
                          size_t index,
                          Coverage& coverage) {
-    const auto nominal = coverage.nominal || coverage.shaped.empty() ? font.glyphs.size() : 0;
-    if (nominal + coverage.shaped.size() == 0 || nominal + coverage.shaped.size() > 65535) {
+    const auto nominal = coverage.nominal.size();
+    if (!nominal && coverage.shaped.empty()) {
+        return {};
+    }
+    if (nominal + coverage.shaped.size() > 65535) {
         throw std::runtime_error("invalid PDF font coverage");
     }
     std::string name(6, 'A');
@@ -212,12 +238,13 @@ inline std::string embed(std::vector<std::string>& objects,
         entries.emplace_back();
     };
     // CID zero is .notdef. Keep nominal CIDs in scalar order for legacy runs.
-    for (size_t i = 0; i < nominal; ++i) {
+    for (auto& [i, cid] : coverage.nominal) {
         const auto& g = font.glyphs[i];
         if (i && g.codepoint <= font.glyphs[i - 1].codepoint) {
             throw std::runtime_error("invalid PDF glyph order");
         }
         append(g.gid, g.advance);
+        cid = unsigned(entries.size());
         utf16(entries.back(), g.codepoint);
     }
     for (auto& [key, cid] : coverage.shaped) {
@@ -256,21 +283,18 @@ inline std::string
 show(const FontResource& font, const Line& line, const Run& run, int y, const Coverage& coverage) {
     const auto& glyphs = font.glyphs;
     std::string codes;
+    if (!run.gid && run.content.empty()) {
+        return {};
+    }
     int64_t nominal_width = 0;
     if (run.gid) {
         hex16(codes, coverage.shaped.at(Coverage::key(run)));
     }
     for (size_t pos = 0; !run.gid && pos < run.content.size();) {
         unsigned cp = next_utf8(run.content, pos);
-        auto it = std::lower_bound(
-            glyphs.begin(), glyphs.end(), cp, [](const FontGlyph& g, unsigned value) {
-                return g.codepoint < value;
-            });
-        if (it == glyphs.end() || it->codepoint != cp) {
-            throw std::runtime_error("character missing from embedded PDF font");
-        }
-        nominal_width += it->advance;
-        hex16(codes, unsigned(it - glyphs.begin() + 1));
+        const auto index = Coverage::lookup(font, cp);
+        nominal_width += glyphs[index].advance;
+        hex16(codes, coverage.nominal.at(index));
     }
     const auto style = run.face ? static_cast<Face>(run.face) : line.face;
     std::ostringstream command;

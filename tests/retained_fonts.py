@@ -11,6 +11,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("compiler", "navigation", "font"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--math", action="store_true", help="Exercise nominal and shaped glyphs together")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
@@ -19,6 +20,8 @@ def main():
                         if chr(cp).encode("gb2312", errors="ignore"))[:4096]
         paragraphs = [chars[i:i + 128] for i in range(0, len(chars), 128)]
         source = "@page 240 360 20 1 12\n\n" + "\n\n".join(paragraphs * 4)
+        if args.math:
+            source = source.replace("\n\n", "\n\nTest? $x^2+1$\n\n", 1)
         (root / "book.md").write_text(source, encoding="utf8")
         subprocess.run([args.compiler.resolve(), "build", "book.md", "book.typs",
                         "--font", args.font.resolve()], cwd=root, check=True)
@@ -27,6 +30,8 @@ def main():
         with fitz.open(root / "full.pdf") as full:
             reference = [(full[i].get_text(), full[i].get_pixmap().digest) for i in range(32)]
             font_size = sum(len(full.extract_font(f[0])[3]) for f in full[0].get_fonts())
+        if args.math and "x^2+1" not in reference[0][0]:
+            raise ValueError("Missing selectable formula")
         expected = {}
         for mode in ("editable", "shared"):
             subprocess.run([args.navigation.resolve(), "book.typs", "0", mode],
