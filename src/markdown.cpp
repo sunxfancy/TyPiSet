@@ -492,7 +492,11 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 doc.article = true;
                 break;
             case Kind::page:
-                if (!doc.blocks.empty()) {
+                // Author-year manuscripts keep a style marker before the title.
+                // Page setup that follows that marker is still a profile, not a body geometry change.
+                if (!doc.blocks.empty() &&
+                    !(doc.blocks.size() == 1 &&
+                      doc.blocks.front().text == "@cite-style author-year")) {
                     auto page = parse_page(line);
                     Block marker{0, "geometry " + std::to_string(page.margin) + " -1 -1 -1 -1 " +
                                         std::to_string(page.columns) + " " +

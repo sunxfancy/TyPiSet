@@ -538,7 +538,7 @@ TEST_CASE("directed circuit components use node order and unique junction marks"
           std::string::npos);
     CHECK(rejects([&] { circuit("A -- reverse R1 10 -- B"); }));
     CHECK(rejects([&] { circuit("A -- D1 Si -- B\n  B -- reverse D1 Ge -- GND"); }));
-    CHECK(rejects([&] { circuit("A -- V1 -- GND"); }));
+    CHECK(circuit("A -- V1 -- GND").blocks.at(1).text.find("V1") != std::string::npos);
 }
 
 TEST_CASE("circuit rail, shunts and component diagnostics") {

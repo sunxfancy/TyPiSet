@@ -709,7 +709,7 @@ export default {
       if(looksExtended(raw||'')) return extendedParse(input,n);
       try{ return legacyParse(input,n); }
       catch(err){
-        if(/Expected R1 10k|Expected rail node|Invalid or duplicate rail|Expected IN --|Switch state is open or closed/.test(err.message)){
+        if(/Expected R1 10k/.test(err.message)){
           try{ return extendedParse(input,n); }
           catch(next){ throw /Unknown component|Unknown pin|Place |subcircuit|Bus |canvas|Label /.test(next.message)?next:err; }
         }
