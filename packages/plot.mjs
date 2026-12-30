@@ -849,6 +849,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     const frame = [];
     if (labels.xlabel) push(frame, ['text', 200, 182, 160, labels.xlabel]);
     if (labels.ylabel) push(frame, ['text', 18, 28, 80, labels.ylabel]);
+    if (legendNames[0]) push(frame, ['text', 312, 12, 80, legendNames[0]]);
     return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
             n.drawing(width, height, fitCanvas(frame, width, height), {
               graphic,
@@ -949,7 +950,13 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   if (kind === 'smith') {
     drawSmith(draw, curves, {mark, lineStyle, cycle});
     if (labels.xlabel) push(draw, ['text', 200, 208, 160, labels.xlabel]);
-    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(width, height, fitCanvas(draw, width, height))];
+    legendNames.forEach((name, j) => {
+      dashLine(draw, 56 + j * 88, 8, 72 + j * 88, 8, lineStyle);
+      push(draw, ['text', 108 + j * 88, 12, 72, name]);
+    });
+    const smithHeight = legendNames.length ? Math.max(height, 220) : height;
+    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
+            n.drawing(width, smithHeight, fitCanvas(draw, width, smithHeight))];
   }
 
   if (kind === 'matrix' && matrix) {
@@ -1492,6 +1499,7 @@ function parse3d(input, n) {
     const s = line.trim();
     let m;
     if ((m = /^(xlabel|ylabel|zlabel)\s*:\s*(.+)$/.exec(s))) labels[m[1]] = m[2];
+    else if ((m = /^legend\s*:\s*(.+)$/.exec(s))) labels.legend = m[1].split(',')[0].trim();
     else if ((m = /^x\s*:\s*(.+)$/.exec(s))) xr = bounds(m[1]);
     else if ((m = /^y\s*:\s*(.+)$/.exec(s))) yr = bounds(m[1]);
     else if ((m = /^z\s*:\s*(.+)$/.exec(s))) zr = bounds(m[1]);
@@ -1564,6 +1572,10 @@ function parse3d(input, n) {
     push(draw, ['text', mx - 44, my + 36, 36, labels.ylabel]);
   }
   if (labels.zlabel) push(draw, ['text', 6, 78, 36, labels.zlabel]);
+  if (labels.legend) {
+    push(draw, ['line', 300, 12, 316, 12]);
+    push(draw, ['text', 350, 14, 72, labels.legend]);
+  }
   return [n.heading(heading(input.locale, input.reference, input.form !== 'line' ? input.title : '')),
           n.drawing(400, 210, fitCanvas(draw, 400, 210))];
 }

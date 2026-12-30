@@ -136,6 +136,8 @@
   jump
   coordinates: (0,0.2) (1,0.8) (1,0.35) (2,1.0) (3,0.5)
   mark: circle
+  xlabel: x
+  ylabel: y
   legend: jump
 
 @plot #hist Sample histogram
@@ -149,6 +151,8 @@
   boxplot
   coordinates: (0,1) (1,2) (2,2) (3,4) (4,8)
   coordinates: (0,2) (1,3) (2,3) (3,5) (4,6)
+  xlabel: sample
+  ylabel: value
   legend: left, right
 
 @plot #comb Comb stems
@@ -236,6 +240,7 @@
 @plot #smith Impedance
   smith
   coordinates: (0.5,0.5) (1,1) (2,-0.5)
+  legend: trace
 
 @plot #surf Quadratic bowl
   3d
@@ -244,12 +249,14 @@
   xlabel: x
   ylabel: y
   zlabel: z
+  legend: bowl
   x^2+y^2
 
 @plot #graphic External graphic source
   graphic: profile.png
   xlabel: sample
   ylabel: profile
+  legend: profile
 
 ## Axes, scales and annotations
 
@@ -269,6 +276,8 @@
   annotate 2,2.1: peak
   ticks x: 0, 1, 2, 3
   ticks y: 1, 2, 3
+  xlabel: index
+  ylabel: value
   legend: measured
 
 @plot #clip Unclipped range
@@ -321,6 +330,7 @@
   ylabel: value
   legend: samples
   mark: circle
+  ticks: 0, 1, 2
   0 0.1
   1 0.3
   2 0.3
@@ -370,6 +380,7 @@
 @line #chartFit Fitted track
   from #samples: Time -> Amplitude
   fit
+  annotate peak near 2
   xlabel: time
   ylabel: amplitude
   legend: fit
