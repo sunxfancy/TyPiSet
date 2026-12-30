@@ -1037,6 +1037,25 @@ TEST_CASE("mapped citations and sentence references") {
     CHECK(text.find("Method") != std::string::npos);
 }
 
+TEST_CASE("matrix plot emits rgbfill heat cells") {
+    const char* md = R"(@import plot
+@article
+# Title
+@plot #matrix M
+  matrix: 1 2 3; 2 4 1; 3 1 2
+  colorbar)";
+    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    bool found = false;
+    for (const auto& block : doc.blocks) {
+        if (block.component.style == NodeStyle::drawing) {
+            if (block.text.find("rgbfill") != std::string::npos) {
+                found = true;
+            }
+        }
+    }
+    CHECK(found);
+}
+
 TEST_CASE("plot graphic backdrop survives TYPS round trip") {
     const char* md = R"(@import plot
 @article

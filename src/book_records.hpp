@@ -249,7 +249,7 @@ class Record {
                 // Vector runs are embedded as graphics operators by the PDF backend.
                 if (r.scale != 0) {
                     require(r.font == -1 && r.content.find_first_not_of(
-                                                "0123456789.- mlchfGreRGBgwSa") == std::string::npos,
+                                                "0123456789.- mlchfGreRGBgwS") == std::string::npos,
                             "invalid page outline");
                 }
             });

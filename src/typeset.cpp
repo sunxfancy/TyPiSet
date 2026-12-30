@@ -534,8 +534,6 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
                 {left + dx, int(y * scale) + size / 3, size, label, Face::roman});
             continue;
         }
-        path << (op == "grid" ? "0.82 G 0.6 w "
-                              : rgb(b.appearance.color, "0.09 0.24 0.36 ") + "RG 1.45 w ");
         if (op == "rgbfill") {
             const auto& spec = label;
             const auto comma = spec.find(',');
@@ -545,7 +543,11 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
             const double bch = std::stoi(spec.substr(comma2 + 1)) / 255.;
             path << r << ' ' << g << ' ' << bch << " rg " << x << " " << -v << " " << u - x << " "
                  << v - y << " re f ";
-        } else if (op == "fill" || op == "box") {
+            continue;
+        }
+        path << (op == "grid" ? "0.82 G 0.6 w "
+                              : rgb(b.appearance.color, "0.09 0.24 0.36 ") + "RG 1.45 w ");
+        if (op == "fill" || op == "box") {
             path << (op == "fill" ? rgb(b.appearance.color, "0.07 0.42 0.53 ") + "rg "
                                   : rgb(extra_of(b.appearance, 40, -1), "0.93 0.97 0.98 ") + "rg ")
                  << x << " " << -v << " " << u - x << " " << v - y << " re "
@@ -554,8 +556,15 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
             const double cx = (x + u) / 2.;
             const double cy = -(y + v) / 2.;
             const double radius = std::max(0.5, std::min(u - x, v - y) / 2.);
-            path << (rgb(b.appearance.color, "0.07 0.42 0.53 ") + "rg ") << cx << " " << cy << " "
-                 << radius << " 0 360 arc f ";
+            path << (rgb(b.appearance.color, "0.07 0.42 0.53 ") + "rg ");
+            constexpr int segments = 12;
+            for (int i = 0; i <= segments; ++i) {
+                const double t = 2 * 3.14159265358979323846 * i / segments;
+                const double px = cx + radius * std::cos(t);
+                const double py = cy - radius * std::sin(t);
+                path << px << " " << py << (i ? " l " : " m ");
+            }
+            path << "h f ";
         } else if (op == "diamond") {
             int mx = (x + u) / 2;
             int my = -(y + v) / 2;
@@ -579,9 +588,9 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
         result.children.insert(result.children.begin(), std::move(backdrop));
     }
     if (!b.image.rgb.empty() && drawing.hasFrame) {
-        const int fl = left + int(std::lround(drawing.frameL * scale));
+        const int fl = int(std::lround(drawing.frameL * scale));
         const int ft = int(std::lround(drawing.frameT * scale));
-        const int fr = left + int(std::lround(drawing.frameR * scale));
+        const int fr = int(std::lround(drawing.frameR * scale));
         const int fb = int(std::lround(drawing.frameB * scale));
         std::ostringstream frame;
         frame.imbue(std::locale::classic());

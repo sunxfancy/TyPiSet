@@ -195,6 +195,12 @@ function push(draw, item) {
     item[2] = clampInt(item[2], 0, 2000);
     item[3] = clampInt(item[3], 1, 2000);
     if (item[1] === null || item[2] === null || item[3] === null) return;
+  } else if (item[0] === 'rgbfill') {
+    for (let i = 1; i <= 4; i++) {
+      item[i] = clampInt(item[i], 0, 2000);
+      if (item[i] === null) return;
+    }
+    if (typeof item[5] !== 'string' || !item[5]) return;
   } else {
     for (let i = 1; i < item.length; i++) {
       item[i] = clampInt(item[i], 0, 2000);
@@ -871,7 +877,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
         }
         const pt = polarProject(Math.abs(y), x, cx, cy, radius, rmax);
         if (prev) dashLine(draw, prev[0], prev[1], pt[0], pt[1], style);
-        marker(draw, pt[0], pt[1], mark, 2);
+        marker(draw, pt[0], pt[1], mark === 'none' ? 'none' : 'square', 2);
         prev = pt;
       }
     }
@@ -1082,7 +1088,9 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     for (const [j, curve] of curves.entries()) {
       const axis2 = curve.axis === 2;
       const style = axis2 ? 'dashed' : (cycle ? styles[j % 3] : lineStyle);
-      const mk = axis2 ? 'diamond' : (cycle || (kind === 'tieline' && curves.length > 1) ? marks[j % 3] : mark);
+      const mk = axis2 ? 'diamond'
+        : (kind === 'tieline' && curves.length > 1 ? (j === 0 ? 'circle' : 'square')
+          : (cycle ? marks[j % marks.length] : mark));
       const ink = axis2 ? 'box' : (cycle ? cycleInks[j % cycleInks.length] : (colourInk[colour] || 'line'));
       const pts = curve.points.map((p, i) => [p[0], kind === 'stacked' ? stacked[j][i] : p[1]]);
       if (kind === 'smooth' && pts.length >= 3) {
@@ -1189,8 +1197,9 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     const axis2 = curves[j]?.axis === 2;
     const ink = axis2 ? 'box' : (cycle ? cycleInks[j % cycleInks.length] : (colourInk[colour] || 'line'));
     const style = axis2 ? 'dashed' : (cycle ? ['solid', 'dashed', 'dotted'][j % 3] : lineStyle);
-    const mk = axis2 ? 'diamond' : (cycle || (kind === 'tieline' && curves.length > 1)
-      ? ['circle', 'square', 'diamond'][j % 3] : mark);
+    const mk = axis2 ? 'diamond'
+      : (kind === 'tieline' && curves.length > 1 ? (j === 0 ? 'circle' : 'square')
+        : (cycle ? ['circle', 'square', 'diamond'][j % 3] : mark));
     dashLine(draw, 58 + j * 90, 14, 74 + j * 90, 14, style, ink);
     marker(draw, 66 + j * 90, 14, mk, 3);
     push(draw, ['text', 112 + j * 90, 14, 70, name]);
@@ -1375,17 +1384,17 @@ function parse3d(input, n) {
   const draw = [];
   const fmt3d = v => String(Number(Number(v).toPrecision(4)));
   push(draw, ['line', 70, 170, 290, 170], ['line', 70, 170, 140, 130], ['line', 70, 170, 70, 70]);
-  for (const tick of niceTicks(xr[0], xr[1]).ticks.slice(0, 5)) {
+  for (const tick of niceTicks(xr[0], xr[1]).ticks.slice(0, 4)) {
     const p = project(tick, yr[0], z0);
-    push(draw, ['text', Math.round(p[0]), Math.round(p[1]) + 10, 36, fmt3d(tick)]);
+    push(draw, ['text', Math.round(p[0]), Math.round(p[1]) + 22, 30, fmt3d(tick)]);
   }
-  for (const tick of niceTicks(yr[0], yr[1]).ticks.slice(0, 5)) {
+  for (const tick of niceTicks(yr[0], yr[1]).ticks.slice(0, 3)) {
     const p = project(xr[0], tick, z0);
-    push(draw, ['text', Math.round(p[0]) - 18, Math.round(p[1]), 36, fmt3d(tick)]);
+    push(draw, ['text', Math.round(p[0]) - 30, Math.round(p[1]) + 4, 30, fmt3d(tick)]);
   }
-  for (const tick of niceTicks(z0, z1).ticks.slice(0, 5)) {
+  for (const tick of niceTicks(z0, z1).ticks.slice(0, 3)) {
     const p = project(xr[0], yr[0], tick);
-    push(draw, ['text', Math.round(p[0]) - 20, Math.round(p[1]), 36, fmt3d(tick)]);
+    push(draw, ['text', 34, Math.round(p[1]) + 4, 30, fmt3d(tick)]);
   }
   for (let j = 0; j <= ny; j++) {
     for (let i = 0; i < nx; i++) {
@@ -1405,9 +1414,9 @@ function parse3d(input, n) {
       }
     }
   }
-  if (labels.xlabel) push(draw, ['text', 200, 198, 80, labels.xlabel]);
-  if (labels.ylabel) push(draw, ['text', 46, 108, 36, labels.ylabel]);
-  if (labels.zlabel) push(draw, ['text', 40, 90, 50, labels.zlabel]);
+  if (labels.xlabel) push(draw, ['text', 200, 208, 80, labels.xlabel]);
+  if (labels.ylabel) push(draw, ['text', 8, 108, 36, labels.ylabel]);
+  if (labels.zlabel) push(draw, ['text', 8, 52, 36, labels.zlabel]);
   return [n.heading(heading(input.locale, input.reference, input.form !== 'line' ? input.title : '')),
           n.drawing(400, 210, fitCanvas(draw, 400, 210))];
 }
