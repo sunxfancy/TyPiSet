@@ -4,6 +4,8 @@
 # Displayed Equations and Math Features
 @author Coverage Notes
 
+This page shows numbered displays, multline and split layouts, gather and align systems, alignat and flalign pairs, left and custom equation tags, subequations, matrix and cases families, operator names with limits, math text, math font samples, and a commutative diagram.
+
 ## Single equations and numbering
 A labelled display is numbered. An unnumbered display uses the starred form.
 
@@ -143,6 +145,7 @@ Every matrix delimiter, a small matrix, a dotted row, piecewise cases, operator 
   _{n \to \infty}
 @operatorname pmod n
 @operatorname det A
+@operatorname Tr A
 @mathtext x = 0 \text{ if and only if } x \ge 0
 @mathtext a \stackrel{\mathrm{def}}{=} b
 

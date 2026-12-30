@@ -3,6 +3,8 @@
 # Algorithm Layouts and Keywords
 @author Coverage Notes
 
+This page shows procedures and functions, ruled boxed and plain algorithm floats, input and output lines, line labels and references, Remark comments, conditionals with elseif, switch and loop keywords, French and German keyword sets, custom keywords with math steps, and a list of algorithms.
+
 ## Standalone routines
 A procedure and a function stand outside an algorithm float. Input and output lines, a caption, line numbers and a line label are present.
 
@@ -131,5 +133,13 @@ Algorithm 8 dispatches each item in a foreach loop.
         queue(item)
     endswitch
   endfor
+
+@algorithm Quiet scan
+  keywords: off
+  if ready
+    go
+  endif
+
+The list of algorithms follows.
 
 @listofalgorithms

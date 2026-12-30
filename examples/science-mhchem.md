@@ -4,6 +4,8 @@
 # Formulae and Reactions
 @author Coverage Notes
 
+This page shows balanced reactions, ionic and molecular formulae, oxidation states, fractional coefficients, isotopes, aggregation states, radicals, Greek symbols, hydrates and bonds, arrow variants with conditions, and precipitate or gas symbols.
+
 ## Equations, formulae, charges, isotopes and states
 A balanced ionic equation, a formula, a charge, a mass number and aggregation states.
 
@@ -26,6 +28,8 @@ A balanced ionic equation, a formula, a charge, a mass number and aggregation st
   ^14CH4 + 2O2 -> ^14CO2 + 2H2O
 @ce H2(aq)
 @ce CaCO3(s)
+@ce Ca(OH)2
+@ce CH3COOH
 
 ## Oxidation, stoichiometry and brackets
 Roman oxidation states, a fractional coefficient, a decimal coefficient, parentheses, brackets and braces.

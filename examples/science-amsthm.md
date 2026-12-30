@@ -5,6 +5,8 @@
 # Theorem Styles and Proofs
 @author Coverage Notes
 
+This page shows theorem-like environments with shared and independent counters, custom heading names, starred unnumbered forms, plain and definition and remark styles with visible style declarations, a custom theorem style, and proof endings with optional headings and end-mark placement.
+
 ## Theorem-like environments
 Theorems, definitions and remarks share the document. A starred theorem has a custom name and no number.
 
@@ -77,7 +79,7 @@ Lemmas use an independent counter. Theorems keep the shared theorem counter. Num
 @theoremname lemma Lemma
 
 ## Styles
-Plain style uses an emphasised body. Definition style uses upright text. Remark style uses an italic heading and upright body.
+Plain style uses an emphasised body. Definition style uses upright text. Remark style uses an italic heading and upright body. Switching styles prints a declaration line on the page.
 
 @theoremstyle plain
 @theorem Plain claim

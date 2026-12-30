@@ -5,6 +5,8 @@
 # Numbers, Units and Tables
 @author Coverage Notes
 
+This page shows parsed numbers, lists products and ranges, angles and durations, SI unit macros and declared units, single and multiple and asymmetric uncertainties, complex quantities, decimal and S columns, locale-specific decimals, grouping, tight spacing, reciprocal power units, and unit conversions.
+
 ## Number parsing
 Integers, decimals, a leading point, a comma marker and scientific notation are accepted.
 
@@ -15,6 +17,7 @@ Integers, decimals, a leading point, a comma marker and scientific notation are 
 @num 3.45d-4
 @num -e10
 @num 1.2e3
+@num 2.5e-3
 @num 1.2, 1.4 and 1.5 V
 @num 10 to 20 mA
 
@@ -37,6 +40,7 @@ A decimal angle, an arc triple, a named duration and a component duration.
 @duration 90 min
 @duration 1;2;3
 @duration 2 h 30 min
+@duration 45 s
 
 ## Units, macros and new units
 Literal products, named macros, prefixes and a declared unit.
@@ -51,6 +55,8 @@ Literal products, named macros, prefixes and a declared unit.
 @unit \farad
 @unit \henry
 @unit \tesla
+@unit \ohm
+@unit \watt
 @unit \square\metre
 @unit \celsius
 @unit angstrom

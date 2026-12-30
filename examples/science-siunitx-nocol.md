@@ -15,6 +15,7 @@ Integers, decimals, a leading point, a comma marker and scientific notation are 
 @num 3.45d-4
 @num -e10
 @num 1.2e3
+@num 2.5e-3
 
 ## Lists, products and ranges
 Lists, products and ranges apply to numbers and quantities.
@@ -35,6 +36,7 @@ A decimal angle, an arc triple, a named duration and a component duration.
 @duration 90 min
 @duration 1;2;3
 @duration 2 h 30 min
+@duration 45 s
 
 ## Units, macros and new units
 Literal products, named macros, prefixes and a declared unit.
@@ -49,6 +51,7 @@ Literal products, named macros, prefixes and a declared unit.
 @declareunit thou = 0.0254 mm
 @unit thou
 @qty 1.25 kg
+@qty 12.5 %
 
 ## Quantities and uncertainty
 Single, multiple, asymmetric and described uncertainties, plus a complex quantity.

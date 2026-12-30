@@ -123,6 +123,11 @@ int main() {
         check_contains("@import units\n@unit \\farad", "mathrm");
         check_contains("@import chemistry\n@ce NH4^+", "+");
         check_contains("@theoremname lemma Result\n@lemma\n  L.", "Lemma");
+        check_contains("@import units\n@num 2.5e-3", "e-3");
+        check_contains("@import units\n@duration 45 s", "\\mathrm{s}");
+        check_contains("@import align\n@operatorname Tr A", "Tr");
+        check_contains("@import chemistry\n@ce Ca(OH)2", "Ca");
+        check_contains("@algorithm Quiet\n  keywords: off\n  if x\n    y\n  endif", "if");
         check_contains("@import chemistry\n@ce ^{235}U", "235");
         check_contains("@import units\n@measure\n  4.2 V (rms)", "rms");
         check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");
