@@ -646,6 +646,8 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
             cell = replace_cmd(cell, "multirow", 3, lambda opt, args: args[2])
             cell = replace_cmd(cell, "backslashbox", 2, lambda opt, args: " / ".join(args))
             value = convert_inline(cell.replace("\n", " "), macros).replace("|", "/")
+            # Pipe table cells are plain text. Inline tags would be printed literally.
+            value = re.sub(r"</?(?:b|i)>", "", value)
             cells.append(value)
             # TyPiSet supports horizontal spans on data rows only.
             cells.extend([">" if rows and value else ""] * (span - 1))

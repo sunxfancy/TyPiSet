@@ -125,3 +125,10 @@ assert bylines(r"\author{A}\affiliation{Shared}\author{B}\affiliation{Shared}", 
     "@author A$^{1}$, B$^{1}$", "@affiliation $^{1}$ Shared"]
 assert bylines(r"\name{A}\address{East\\West}", "spconf") == [
     "@author A", "@affiliation East", "@affiliation West"]
+assert bylines(r"\author{A}\author{B}\affiliation{East}\author{C}\affiliation{West}", "revtex") == [
+    "@author A, B", "@affiliation East", "@author C", "@affiliation West"]
+
+from papers.tools.convert_latex import convert_table
+
+table = convert_table(r"\begin{tabular}{cc}Name & Value\\A & \textbf{High}\\\end{tabular}", {}, False)
+assert "| A | High |" in table, table

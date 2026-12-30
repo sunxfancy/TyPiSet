@@ -39,16 +39,30 @@ def bylines(source, venue):
             result.append(f"@{tag} {value}")
 
     if venue == "revtex":
-        authors = []
-        institutions = []
+        groups = []
+        authors, institutions = [], []
         for kind, value in fields(source, "author|affiliation"):
             if kind == "author":
+                if institutions:
+                    groups.append((authors, institutions))
+                    authors, institutions = [], []
                 authors.append(clean(value))
             else:
                 institutions.append(clean(value))
+        if authors:
+            groups.append((authors, institutions))
+        # A repeated institution per author denotes a shared numbered list.
+        # Explicit groups with several authors or addresses retain their order.
+        if not all(len(names) == len(units) == 1 for names, units in groups):
+            for names, units in groups:
+                result.append("@author " + ", ".join(names))
+                result.extend("@affiliation " + unit for unit in units)
+            return result
+        authors = [names[0] for names, _ in groups]
+        institutions = [units[0] for _, units in groups]
         if not authors:
             return []
-        if len(institutions) == len(authors) and len(set(institutions)) < len(authors):
+        if len(set(institutions)) < len(authors):
             unique = list(dict.fromkeys(institutions))
             authors = [f"{name}$^{{{unique.index(inst)+1}}}$"
                        for name, inst in zip(authors, institutions)]

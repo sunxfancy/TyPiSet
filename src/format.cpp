@@ -166,7 +166,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::borderWidth, &Appearance::borderWidth, 0, 16, 0},
     {CssDeclaration::borderColor, &Appearance::borderColor, 0, 0xffffff, -1},
     {CssDeclaration::wordSpacing, &Appearance::wordSpacing, 0, 20000, 0},
-    {CssDeclaration::paper, &Appearance::paper, 0, 8, 0},
+    {CssDeclaration::paper, &Appearance::paper, 0, 9, 0},
 };
 
 struct ExtraSpec {

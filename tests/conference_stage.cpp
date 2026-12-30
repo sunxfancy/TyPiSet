@@ -1439,3 +1439,16 @@ TEST_CASE("conference: NeurIPS byline grid spans a single body column") {
     CHECK(alice > baseline);
     CHECK(alice == bob);
 }
+
+TEST_CASE("conference: print abstract keeps opening space above its caption") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 72, 1, 10});
+    sheet.css = "h1{typiset-paper:article-print;} abstract{margin-top:24pt;}";
+    auto doc = decode(encode(compile("@article\n# Paper\n@abstract Summary\n## Start\nText",
+                                     "", sheet)));
+    CHECK(doc.blocks.at(1).text == "Abstract");
+    CHECK(doc.blocks.at(1).appearance.marginTop == 24);
+    CHECK(doc.blocks.at(2).text == "Summary");
+    CHECK(doc.blocks.at(2).appearance.marginTop == 0);
+}

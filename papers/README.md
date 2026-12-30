@@ -53,3 +53,13 @@ python papers/tools/bylines.py neurips main.tex
 参数名对应 `examples/` 下同名的 SCSS 文件。双栏模板有 `aaai`、`sigconf`、`revtex`、`spconf`，单栏模板有 `neurips`、`amsart`、`elsarticle`、`article-print`。对照稿采用 Letter（612 × 792 pt），其中 `elsarticle` 使用 A4（595 × 842 pt）。这些样式用于对照具体稿件，会议和期刊的不同年份可能有不同要求。
 
 比较分页时要指定同一套字体。含 Unicode 字符的稿件可能自动选用无衬线字体，改变行宽和换行位置。此处印刷版对照使用 Liberation Serif 的 Regular、Bold、Italic、BoldItalic 四个字面，分别传给构建命令的 `--font`、`--font-bold`、`--font-italic`、`--font-bold-italic`。
+
+### 逐页叠图核对
+
+把原版和导出稿分别放入两个目录，同一篇使用相同的 PDF 文件名。安装 PyMuPDF 后运行
+
+```sh
+python papers/tools/layout_compare.py originals rendered comparison.html
+```
+
+在浏览器打开生成的离线文件。红色来自原版，蓝色来自导出稿，重合的黑色文字会显示为黑色。两侧按同一比例从纸张左上角对齐，可独立切换页码来定位同一段落。先查看标题和作者基线、摘要起点、分栏边界，再检查图表、公式与后续正文的相对位置。预览以灰度图保存，颜色和细节应回到 PDF 核对。文件内含全文预览，请按原文许可使用。

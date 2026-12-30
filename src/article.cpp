@@ -234,8 +234,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                                     : paper == 2 ? "Abstract—"
                                     : paper == 3 ? ""
                                     : paper == 4 ? "ABSTRACT. "
-                                    : paper == 5 ? ""
-                                    : paper == 6 || paper == 7 || paper == 8 ? ""
+                                    : paper >= 5 && paper <= 9 ? ""
                                                  : "Abstract.  ";
                 b.text = std::string(label) + b.text;
             }
@@ -243,6 +242,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                 const char* label = chinese ? "关键词："
                                     : paper == 1 ? "Keywords  "
                                     : paper == 2 ? "Index Terms—"
+                                    : paper == 8 ? "Index Terms—"
                                     : paper == 3 || paper == 4 ? ""
                                                  : "Keywords: ";
                 b.text = std::string(label) + b.text;
@@ -271,7 +271,9 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                     section_refs.emplace(id, SectionRef{number, appendix});
                 }
                 if (!label.empty()) {
-                    b.text = label + "   " + b.text;
+                    const bool dotted = (paper == 4 || paper == 7 || paper == 8) &&
+                                        !appendix && !label.ends_with('.');
+                    b.text = label + (dotted ? ". " : "   ") + b.text;
                 }
                 if ((paper == 2 || paper == 3) && b.level == 2 && !appendix) {
                     bool anchor = false;
@@ -357,13 +359,15 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         if (cursor) {
             b.text = resolved + b.text.substr(cursor);
         }
-        if (paper >= 5 && paper <= 8 && b.role == Role::abstract) {
+        if (paper >= 5 && paper <= 9 && b.role == Role::abstract) {
             Block heading{2, chinese ? "摘要" : paper == 8 ? "ABSTRACT" : "Abstract"};
             heading.appearance.size = paper == 5 ? 12 : paper == 7 ? 9 : 10;
             heading.appearance.face = int(Face::bold);
             heading.appearance.alignment = paper == 7 ? 1 : 2;
-            heading.appearance.marginTop = 0;
-            heading.appearance.marginBottom = 4;
+            // Apply the abstract's opening space before its heading.
+            heading.appearance.marginTop = std::max(0, b.appearance.marginTop);
+            b.appearance.marginTop = 0;
+            heading.appearance.marginBottom = paper == 5 ? 11 : paper == 9 ? 1 : 6;
             result.push_back(std::move(heading));
         }
         result.push_back(std::move(b));

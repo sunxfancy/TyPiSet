@@ -392,6 +392,10 @@ std::vector<Box> unicode_wrap(const Block& b,
     // Keep shaping clusters intact. Complex scripts, mixed Han runs and
     // discretionary breaks use the language-aware breaker below.
     const int hanging = code ? 0 : continuation_indent(b.appearance, ref, base, width, size);
+    // CSS lengths are already resolved to thousandths of a point.
+    const int tracking_mpt = b.appearance.letterSpacing
+                                 ? b.appearance.letterSpacing
+                                 : size * cjk::extra_rule(b.appearance, 56, 0);
     std::vector<size_t> breaks;
     if (!active_flow && b.appearance.balance && !b.appearance.whiteSpace && !code && !single_line && count <= 65536 &&
         !rtl) {
@@ -403,7 +407,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                 break;
             }
             if (unit.cp == ' ') {
-                if (space >= 0 && space != unit.advance * size) {
+                if (space >= 0 && space != unit.advance * size + b.appearance.wordSpacing) {
                     break;
                 }
                 space = unit.advance * size + b.appearance.wordSpacing;
@@ -415,11 +419,11 @@ std::vector<Box> unicode_wrap(const Block& b,
                 centered ? 0 : std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
             breaks = balanced_breaks(
                 markers,
-                (width - indent) * 1000,
-                (width - hanging) * 1000,
-                space,
+                (width - indent) * 1000 + tracking_mpt,
+                (width - hanging) * 1000 + tracking_mpt,
+                space + tracking_mpt,
                 [&](size_t i) {
-                    return units[i].advance * size +
+                    return units[i].advance * size + tracking_mpt +
                            (units[i].cp == ' ' ? b.appearance.wordSpacing : 0);
                 },
                 b.appearance.balance == 2,
@@ -476,7 +480,6 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         const double limit = width - inset;
         const bool justify = !code && justify_text(b, centered, ref);
-        const int track = b.appearance.letterSpacing ? b.appearance.letterSpacing / 100 : cjk::extra_rule(b.appearance, 56, 0);
         const bool micro = cjk::extra_rule(b.appearance, 79, 0) != 0;
         const int kern = cjk::extra_rule(b.appearance, 57, micro ? 1 : 0);
         const int protrude = cjk::extra_rule(b.appearance, 54, micro ? 350 : 0);
@@ -487,8 +490,8 @@ std::vector<Box> unicode_wrap(const Block& b,
         auto tracking = [&](size_t i) {
             double extra = i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1
                                                                                         : 0.;
-            if (!code && i > start && track) {
-                extra += size * track / 1000.;
+            if (!code && i > start && tracking_mpt) {
+                extra += tracking_mpt / 1000.;
             }
             if (!code && kern && i > start && units[i - 1].cp < 128 && units[i].cp < 128) {
                 const auto a = units[i - 1].cp, c = units[i].cp;
@@ -609,7 +612,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         // and use actual glyph offsets instead of PDF word-space adjustments.
         double stretch = 0;
         if (bound > 0 && used > 0) {
-            if (used > limit && track == 0) {
+            if (used > limit && tracking_mpt == 0) {
                 glyph_scale = std::max(1.0 - bound, limit / used);
             } else if (justify && next < count && used < limit) {
                 glyph_scale = std::min(1.0 + bound, limit / used);

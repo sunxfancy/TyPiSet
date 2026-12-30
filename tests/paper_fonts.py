@@ -226,3 +226,17 @@ with tempfile.TemporaryDirectory() as tmp:
                 with pdfium.PdfDocument(str(pdf)) as doc:
                     extracted = " ".join(doc[0].get_textpage().get_text_bounded().split())
                     assert extracted == text, (target, extracted, text)
+
+# A point of spacing remains one point with an embedded font at any size.
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    source, style, book, pdf = [root / ("tracking." + ext) for ext in ("md", "scss", "typs", "pdf")]
+    source.write_text("@article\n# Test\nMMMMM\n\nMMMMM\n")
+    style.write_text("@page {size:letter;margin:54pt;font-size:12pt;column-count:1;}"
+                     "p{font-size:16pt;} p:nth-of-type(2){letter-spacing:1pt;}")
+    subprocess.run([cli, "build", source, book, "--style", style,
+                    "--font", fonts / "NotoSerif.ttf"], check=True)
+    subprocess.run([cli, "export", book, pdf, "--target", "612x792", "--format", "pdf"], check=True)
+    with fitz.open(pdf) as doc:
+        widths = [word[2] - word[0] for word in doc[0].get_text("words") if word[4] == "MMMMM"]
+        assert len(widths) == 2 and abs(widths[1] - widths[0] - 4) < .1, widths

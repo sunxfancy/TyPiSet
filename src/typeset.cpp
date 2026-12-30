@@ -3060,11 +3060,11 @@ static Layout compose_article(const Document& doc,
                                       std::to_string(thickness) + " re f"});
             result.pages.back().push_back(std::move(bar));
         };
-        if (title_rules && top >= 12) rule(top - 10, 3);
+        if (title_rules && top >= 13) rule(top - 13, 4);
         place_front_matter(rows, page, result, top, after, footer);
-        if (title_rules && result.pages.size() == 1 && top + 5 < page.bottom) {
-            rule(top + 4, 1);
-            after = std::max(12, after);
+        if (title_rules && result.pages.size() == 1 && top + 17 < page.bottom) {
+            rule(top + 16, 1);
+            after = std::max(20, after);
         }
     }
     if (!prepared)
