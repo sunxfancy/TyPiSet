@@ -3,6 +3,9 @@ import {heading} from './i18n.mjs';
 const chartFillRgb = {
   crimson: '185,28,28', navy: '29,78,216', teal: '18,107,135', green: '22,163,74'
 };
+const chartStrokeRgb = {
+  crimson: '185,28,28', navy: '29,78,216', teal: '18,107,135', green: '22,163,74'
+};
 
 // Bound the tick count even when the data are nearly constant at a large offset.
 function numericAxis(values, start, end) {
@@ -138,10 +141,11 @@ function push(draw, item) {
   draw.push(item);
 }
 
-function dash(draw, x0, y0, x1, y1, style) {
+function dash(draw, x0, y0, x1, y1, style, strokeRgb = null) {
   x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
   if (!style || style === 'solid') {
-    push(draw, ['line', x0, y0, x1, y1]);
+    if (strokeRgb) push(draw, ['rgbline', x0, y0, x1, y1, strokeRgb]);
+    else push(draw, ['line', x0, y0, x1, y1]);
     return;
   }
   const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
@@ -151,8 +155,10 @@ function dash(draw, x0, y0, x1, y1, style) {
     const next = Math.min(len, dist + (onSeg ? on : off));
     if (onSeg) {
       const a = dist / len, b = next / len;
-      push(draw, ['line', Math.round(x0 + dx * a), Math.round(y0 + dy * a),
-                  Math.round(x0 + dx * b), Math.round(y0 + dy * b)]);
+      const ax = Math.round(x0 + dx * a), ay = Math.round(y0 + dy * a);
+      const bx = Math.round(x0 + dx * b), by = Math.round(y0 + dy * b);
+      if (strokeRgb) push(draw, ['rgbline', ax, ay, bx, by, strokeRgb]);
+      else push(draw, ['line', ax, ay, bx, by]);
     }
     dist = next;
     onSeg = !onSeg;
@@ -332,6 +338,13 @@ function drawAxes(draw, labels, values, meta, heightBase) {
   if (meta.axis === 'box') {
     push(draw, ['line', 396, 24, 396, 134]);
     push(draw, ['line', 44, 24, 396, 24]);
+    if (labels.length) {
+      const pitch = 348 / labels.length;
+      for (let i = 0; i < labels.length; i++) {
+        const cx = Math.round(44 + (i + 0.5) * pitch);
+        push(draw, ['grid', cx, 24, cx, 134]);
+      }
+    }
   }
   if (meta.ylabel) push(draw, ['text', 18, 14, 70, meta.ylabel]);
   if (meta.xlabel) push(draw, ['text', 220, heightBase - 8, 140, meta.xlabel]);
@@ -513,23 +526,25 @@ function extendedChart(kind, input, n) {
       series.forEach((row, j) => {
         const style = meta.cycle ? styles[j % 3] : meta.style;
         const mk = meta.cycle ? marks[j % 3] : meta.mark;
+        const strokeRgb = (!meta.cycle && j === 0 && meta.colour && chartStrokeRgb[meta.colour])
+          ? chartStrokeRgb[meta.colour] : null;
         if (kind === 'line' || kind === 'smooth' || kind === 'const' || kind === 'comb') {
           for (let i = 1; i < row.length; i++) {
             if (kind === 'const') {
-              dash(draw, x(i - 1), y(row[i - 1]), x(i), y(row[i - 1]), style);
-              dash(draw, x(i), y(row[i - 1]), x(i), y(row[i]), style);
-            } else if (kind === 'comb') dash(draw, x(i - 1), y(0), x(i - 1), y(row[i - 1]), style);
+              dash(draw, x(i - 1), y(row[i - 1]), x(i), y(row[i - 1]), style, strokeRgb);
+              dash(draw, x(i), y(row[i - 1]), x(i), y(row[i]), style, strokeRgb);
+            } else if (kind === 'comb') dash(draw, x(i - 1), y(0), x(i - 1), y(row[i - 1]), style, strokeRgb);
             else if (kind === 'smooth') {
               /* catmullRom drawn once per series below */
-            } else dash(draw, x(i - 1), y(row[i - 1]), x(i), y(row[i]), style);
+            } else dash(draw, x(i - 1), y(row[i - 1]), x(i), y(row[i]), style, strokeRgb);
           }
           if (kind === 'smooth') {
             const pts = row.map((value, idx) => [x(idx), y(value)]);
             const dense = catmullRom(pts, 5);
             for (let k = 1; k < dense.length; k++)
-              dash(draw, dense[k - 1][0], dense[k - 1][1], dense[k][0], dense[k][1], style);
+              dash(draw, dense[k - 1][0], dense[k - 1][1], dense[k][0], dense[k][1], style, strokeRgb);
           }
-          if (kind === 'comb') dash(draw, x(row.length - 1), y(0), x(row.length - 1), y(row.at(-1)), style);
+          if (kind === 'comb') dash(draw, x(row.length - 1), y(0), x(row.length - 1), y(row.at(-1)), style, strokeRgb);
         }
         row.forEach((value, i) => {
           const mid = x(i), top = y(value);
@@ -563,6 +578,8 @@ function extendedChart(kind, input, n) {
         const slope = (npts * sxy - sx * sy) / den, intercept = (sy - slope * sx) / npts;
         const y0 = slope * xnums[0] + intercept, y1 = slope * xnums.at(-1) + intercept;
         dash(draw, x(0), y(y0), x(npts - 1), y(y1), 'dashed');
+        const label = v => String(Number(v.toPrecision(3)));
+        push(draw, ['text', 248, 28, 130, 'fit ' + label(slope) + 'x+' + label(intercept)]);
       }
     }
   }
@@ -606,7 +623,10 @@ function extendedChart(kind, input, n) {
   legend.forEach((name, j) => {
     const x0 = 50 + j * 80, y0 = height - 22, x1 = 60 + j * 80, y1 = height - 12;
     const rgb = (j === 0 && meta.colour && chartFillRgb[meta.colour]) ? chartFillRgb[meta.colour] : null;
-    if (rgb) push(draw, ['rgbfill', x0, y0, x1, y1, rgb]);
+    const stroke = (j === 0 && meta.colour && chartStrokeRgb[meta.colour]) ? chartStrokeRgb[meta.colour] : null;
+    const strokeLegend = stroke && ['line', 'smooth', 'const', 'comb', 'stairs'].includes(kind);
+    if (strokeLegend) push(draw, ['rgbline', x0, y0 + 5, x1, y0 + 5, stroke]);
+    else if (rgb) push(draw, ['rgbfill', x0, y0, x1, y1, rgb]);
     else push(draw, [j ? 'box' : 'fill', x0, y0, x1, y1]);
     push(draw, ['text', 100 + j * 80, height - 17, 70, name]);
   });

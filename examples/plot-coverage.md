@@ -316,6 +316,9 @@
   symbolic x: Mon, Tue, Wed
   xlabel: day
   ylabel: load
+  mark: circle
+  axis: box
+  legend: load
 
 @plot Pair Grouped panels
   group:
@@ -389,10 +392,28 @@
 
 @smooth #chartSmooth Smooth track
   from #samples: Time -> Amplitude
+  fit
   xlabel: time
   ylabel: amplitude
   legend: smooth
   mark: circle
+  axis: box
+
+@line #chartCycle Cycled line series
+  cycle
+  from #samples: Time -> Amplitude, Current
+  xlabel: time
+  ylabel: value
+  legend: amplitude, current
+  axis: box
+
+@line #chartGreen Green line stroke
+  color: green
+  from #samples: Time -> Amplitude
+  xlabel: time
+  ylabel: amplitude
+  legend: green track
+  axis: box
 
 @stacked #chartStack Stacked samples
   from #samples: Time -> Amplitude, Current
@@ -412,9 +433,21 @@
   xlabel: slot
   ylabel: count
   legend: comb
+  axis: box
+  ticks: 0, 1, 2, 3
   t0: 1
   t1: 2
   t2: 1.4
+
+@bars #chartOutline Outlined chart bars
+  treatment: outline
+  xlabel: batch
+  ylabel: ms
+  legend: outline
+  axis: box
+  A: 2
+  B: 3.5
+  C: 2
 
 @boxplot #chartBox Sample spreads
   from #samples: Time -> Amplitude, Current
