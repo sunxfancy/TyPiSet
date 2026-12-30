@@ -1181,16 +1181,49 @@ def convert_algorithmic(block: str, macros: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def academic_environments(preamble: str) -> dict[str, str]:
-    """Independent document counters declared with standard academic titles."""
-    declarations = re.findall(
-        r"\\new(?:theorem|definition)\s*\{(\w+)\}\s*\{\s*"
+ACADEMIC_TITLES = {name.title(): name for name in (
+    "theorem", "definition", "lemma", "example", "proposition", "corollary",
+    "assumption", "remark", "question")}
+ACADEMIC_TITLES["Open Problem"] = "openproblem"
+
+
+def _academic_counters(preamble: str, independent_only: bool = False):
+    """Resolve independent, section-scoped and shared LaTeX statement counters."""
+    pattern = re.compile(
+        r"\\new(?:theorem|definition)\s*\{(\w+)\}\s*(?:\[(\w+)\]\s*)?\{\s*"
         r"(?:(?:\\hspace\*?\{[^{}]*\}|\\(?:bf|it|bfseries|itshape)\b)\s*)*"
-        r"([A-Za-z]+)\s*\}(?!\s*\[)",
-        strip_comments(preamble))
-    supported = {"theorem", "definition", "lemma", "example", "proposition",
-                 "corollary", "assumption"}
-    return {env: title.lower() for env, title in declarations if title.lower() in supported}
+        r"([A-Za-z ]+)\s*\}(?:\s*\[([^]]+)\])?")
+    commands = {}
+    settings = {}
+    for env, shared, title, parent in pattern.findall(strip_comments(preamble)):
+        command = ACADEMIC_TITLES.get(title.strip().title())
+        if not command or parent not in ("", "section"):
+            continue
+        if independent_only and (parent or shared):
+            continue
+        if shared:
+            if shared not in commands or parent:
+                continue
+            counter = settings[commands[shared]]
+        else:
+            counter = (parent or "document", command)
+        if command in settings and settings[command] != counter:
+            continue
+        commands[env] = command
+        settings[command] = counter
+    return commands, settings
+
+
+def academic_environments(preamble: str) -> dict[str, str]:
+    """Independent document counters for callers using academic_settings."""
+    return _academic_counters(preamble, independent_only=True)[0]
+
+
+def academic_declarations(preamble: str) -> tuple[dict[str, str], str]:
+    """Return the environment map for convert_body and matching @set lines."""
+    commands, settings = _academic_counters(preamble)
+    return commands, "\n".join(f"@set {name} scope={scope} counter={counter}"
+                              for name, (scope, counter) in sorted(settings.items()))
 
 
 def academic_settings(environments: dict[str, str]) -> str:
@@ -1235,8 +1268,10 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
 
     academic = {**environments, "proof": "proof"} if environments else {}
     if academic:
-        for command in set(environments.values()):
-            text = re.sub(r"\b" + command.capitalize() + r"[~ ]+(?=\\ref\{)", "", text)
+        for title, command in ACADEMIC_TITLES.items():
+            if command not in environments.values():
+                continue
+            text = re.sub(r"\b" + re.escape(title) + r"[~ ]+(?=\\ref\{)", "", text)
     extra = "".join("|" + re.escape(name) for name in academic)
     parts: list[tuple[str, str]] = []
     pos = 0

@@ -71,8 +71,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
 ## First
 
-@lemma #fact
-  Distinct objects exist.
+@lemma #fact $x$-case
+  Distinct objects $y$ exist.
 
 @proof !Proof of [#fact]
   Consider two objects.

@@ -210,6 +210,8 @@ export default {
   definition:make('definition','Definition','definition'),
   example:make('example','Example','example'),
   remark:make('remark','Remark',false),
+  question:make('question','Question','question'),
+  openproblem:make('openproblem','Open Problem','openproblem'),
   proof: named('proof', {
     label: 'Proof', counter: false, style: 'text', scope: 'section',
     parse: (input, node) => parse(input, node, true)

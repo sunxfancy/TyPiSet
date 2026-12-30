@@ -441,3 +441,20 @@ with tempfile.TemporaryDirectory() as folder:
         assert "compact" not in doc[0].get_text()
         assert any(s["text"] == "North" and abs(s["size"] - 7) < 0.1
                    for b in doc[0].get_text("dict")["blocks"] for l in b["lines"] for s in l["spans"])
+
+from papers.tools.convert_latex import academic_declarations
+shared, settings = academic_declarations(r"""
+\newtheorem{result}{Theorem}[section]
+\newtheorem{claim}[result]{Lemma}
+\newtheorem{ask}{Question}
+\newtheorem{problem}{Open Problem}
+""")
+assert shared == dict(result="theorem", claim="lemma", ask="question", problem="openproblem"), shared
+assert set(settings.splitlines()) == {
+    "@set theorem scope=section counter=theorem",
+    "@set lemma scope=section counter=theorem",
+    "@set question scope=document counter=question",
+    "@set openproblem scope=document counter=openproblem",
+}, settings
+assert "@question #one" in convert_body(
+    r"\begin{ask}\label{one}Why?\end{ask}", {}, None, environments=shared)

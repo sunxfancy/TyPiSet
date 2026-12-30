@@ -510,7 +510,9 @@ void run_in_paper_headings(Document& doc) {
                                (next.component.style == NodeStyle::text ||
                                 (component && next.component.style == NodeStyle::emphasis));
         if ((!component && heading.level < 2) || !engine::extra(heading.appearance, engine::runIn) ||
-            !paragraph || !heading.formulas.empty()) {
+            !paragraph || std::ranges::any_of(heading.formulas, [](const Formula& formula) {
+                return formula.display != 0;
+            })) {
             ++i;
             continue;
         }
@@ -539,6 +541,8 @@ void run_in_paper_headings(Document& doc) {
                                      {0, static_cast<int>(title.size()),
                                       heading.appearance.face ? heading.appearance.face : static_cast<int>(Face::italic)});
         next.links.insert(next.links.begin(), heading.links.begin(), heading.links.end());
+        // Inline math placeholders address formulas in text order.
+        next.formulas.insert(next.formulas.begin(), heading.formulas.begin(), heading.formulas.end());
         next.text = prefix + next.text;
         if (component) next.appearance.marginTop = heading.appearance.marginTop;
         next.appearance.firstIndent = heading.appearance.firstIndent;

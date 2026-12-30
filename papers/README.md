@@ -176,12 +176,12 @@ columns with excessive spare space alone. The default is top alignment.
 ### Numbered statements in LaTeX sources
 
 For independent, document-wide counters declared with `\newtheorem` or
-`\newdefinition`, pass the source preamble to `academic_environments`.
-Insert `academic_settings(envs)` after `@article` and before the first
+`\newdefinition`, call `envs, settings = academic_declarations(preamble)`.
+Insert `settings` after `@article` and before the first
 package command, and call `convert_body(body, macros, figures, environments=envs)`.
 This handles standard academic titles even when the environment uses an
-abbreviation. Declarations with shared or section-local counters are outside
-this helper's scope. The converter preserves explicit proof titles and
+abbreviation. Statements may use document counters, reset at each section,
+or share a previously declared counter. The converter preserves explicit proof titles and
 statement anchors. Inline bold and italic tags inside package prose are
 flattened to plain text.
 

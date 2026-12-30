@@ -79,8 +79,8 @@ def index(path, headings=(), titles=()):
                         if prev['font'] == span['font']:
                             continue
                         prefix = ''.join(c['c'] for c in chars[:offset]).strip()
-                        numbered = re.fullmatch(r'(?i)(?:Proof of )?(?:Lemma|Definition|Example|Theorem|Corollary|Proposition|Assumption) \d+(?:\.\d+)*(?: \([^()]+\))?\.', prefix)
-                        if letters(prefix) in headings or numbered:
+                        numbered = re.fullmatch(r'(?i)(?:Proof of )?(?:Lemma|Definition|Example|Theorem|Corollary|Proposition|Question|Open Problem|Remark|Assumption) \d+(?:\.\d+)*(?: \([^()]+\))?\.', prefix)
+                        if letters(prefix) in headings or numbered or (re.match(r"^\d+\.", prefix) and letters(prefix) in titles):
                             chars = chars[offset:]
                             spans = spans[i:]
                             break

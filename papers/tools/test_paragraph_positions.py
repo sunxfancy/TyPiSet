@@ -97,6 +97,22 @@ Additional prose."""
             found = locate(index(path), "A map is continuous.")
             self.assertAlmostEqual(found[2], x + pymupdf.get_text_length(" ", fontsize=10), places=3)
 
+    def test_numbered_run_in_heading(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "numbered.pdf"
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                for title, body, y in [("2.1. Functions.", "We reserve notation.", 100),
+                                       ("Open Problem 1.", "Does this hold?", 120)]:
+                    page.insert_text((40, y), title, fontname="hebo")
+                    x = 40 + pymupdf.get_text_length(title, fontname="hebo")
+                    page.insert_text((x, y), " " + body)
+                doc.save(path)
+            self.assertIsNone(locate(index(path), "We reserve notation."))
+            lookup = index(path, titles={"functions"})
+            self.assertEqual(locate(lookup, "We reserve notation.")[3], 100)
+            self.assertEqual(locate(lookup, "Does this hold?")[3], 120)
+
     def test_run_in_heading(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "heading.pdf"
