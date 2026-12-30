@@ -113,6 +113,7 @@ struct Box {
 
     bool keepNextInGroup = false;
     int noteLeft = 0, noteRight = 0;
+    int stretchBefore = 0;
     size_t sourceByte = 0; // Paragraph line start before shaping or hyphenation.
 
     bool in_flow() const {
@@ -208,6 +209,7 @@ class VBox {
   public:
     // Zero leaves the top float count constrained only by available space.
     int topFloatLimit = 0;
+    bool justifyColumns = false;
 
     std::vector<RowMetrics> metrics() const {
         std::vector<RowMetrics> result;
@@ -448,6 +450,13 @@ class VBox {
         rows.push_back(std::move(group));
     }
 
+    Box take_single_float() && {
+        if (rows.size() != 1 || !rows.front().placement) {
+            throw std::logic_error("expected one packed float");
+        }
+        return std::move(rows.front());
+    }
+
     // When a float just misses the remaining space, fill it with following
     // prose up to a legal break. A queue of top floats may move together
     // across headings if it fits the next column and leaves no orphan heading.
@@ -632,6 +641,24 @@ class VBox {
                 foot_slot = rows[i].foot;
             }
         }
+        // Justify only filled, non-final columns. Keep row geometry and
+        // line leading unchanged. A forced break or a table foot fixes the
+        // bottom, and short columns must not acquire unbounded white space.
+        int slack = 0, weight = 0;
+        if (justifyColumns && end < rows.size() && !rows[end].breakBefore && !foot_slot) {
+            slack = bottom - y - height;
+            bool started = false;
+            for (auto i = first; i < end; ++i) {
+                const auto& r = rows[i];
+                if (r.placement == 2) slack -= r.height + r.gap;
+                if (!r.in_flow()) continue;
+                slack -= r.extent(!started);
+                if (started) weight += r.stretchBefore;
+                started = true;
+            }
+            if (slack <= 0 || slack > 2 * weight) slack = 0;
+        }
+        int consumed = 0, distributed = 0;
         bool prose = false;
         int floats = 0;
         for (auto i = first; i < end; ++i) {
@@ -641,6 +668,12 @@ class VBox {
             }
             if (!r.in_flow()) {
                 continue;
+            }
+            if (slack && prose && r.stretchBefore) {
+                consumed += r.stretchBefore;
+                const int extra = static_cast<int>(1LL * consumed * slack / weight);
+                y += extra - distributed;
+                distributed = extra;
             }
             y += r.extent(!prose);
             paint(r, i, y - r.height);

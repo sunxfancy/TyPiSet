@@ -160,3 +160,13 @@ citation in a table, call `expand_year_citations(body, definitions, bbl)`
 before conversion. Supply the source macro definitions and compiled natbib
 bibliography. The function follows direct aliases of `\citeyearpar` and
 keeps suffixes such as `2021a`. Unknown keys remain in the source.
+
+For compacted numeric tables that fit in one panel, the converter gives
+long row labels two flexible shares and sizes data columns automatically.
+A top float spanning all columns can carry a complete table and caption
+to the next page. Longer tables retain their ordinary row breaks.
+
+Set `typiset-column-align: justify` on the article's `h1` to distribute
+unused vertical space across heading gaps and adjacent prose paragraphs.
+This preserves line leading and leaves final columns, forced breaks and
+columns with excessive spare space alone. The default is top alignment.

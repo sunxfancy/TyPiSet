@@ -283,3 +283,8 @@ for label in ("before", "after"):
     numbered = convert_body(r"\begin{equation}" + (key + env if label == "before" else env + key)
                               + r"\end{equation}", {}, None)
     assert "@align" in numbered and numbered.count(r"\label{eq-sum}") == 1
+
+values = " & ".join(["Long method (2024)", ""] + ["95.6"] * 15)
+matrix = convert_table(r"\begin{tabular}{l*{16}{c}}" + row + r"\\" + values + r"\end{tabular}", {}, True)
+assert "widths: 2*" + ",auto" * 15 in matrix
+assert matrix.count("95.6") == 15

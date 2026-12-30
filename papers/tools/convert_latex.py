@@ -692,6 +692,7 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
         return ""
     head = f"@table #{lab} {cap}" if lab else f"@table {cap}"
     width = max(map(len, rows))
+    original_width = width
     # Blank spacer columns in wide tabulars can force an unnecessary split.
     # A span continuation is not an independent value. Keep its owner.
     if width > 16:
@@ -708,6 +709,14 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
     panels = []
     for start in range(1, width, step):
         lines = [head if start == 1 else "@table " + cap + " (continued)"]
+        # A compacted result matrix has many short numeric tracks and a
+        # longer method label. Give that label two shares of flexible space.
+        if original_width > width and panel_count == 1:
+            numeric = [row for row in rows if row[0] and
+                       sum(bool(re.fullmatch(r"[+-]?\d+(?:\.\d+)?%?", cell))
+                           for cell in row[1:]) > (width - 1) / 2]
+            if numeric and any(len(row[0]) > 2 * max(map(len, row[1:])) for row in numeric):
+                lines.append("  widths: 2*" + ",auto" * (width - 1))
         for row in rows:
             padded = row + [""] * (width - len(row))
             cells = padded[:1] + padded[start:start + step]

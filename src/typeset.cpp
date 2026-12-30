@@ -1859,6 +1859,45 @@ void place_front_matter(const std::vector<Box>& rows,
     }
 }
 
+static size_t append_grid(flow::VBox& body, const Document& doc, const PageGeometry& page,
+                          const Block& block, size_t index, int track_width) {
+    const auto& style = block.appearance;
+    size_t end = index + 1;
+    while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
+           doc.blocks[end].component.command == block.component.command) {
+        ++end;
+    }
+    const int left = left_inset(style, track_width);
+    auto table = advanced_grid(doc.blocks,
+                               index,
+                               end,
+                               content_width(style, track_width),
+                               page.profile.size,
+                               page.available_height,
+                               doc.fonts,
+                               page.profile.target);
+    for (auto& row : table) {
+        shift_box(row, left);
+        decorate_box(row, style, track_width);
+    }
+    apply_block_spacing(table, style);
+    if (!block.component.anchor.empty()) {
+        auto& children = table.front().children;
+        auto ink = std::ranges::find_if(children, ink_line);
+        (ink == children.end() ? children.front() : *ink).anchor = block.component.anchor;
+    }
+    const int caption_size = std::max(6, page.profile.size - 2);
+    std::vector<Box> caption;
+    if (!block.component.continuation().empty()) {
+        Block label{};
+        label.text = block.component.continuation();
+        label.component.style = NodeStyle::emphasis;
+        caption = wrap(label, track_width, caption_size, doc.fonts);
+    }
+    body.append_table(std::move(table), caption_size, page.available_height, caption);
+    return end;
+}
+
 struct WideFloat {
     size_t after_row;
     Box box;
@@ -2651,6 +2690,7 @@ static Layout compose_article(const Document& doc,
             return;
         }
         const auto& geometry = spanning ? wide : page;
+        body.justifyColumns = engine::extra(title, engine::justifyColumns, 0);
         body.topFloatLimit = engine::extra(title, engine::topFloatLimit, 0);
         body.resolve_groups(geometry.available_height);
         if (body.page_start(0) && !result.pages.back().empty()) {
@@ -2841,6 +2881,42 @@ static Layout compose_article(const Document& doc,
                 continue;
             }
         }
+        // A caption and a short spanning table can share the same top queue
+        // as figures. Measure separately so a split table keeps its normal
+        // continuation headers and the preceding columns remain untouched.
+        if (full_width && !spanning && !prepared && body.size() && !boundary &&
+            !after_policy && !style.groupKeep && style.floating == 1 &&
+            block.component.style == NodeStyle::heading && index + 1 < limit &&
+            doc.blocks[index + 1].role == Role::tableHead &&
+            !block.component.command.empty() &&
+            doc.blocks[index + 1].component.command == block.component.command) {
+            Block head_scratch{};
+            const auto& head = resolve_style(doc.blocks[index + 1], profile.target, head_scratch);
+            const auto& look = head.appearance;
+            if (look.columnSpan == 2 && look.floating == 1 && !look.breakBefore &&
+                !look.breakAfter && !look.groupAfter && !look.groupKeep) {
+                flow::VBox candidate;
+                auto rows = block_boxes(block, page.content_width, page.profile.size,
+                                        page.available_height, false, doc.fonts);
+                if (!rows.empty() && !block.component.anchor.empty()) {
+                    auto& first = rows.front();
+                    (first.children.empty() ? first.line : first.children.front()).anchor =
+                        block.component.anchor;
+                }
+                for (auto& row : rows) candidate.append(std::move(row));
+                const auto end = append_grid(candidate, doc, page, head, index + 1, page.content_width);
+                const auto tail = doc.blocks[end - 1].appearance.resolved(profile.target);
+                if (!tail.breakAfter && !tail.groupAfter && !tail.groupKeep) {
+                    candidate.float_group(0, 1, page.available_height);
+                    if (candidate.size() == 1) {
+                        pending.push_back({body.size(), std::move(candidate).take_single_float()});
+                        index = end - 1;
+                        caption_command = {};
+                        continue;
+                    }
+                }
+            }
+        }
         if (full_width != spanning) {
             flush();
             spanning = full_width;
@@ -2964,39 +3040,7 @@ static Layout compose_article(const Document& doc,
             continue;
         }
         if (block.role == Role::tableHead && !block.component.command.empty()) {
-            size_t end = index + 1;
-            while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
-                   doc.blocks[end].component.command == block.component.command) {
-                ++end;
-            }
-            const int left = left_inset(style, track_width);
-            auto table = advanced_grid(doc.blocks,
-                                       index,
-                                       end,
-                                       content_width(style, track_width),
-                                       page.profile.size,
-                                       page.available_height,
-                                       doc.fonts,
-                                       page.profile.target);
-            for (auto& row : table) {
-                shift_box(row, left);
-                decorate_box(row, style, track_width);
-            }
-            apply_block_spacing(table, style);
-            if (!block.component.anchor.empty()) {
-                auto& children = table.front().children;
-                auto ink = std::ranges::find_if(children, ink_line);
-                (ink == children.end() ? children.front() : *ink).anchor = block.component.anchor;
-            }
-            const int caption_size = std::max(6, page.profile.size - 2);
-            std::vector<Box> caption;
-            if (!block.component.continuation().empty()) {
-                Block label{};
-                label.text = block.component.continuation();
-                label.component.style = NodeStyle::emphasis;
-                caption = wrap(label, track_width, caption_size, doc.fonts);
-            }
-            body.append_table(std::move(table), caption_size, page.available_height, caption);
+            const auto end = append_grid(body, doc, page, block, index, track_width);
             body.float_group(group_start, block.appearance.floating, page.available_height);
             finish_group(end - 1);
             continue;
@@ -3100,6 +3144,18 @@ static Layout compose_article(const Document& doc,
                 }
             }
             attach_footnotes(rows, notes, doc, page, track_width);
+        }
+        if (!rows.empty() && doc.article) {
+            const auto display = [](const Block& b) {
+                return !b.formulas.empty() && b.formulas.front().display;
+            };
+            auto& first = rows.front();
+            if (block.level >= 2) {
+                first.stretchBefore = std::max(0, first.gap);
+            } else if (index && is_paragraph(block) && !display(block) &&
+                       is_paragraph(doc.blocks[index - 1]) && !display(doc.blocks[index - 1])) {
+                first.stretchBefore = std::max(1, page.profile.size / 3);
+            }
         }
         if (doc.article && block.level >= 2 && !rows.empty()) {
             auto& first = rows.front();

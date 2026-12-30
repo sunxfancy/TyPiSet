@@ -193,3 +193,47 @@ Following paragraph.
     CHECK(contains(narrow.pages.front(), "Following"));
     CHECK(contains(narrow.pages.back(), "Second"));
 }
+
+TEST_CASE("spanning top table leaves following text in the current columns") {
+    using namespace typiset;
+    Stylesheet style;
+    style.pages.push_back({{612, 792}, 54, 2, 10});
+    style.css = "table {float:top; column-span:all;}";
+    auto doc = decode(encode(compile("@import tables\n@article\n# Example\nBefore.\n\n"
+                                     "@table #counts Counts\n  Name|Rank\n  Alpha|1\n  Beta|2\n\n"
+                                     "After [#counts].", "", style)));
+    auto result = layout(doc, {612, 792});
+    REQUIRE(result.pages.size() == 2);
+    bool after = false, cell = false;
+    int captions = 0, anchors = 0;
+    for (const auto& line : result.pages.front())
+        after |= line.text.starts_with("After");
+    for (const auto& line : result.pages.back()) {
+        captions += line.text.find("Counts") != std::string::npos;
+        anchors += line.anchor == "counts";
+        cell |= line.text == "Beta";
+    }
+    CHECK(after);
+    CHECK(cell);
+    CHECK(captions == 1);
+    CHECK(anchors == 1);
+}
+
+TEST_CASE("vertical justification distributes spare space only across eligible gaps") {
+    using namespace typiset::flow;
+    VBox body;
+    body.justifyColumns = true;
+    for (int i = 0; i < 5; ++i) {
+        Box row{{0, 0, 10, "Text"}, 20, 0, false};
+        row.stretchBefore = i == 1 ? 3 : i == 3 ? 6 : 0;
+        body.append(std::move(row));
+    }
+    std::vector<typiset::Line> lines;
+    auto stop = body.fit_column(0, 89);
+    REQUIRE(stop == 4);
+    CHECK(body.place(lines, 0, stop, 0, 0, 89, 200) == 89);
+    CHECK(lines.at(1).y - lines.at(0).y == 23);
+    CHECK(lines.at(2).y - lines.at(1).y == 20);
+    CHECK(lines.at(3).y - lines.at(2).y == 26);
+    CHECK(body.place(lines, 0, 5, 0, 0, 109, 200) == 100);
+}
