@@ -244,7 +244,10 @@ def choose_if(text: str, name: str, truth: bool) -> str:
 
 
 class Figures:
-    def __init__(self, src: Path, dest: Path):
+    def __init__(self, src: Path, dest: Path, *, column_fraction: float | None = None):
+        if column_fraction is not None and not 0 < column_fraction <= 1:
+            raise ValueError("column_fraction must be in (0, 1]")
+        self.column_fraction = column_fraction
         self.src = src
         self.dest = dest
         self.dest.mkdir(parents=True, exist_ok=True)
@@ -548,7 +551,8 @@ def convert_math(tex: str) -> str:
                   lambda m: "\\" + m[1] + "{" + sanitize_id(m[2]) + "}", tex.strip())
 
 
-def convert_align(body: str, starred: bool, gather: bool = False, *, single_number: bool = False, label: str = "") -> str:
+def convert_align(body: str, starred: bool, gather: bool = False, *, single_number: bool = False, label: str = "",
+                  eqnarray: bool = False) -> str:
     rows = []
     start = depth = 0
     axes = []
@@ -569,6 +573,12 @@ def convert_align(body: str, starred: bool, gather: bool = False, *, single_numb
     rows = [(row, axes) for row, axes in rows if row.strip()]
     if not rows:
         return ""
+    if eqnarray:
+        # The middle cell contains the relation. Keep nested matrix axes intact.
+        for i, (row, points) in enumerate(rows):
+            if len(points) == 2:
+                axis = points[1]
+                rows[i] = row[:axis] + row[axis + 1:], points[:1]
     # TyPiSet needs a left operand on the first row and a single axis.
     # Keep each row as a display if the source has a different structure.
     first, first_axes = rows[0]
@@ -635,6 +645,10 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
         lab = sanitize_id(m.group(1))
     if wide and not lab.startswith("wide-"):
         lab = "wide-" + lab
+    elif lab and not wide:
+        lab = placement_prefix(block) + lab
+    block = re.sub(r"\\hspace\*?\{[^{}]*\}", "", block)
+    block = replace_cmd(block, "makebox", 1, lambda opt, args: args[0])
     # Some authors use a nested tabular for a multiline column heading.
     stack = []
     body = ""
@@ -819,14 +833,33 @@ def fixed_grid(block: str, images: list[Image.Image]):
     return canvas, f"{width:.2f}bp"
 
 
-def raster_width(block: str, path: Path | None) -> str:
+def placement_prefix(block: str) -> str:
+    placement = re.match(r"\\begin\{(?:figure|table)\}\s*\[\s*!?([bt])!?\s*\]", block)
+    if not placement:
+        return ""
+    return "bottom-" if placement[1] == "b" else "top-"
+
+
+def raster_width(block: str, path: Path | None, *, wide: bool = False,
+                 column_fraction: float | None = None) -> str:
     """Use the source pixel density before downsampling for the book budget."""
-    if not path or path.suffix.lower() not in (".png", ".jpg", ".jpeg"):
-        return "100%"
     graphic = re.search(r"\\includegraphics\s*(?:\[([^]]*)\])?\s*\{", block)
     if not graphic:
         return "100%"
     options = (graphic[1] or "").strip()
+    relative = re.fullmatch(r"width\s*=\s*(\d*\.?\d+)?\s*\\(columnwidth|textwidth|linewidth)", options)
+    if relative:
+        factor = float(relative[1] or 1)
+        if wide and relative[2] == "columnwidth":
+            factor *= column_fraction or 1
+        elif not wide and relative[2] == "textwidth":
+            if column_fraction is None:
+                return "100%"
+            factor /= column_fraction
+        if 0.01 <= factor <= 1:
+            return f"{round(factor * 100)}%"
+    if not path or path.suffix.lower() not in (".png", ".jpg", ".jpeg"):
+        return "100%"
     scale = re.fullmatch(r"scale\s*=\s*(\d*\.?\d+)", options)
     if options and not scale:
         return "100%"
@@ -863,6 +896,8 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
     # An h-only placement requests source order even in a top-float style.
     if re.match(r"\\begin\{figure\}\s*\[\s*!?h!?\s*\]", block) and not wide:
         prefix = "here-"
+    if not prefix and not wide and placement_prefix(block) == "bottom-":
+        prefix = "bottom-"
     fid = prefix + lab
     if 2 <= len(images) <= 12 and all(captions):
         # Panel group headings cannot host footnotes. Place their markers below the float.
@@ -895,7 +930,8 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
         grid, width = fixed
         path = figs.save(grid, f"{fid}.png")
     elif len(images) == 1:
-        width = raster_width(block, figs.resolve(graphics[0][0]))
+        width = raster_width(block, figs.resolve(graphics[0][0]), wide=wide,
+                             column_fraction=figs.column_fraction)
         path = figs.save(images[0], f"{fid}.png")
     else:
         cols = 2 if len(images) <= 4 else 3
@@ -930,7 +966,7 @@ def resolve_wide_refs(text: str, *, numbered_sections: bool = False) -> str:
     def resolve(match):
         key = match[1]
         if key not in ids:
-            for prefix in ("wide-", "here-"):
+            for prefix in ("wide-", "here-", "bottom-", "top-"):
                 if prefix + key in ids:
                     return "[#" + prefix + key + "]"
         return match[0]
@@ -1014,7 +1050,9 @@ def extract_references(text: str) -> tuple[str, list[str]]:
             return match[0]
         for key, entry in zip(items[1::2], items[2::2]):
             entry = re.sub(r"\\BibitemShut\b.*", "", entry, flags=re.S)
-            for name in ("bibfield", "bibinfo", "href", "Eprint"):
+            entry = entry.replace(r"\href@noop", "")
+            # Editors may be nested inside another bibinfo field.
+            for name in ("bibfield", "bibinfo", "bibinfo", "href", "Eprint"):
                 entry = replace_cmd(entry, name, 2, lambda opt, args: args[1])
             entry = re.sub(r"\\(?:newblock|BibitemOpen|em|bf)\b", " ", entry)
             entry = re.sub(r"\\(?:bibfnamefont|bibnamefont|citenamefont|natexlab)\b", "", entry)
@@ -1107,6 +1145,13 @@ def academic_block(kind, chunk, command, macros, figs):
 def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested: bool = False,
                  *, environments: dict[str, str] | None = None) -> str:
     text = expand_macros(text, macros)
+    # A centered title between column switches starts a separate part.
+    # Only consume layout commands around it, never arbitrary intervening prose.
+    text = re.sub(
+        r"\\onecolumngrid\s*\\begin\{center\}\s*\{\\large\s*\\bf\s+([^{}]+)\}\s*"
+        r"\\end\{center\}\s*(?:\\setcounter\{page\}\{\d+\}\s*)?"
+        r"(?:\\vspace\*?\{[^{}]*\}\s*)?\\twocolumngrid",
+        lambda m: r"\appendix\section{" + m[1] + "}", text)
     notes, references = [], []
     if not nested:
         text, references = extract_references(text)
@@ -1121,7 +1166,7 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
     parts: list[tuple[str, str]] = []
     pos = 0
     env = re.compile(
-        r"\\begin\{(algorithm\*?|figure\*?|table\*?|itemize|enumerate|equation\*?|align\*?|gather\*?|verbatim|lstlisting|tcolorbox|quote|displaymath" + extra + r")\}"
+        r"\\begin\{(algorithm\*?|figure\*?|table\*?|itemize|enumerate|equation\*?|eqnarray\*?|align\*?|gather\*?|verbatim|lstlisting|tcolorbox|quote|displaymath" + extra + r")\}"
     )
     fig_i = 0
     while True:
@@ -1158,7 +1203,7 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
         elif kind in ("itemize", "enumerate"):
             inner = re.sub(r"\\begin\{(?:itemize|enumerate)\}(?:\[[^\]]*\])?", "", chunk)
             out.append(convert_list(inner, macros, kind == "enumerate"))
-        elif kind.startswith("equation") or kind in ("align", "align*", "gather", "gather*", "displaymath"):
+        elif kind.startswith(("equation", "eqnarray")) or kind in ("align", "align*", "gather", "gather*", "displaymath"):
             body = chunk.removeprefix(r"\begin{" + kind + "}").removesuffix(r"\end{" + kind + "}")
             aligned = re.fullmatch(
                 r"\s*(\\label\{[^{}]+\})?\s*\\begin\{aligned\}(.*?)\\end\{aligned\}\s*"
@@ -1166,6 +1211,8 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
             if aligned and kind in ("equation", "equation*", "displaymath"):
                 out.append(convert_align(aligned[2], kind != "equation", single_number=True,
                                          label=aligned[1] or aligned[3] or ""))
+            elif kind.startswith("eqnarray"):
+                out.append(convert_align(body, kind.endswith("*"), eqnarray=True))
             elif kind.startswith(("align", "gather")):
                 out.append(convert_align(body, kind.endswith("*"), kind.startswith("gather")))
             else:
@@ -1200,8 +1247,13 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
 
 def convert_prose(text: str, macros: dict[str, str], in_appendix: bool = False) -> str:
     text = expand_macros(text, macros)
+    text = re.sub(r"\\(?:clearpage|makeatletter|makeatother)\b", "", text)
+    # Grouped displays retain their row labels and native sequential numbers.
+    text = re.sub(r"\\(?:begin|end)\{subequations\}", "", text)
+    text = re.sub(r"\\setcounter\{(?:equation|figure|table|page)\}\{\d+\}", "", text)
+    text = re.sub(r"\\renewcommand\{\\bibnumfmt\}\[1\]\{[^{}]*\}", "", text)
     # Counter formatting is supplied by the target style, not printed prose.
-    text = re.sub(r"\\renewcommand\s*\{\\the(?:figure|table)\}\s*\{(?:[^{}]|\{[^{}]*\})*\}",
+    text = re.sub(r"\\renewcommand\s*\{\\the(?:figure|table|equation)\}\s*\{(?:[^{}]|\{[^{}]*\})*\}",
                   "", text)
     # Acknowledgment environments supply their own unnumbered heading.
     ack = r"ack|acks|acknowledgments|acknowledgements"

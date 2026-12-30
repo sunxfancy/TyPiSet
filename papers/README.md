@@ -214,3 +214,22 @@ A spanning top figure can carry a short caption note directly below the
 caption. Split notes retain the normal continuation path. When two wide
 floats cannot share a page, the engine can fill the area below the first
 one with following prose before placing the second.
+
+### Two-column letters with supplementary material
+
+The reusable `examples/physics-letter.scss` style supports body paragraphs
+before the first section and a full-width appendix heading after the references.
+For a formatted bibliography, insert the comment-stripped LaTeX bibliography
+from the source .bbl in place of the bibliography command before calling
+`convert_body`. Build the resulting native references without a second
+`--bib` input.
+
+Pass `column_fraction=column_width / text_width` to `Figures` when the
+print geometry is known. This converts text-relative widths in a single
+column and column-relative widths in spanning figures to percentages.
+Single-option bottom floats use the `bottom-` ID prefix and top-only tables
+use `top-`. References are resolved after the entire body is converted.
+
+Grouped equation arrays retain native sequential numbering. Lettered
+subequation numbers and counter resets in supplementary material are not
+reproduced yet.

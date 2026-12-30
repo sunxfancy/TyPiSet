@@ -1,7 +1,8 @@
 @use "conference" with ($body: 10pt, $gap: 18pt, $inset: 54pt, $title: 12pt, $indent: 10pt);
 $print-top: 50pt !default;
 $print-right: 54pt !default;
-@include conference.paper($print-top $print-right 65pt 54pt);
+$print-bottom: 65pt !default;
+@include conference.paper($print-top $print-right $print-bottom 54pt);
 reference { typiset-bib-style: default; typiset-bib-names: initials; }
 
 h1 { font-size: 12pt; font-weight: bold; text-align: center; margin-bottom: 11pt; typiset-folio: auto; }

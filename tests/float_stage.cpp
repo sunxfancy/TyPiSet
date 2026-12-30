@@ -267,3 +267,17 @@ TEST_CASE("a deferred spanning figure carries its caption note below the image")
     CHECK(caption > 0);
     CHECK(note > caption);
 }
+
+TEST_CASE("later column float waits behind a pending spanning float") {
+    using namespace typiset::flow;
+    VBox body;
+    body.append({{0, 0, 10, "Before"}, 20, 0, false});
+    body.append({{0, 0, 10, "Graph"}, 30, 0, false});
+    body.float_group(1, 1, 100);
+    body.append({{0, 0, 10, "Following"}, 20, 0, false});
+    CHECK(body.fit_column(0, 100, 1) == 2);
+    std::vector<typiset::Line> lines;
+    body.place(lines, 0, 2, 0, 0, 100, 200);
+    CHECK(lines.back().text == "Following");
+    CHECK(body.fit_column(2, 100) == 3);
+}

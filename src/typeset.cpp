@@ -1936,7 +1936,7 @@ int paginate(flow::VBox& body,
         const auto previous_notes = footer.lines.size();
         int capacity = limit - top;
         body.begin_page(at);
-        const auto* saved = body.stable_page() ? pass.lookup(at, capacity) : nullptr;
+        const auto* saved = pending.empty() && body.stable_page() ? pass.lookup(at, capacity) : nullptr;
         if (!saved && (top != page.profile.margin || limit != page.bottom) &&
             body.fit(at, capacity, false) == at) {
             result.pages.emplace_back();
@@ -1957,7 +1957,8 @@ int paginate(flow::VBox& body,
             if (saved && !plan.ends[c]) {
                 break;
             }
-            const auto end = saved ? start + plan.ends[c] : body.fit_column(at, capacity);
+            const auto end = saved ? start + plan.ends[c] : body.fit_column(
+                at, capacity, pending.empty() ? SIZE_MAX : pending.front().after_row);
             if (!saved && c > 0 && end == at) {
                 break;
             }

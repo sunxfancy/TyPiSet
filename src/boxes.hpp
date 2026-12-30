@@ -460,11 +460,24 @@ class VBox {
     // When a float just misses the remaining space, fill it with following
     // prose up to a legal break. A queue of top floats may move together
     // across headings if it fits the next column and leaves no orphan heading.
-    size_t fit_column(size_t start, int capacity) {
-        const size_t stop = fit(start, capacity, true);
+    size_t fit_column(size_t start, int capacity, size_t wideAfter = SIZE_MAX) {
+        size_t stop = fit(start, capacity, true);
+        // A later top float cannot overtake a spanning float awaiting the next
+        // sheet. Let intervening prose fill this column using normal deferral.
+        bool bottomQueued = false;
+        for (size_t i = start; i < stop; ++i) {
+            bottomQueued |= rows[i].placement == 2;
+            if (!bottomQueued && i < wideAfter) continue;
+            if (rows[i].placement == 1 && !rows[i].avoidAfter &&
+                (i == start || !rows[i - 1].avoidAfter)) {
+                touchedFloat = true;
+                stop = i;
+                break;
+            }
+        }
         // Moving prose ahead of a kept float would sever its trailing keep
         // and attach it to a different row on the next column.
-        if (stop == start || stop == rows.size() || !rows[stop].placement ||
+        if ((stop == start && start < wideAfter) || stop == rows.size() || !rows[stop].placement ||
             rows[stop].breakBefore || rows[stop].deferred || rows[stop].avoidAfter) {
             return stop;
         }
@@ -494,7 +507,10 @@ class VBox {
                 break;
             }
             if (r.placement) {
-                if (!top || r.placement != 1 || r.deferred || r.avoidAfter ||
+                // A bottom float following the blocked top float may share
+                // its next column if the two fit there together.
+                const bool pairedBottom = stop >= wideAfter && r.placement == 2;
+                if (!top || (r.placement != 1 && !pairedBottom) || r.deferred || r.avoidAfter ||
                     (topFloatLimit && queued >= topFloatLimit) ||
                     r.extent(false) > capacity - pending) {
                     break;

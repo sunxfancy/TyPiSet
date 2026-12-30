@@ -50,6 +50,16 @@ assert "|  | Values |  |" in table and "| Total | > | > |" in table
 
 assert "| test set | 2 | 3 |" in table
 assert convert_inline(r"$\num{5.9e-4}$", {}) == r"$5.9\times 10^{-4}$"
+group = convert_body(r"""\begin{subequations}
+\begin{eqnarray}x&=&y\label{one}\\a&<&b\end{eqnarray}
+\end{subequations}""", {}, None)
+assert "subequations" not in group and "@align" in group and r"x&=y\label{one}" in group
+assert "a&<b" in group
+assert convert_body(r"\begin{eqnarray*}x&=&y\end{eqnarray*}", {}, None).count(r"\nonumber") == 1
+refs = convert_body(r"""\begin{thebibliography}{1}
+\bibitem{key}\href@noop {}{\bibinfo{editor}{edited by \bibinfo{editor}{A}}}
+\end{thebibliography}""", {}, None)
+assert "@ref key edited by A" in refs
 notes = convert_body(r"A\footnotemark B\footnote{two} C\footnotetext{one}", {}, None)
 assert "A[^fn1] B[^fn2]" in notes and "[^fn1]: one\n[^fn2]: two" in notes
 
@@ -117,7 +127,7 @@ with tempfile.TemporaryDirectory() as directory:
     (root / "part.tex").write_text("first\nsecond", encoding="utf8")
     assert "second" not in flatten_inputs(r"% \input{part}", root)
     for placement, prefix in [("h", "here-"), ("h!", "here-"), ("!h", "here-"),
-                              ("htbp", ""), ("t", "")]:
+                              ("htbp", ""), ("t", ""), ("b", "bottom-")]:
         inline = convert_body(r"See \ref{plot}." + "\n\n" +
                               r"\begin{figure}[" + placement + r"]\includegraphics{grid.png}"
                               r"\caption{Chart}\label{plot}\end{figure}", {},
@@ -320,3 +330,16 @@ targets = "## Methods {#methods}\n\nSection [#methods], Fig. [#data]\n@figure #d
 assert "[§methods], [#data]" in resolve_wide_refs(targets, numbered_sections=True)
 assert "Section [#methods]" in resolve_wide_refs(targets)
 assert not convert_body(r"\renewcommand{\thefigure}{A.\arabic{figure}}", {}, None).strip()
+
+assert raster_width(r"\includegraphics[width=.9\columnwidth]{a}", None) == "90%"
+assert raster_width(r"\includegraphics[width=1.4\columnwidth]{a}", None,
+                    wide=True, column_fraction=.48) == "67%"
+assert raster_width(r"\includegraphics[width=.3\textwidth]{a}", None,
+                    column_fraction=.48) == "62%"
+
+part = convert_body(r"""\clearpage\setcounter{figure}{0}
+\onecolumngrid\begin{center}{\large\bf Additional experiments}\end{center}
+\setcounter{page}{1}\twocolumngrid
+\subsection{Methods}Text""", {}, None)
+assert "## Additional experiments {.appendix}" in part and "### Methods" in part
+assert "clearpage" not in part and "setcounter" not in part
