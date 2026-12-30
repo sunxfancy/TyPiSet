@@ -1,7 +1,16 @@
 name: Build and test
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
 jobs:
   test:
     strategy:
@@ -9,24 +18,65 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        id: python
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/workflows/ci.yml
       - run: python -m pip install pymupdf==1.26.7 pikepdf pypdfium2
+      - run: python -c "import sys, pymupdf, pikepdf, pypdfium2; print(sys.executable); print(pymupdf.__version__)"
+      - name: Install ICU
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libicu-dev
+      - name: Install ICU
+        if: runner.os == 'macOS'
+        run: brew install icu4c
+      - uses: actions/cache@v6
+        with:
+          path: test-fonts
+          key: test-fonts-${{ hashFiles('tests/fonts.cmake') }}
       - run: cmake -P tests/fonts.cmake
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTYPISET_TEST_FONT=test-fonts/NotoSerifSC.ttf -DTYPISET_SCRIPT_FONTS=test-fonts -DTYPISET_CFF_FONTS=test-fonts
+      - name: Configure compiler
+        run: |
+          python_exe="${{ steps.python.outputs.python-path }}"
+          cmake_args=(
+            -S . -B build
+            -DCMAKE_BUILD_TYPE=Release
+            -DPython3_EXECUTABLE="$python_exe"
+            -DTYPISET_TEST_FONT=test-fonts/NotoSerifSC.ttf
+            -DTYPISET_SCRIPT_FONTS=test-fonts
+            -DTYPISET_CFF_FONTS=test-fonts
+            -DTYPISET_REQUIRE_PYTHON_TESTS=ON
+            -DTYPISET_REQUIRE_PINYIN=ON
+          )
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            cmake_args+=(-DCMAKE_PREFIX_PATH="$(brew --prefix icu4c)")
+          fi
+          cmake "${cmake_args[@]}"
       - run: cmake --build build --config Release --parallel 4
-      - run: ctest --test-dir build -C Release --output-on-failure
+      - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
       - run: cmake -P examples/render.cmake
       - run: python tests/pdf_extract.py --from-dir build --from-dir build-examples
-      - run: cmake -S . -B build-reader -DTYPISET_READER_ONLY=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Configure reader
+        run: |
+          python_exe="${{ steps.python.outputs.python-path }}"
+          cmake -S . -B build-reader -DTYPISET_READER_ONLY=ON -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE="$python_exe"
       - run: cmake --build build-reader --config Release --parallel 4
-      - shell: bash
+      - run: cmake --build build-reader --config Release --parallel 4 --target typiset_navigation
+      - name: Check reader and book navigation
         run: |
           exe=build-reader/typiset
-          if [[ "$RUNNER_OS" == Windows ]]; then exe=build-reader/Release/typiset.exe; fi
+          compiler=build/typiset
+          navigation=build-reader/typiset_navigation
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            exe=build-reader/Release/typiset.exe
+            compiler=build/Release/typiset.exe
+            navigation=build-reader/Release/typiset_navigation.exe
+          fi
           python tests/paper_reader.py "$exe" build
           "$exe" export build/flow.typs reader.pdf --target 280x540 --format pdf
           cmake -E compare_files reader.pdf build/flow-280x540.pdf
@@ -46,3 +96,5 @@ jobs:
             "$exe" export "build/$doc.typs" "$doc.pdf" --target 280x540 --format pdf
             cmake -E compare_files "$doc.pdf" "build/$doc-280x540.pdf"
           done
+          python tests/retained_fonts.py "$compiler" "$navigation" test-fonts/NotoSerifSC.ttf
+          python tests/retained_fonts.py "$compiler" "$navigation" test-fonts/NotoSerifSC.ttf --math

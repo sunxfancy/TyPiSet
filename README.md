@@ -6,7 +6,7 @@
 
 TyPiSet is a C++20 document compiler and layout engine. A `.typs` file carries reading order, semantic blocks and layout constraints. The reader supplies page dimensions. A publisher can specify an exact two-column profile for a journal while leaving other sizes free to reflow.
 
-**Prototype · 0.1.0** — The sample builds and exports on Windows with MSVC. [CI](.github/workflows/ci.yml) targets Windows, macOS and Linux. The macOS and Linux jobs have yet to be verified. The binary format is experimental.
+**Prototype · 0.1.0** — [CI](.github/workflows/ci.yml) builds and tests Windows, macOS and Linux. The binary format is experimental.
 
 See [CMakeLists.txt](CMakeLists.txt) for build targets and the [module guide](cmake/README.md) for configuration and maintenance. Authoring syntax is specified in [TyPiSet Markdown](docs/MARKDOWN.md). The rest of the manuals live in [docs](docs/README.md).
 
