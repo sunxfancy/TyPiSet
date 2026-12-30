@@ -72,6 +72,7 @@ struct Box {
     int rise = 0;
     std::vector<Line> children;
     size_t repeat = 0; // One-based continuation header index.
+    size_t foot = 0;   // One-based table foot index.
 
     // Column-bottom material travels with the first line citing it.
     int placement = 0;
@@ -163,6 +164,7 @@ struct PageFooter {
 class VBox {
     std::vector<Box> rows;
     std::vector<Box> headers;
+    std::vector<Box> feet;
     int pendingBreak = 0;
     mutable size_t inspected = 0;
     mutable bool touchedFloat = false;
@@ -177,7 +179,8 @@ class VBox {
                               r.noteHeight,
                               r.continuationGap,
                               r.breakBefore,
-                              r.repeat ? headers[r.repeat - 1].height : 0,
+                              (r.repeat ? headers[r.repeat - 1].height : 0) +
+                                  (r.foot ? feet[r.foot - 1].height : 0),
                               r.placement,
                               r.avoidAfter});
         }
@@ -228,6 +231,9 @@ class VBox {
                 if (rows[first].repeat) {
                     left -= headers[rows[first].repeat - 1].height;
                 }
+                if (rows[first].foot) {
+                    left -= feet[rows[first].foot - 1].height;
+                }
                 if (fits_fresh_column(std::span(rows).subspan(first, end - first), left)) {
                     for (auto i = first; i + 1 < end; ++i) {
                         rows[i].avoidAfter = true;
@@ -254,6 +260,21 @@ class VBox {
             throw std::runtime_error("table needs a data row");
         }
         Box header = table.front();
+        size_t data = 1;
+        Box repeat_header = header;
+        if (table.size() > 2 && table[1].continuationGap == -1) {
+            repeat_header = table[1];
+            repeat_header.continuationGap = 0;
+            data = 2;
+        }
+        Box foot{};
+        bool have_foot = false;
+        if (!table.empty() && table.back().continuationGap == -2) {
+            foot = table.back();
+            foot.continuationGap = 0;
+            table.pop_back();
+            have_foot = true;
+        }
         int first_height = header.height;
         int extra = 0;
         std::vector<Line> label;
@@ -267,21 +288,36 @@ class VBox {
             }
             extra += 4;
         }
-        for (auto& item : header.children) {
+        for (auto& item : repeat_header.children) {
             item.anchor.clear();
             item.y += extra;
         }
-        header.height += extra;
-        header.children.insert(header.children.end(), label.begin(), label.end());
-        headers.push_back(std::move(header));
+        repeat_header.height += extra;
+        repeat_header.children.insert(repeat_header.children.end(), label.begin(), label.end());
+        headers.push_back(std::move(repeat_header));
+        if (have_foot) {
+            feet.push_back(std::move(foot));
+        }
+        const size_t foot_index = have_foot ? feet.size() : 0;
         for (size_t i = 0; i < table.size(); ++i) {
+            if (i == 1 && data == 2) {
+                continue; // continuation head is not drawn on the first page
+            }
             if (i > 0) {
-                if (table[i].height + (i == 1 ? first_height : headers.back().height) > capacity) {
+                const int need = table[i].height + (i == data ? first_height : headers.back().height) +
+                                 (have_foot ? feet.back().height : 0);
+                if (need > capacity) {
                     throw std::runtime_error("table row group and header exceed column height");
                 }
-                if (i > 1) {
+                if (i > data) {
                     table[i].repeat = headers.size();
                 }
+                if (have_foot) {
+                    table[i].foot = foot_index;
+                }
+            }
+            if (have_foot && i == 0) {
+                table[i].foot = foot_index;
             }
             append(std::move(table[i]));
         }
@@ -345,6 +381,9 @@ class VBox {
         if (rows[start].repeat) {
             left -= headers[rows[start].repeat - 1].height;
         }
+        if (rows[start].foot) {
+            left -= feet[rows[start].foot - 1].height;
+        }
         bool prose = false;
         for (size_t i = start; i < stop; ++i) {
             const auto& r = rows[i];
@@ -403,6 +442,9 @@ class VBox {
         if (start < rows.size() && rows[start].repeat) {
             capacity -= headers[rows[start].repeat - 1].height;
         }
+        if (start < rows.size() && rows[start].foot) {
+            capacity -= feet[rows[start].foot - 1].height;
+        }
         if (start < rows.size()) {
             capacity -= rows[start].continuationGap;
         }
@@ -454,6 +496,12 @@ class VBox {
             header.place(page, x, y);
             y += header.height;
         }
+        size_t foot_slot = 0;
+        for (auto i = first; i < end; ++i) {
+            if (rows[i].foot) {
+                foot_slot = rows[i].foot;
+            }
+        }
         bool prose = false;
         int floats = 0;
         for (auto i = first; i < end; ++i) {
@@ -467,6 +515,10 @@ class VBox {
             y += r.extent(!prose);
             r.place(page, x, y - r.height);
             prose = true;
+        }
+        if (foot_slot && end < rows.size() && rows[end].foot == foot_slot) {
+            const auto& foot = feet[foot_slot - 1];
+            foot.place(page, x, bottom - height - foot.height);
         }
         if (floats) {
             int cursor = bottom - height - floats;
