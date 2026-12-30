@@ -15,7 +15,7 @@ Theorem 1.2 (Progress).
 Each comparison leaves at most half of the array
 elements in the active interval.
 Theorem 1.3 (Termination).
-Repeated applications of Theorem 1.2 eventually
+Repeated applications of theorem 1.2 eventually
 leave an empty interval at the insertion index.
 2   Implementation
 We use a half-open interval. A failed search returns
@@ -25,11 +25,11 @@ Algorithm 1. Lower bound
 Input: sorted array A, key k
 1
 1.  low = 0, high = length(A)
-2.  while low < high
+2.  \mathbf{while} low < high
 3.  mid = floor((low + high) / 2)
-4.  if A[mid] < k
+4.  \mathbf{if} A[mid] < k
 5.  low = mid + 1
-6.  else
+6.  \mathbf{else}
 7.  high = mid
 8.  return low
 Chart 1. Worst-case comparisons

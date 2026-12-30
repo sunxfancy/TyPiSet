@@ -824,6 +824,8 @@ static double listing_line_width(const Line& line) {
         }
     }
     return end;
+}
+
 constexpr std::string_view kBibParaSep = "\xe2\x80\xa9";
 
 std::vector<Box> wrap_bibliography_entry(Block reference, int width, int base, const Fonts& fonts) {
@@ -2380,21 +2382,21 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                                     false,
                                     doc.fonts,
                                     block.component.grid,
-                                    extra_of(block.appearance, 40, -1) >= 0 ? &block.appearance
-                                                                            : &style));
+                                    &block.appearance));
             size_t end = index + 1;
             while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
                    doc.blocks[end].component.command.empty()) {
-                const auto& row_block = doc.blocks[end++];
-                const Appearance* row_style =
-                    extra_of(row_block.appearance, 40, -1) >= 0 ? &row_block.appearance : &style;
+                Block row_scratch{};
+                const auto& row_block = resolve_style(doc.blocks[end++], profile.target, row_scratch);
+                const int row_base = row_block.appearance.size ? row_block.appearance.size + 1
+                                                              : page.profile.size;
                 table.push_back(grid_row(row_block,
                                          track_width,
-                                         base,
+                                         row_base,
                                          false,
                                          doc.fonts,
                                          block.component.grid,
-                                         row_style));
+                                         &row_block.appearance));
             }
             if (table.size() == 1) {
                 body.append(std::move(table.front()));

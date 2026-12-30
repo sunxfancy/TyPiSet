@@ -172,7 +172,7 @@ inline std::vector<unsigned char> opportunities(const Block& b) {
         bool plain = true;
         size_t letters = 0;
         while (i < text.size() && latin(i)) {
-            if (text[i] >= 'A' && text[i] <= 'Z') {
+            if (letters > 0 && text[i] >= 'A' && text[i] <= 'Z') {
                 plain = false;
             }
             i += unit(i);

@@ -287,7 +287,7 @@ export function readBib(source) {
         if (!fields.date) inherit('year', shared.year || yearFromDate(shared.date));
         inherit('date', shared.date);
         for (const field of ['publisher', 'address', 'location', 'volume', 'number', 'series',
-                             'month', 'isbn', 'issn', 'volumes', 'pagetotal', 'url', 'doi',
+                             'month', 'isbn', 'issn', 'volumes', 'pagetotal',
                              'howpublished', 'institution', 'organization', 'school', 'type',
                              'venue', 'eventtitle', 'urldate', 'holder'])
           inherit(field, shared[field]);
@@ -394,7 +394,7 @@ function thesisLabel(r, chinese, style, locale = 'en') {
     if (de[r.type]) return de[r.type];
   }
   const labels = {
-    phdthesis: ['Ph.D. dissertation', 'Ph.D. thesis', 'Ph.D. Dissertation', '博士学位论文'],
+    phdthesis: ['Ph.D. thesis', 'Ph.D. dissertation', 'Ph.D. Dissertation', '博士学位论文'],
     mastersthesis: ["Master's thesis", "Master's thesis", "Master's Thesis", '硕士学位论文'],
     thesis: ['Thesis', 'Thesis', 'Thesis', '学位论文'],
   };

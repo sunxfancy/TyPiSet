@@ -8,15 +8,15 @@ Algorithm 1. First occurrence
 Input: sorted array A and key k
 Output: first index of k, or -1
 1.  low = 0, high = length(A)
-2.  while low < high
+2.  \mathbf{while} low < high
 3.  mid = floor((low + high) / 2)
-4.  if A[mid] < k
+4.  \mathbf{if} A[mid] < k
 5.  low = mid + 1
-6.  else
-// Keep mid: an earlier copy may exist.
+6.  \mathbf{else}
+Remark. Keep mid: an earlier copy may exist.
 7.  high = mid
-8.  if low < length(A)
-9.  if A[low] == k
+8.  \mathbf{if} low < length(A)
+9.  \mathbf{if} A[low] == k
 10.  return low
 11.  return -1
 The update at Algorithm 1, line 7 retains a possible

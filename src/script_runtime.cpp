@@ -57,7 +57,6 @@ static JSValue js_typiset_read(JSContext* ctx, JSValueConst, int argc, JSValueCo
     JS_FreeCString(ctx, path);
     return JS_NewString(ctx, text.c_str());
 }
-}
 
 static const char* embedded_source(std::string_view name) {
     for (const auto& module : embedded_scripts) {

@@ -8,8 +8,8 @@ Algorithm 1. Select a configuration
 Input: runs, budget
 Output: best feasible run
 1.  best = none
-2.  for run in runs
-3.  if run.latency <= budget
+2.  \mathbf{for} run in runs
+3.  \mathbf{if} run.latency <= budget
 4.  best = faster(best, run)
 5.  return best
 Table 1. Benchmark results

@@ -12,9 +12,13 @@ function takeTag(tex) {
   let side = tagPlace.side, starred = false, text = '', suppress = false;
   tex = tex.replace(/\\leqno\b/g, () => { side = 'left'; return ''; })
            .replace(/\\reqno\b/g, () => { side = 'right'; return ''; });
-  if (/\\(?:notag|nonumber)\b/.test(tex)) {
+  const suppressMarks = [...tex.matchAll(/\\(?:notag|nonumber)\b/g)];
+  if (suppressMarks.length) {
+    const mark = suppressMarks[0];
+    if (suppressMarks.length !== 1 || tex.slice(mark.index + mark[0].length).trim())
+      throw Error('Number suppression must end an aligned row');
     suppress = true;
-    tex = tex.replace(/\\(?:notag|nonumber)\b/g, '').trim();
+    tex = tex.slice(0, mark.index).trim();
   }
   const starredMatch = /\\tag\*\s*\{([^{}]{1,64})\}/.exec(tex);
   const plainMatch = /\\tag\s*\{([^{}]{1,64})\}/.exec(tex);
@@ -76,7 +80,7 @@ function numberedEquation(node, locale, tex, id, number) {
   const item = node.equation(tex);
   if (id) {
     item.id = id;
-    item.reference = t(locale, 'Equation') + number;
+    item.reference = t(locale, 'Equation').trimEnd() + ' ' + number;
   }
   return item;
 }
@@ -198,7 +202,7 @@ export default {
             out.push(node.aligned(left, right, {id: '', number: 0, reference: ''}));
           } else {
             out.push(node.aligned(left, withTag(right, '', false, tagged.side),
-              {id, number, reference: t(locale, 'Equation') + number}));
+              {id, number, reference: t(locale, 'Equation').trimEnd() + ' ' + number}));
           }
         } catch (error) {
           throw Error('row ' + (index + 1) + ': ' + error.message);

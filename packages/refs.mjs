@@ -24,7 +24,7 @@ function displayName(name, locale, {abbr = false, names, sentence = false, custo
   const custom = customName(name, names) || customName(key, names);
   // English @crefname/@crefabbr override catalog labels; other locales keep translations.
   const preferLocalized = !english(locale) && custom && hasCatalogLabel(key);
-  let shown = custom?.name && !preferLocalized ? custom.name : label(locale, key);
+  let shown = custom?.name && !preferLocalized ? custom.name : label(locale, key).trimEnd();
   if (abbr) {
     shown = custom?.abbr && !preferLocalized ? custom.abbr
       : abbreviateName(label(locale, key), locale, key);
@@ -118,8 +118,13 @@ function localizedReference(id, labels, render, locale, names, {sentence = false
   const match = parseLabel(labelText, literalTitles?.has(id));
   if (!match) return render(id, sentence ? capital(labelText, locale) : labelText);
   const custom = customName(match[1], names) || customName(catalogKey(locale, match[1]), names);
-  const shown = displayName(match[1], locale, {abbr, names, sentence, customOnlyLower: true}) + ' ' + match[2];
-  if (!custom && english(locale) && !abbr && !sentence) return render(id, labelText);
+  let shown = displayName(match[1], locale, {abbr, names, sentence, customOnlyLower: true}) + ' ' + match[2];
+  const kind = catalogKey(locale, match[1]);
+  const lowerEnglish = new Set(['Theorem', 'Lemma', 'Corollary', 'Proposition', 'Assumption',
+    'Definition', 'Example', 'Remark', 'Claim']);
+  if (!custom && english(locale) && !abbr && !sentence && lowerEnglish.has(kind) &&
+      shown[0] === shown[0].toUpperCase())
+    shown = shown[0].toLowerCase() + shown.slice(1);
   return render(id, shown);
 }
 
