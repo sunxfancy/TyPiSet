@@ -1,3 +1,4 @@
+#include "objects.hpp"
 #include "pipe_row.hpp"
 #include "page_units.hpp"
 #include "doi.hpp"
@@ -339,7 +340,7 @@ static bool valid_tracks(std::string_view spec) {
     return false;
 }
 
-void validate(const Document& d) {
+static void validate_impl(const Document& d, bool detached) {
     if (d.blocks.empty() || d.blocks.size() > 100000 || d.profiles.size() > 256) {
         throw std::runtime_error("invalid block or profile count");
     }
@@ -387,7 +388,7 @@ void validate(const Document& d) {
             throw std::runtime_error("invalid or duplicate page profile");
         }
     }
-    if (d.article && d.blocks.front().level != 1) {
+    if (!detached && d.article && d.blocks.front().level != 1) {
         throw std::runtime_error("article requires a title");
     }
     std::set<std::string> anchors;
@@ -495,7 +496,7 @@ void validate(const Document& d) {
                                                c.grid == "span" || c.grid == "span-rule"))))) {
             throw std::runtime_error("invalid layout constraints");
         }
-        if (c.panelCount || pending) {
+        if (!detached && (c.panelCount || pending)) {
             if (!pending) {
                 group_size = c.panelCount;
             }
@@ -505,7 +506,7 @@ void validate(const Document& d) {
             if (++pending == group_size) {
                 pending = 0;
             }
-        } else if (c.panelIndex) {
+        } else if (!detached && c.panelIndex) {
             throw std::runtime_error("unexpected panel index");
         }
         if (c.command.size() > 97 ||
@@ -523,8 +524,8 @@ void validate(const Document& d) {
             throw std::runtime_error("invalid component");
         }
         if (c.style == NodeStyle::aligned) {
-            const bool continuation =
-                b.text == "\x01" && b.formulas.size() == 1 && in_alignment && !c.indent;
+            const bool continuation = b.text == "\x01" && b.formulas.size() == 1 &&
+                                      (detached || in_alignment) && !c.indent;
             const bool pair = b.text == "\x01\x01" && b.formulas.size() == 2 &&
                               b.formulas.front().display && !b.formulas.front().number;
             if ((!continuation && !pair) || !b.formulas.back().display ||
@@ -558,10 +559,10 @@ void validate(const Document& d) {
             size_t n = c.command.empty() ? pipe_count(b.text)
                                          : std::count(b.text.begin(), b.text.end(), '|');
             if (n < 3 || n > 17 || b.text.front() != '|' || b.text.back() != '|' ||
-                (b.role == Role::tableRow && columns != n)) {
+                (!detached && b.role == Role::tableRow && columns != n)) {
                 throw std::runtime_error("invalid table row");
             }
-            if (c.grid == "labels") {
+            if (!detached && c.grid == "labels") {
                 const auto i = static_cast<size_t>(&b - d.blocks.data());
                 if (!i || i + 1 >= d.blocks.size() || d.blocks[i - 1].role != Role::tableHead ||
                     d.blocks[i + 1].role != Role::tableRow ||
@@ -615,7 +616,7 @@ void validate(const Document& d) {
                 if ((!math || cp != 1) && ((cp < 32) || (cp >= 127 && cp <= 159))) {
                     throw std::runtime_error("unsupported control character");
                 }
-                if (cp >= 128 && cp != 0x200b && cp != 0xad && !format_control(cp) &&
+                if (!detached && cp >= 128 && cp != 0x200b && cp != 0xad && !format_control(cp) &&
                     !coverage.contains(cp)) {
                     throw std::runtime_error("missing embedded glyph for Unicode text");
                 }
@@ -640,6 +641,9 @@ void validate(const Document& d) {
     }
     if (pending) {
         throw std::runtime_error("incomplete panel group");
+    }
+    if (detached) {
+        return;
     }
     // Resolve forward references only after collecting the complete anchor set.
     for (const auto& b : d.blocks) {
@@ -683,6 +687,10 @@ static int drawing_backdrop_version(const Document& doc) {
         }
     }
     return 0;
+}
+
+void validate(const Document& d) {
+    validate_impl(d, false);
 }
 
 // Choose the oldest wire format that can represent every feature.
@@ -770,7 +778,9 @@ static int required_version(const Document& doc) {
     return finish(has_math(doc) ? 3 : version);
 }
 
-std::string encode_reflow(const Document& d, size_t limit) {
+static std::string
+encode_fields(const Document& d, size_t limit, const objects::detail::Sink* sink) {
+    using objects::detail::Part;
     validate(d);
     std::string out = "TYPS";
     auto put = [&](unsigned v) {
@@ -779,13 +789,25 @@ std::string encode_reflow(const Document& d, size_t limit) {
             v >>= 8;
         }
     };
-    const int version = required_version(d);
+    // A fixed field schema lets objects from unrelated documents share frames.
+    auto emit = [&](Part part) {
+        if (sink) {
+            if (out.size() > limit)
+                throw std::runtime_error("publication field budget exceeded");
+            limit -= out.size();
+            (*sink)(part, out);
+            out.clear();
+        }
+    };
+    const int version = sink ? objects::detail::schema(d) : required_version(d);
     put(version);
     if (version >= 3) {
         put(d.article);
     }
     if (version >= 11) {
         put(unsigned(d.fonts.size()));
+        if (sink)
+            out.clear();
         for (auto& f : d.fonts) {
             if (version >= 12) {
                 put(f.style);
@@ -800,6 +822,7 @@ std::string encode_reflow(const Document& d, size_t limit) {
                 put(g.gid);
                 put(g.advance);
             }
+            emit(Part::font);
         }
     }
     put(static_cast<unsigned>(d.profiles.size()));
@@ -823,7 +846,9 @@ std::string encode_reflow(const Document& d, size_t limit) {
             put(p.gutter);
         }
     }
-    put(static_cast<unsigned>(d.blocks.size()));
+    emit(Part::profiles);
+    if (!sink)
+        put(static_cast<unsigned>(d.blocks.size()));
     for (auto& b : d.blocks) {
         put(b.level);
         if (d.article || version >= 4) {
@@ -892,6 +917,7 @@ std::string encode_reflow(const Document& d, size_t limit) {
                 put(r.declaration.value & 65535);
             }
         }
+        emit(Part::block);
         if (b.role == Role::figure) {
             put(b.image.width);
             put(b.image.height);
@@ -902,6 +928,7 @@ std::string encode_reflow(const Document& d, size_t limit) {
                 put(b.image.refWidth);
                 put(b.image.refHeight);
             }
+            emit(Part::attachment);
         } else if (version >= 18 && b.component.style == NodeStyle::drawing) {
             if (!b.image.rgb.empty()) {
                 put(b.image.width);
@@ -911,6 +938,7 @@ std::string encode_reflow(const Document& d, size_t limit) {
                 put(0);
                 put(0);
             }
+            emit(Part::attachment);
         }
         for (auto& f : b.formulas) {
             put(f.display);
@@ -930,12 +958,25 @@ std::string encode_reflow(const Document& d, size_t limit) {
                     put(cut.penalty);
                 }
             }
+            emit(Part::attachment);
         }
         if (out.size() > limit) {
             throw std::runtime_error("TYPS reflow data exceeds byte limit");
         }
     }
     return out;
+}
+
+std::string encode_reflow(const Document& d, size_t limit) {
+    return encode_fields(d, limit, nullptr);
+}
+
+int objects::detail::schema(const Document& doc) {
+    return required_version(doc) > 16 ? 18 : 16;
+}
+
+void objects::detail::write_fields(const Document& doc, const objects::detail::Sink& sink) {
+    encode_fields(doc, 256 * 1024 * 1024 - 20, &sink);
 }
 
 namespace {
@@ -1084,7 +1125,17 @@ class DocumentReader {
   public:
     explicit DocumentReader(const std::string& bytes) : s(bytes) {}
 
-    Document read() {
+    std::vector<FontResource> font_fields() {
+        Document doc;
+        read_fonts(doc, 16);
+        if (pos != s.size())
+            throw std::runtime_error("trailing font data");
+        doc.blocks.push_back({0, "."});
+        validate(doc);
+        return std::move(doc.fonts);
+    }
+
+    Document read(std::span<const size_t> ends = {}, bool detached = false) {
         int version = s.starts_with("TYPS") ? get() : 0;
         if (version < 1 || version > 18 || version == 15) {
             throw std::runtime_error("unsupported TYPS file");
@@ -1131,6 +1182,9 @@ class DocumentReader {
         n = get();
         if (n > 100000) {
             throw std::runtime_error("too many blocks");
+        }
+        if (!ends.empty() && ends.size() != static_cast<size_t>(n)) {
+            throw std::runtime_error("inconsistent object count");
         }
         int rule_budget = 262144;
         while (n--) {
@@ -1197,15 +1251,27 @@ class DocumentReader {
                     }
                 }
             }
+            if (!ends.empty() && pos != ends[d.blocks.size() - 1]) {
+                throw std::runtime_error("inconsistent block extent");
+            }
         }
         if (pos != s.size()) {
             throw std::runtime_error("trailing data");
         }
-        validate(d);
+        validate_impl(d, detached);
         return d;
     }
 };
 } // namespace
+
+std::vector<FontResource> objects::detail::read_font_fields(const std::string& data) {
+    return DocumentReader(data).font_fields();
+}
+
+Document
+objects::detail::read_fields(const std::string& data, std::span<const size_t> ends, bool detached) {
+    return DocumentReader(data).read(ends, detached);
+}
 
 std::string encode(const Document& d) {
     return encode_reflow(d, 16 * 1024 * 1024);

@@ -16,10 +16,15 @@ struct BookIO {
     size_t cached_pages = 0, cached_page_bytes = 0;
 };
 
-// v15 preserves the build snapshot and a reflowable document. Indexed targets
+// v17 and legacy v15 preserve the build snapshot and a reflowable document. Indexed targets
 // additionally have independent page display lists. Page numbers start at 1.
 void validate_ir(const DocumentIR&);
-std::string encode_book(const DocumentIR&, const Document&, std::vector<Target> targets = {});
+std::string encode_book(const DocumentIR&,
+                        const Document&,
+                        std::vector<Target> targets = {},
+                        std::string id = {},
+                        std::string revision = {});
+// Supply at least 12 bytes to distinguish the chunk count from a document flag.
 bool is_book(std::string_view prefix);
 
 class BookReader {

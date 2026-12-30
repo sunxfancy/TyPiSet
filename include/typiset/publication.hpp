@@ -1,0 +1,49 @@
+#pragma once
+#include <typiset/book.hpp>
+#include <functional>
+#include <typiset/structure.hpp>
+
+namespace typiset {
+// Postorder shelf indices. The final shelf is the root.
+struct Shelf {
+    std::vector<unsigned> documents, children;
+};
+
+struct SearchHit {
+    ContentRef ref;
+    unsigned begin, end;
+};
+
+// Input order is preserved.
+struct PublicationEntry {
+    std::string document, revision;
+};
+
+std::string encode_publication(std::span<const DocumentSnapshot> snapshots);
+
+// Nested shelves with a unique revision table in first-seen order. Equal identities require identical stored frames.
+// Optional counters include directory decoding and compressed frame reads.
+std::string merge_publications(std::span<const std::filesystem::path> paths, BookIO* io = nullptr);
+
+class PublicationReader {
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+
+  public:
+    explicit PublicationReader(const std::filesystem::path& path);
+    ~PublicationReader();
+    std::span<const PublicationEntry> entries() const&;
+    std::span<const PublicationEntry> entries() const&& = delete;
+    BookIO stats() const;
+    std::span<const Shelf> shelves() const&;
+    std::span<const Shelf> shelves() const&& = delete;
+    // Visit every hit in revision and source order until the callback returns false.
+    void visit_hits(std::string_view query, const std::function<bool(const SearchHit&)>& visit);
+    std::vector<SearchHit> search(std::string_view query, size_t limit = 1000);
+    std::vector<FontResource> fonts(const PublicationEntry& entry);
+    Block block(const ContentRef& ref);
+    // Reads the key table only. The block position is local to this revision.
+    size_t locate(const ContentRef& ref);
+    DocumentSnapshot load(const PublicationEntry& entry);
+};
+} // namespace typiset

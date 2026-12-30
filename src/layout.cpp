@@ -1,8 +1,7 @@
-#include "boxes.hpp"
-#include "hyphen.hpp"
+#include "flow_internal.hpp"
 #include <algorithm>
+#include <map>
 #include <stdexcept>
-#include <typiset/typiset.hpp>
 
 namespace typiset {
 Profile resolve(const Document& d, Target t) {
@@ -21,57 +20,426 @@ bool extended(const Document&);
 bool has_math(const Document&);
 Layout typeset(const Document&, Profile);
 
-Layout layout(const Document& d, Target t) {
-    validate(d);
+static bool rich(const Document& d) {
+    return d.article || has_math(d) || extended(d);
+}
+
+static bool plain_text(const Document& doc) {
+    return !rich(doc) && std::ranges::all_of(doc.blocks, [](const Block& block) {
+        return block.role == Role::normal &&
+               std::ranges::all_of(block.text, [](unsigned char c) { return c < 128; });
+    });
+}
+
+LogicalView::LogicalView(Document document) {
+    validate(document);
+    sources.push_back(std::make_shared<const Document>(std::move(document)));
+}
+
+size_t LogicalView::source_block(size_t occurrence) const {
+    return origin(occurrence).block;
+}
+
+BlockRef LogicalView::origin(size_t occurrence) const {
+    if (occurrence >= size()) {
+        throw std::out_of_range("view occurrence out of range");
+    }
+    return original() ? BlockRef{0, occurrence} : order[occurrence];
+}
+
+LogicalView LogicalView::select(std::vector<size_t> blocks) const {
+    if (sources.size() != 1 || blocks.size() > 100000) {
+        throw std::invalid_argument("select requires at most 100000 blocks from one source");
+    }
+    std::vector<BlockRef> refs;
+    refs.reserve(blocks.size());
+    for (auto block : blocks) {
+        refs.push_back({0, block});
+    }
+    return reorder(std::move(refs));
+}
+
+LogicalView LogicalView::compose(const std::vector<LogicalView>& inputs,
+                                 std::vector<BlockRef> blocks) {
+    if (inputs.empty()) {
+        throw std::invalid_argument("missing view sources");
+    }
+    auto result = inputs.front();
+    result.sources.clear();
+    for (const auto& input : inputs) {
+        if (!input.original()) {
+            throw std::invalid_argument("compose requires original views");
+        }
+        result.sources.push_back(input.sources.front());
+    }
+    return result.reorder(std::move(blocks));
+}
+
+LogicalView LogicalView::reorder(std::vector<BlockRef> blocks) const {
+    for (const auto& source : sources) {
+        if (!plain_text(*source)) {
+            throw std::invalid_argument("block selection requires plain text documents");
+        }
+    }
+    if (blocks.empty() || blocks.size() > 100000) {
+        throw std::invalid_argument("invalid view block count");
+    }
+    // Repetition must not amplify an otherwise valid input past the text budget.
+    size_t remaining = 8 * 1024 * 1024;
+    for (auto [source, block] : blocks) {
+        const auto bytes = document(source).blocks.at(block).text.size();
+        if (bytes > remaining) {
+            throw std::invalid_argument("view exceeds text budget");
+        }
+        remaining -= bytes;
+    }
+    auto result = *this;
+    result.order = std::move(blocks);
+    return result;
+}
+
+static bool flow_text(const Document& doc) {
+    if (doc.fonts.empty())
+        return plain_text(doc);
+    return !doc.article && std::ranges::all_of(doc.blocks, [](const Block& b) {
+        return b.role == Role::normal && b.formulas.empty() && b.links.empty() &&
+               b.component.command.empty() && !b.appearance.active();
+    });
+}
+
+// Read from one source cursor and commit only lines that fit the current region.
+template <class Emit>
+static void fill_text(const Document& doc,
+                      const LogicalView* view,
+                      flow::Position& cursor,
+                      flow::RegionCursor& area,
+                      int base,
+                      std::shared_ptr<const flow::ShapedParagraph>& cache,
+                      Emit emit) {
+    const size_t count = view ? view->size() : doc.blocks.size();
+    while (cursor.occurrence < count) {
+        const auto i = cursor.occurrence;
+        const auto ref = view ? view->origin(i) : BlockRef{0, i};
+        const auto& b = (view ? view->document(ref.source) : doc).blocks[ref.block];
+        if (!doc.fonts.empty()) {
+            if (!flow::fill_shaped(b, doc.fonts, cursor, ref, area, base, cache, emit))
+                return;
+            continue;
+        }
+        const int size = b.level ? base + (7 - b.level) * base / 8 : base;
+        const auto start = cursor.byte;
+        const auto slot = area.take(size + size / 3, (size * 3 + 4) / 5, start ? 0 : base / 2);
+        if (!slot)
+            return;
+        const size_t cap = static_cast<size_t>(slot->width * 5 / (size * 3));
+        size_t end = std::min(start + cap, b.text.size());
+        if (end < b.text.size()) {
+            const auto space = std::string_view(b.text).substr(start, end - start + 1).rfind(' ');
+            if (space != std::string::npos && space > 0)
+                end = start + space;
+        }
+        Line line{slot->x, slot->y + size, size, b.text.substr(start, end - start)};
+        cursor.byte = end;
+        while (cursor.byte < b.text.size() && b.text[cursor.byte] == ' ')
+            ++cursor.byte;
+        if (cursor.byte == b.text.size())
+            cursor = {i + 1, 0};
+        if (!emit(TextFragment{
+                i, ref.block, start, end, slot->y, area.bottom(), std::move(line), ref.source}))
+            return;
+    }
+}
+
+flow::TextFlow::TextFlow(LogicalView source, int base_size)
+    : view(std::move(source)), size(base_size) {
+    if (size < 6 || size > 48 || !flow_text(view.document()))
+        throw std::invalid_argument("text flow requires simple text and a size of 6..48 pt");
+}
+
+std::vector<TextFragment> flow::TextFlow::fill(Region region) {
+    RegionCursor area(std::move(region));
+    std::vector<TextFragment> lines;
+    auto cursor = next;
+    auto cache = shaped;
+    fill_text(view.document(), &view, cursor, area, size, cache, [&](TextFragment f) {
+        lines.push_back(std::move(f));
+        return true;
+    });
+    next = cursor;
+    shaped = std::move(cache);
+    return lines;
+}
+
+namespace {
+using namespace flow;
+
+struct Start {
+    size_t page = 0;
+    int top = 0;
+};
+
+struct Composer {
+    Composition result;
+    bool map_lines;
+    std::map<std::pair<size_t, size_t>, Start> anchors;
+
+    Composer(Target target, bool record) : result{{target, {}}}, map_lines(record) {}
+
+    void append(const Document& doc,
+                const LogicalView* view,
+                std::span<const Region> frames,
+                int size,
+                size_t story = 0,
+                Start start = {},
+                std::span<const Float> floats = {}) {
+        if (frames.empty() || size < 6 || size > 48)
+            throw std::invalid_argument("invalid flow template");
+        auto& out = result.layout;
+        std::vector<RegionCursor> areas;
+        for (const auto& frame : frames) {
+            areas.emplace_back(frame);
+            const auto& r = frame.bounds;
+            if (r.x + r.width > out.target.width || r.y + r.height > out.target.height)
+                throw std::invalid_argument("flow region outside page");
+        }
+        const auto count = view ? view->size() : doc.blocks.size();
+        for (size_t i = 0; i < floats.size(); ++i) {
+            const auto& f = floats[i];
+            if (f.occurrence >= count || (i && f.occurrence < floats[i - 1].occurrence) ||
+                f.width <= 0 || f.width > 20000 || f.height <= 0 || f.height > 20000 ||
+                f.padding < 0 || f.padding > 20000 || f.image.width <= 0 || f.image.height <= 0 ||
+                f.image.width > 8192 || f.image.height > 8192 ||
+                uint64_t(f.image.width) * f.image.height * 3 != f.image.rgb.size())
+                throw std::invalid_argument("invalid floating image or anchor order");
+        }
+        const int font_base = static_cast<int>(out.fonts.size());
+        out.fonts.insert(out.fonts.end(), doc.fonts.begin(), doc.fonts.end());
+        Position cursor;
+        std::shared_ptr<const ShapedParagraph> cache;
+        size_t pending = 0, ready = 0;
+        for (size_t page = start.page; cursor.occurrence < count || pending < floats.size();
+             ++page) {
+            const auto before = cursor;
+            const auto placed = pending;
+            const int floor = page == start.page ? start.top : 0;
+            if (page == out.pages.size()) {
+                out.pages.emplace_back();
+                if (map_lines)
+                    result.fragments.emplace_back();
+            }
+            auto& lines = out.pages[page];
+            for (size_t region = 0; region < areas.size(); ++region) {
+                auto area = areas[region];
+                const auto& bounds = frames[region].bounds;
+                if (floor > bounds.y)
+                    area.exclude({bounds.x, bounds.y, bounds.width, floor - bounds.y});
+                // A pending float blocks subsequent text until a later region fits.
+                auto place_floats = [&] {
+                    while (pending < ready) {
+                        const auto& f = floats[pending];
+                        const int w = f.width + 2 * f.padding, h = f.height + 2 * f.padding;
+                        auto slot = area.probe(h, w);
+                        if (!slot)
+                            return false;
+                        const int x = slot->x + (f.side == Side::right ? slot->width - w : 0);
+                        area.exclude({x, slot->y, w, h});
+                        Line image{x + f.padding, slot->y + f.padding, 1, {}};
+                        image.image = f.image;
+                        image.drawWidth = f.width;
+                        image.drawHeight = f.height;
+                        result.fragments[page].push_back({story,
+                                                          region,
+                                                          f.occurrence,
+                                                          view->origin(f.occurrence),
+                                                          0,
+                                                          0,
+                                                          image.y,
+                                                          image.y + f.height,
+                                                          pending});
+                        lines.push_back(std::move(image));
+                        ++pending;
+                    }
+                    return true;
+                };
+                if (!place_floats())
+                    continue;
+                fill_text(doc, view, cursor, area, size, cache, [&](TextFragment f) {
+                    if (map_lines) {
+                        anchors.try_emplace({story, f.occurrence}, Start{page, f.top});
+                        result.fragments[page].push_back({story,
+                                                          region,
+                                                          f.occurrence,
+                                                          {f.source, f.block},
+                                                          f.begin,
+                                                          f.end,
+                                                          f.top,
+                                                          f.bottom,
+                                                          {}});
+                    }
+                    if (font_base)
+                        for (auto& run : f.line.runs)
+                            if (run.font >= 0)
+                                run.font += font_base;
+                    lines.push_back(std::move(f.line));
+                    while (ready < floats.size() && floats[ready].occurrence == f.occurrence)
+                        ++ready;
+                    return place_floats();
+                });
+                if (cursor.occurrence == count && pending == floats.size())
+                    break;
+            }
+            if (cursor == before && pending == placed && !floor)
+                throw std::runtime_error("no region can fit the next flow item");
+        }
+    }
+};
+} // namespace
+
+flow::Composition flow::compose(Target target, std::span<const Story> stories) {
+    if (stories.empty())
+        throw std::invalid_argument("no stories");
+    Composer composer(target, true);
+    composer.result.layout.media = resolve(stories.front().view.document(), target).media;
+    for (size_t i = 0; i < stories.size(); ++i) {
+        const auto& s = stories[i];
+        if (!flow_text(s.view.document()))
+            throw std::invalid_argument("region flow requires simple text");
+        Start start;
+        if (s.start) {
+            auto it = composer.anchors.find({s.start->story, s.start->occurrence});
+            if (it == composer.anchors.end())
+                throw std::invalid_argument("unresolved story anchor");
+            start = it->second;
+        }
+        composer.append(s.view.document(), &s.view, s.regions, s.size, i, start, s.floats);
+    }
+    return std::move(composer.result);
+}
+
+static Layout repeat_frames(const Document& doc,
+                            const LogicalView* view,
+                            Target target,
+                            std::span<const flow::Region> frames,
+                            int size) {
+    Composer composer(target, false);
+    composer.append(doc, view, frames, size);
+    return std::move(composer.result.layout);
+}
+
+Layout
+flow::paginate(const LogicalView& view, Target target, std::span<const Region> frames, int size) {
+    if (frames.empty())
+        throw std::invalid_argument("empty flow template");
+    int height = 0;
+    for (const auto& frame : frames)
+        height = std::max(height, frame.bounds.height);
+    return flow::paginate(view,
+                          target,
+                          RegionProvider{height,
+                                         [frames](size_t, Position) {
+                                             return std::vector<Region>(frames.begin(),
+                                                                        frames.end());
+                                         }},
+                          size);
+}
+
+Layout
+flow::paginate(const LogicalView& view, Target target, const RegionProvider& provider, int size) {
+    if (!flow_text(view.document()))
+        return LayoutObject(view, target, {}, size, provider.maxHeight).paginate(provider);
+    const auto profile = resolve(view.document(), target);
+    Layout out{target, {}, view.document().fonts};
+    out.media = profile.media;
+    TextFlow text(view, size);
+    schedule(
+        out,
+        provider,
+        false,
+        size,
+        [&] { return text.position(); },
+        [&](Region region, std::vector<Line>& lines) {
+            auto fragments = text.fill(std::move(region));
+            for (auto& f : fragments)
+                lines.push_back(std::move(f.line));
+            if (text.done())
+                return SplitStatus::complete;
+            return fragments.empty() ? SplitStatus::no_fit : SplitStatus::next_region;
+        });
+    return out;
+}
+
+static Layout pages(const Document& d, const LogicalView* view, Target t) {
     auto p = resolve(d, t);
-    if (d.article || has_math(d) || extended(d)) {
+    if (rich(d)) {
         return typeset(d, p);
     }
-    Layout out{t, {{}}};
+    const auto frames =
+        flow::columns({{p.left_margin(), p.margin, t.width - p.left_margin() - p.right_margin() - p.gutter, t.height - p.margin - p.bottom_margin()}, {}},
+                      p.columns,
+                      p.columnGap);
+    auto out = repeat_frames(d, view, t, frames, p.size);
     out.media = p.media;
-    const int left = p.left_margin();
-    const int right = p.right_margin();
-    const int top_margin = p.margin;
-    const int bottom_margin = p.bottom_margin();
-    const int width = (t.width - left - right - p.gutter - p.columnGap * (p.columns - 1)) / p.columns;
-    int col = 0;
-    int y = top_margin;
-    for (auto& b : d.blocks) {
-        int size = b.level ? p.size + (7 - b.level) * p.size / 8 : p.size;
-        // Courier advances by 600 thousandths of an em.
-        size_t cap = static_cast<size_t>(width * 5 / (size * 3));
-        size_t start = 0;
-        if (!cap) {
-            throw std::runtime_error("column too narrow for text");
-        }
-        while (start < b.text.size()) {
-            size_t end = std::min(start + cap, b.text.size());
-            if (end < b.text.size()) {
-                auto space = b.text.rfind(' ', end);
-                if (space != std::string::npos && space > start) {
-                    end = space;
-                }
-            }
-            int step = size + size / 3;
-            flow::Box box{{0, 0, size, b.text.substr(start, end - start)},
-                          step,
-                          start ? 0 : p.size / 2,
-                          false};
-            if (y + box.extent(y == top_margin) > t.height - bottom_margin) {
-                y = top_margin;
-                if (++col == p.columns) {
-                    col = 0;
-                    out.pages.emplace_back();
-                }
-            }
-            y += box.extent(y == top_margin);
-            box.place(out.pages.back(), left + col * (width + p.columnGap), y - box.height);
-            start = end;
-            while (start < b.text.size() && b.text[start] == ' ') {
-                ++start;
-            }
-        }
-    }
     return out;
+}
+
+Layout layout(const Document& d, Target t) {
+    validate(d);
+    return pages(d, nullptr, t);
+}
+
+Layout paginate(const LogicalView& view, Target target) {
+    return pages(view.document(), &view, target);
+}
+
+template <class Emit>
+static int compose_lines(const LogicalView& view, ContinuousRequest request, Emit emit) {
+    if (!flow_text(view.document())) {
+        throw std::invalid_argument("continuous layout requires a plain text document");
+    }
+    const auto [width, margin, size] = request;
+    if (width < 120 || width > 20000 || margin < 0 || margin > width / 2 || size < 6 || size > 48 ||
+        width - 2 * margin < 3 * size) {
+        throw std::invalid_argument("invalid continuous layout geometry");
+    }
+    flow::RegionCursor area({{margin, margin, width - 2 * margin, 1000000000 - margin}, {}});
+    flow::Position cursor;
+    std::shared_ptr<const flow::ShapedParagraph> cache;
+    fill_text(view.document(), &view, cursor, area, size, cache, emit);
+    return area.bottom() + margin;
+}
+
+ContinuousLayout continuous(const LogicalView& view, ContinuousRequest request) {
+    ContinuousLayout out{request.width, 0, {}};
+    out.height = compose_lines(view, request, [&](TextFragment f) {
+        out.fragments.push_back(std::move(f));
+        return true;
+    });
+    return out;
+}
+
+std::vector<TextFragment>
+viewport(const LogicalView& view, ContinuousRequest request, int top, int bottom) {
+    std::vector<TextFragment> lines;
+    if (top < bottom) {
+        compose_lines(view, request, [&](TextFragment f) {
+            const bool more = f.bottom < bottom;
+            if (f.bottom > top && f.top < bottom) {
+                lines.push_back(std::move(f));
+            }
+            return more;
+        });
+    }
+    return lines;
+}
+
+std::span<const TextFragment> ContinuousLayout::visible(int top, int bottom) const& {
+    if (top >= bottom) {
+        return {};
+    }
+    auto first = std::partition_point(
+        fragments.begin(), fragments.end(), [&](const auto& f) { return f.bottom <= top; });
+    auto last =
+        std::partition_point(first, fragments.end(), [&](const auto& f) { return f.top < bottom; });
+    return {first, last};
 }
 } // namespace typiset

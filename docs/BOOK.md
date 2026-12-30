@@ -1,4 +1,4 @@
-# TYPS v15 · Chunked books and page indexes
+# TYPS v17 · Chunked books and page indexes
 
 [简体中文](BOOK.zh-CN.md) · [C++ API](../include/typiset/book.hpp) · [Benchmark](../tests/book_benchmark.py)
 
@@ -11,9 +11,35 @@ typiset export demo.typs first.pdf --target 320x600 --format pdf --page 1
 typiset export demo.typs full.pdf --target 361x600 --format pdf
 ~~~
 
-The CLI writes v15 by default. Explicit targets select the indexed layouts. Otherwise, all declared profiles are indexed, falling back to 595×842 pt. Keys use full page dimensions. Pages start at 1. `indexes` prints dimensions and page counts. `--page` rejects an unindexed size or out-of-range page. Single-page PDFs omit links to other pages. The reader API retains original link data.
+The CLI writes v17 by default. Explicit targets select the indexed layouts. Otherwise, all declared profiles are indexed, falling back to 595×842 pt. Keys use full page dimensions. Pages start at 1. `indexes` prints dimensions and page counts. `--page` rejects an unindexed size or out-of-range page. Single-page PDFs omit links to other pages. The reader API retains original link data.
 
 Without `--page`, export reads the reflow data and lays out the full book. This supports new sizes and v1–v14 plus v16 files. The standalone reader executes no JS or SCSS. Indexed pages use per-page display lists generated at build time, including images, tables, equations, glyph positions and folios. No previous pagination state is needed. Each extra indexed size costs build time and storage.
+
+## Search and merge
+
+Use `upgrade` once for v15 input. New builds already include the index. For stable identity across edits supply a document ID and a distinct revision per update. Without explicit IDs, a deterministic content fingerprint supplies missing values. Identical inputs can then coalesce. Explicit anchors give stable node keys. Unanchored blocks use revision-local ordinals.
+
+~~~sh
+typiset upgrade old.typs converted.typs
+typiset build examples/article.md article.typs --document-id article --revision 1
+typiset merge library.typs converted.typs article.typs
+typiset merge combined.typs library.typs article.typs
+typiset search combined.typs "research"
+~~~
+
+Search matches literal substrings within a block, folding ASCII case. Output columns are document ID, revision, node key, start and exclusive end in UTF-8 bytes. Every unique revision is searched once. Search covers block text, including captions, without OCR or formula source indexing. Merged libraries support search, further merging and [C++ object access](../include/typiset/publication.hpp). Page export and compiler-tree access use the original single book.
+
+## Read matching passages
+
+Run these commands on a v17 book or a merged library. Preview prints the lines intersecting the viewport in points. Use `--pdf` to paginate the entire selection.
+
+~~~sh
+typiset read library.typs topic "research" --target 320x600 --top 0
+typiset read library.typs compare "research" --target 840x600 --pdf compare.pdf
+typiset read library.typs evidence "research" --target 595x842 --pdf evidence.pdf
+~~~
+
+Topic groups by source revision. Compare uses shared anchors or unanchored match order. Evidence shows source keys, byte ranges and link targets. See [query views](ARCHITECTURE.md#41-query-driven-reading-in-c) for scope.
 
 ## Memory and persistence
 
@@ -31,13 +57,13 @@ void inspect(const std::filesystem::path& path) {
 ~~~
 
 - `encode_book(ir, doc, targets)` expects matching `compile_ir()` and `lower_ir()` results. `ir()` restores the complete compiled snapshot including ordered XML elements, attributes, text, inline nodes, matched base styles, ordered conditional declarations, flow, prefixes, optional line payloads and stylesheet profiles. Original Sass variables, selector source, JS and build callbacks are excluded. Recompiling the snapshot still requires build inputs such as external image paths. Reading and reflow use embedded resources.
-- `document()` or `decode(bytes)` loads the reflowable `Document`. Legacy `encode(Document)` preserves v1–v14 behavior and writes v16 when an inline span carries color or underline. It lacks the source tree and cannot rewrite v15 losslessly.
+- `document()` or `decode(bytes)` loads the reflowable `Document`. Legacy `encode(Document)` preserves v1–v14 behavior and writes v16 when an inline span carries color or underline. It lacks the source tree and cannot rewrite v17 losslessly. Standalone reflow documents use v17 for image pivots and reference dimensions and v18 for drawing backdrops. Readers inspect the 12-byte prefix to distinguish a v17 document flag from a book chunk count. Object manifests use OB18 when these fields are needed and otherwise retain OB16.
 - `node()` and `flow_line()` use zero-based indices and cache one group each. `page()` fetches just the requested display list plus the cached document font bundle when needed. `stats()` counts cumulative bytes requested, bytes expanded and chunks. Physical I/O depends on filesystem read-ahead and caching.
 
 ## File layout
 
 ~~~text
-header (24 B)  = "TYPS" | u32(15) | u32(count) | u64(directory) | u32(check)
+header (24 B)  = "TYPS" | u32(17) | u32(count) | u64(directory) | u32(check)
 data           = independent Zstandard frames
 directory      = count × [u32(id) | u64(offset) | u32(stored) | u32(raw) | u32(check)]
 manifest       = last frame, id = count - 1
@@ -45,7 +71,7 @@ page chunk ID  = profile.first + physical_page - 1
 entry offset   = directory + 24 × chunk_ID
 ~~~
 
-Integers are little-endian. The header check is 32-bit FNV-1a of its first 20 bytes. Each entry check XORs the hash of its first 20 bytes with that of the compressed frame. This detects accidental damage and does not authenticate publishers. Frame order is groups of 128 XML nodes, groups of 128 flow lines, 256 KiB reflow slices, optional font bundle, contiguous display lists per profile and the final manifest. The manifest records node and line counts, reflow start and count, font bundle ID, stylesheet profiles and each indexed size, first chunk and page count.
+Integers are little-endian. The header check is 32-bit FNV-1a of its first 20 bytes. Each entry check XORs the hash of its first 20 bytes with that of the compressed frame. This detects accidental damage and does not authenticate publishers. Frame order is groups of 128 XML nodes, groups of 128 flow lines, publication frames (keys, objects, manifest, search segment and directory), optional font bundle, contiguous display lists per profile and the final manifest. The manifest records node and line counts, reflow start and count, font bundle ID, stylesheet profiles and each indexed size, first chunk and page count.
 
 The format requires a seekable file. Opening reads the header and manifest without scanning the directory. A page lookup needs one fixed-size entry and its frame. Forward-only live input, background indexing at new sizes and arbitrary cross-profile bookmark mapping remain open. Builds still paginate each indexed target in full. Caps are 32 MiB per expanded frame, 128 MiB for the IR, 256 MiB for reflow data, 8 MiB for body text and 8 MiB per RGB image with 192 MiB in aggregate.
 

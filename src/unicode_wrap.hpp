@@ -340,6 +340,18 @@ std::vector<size_t> visual(const std::vector<Unit>& units, size_t start, size_t 
 }
 } // namespace cjk
 
+// Variable measures reuse the shaped paragraph. Source positions remain logical
+// UTF-8 offsets even when glyphs reorder within a line.
+struct ActiveFlow {
+    const std::vector<cjk::Unit>& units;
+    bool rtl;
+    flow::Position& cursor;
+    BlockRef ref;
+    flow::RegionCursor& area;
+    const flow::FragmentSink& emit;
+    bool stopped = false;
+};
+
 std::vector<Box> unicode_wrap(const Block& b,
                               int width,
                               int base,
@@ -348,8 +360,9 @@ std::vector<Box> unicode_wrap(const Block& b,
                               bool centered,
                               bool ref,
                               const std::vector<FontResource>& fonts,
-                              bool single_line = false) {
-    bool rtl = false;
+                              bool single_line = false,
+                              ActiveFlow* active_flow = nullptr) {
+    bool rtl = active_flow && active_flow->rtl;
     auto locale_of = [&] {
         int id = 1;
         for (const auto& rule : b.appearance.rules) {
@@ -372,14 +385,15 @@ std::vector<Box> unicode_wrap(const Block& b,
                       : locale_of == 8 ? "ja"
                                        : "en";
     engine::set_shape_options(liga == 1, tag);
-    auto units = cjk::shape(b, face, fonts, rtl);
+    auto local = active_flow ? std::vector<cjk::Unit>{} : cjk::shape(b, face, fonts, rtl);
+    const auto& units = active_flow ? active_flow->units : local;
     const bool code = b.component.style == NodeStyle::code;
     size_t count = units.size();
     // Keep shaping clusters intact. Complex scripts, mixed Han runs and
     // discretionary breaks use the language-aware breaker below.
     const int hanging = code ? 0 : continuation_indent(b.appearance, ref, base, width, size);
     std::vector<size_t> breaks;
-    if (b.appearance.balance && !b.appearance.whiteSpace && !code && !single_line && count <= 65536 &&
+    if (!active_flow && b.appearance.balance && !b.appearance.whiteSpace && !code && !single_line && count <= 65536 &&
         !rtl) {
         std::string markers;
         markers.reserve(count);
@@ -412,12 +426,12 @@ std::vector<Box> unicode_wrap(const Block& b,
                 b.appearance.hyphens);
         }
     }
-    if (b.appearance.hyphens && !b.appearance.whiteSpace && !rtl && !single_line && !code &&
+    if (!active_flow && b.appearance.hyphens && !b.appearance.whiteSpace && !rtl && !single_line && !code &&
         breaks.empty()) {
         const auto marks = english::opportunities(b);
         std::vector<cjk::Unit> expanded;
         expanded.reserve(count);
-        for (auto& unit : units) {
+        for (auto& unit : local) {
             if (marks[unit.byte] && !expanded.empty() && expanded.back().font >= 0) {
                 const auto& prev = expanded.back();
                 if (auto glyph = cjk::lookup_glyph(fonts[prev.font], '-')) {
@@ -426,16 +440,34 @@ std::vector<Box> unicode_wrap(const Block& b,
             }
             expanded.push_back(std::move(unit));
         }
-        units = std::move(expanded);
+        local = std::move(expanded);
         count = units.size();
     }
     std::vector<Box> rows;
     size_t link = 0;
-    for (size_t start = 0; start < count;) {
+    size_t resume = 0;
+    if (active_flow) {
+        resume = std::lower_bound(units.begin(), units.end(), active_flow->cursor.byte,
+                                  [](const auto& u, size_t byte) { return u.byte < byte; }) -
+                 units.begin();
+    }
+    for (size_t start = resume; start < count;) {
         if ((b.appearance.whiteSpace != 2 && !code && units[start].cp == ' ') ||
             cjk::discretionary(units[start].cp)) {
             ++start;
             continue;
+        }
+        std::optional<flow::Rect> slot;
+        if (active_flow) {
+            const int step = size + (size + 3) / 4;
+            const int minimum = std::max(1, (units[start].advance * size + 999) / 1000);
+            const int gap = active_flow->cursor.byte ? 0 : (b.level ? base : base / 2);
+            slot = active_flow->area.take(step, minimum, gap);
+            if (!slot) {
+                active_flow->stopped = true;
+                return {};
+            }
+            width = slot->width;
         }
         int inset = rows.empty() ? 0 : hanging;
 
@@ -509,7 +541,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             // Allow a fraction of a terminal punctuation's blank side bearing
             // outside the measure, without changing the ink position or advance.
             double hang = 0.;
-            if (width >= 8 * size) {
+            if (!active_flow && width >= 8 * size) {
                 if (protrude > 0 && (cjk::hangs(cp) || scan + 1 == planned)) {
                     hang = std::min(size * (protrude / 1000.), measure(scan) * .5);
                 } else if (justify && cjk::hangs(cp)) {
@@ -525,7 +557,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             return {};
         }
         if (scan == start) {
-            throw std::runtime_error("column too narrow for a Unicode character");
+            throw flow::FrameFitError("column too narrow for a Unicode character");
         }
         size_t next = b.appearance.whiteSpace ? planned : scan;
         if (!b.appearance.whiteSpace && scan < planned) {
@@ -698,8 +730,22 @@ std::vector<Box> unicode_wrap(const Block& b,
             }
             x += w;
         }
+        if (active_flow) {
+            auto& state = *active_flow;
+            line.x += slot->x;
+            line.y = slot->y + up;
+            state.cursor.byte = offset(next);
+            if (!state.emit({state.cursor.occurrence, state.ref.block, offset(start), offset(end),
+                             slot->y, state.area.bottom(), std::move(line), state.ref.source})) {
+                state.stopped = true;
+                return {};
+            }
+            start = next;
+            continue;
+        }
         const int gap = code || !rows.empty() ? 0 : (b.level ? base : base / 2);
         rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
+        rows.back().sourceByte = units[start].byte;
         paint_inline_line(rows.back(), b, units[start].byte, rows.back().line.text, size);
         start = next;
     }

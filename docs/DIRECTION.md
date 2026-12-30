@@ -6,16 +6,13 @@ This note records the 2026-12-30 discussion. It is a direction analysis for TyPi
 
 ## Conclusion
 
-TyPiSet should not treat replacement of LaTeX as the near-term goal, and it should not treat LaTeX export as the main way to gain users. The more workable direction is a checkable structured manuscript: one source can switch journal style, keep the print layout at a declared size, reflow at other widths, and let prose, tables, and figures cite the same data.
+**We propose extending TyPiSet into a typesetting engine for both screen reading and print.** Keep the author's original sequence and designated print layout. Let readers gather passages, equations, figures and code from different chapters or documents around one question, with a way back to each source.
 
-LaTeX holds its place first because of the publication contract. Journals, conferences, and arXiv receive, edit, and archive compilable source. A faster or easier typesetter does not change that contract. Typst is the comparison: it improved compile speed, syntax, and errors, and it still accounts for about 0.03% of arXiv preprints from January 2023 through September 2026.
+Consider a reader comparing throughput in two GPU reports. A wider screen alone will not bring the charts, precision and timing boundaries together. If only one report includes model loading, put that difference beside the numbers. **Reflow changes where content fits. Recomposition changes what readers see together and in what order.** Each needs its own design and evaluation.
 
-The order of work should be:
+Start with cross-chapter reading in ordinary Markdown, technical manuals and textbooks, then test across documents. Papers remain a demanding test of math, references, pagination and restyling. Quarto and R Markdown can supply computed results. TyPiSet should retain structure and provenance and lay out the material for different reading tasks. Replacing LaTeX, maximizing package counts and rebuilding scientific computing environments are low priorities.
 
-1. Make the best-measured writing burdens reliable: journal restyling, citation and numbering checks, and agreement between data and prose.
-2. Make layout declarable, reproducible, and local to the edit.
-3. Use the new document as the official manuscript where the venue can set its own rules, such as a course, a lab report, or an internal workshop.
-4. Put external compatibility later. LaTeX export helps only when it emits a named document class and lists content it cannot represent.
+Section 1 checks the implementation. Sections 2–8 retain the publication evidence and manuscript checks. Sections 9–12 cover other publications, reading research, recomposition and a proposed experiment. The new designs are proposals.
 
 ## 1. Where the system is
 
@@ -23,9 +20,9 @@ TyPiSet is a 0.1.0 prototype. It compiles Markdown to `.typs`. The reader lays t
 
 The repository compared two real papers: AgentStop for ACM and VIS30K for IEEE. The comparison shows that the language can carry the title, citations, figures, tables, and references of papers like these. [TRACKING.md](../papers/TRACKING.md) records layout repairs on those two converted manuscripts. That record does not mean the system can replace `acmart` or `IEEEtran` for submission.
 
-The README lists later work: multi-file projects, compressed resources, floating figures, configurable pagination, an interactive reader, and HTML and EPUB. Each call still lays out the whole document. The format draft requires stable content identifiers, partial reading, and reflow across sizes. Part of that contract is still a draft.
+The [v15 book container](BOOK.md) stores a compiled snapshot, reflow data and page indexes for multiple sizes. The standalone reader can fetch an indexed page without running the author's JS or Sass. Other sizes require the full reflow data and fresh pagination. Building each indexed size also takes a full layout pass. Fast page access tells us little about local reflow at arbitrary sizes.
 
-Those facts bound the analysis. The system can already discuss one manuscript under two styles or two widths. It cannot yet discuss journals accepting TyPiSet source.
+[ArticleSession](../include/typiset/article_session.hpp) can reuse paragraph measurements and pagination plans after replacement of a compiled paragraph. Changes to the tree, resources or numbering require a new session. Stable identity across sizes remains a goal of the [format draft](FORMAT.md). Block offsets alone cannot identify content across revisions.
 
 ## 2. Why replacing LaTeX is not the near-term goal
 
@@ -141,9 +138,9 @@ Reproducible reporting already uses a similar device. knitr and R Markdown can i
 
 If TyPiSet adds this, prose should cite a named data cell, such as one row and column of a table, or a separately named result. A missing reference, a non-numeric cell, or one name bound to several values should fail the compile. Display format should be fixed. Rows and columns should be found by name, not by position. `.typs` and PDF should store the expanded values. The compile report should list which sentences changed, so the author can check whether claims such as “doubled” or “higher” are still true. Replacing the number does not rewrite the sentence.
 
-## 6. Recommended directions
+## 6. Recommendations for scientific manuscripts
 
-The directions are ordered by dependency. A later item is hard to use on a formal manuscript if the earlier item is missing.
+Use one manuscript to test these workflows. Other reading features can proceed independently.
 
 ### 6.1 Start with a checkable source
 
@@ -167,7 +164,7 @@ Authors should be able to require that a figure stay near its first citation, th
 
 A declared size keeps the print layout. Other widths reflow. Figure numbers, equation numbers, and citation targets stay the same. HTML export keeps headings, equations, citations, and reading order.
 
-Local relayout needs measurements. The README already names caching of paragraph measurements and relayout of affected pages as the next step. Long documents also need to open a page from an index. Reproduction across versions needs embedded fonts, pinned shaping rules, and regression against reference layouts.
+Measure the paragraphs and page plans recomputed after an edit and compare every page with a fresh layout. Pin fonts, shaping rules and reference layouts for reproducibility.
 
 ### 6.4 Put errors back on the source
 
@@ -181,7 +178,7 @@ LaTeX export, as a submission fallback, belongs after style switching and the ch
 
 A new-medium trial belongs in a small setting that can prescribe the format. The trial needs reading, annotation, and citation by content identifier. A new PDF generator alone gives coauthors no reason to leave the source they already share.
 
-## 7. Suggested acceptance checks
+## 7. Manuscript acceptance checks
 
 Each item should be judged by an observable result.
 
@@ -206,6 +203,79 @@ Each item should be judged by an observable result.
 - The speed ratios in the Typst thesis belong to that 2022 measurement. They are not a performance promise for the current system.
 
 Within those limits, several points still hold. Replacement of LaTeX is constrained by the publication contract. Formatting for submission has a documented time cost. Page limits, multiple versions, citations, and reproducible materials each have partial evidence. TyPiSet should first address these checkable, measurable parts, and only then widen to a new submission medium.
+
+## 9. Where the engine fits in publishing
+
+[Typst](https://typst.app/docs/reference/data-loading/csv/) can read named columns, compute values and run [assertions](https://typst.app/docs/reference/foundations/assert/). [R Markdown](https://rmarkdown.rstudio.com/lesson-4.html) and [Quarto](https://quarto.org/docs/computations/inline-code.html) can put computed results in prose. Quarto can also [invoke Typst](https://quarto.org/docs/output-formats/typst.html). Synchronizing numbers as proposed in §5.3 is useful but offers little reason to switch tools on its own.
+
+Test a Quarto integration through Pandoc. In the batch selection example in [methods.md](../examples/methods.md), the upstream computation would choose the fastest configuration within budget. The typesetter would retain links from that result to the table row, plotted point, sentence and budget. If the input contains only the rendered number “32”, mark its origin unknown. Full dependencies require upstream metadata.
+
+### 9.1 What free placement and flowing text share
+
+A magazine needs a composed opening, a textbook needs a problem beside its diagram, a bilingual book needs aligned translations, and a manual reuses procedures across models. Even two identical columns can mean different things. A novel continues into the second column. In a bilingual book the two texts advance independently until a synchronization point.
+
+| System | Existing mechanism | Lesson for TyPiSet |
+| --- | --- | --- |
+| [InDesign](https://helpx.adobe.com/indesign/desktop/add-and-manage-text/add-and-import-text/thread-text-frames.html) | Threaded frames carry one story. [Smart Text Reflow](https://helpx.adobe.com/indesign/desktop/add-and-manage-text/add-and-import-text/set-up-smart-text-reflow.html) can add pages | Let designers place special frames and automate the rest |
+| [Founder Bookmaker 2008 guide](https://www.founderfx.cn/resources/support/方正书版2008-210使用指南.pdf#page=232), printed pp. 218–223 | Columns (FL), parallel texts (DZ), regions (FQ) and continuation limits (LQ) | Distinguish continuation from parallel reading. Limit which passages may overtake a deferred figure |
+| [XSL-FO flow maps](https://www.w3.org/TR/xsl11/#fo_flow-map) and [Antenna House float extensions](https://www.antenna.co.jp/AHF/help/en/ahf-float.html) | Flows map to regions. Floats have reference frames and movement policies | Separate the anchor, occupied space and what moves with an object when space runs out |
+
+[Adaptive grid-based layout](https://www.microsoft.com/en-us/research/publication/adaptive-grid-based-document-layout/) explored constrained templates for changing spaces. TyPiSet could choose among valid candidates using title length, image aspect ratios and text volume. At the same width, a long headline with a portrait and a story with three landscape images may need different arrangements.
+
+### 9.2 Consequences for the current typesetter
+
+[DocumentIR](../include/typiset/typiset.hpp) currently has one primary reading sequence. The [article path](../src/typeset.cpp) typically selects a full or column width, builds line boxes and then paginates. Moving those lines from a wide frame into a narrow one would preserve the wrong breaks. Test three changes in order.
+
+1. Represent columns and hand-placed frames as regions. Templates create regions and each flow keeps its own cursor. Headers repeat while body text advances. Keep paragraph breaking and caching for constant widths.
+2. Resume at a legal text break when width changes, retaining shaping and paragraph state. Query free intervals over the full line height for wrapping. Start with fixed rectangles, then let anchored objects affect following text. Bound backtracking and report the object and failed constraints if even an empty region cannot fit it.
+3. Map each fragment to a source range, region and coordinates. Check geometry, cursors, pending floats and footnotes before reusing a [pagination plan](../src/pagination_memo.hpp). Compile templates and constraints into data the reader can interpret and retain the designated print layout.
+
+## 10. What should stay visible on screen?
+
+Continuous scrolling removes the paper height limit, but the reader still sees only one viewport. A blog may need just one clear column. When a paragraph explains line 43, readers may have to scroll repeatedly to find it. A wide view can keep code beside the explanation. A narrow view can offer an excerpt at the paragraph. Let readers dismiss the aid, pin a figure or change type size and pagination without losing the sentence.
+
+- [Readium locators](https://readium.org/technical/r2-locator-architecture/) combine resource, location and textual context. [Browser scroll anchoring](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Scroll_anchoring) compensates for layout changes above the viewport. Retain both a semantic position and a viewport offset across scrolling and paging. Cache boundaries should stay invisible in continuous mode.
+- [Fluid Documents](https://cdn.aaai.org/Symposia/Spring/2000/SS-00-04/SS00-04-028.pdf) explored making temporary room for annotations. [Idyll](https://idyll-lang.org/docs/components) and the Quarto extension [Closeread](https://closeread.dev/gallery/demos/highlighting/) support authored coordination of text, graphics and code. Test how far ordinary references alone can take this. Keep the original sequence when the relationship is uncertain.
+- A [meta-analysis of spatial contiguity](https://eric.ed.gov/?id=EJ1186641) found Hedges’ g = 0.63 for integrated presentation across 58 independent comparisons and 2,426 participants. This supports testing proximity but cannot establish that a sticky sidebar always helps. [ScholarPhi](https://people.ischool.berkeley.edu/~hearst/papers/scholarphi_chi2021.pdf) sped up lookup tasks yet documented errors when readers took a partial list of definitions as exhaustive.
+
+## 11. Reorganizing material across chapters and documents
+
+A reader who knows CUDA asks how to optimize matrix multiplication on another GPU. The material may span a shared memory chapter, an instruction reference, sample code and a separate benchmark. Start with prerequisites, place instructions beside examples, then compare results. Each passage opens in its original context. Readers could save this path and revisit it with a different set of devices.
+
+### 11.1 Who selects and orders the material?
+
+| Approach and precedent | Demonstrated capability | Decisions still left to people |
+| --- | --- | --- |
+| [Xanadu](https://xanadu.com/XUarchive/ACMpiece/XuDation-D18.html) and [Org-transclusion](https://github.com/nobiot/org-transclusion) | Transclusion displays source material elsewhere by reference while retaining its origin | An editor chooses the passages. A reference alone cannot establish completeness |
+| [TiddlyWiki](https://tiddlywiki.com/static/Introduction%2520to%2520Lists.html) and [DITA](https://docs.oasis-open.org/dita/dita/v1.3/os/part1-base/dita-v1.3-os-part1-base.pdf) | Filter entries dynamically or assemble publications using topic maps, conditions and content references | Someone defines the units, queries, order or product profiles |
+| Adaptive hypermedia in [AHA!](https://www.de-bra.nl/ah2002.pdf) and [DCG](https://www.contrib.andrew.cmu.edu/~plb/AIED97_workshop/Vassileva/Vassileva.html) | AHA! adapts fragments and navigation. DCG plans and revises courses from goals and prior knowledge | Authors model concepts, dependencies and teaching materials |
+| [Wikibook-Bot](https://arxiv.org/abs/1812.10937) and [Synergi](https://arxiv.org/abs/2308.07517) | Select, cluster and sequence articles, or organize research threads with citation graphs and language models | Readers can refine threads. Article ordering cannot ensure a passage retains its meaning |
+| [SciDaSynth](https://arxiv.org/abs/2404.13765) and [Elicit](https://support.elicit.com/en/articles/14758162-create-and-save-columns-in-elicit) | Extract fields across papers into tables. SciDaSynth also handles figures and supports validation | Readers still check units, conditions, conflicting values and gaps |
+| [Learn Your Way](https://research.google/blog/learn-your-way-reimagining-textbooks-with-generative-ai/) | Personalizes and augments textbooks. The team reports an 11 percentage point retention advantage in a 60-student trial | The trial cannot isolate rewriting, interaction and layout. Readers need to distinguish generated material from original text |
+
+A [review of hypertext reading](https://www.sciencedirect.com/science/article/abs/pii/S0747563205000658) links navigation decisions to cognitive load. Complex graphical overviews did not reliably improve learning. A network of relationships can yield a simple linear path. Use parallel views for product comparisons, a timeline for corrections in a forum, or prerequisites for study. Always offer the author's original order.
+
+### 11.2 Separate content selection from spatial layout
+
+Test a view layer between compiled content and layout. One view can appear sequentially on a phone, side by side on a desktop or paginated for print. Changing screen width should preserve the evidence set.
+
+1. **Locate.** Record document, revision, object, text range and surrounding text. Keep captions, units and original numbers. Give each occurrence its own position so annotations can distinguish repeated passages.
+2. **Select and expand.** Start with tags, references and explicit filters. Distinguish required conditions, recommended explanations and optional material. Deduplicate dependencies by source and detect cycles. Flag unknown comparability and retain conflicting values and qualifications.
+3. **Compose.** Readers may edit groups, order and scope. An optional model can suggest queries, relationships and paths. Keep an inspectable plan and distinguish original passages, inferred links and generated explanations. Replay saved plans offline with local sources. Show gaps when sources are missing or inaccessible.
+4. **Update.** Rerun dynamic views and report additions, changes and broken references. Flag ambiguous matches across revisions for review. Pin revisions and selections in archived snapshots and retain the material needed for reproduction where redistribution is allowed. Store personal annotations, expansion state and progress separately.
+
+## 12. What should the first experiment establish?
+
+Use the same GPU material on architecture, memory, instructions, programming and benchmarks as one five-chapter Markdown file and as five separate documents. Start with ordinary headings, links, figures, tables and code. Then annotate prerequisites and explanatory links, recording the time required. Add model suggestions last so each contribution can be measured separately.
+
+| Task | Comparison and acceptance |
+| --- | --- |
+| Find the shared memory definition, instruction and example | Compare against contents plus full-text search. Score required passage recall, false selections, duplicates and successful returns against a reviewed list |
+| Judge whether two throughput results are comparable | Vary precision or timing scope, then remove a condition. Compare a single column and a generated report with citations. Record accuracy, time and missed qualifications |
+| Compare desktop, scrolling phone and print views | Hold selections fixed. Check for lost or unintended duplicate text, code, equations and figures. Measure anchor drift, backtracking and reflow time |
+| Edit a paragraph, delete a figure and insert duplicate text | Dynamic views report changes and ambiguity. Snapshots retain the original. Compare incremental output with full layout and record time and peak memory |
+
+**Judge success by whether readers can complete tasks accurately and verify the sources.** Scrolling and simultaneous visibility help explain results. If greater visibility increases errors, disable automatic rearrangement by default and keep manual pinning and source navigation. This review draws on published material and source inspection. The common-document experiment has yet to run and uniqueness remains unproven.
 
 ## References
 
