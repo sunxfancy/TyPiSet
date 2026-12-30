@@ -410,6 +410,9 @@ export function expandDocument(markdown,css) {
         }
         tables.set(anchor,expandSpans(rows));
       }
+      // Only a group of left-aligned rows may begin without a left operand.
+      const alignedRows=nodes.filter(item=>item?.type==='aligned');
+      const leftAligned=alignedRows.length>1 && alignedRows.every(row=>row.left==='');
       let firstAligned=true;
       for(const [index,item] of nodes.entries()){
         const textOk=item.type==='code'?plainCode(item.text):plain(item.text);
@@ -426,7 +429,7 @@ export function expandDocument(markdown,css) {
           fields[2]=item.id;
         }
         if(item.type==='aligned'){
-          check((plain(item.left)||(!firstAligned&&item.left===''))&&Number.isInteger(item.number)&&item.number>=0&&(!item.id||item.number>0)&&item.number<=100000,'Invalid equation');
+          check((plain(item.left)||((!firstAligned||leftAligned)&&item.left===''))&&Number.isInteger(item.number)&&item.number>=0&&(!item.id||item.number>0)&&item.number<=100000,'Invalid equation');
           fields[3]=firstAligned?1:0;
           firstAligned=false;
           equationNumber=Math.max(equationNumber,item.number);

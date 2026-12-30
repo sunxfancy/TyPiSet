@@ -620,20 +620,25 @@ def convert_align(body: str, starred: bool, gather: bool = False, *, single_numb
             if len(points) == 2:
                 axis = points[1]
                 rows[i] = row[:axis] + row[axis + 1:], points[:1]
-    # TyPiSet needs a left operand on the first row and a single axis.
-    # Keep each row as a display if the source has a different structure.
+    # Group left-aligned rows with an annotation column. Keep the quad
+    # fallback for the second axis and the display fallback for plain rows.
+    leading_axis = len(rows) > 1 and all(
+        len(points) == 2 and not row[:points[0]].strip()
+        and row[points[0] + 1:points[1]].strip() and row[points[1] + 1:].strip()
+        for row, points in rows
+    )
     first, first_axes = rows[0]
     lhs = first[:first_axes[0]] if first_axes else first
     lhs = re.sub(r"\\(?:nonumber|notag)\b|\\label\{[^{}]*\}", "", lhs)
     separate = (
-        gather or first.lstrip().startswith(r"\begin{") or not lhs.strip()
-        or any(len(points) > 1 for _, points in rows)
+        gather or first.lstrip().startswith(r"\begin{") or (not lhs.strip() and not leading_axis)
+        or (not leading_axis and any(len(points) > 1 for _, points in rows))
         or (not first_axes and not re.search(r"[=<>]", lhs))
     )
     lines = []
     for index, (row, points) in enumerate(rows):
-        if separate:
-            for pos in reversed(points):
+        if separate or leading_axis:
+            for pos in reversed(points if separate else points[1:]):
                 row = row[:pos] + (r"\quad " if row[:pos].strip() else "") + row[pos + 1:]
         tex = re.sub(r"[\r\n\t]+", " ", convert_math(row))
         if label and index == len(rows) // 2:

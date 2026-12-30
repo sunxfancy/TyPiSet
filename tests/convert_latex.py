@@ -69,6 +69,13 @@ assert "A[^fn1] B[^fn2]" in notes and "[^fn1]: one\n[^fn2]: two" in notes
 assert len({sanitize_id("eq:D_" + symbol) for symbol in ("+", "=", "=*", "<=*")}) == 4
 adjacent = convert_body(r"FP-$4$$_{8,8}$ then \section[Short]{Long}\label{result}", {}, None)
 assert "## Long {#result}" in adjacent and "\n$$\n" not in adjacent
+left_aligned = convert_body(r"""
+\begin{align}
+&u \gets x &a \label{step:u}\\
+&v \gets y + z &b \label{step:v}
+\end{align}
+""", {}, None)
+assert left_aligned.strip() == "@align\n  &u \\gets x \\quad a \\label{step-u}\n  &v \\gets y + z \\quad b \\label{step-v}"
 multi = convert_body(r"\begin{align}x&=y&\text{when }z\\a&=b&c\end{align}", {}, None)
 assert "&" not in multi and multi.count("$$") == 4 and r"\text{when }z" in multi
 assert r"\label{eq-x}" in convert_body(r"\begin{gather}a=b\label{eq:x}\end{gather}", {}, None)

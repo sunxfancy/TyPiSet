@@ -282,7 +282,7 @@ void prepare_math(Document& doc, const CompileCache* previous, CompileCache& cur
             auto first = s.find('\t');
             auto second = s.find('\t', first + 1);
             if (first == s.npos || second == s.npos ||
-                (second == first + 1 && b.component.indent) || second + 1 >= s.size()) {
+                second + 1 >= s.size()) {
                 throw std::runtime_error("invalid aligned equation");
             }
             int number = std::stoi(s.substr(0, first));

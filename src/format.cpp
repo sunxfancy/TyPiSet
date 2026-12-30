@@ -539,11 +539,11 @@ static void validate_impl(const Document& d, bool detached) {
             throw std::runtime_error("invalid component");
         }
         if (c.style == NodeStyle::aligned) {
-            const bool continuation = b.text == "\x01" && b.formulas.size() == 1 &&
-                                      (detached || in_alignment) && !c.indent;
+            const bool single = b.text == "\x01" && b.formulas.size() == 1 &&
+                                (c.indent || detached || in_alignment);
             const bool pair = b.text == "\x01\x01" && b.formulas.size() == 2 &&
                               b.formulas.front().display && !b.formulas.front().number;
-            if ((!continuation && !pair) || !b.formulas.back().display ||
+            if ((!single && !pair) || !b.formulas.back().display ||
                 (!b.formulas.back().number && !c.anchor.empty()) || c.indent > 1 ||
                 !a.spans.empty()) {
                 throw std::runtime_error("invalid aligned equation");

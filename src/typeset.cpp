@@ -1571,8 +1571,8 @@ void aligned_boxes(flow::VBox& body,
     if (room < 2 * size) {
         throw flow::FrameFitError("equation column too narrow");
     }
-    const double gap = size * .32;
-    const double left_scale = std::min(size / 1000., room * .43 / lhs);
+    const double gap = lhs ? size * .32 : 0.;
+    const double left_scale = lhs ? std::min(size / 1000., room * .43 / lhs) : 0.;
     const double left_width = lhs * left_scale;
     const int margin = std::max(0, int((room - left_width - gap - rhs * size / 1000.) / 2));
     const double axis = margin + left_width + gap;
@@ -1580,7 +1580,7 @@ void aligned_boxes(flow::VBox& body,
     for (auto i = begin; i < end; ++i) {
         const auto& block = blocks[i];
         const auto& b = block.formulas.back();
-        const bool continues = i + 1 < end && blocks[i + 1].formulas.size() == 1;
+        const bool continues = lhs && i + 1 < end && blocks[i + 1].formulas.size() == 1;
         // A number should not split a formula that fits across the full
         // column. Keep the shared axis and give the tag its own baseline.
         const double natural = b.width * (size / 1000.);

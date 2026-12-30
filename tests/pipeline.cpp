@@ -1154,6 +1154,30 @@ TEST_CASE("aligned numbers move below a full-width formula without detaching") {
     }
 }
 
+TEST_CASE("leading alignment points share the left edge without an empty formula") {
+    auto doc = compile("@import align\nSee [#u] and [#v].\n@align\n"
+                       "  #u &u = 1\n  #v &v = 2 + 3 + 4");
+    auto restored = decode(encode(doc));
+    CHECK(restored.blocks.at(0).links.size() == 2);
+    for (int i = 1; i <= 2; ++i) {
+        const auto& row = restored.blocks.at(i);
+        CHECK(row.component.indent == (i == 1));
+        CHECK(row.formulas.size() == 1);
+        CHECK(row.formulas.front().number == i);
+    }
+    auto pages = layout(restored, {595, 540});
+    std::vector<double> starts;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (line.anchor == "u" || line.anchor == "v") {
+                starts.push_back(line.runs.at(0).offset);
+            }
+        }
+    }
+    REQUIRE(starts.size() == 2);
+    CHECK(starts[0] == starts[1]);
+}
+
 TEST_CASE("aligned rows share an axis and reflow with a single linked number") {
     auto d = compile("@import align\nSee [#a].\n@align #system Model\n  #a z = "
                      "1+2+3+4+5+6+7+8+9+10+11+12+13+14+15+16+17+18+19\n  #b f(x) &= x^2");
