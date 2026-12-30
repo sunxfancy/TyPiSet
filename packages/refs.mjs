@@ -29,7 +29,7 @@ function displayName(name, locale, {abbr = false, names, sentence = false, custo
     shown = custom?.abbr && !preferLocalized ? custom.abbr
       : abbreviateName(label(locale, key), locale, key);
   }
-  const shouldLower = !sentence && !preferLocalized && (
+  const shouldLower = !sentence && !preferLocalized && !abbr && (
     (!english(locale) && shown) ||
     (customOnlyLower && custom && english(locale))
   );
@@ -61,8 +61,8 @@ function formatGroup(group, render, locale, options = {}) {
     let last = i;
     while (last + 1 < items.length && items[last + 1].prefix === start.prefix &&
            items[last + 1].ordinal === items[last].ordinal + 1) last++;
-    const prefix = i === 0 ? (items.length > 1 ? pluralize(locale, shown) : shown) + ' ' : '';
-    let fragment = render(start.id, prefix + start.number);
+    const label = i === 0 ? (items.length > 1 ? pluralize(locale, shown) : shown) + ' ' : '';
+    let fragment = label + render(start.id, start.number);
     // Each visible endpoint has its own target. Two numbers stay explicit.
     if (last - i >= 2) {
       fragment += '-' + render(items[last].id, items[last].number);

@@ -144,6 +144,7 @@ int main() try {
                         {},
                         {});
     expect(contains(refs, "Claims") || contains(refs, "Claim"), "custom reference names");
+    expect(contains(refs, "Thm.") || contains(refs, "thm."), "custom abbreviation names");
     expect(contains(refs, "Section: Start") || contains(refs, "Start"), "named reference uses the title");
 
     auto links = article("Read [notes](https://example.org/a/b?x=1) and \\url{https://example.org/z}.");

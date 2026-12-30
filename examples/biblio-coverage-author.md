@@ -18,7 +18,8 @@ Jump to [the notes heading](#links) and return to [#links name] on [#links page]
 The historical account [+@hopper1952] keeps the full author name on the first narrative citation.
 A parenthetical alias follows [@knuth1984 alias]. Knuth (1984) is also available as [!@berg1999].
 See [cf. @knuth1984 | p. 12] and compare [@knuth1997*].
-Note [see @knuth1984 | reprint].
+Prenote only [cf. @hopper1952] and note [see @knuth1984 | reprint].
+Forced bare cite [!@knuth1984] after a stop.
 Author-only [@knuth1984 author] and year-only [@knuth1984 year] citations round out the natbib command family.
 The laboratory report is cited locally as [@^labreport].
 
@@ -36,7 +37,7 @@ The laboratory report is cited locally as [@^labreport].
 @theorem #three Third claim
   Body of the third claim.
 [##one] opens the paragraph in sentence case. Mid-sentence [#one] stays lowercase.
-The text also uses [#one abbr], [#one:#three], and [#one, #two, #three].
+The text also uses [#one abbr], [#one:#three], [#one, #two, #three], and [#one name].
 The first claim is on [#one page].
 Jump to the \href{#claims}{claims section} or read [#claims name].
 
@@ -47,6 +48,7 @@ Jump to the \href{#claims}{claims section} or read [#claims name].
 @button send Submit
 
 ## Types
+[@datedvol] shows data annotation and related-update lines in the bibliography.
 Each catalogue type is cited so the bibliography prints identifying fields:
 [@knuthmv; @knuthvol; @reprintfa; @knuthsupp; @workshopbk; @essays; @essaymv; @essayone; @essayextra; @signals; @texbookman; @oddnote; @typohelp; @clockpat; @quarterly; @qinsert; @acmproc; @acmseries; @handbook; @handseries; @handentry; @labreport; @coreset; @sampler; @clockthesis; @draftnote; @datedvol; @aprilday; @hopper1952; @knuth1997].
 
