@@ -556,7 +556,7 @@ function fitCanvas(draw, width, height) {
       item[4] = Math.max(0, Math.min(height, item[4]));
     }
   }
-  return draw.filter(item => item[0] === 'text' || item[0] === 'arrow' && item[1] === item[3] && item[4] > item[2] || item[0] !== 'arrow');
+  return draw.filter(item => item[0] !== 'arrow' || item[1] === item[3] && item[4] > item[2]);
 }
 
 function parseExtended({form, title, body, reference, locale, readTable, readTableGroups}, n) {
@@ -782,12 +782,13 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   }
   if (graphic && !series.length && !matrix && !quiver && !patches.length) {
     const width = 400, height = 180;
-    const inset = [40, 36, 360, 150];
+    const left = 52, top = 44, right = 360, bottom = 150;
+    const inset = [left, top, right, bottom];
     const frame = [];
-    push(frame, ['line', inset[0], inset[3], inset[2], inset[3]],
-           ['line', inset[0], inset[1], inset[0], inset[3]],
-           ['line', inset[2], inset[1], inset[2], inset[3]],
-           ['line', inset[0], inset[1], inset[2], inset[1]]);
+    push(frame, ['line', left, bottom, right, bottom],
+           ['line', right, bottom, right, top],
+           ['line', right, top, left, top],
+           ['line', left, top, left, bottom]);
     if (labels.xlabel) push(frame, ['text', 200, 168, 160, labels.xlabel]);
     if (labels.ylabel) push(frame, ['text', 18, 28, 80, labels.ylabel]);
     return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
