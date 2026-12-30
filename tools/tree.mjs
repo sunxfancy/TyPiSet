@@ -1,24 +1,46 @@
-import {formatBib} from '../packages/bibliography.mjs';
+import {bibSortFamily, formatBib} from '../packages/bibliography.mjs';
 import {cite as citationLabel} from '../packages/citations.mjs';
 import {readImage, readTag, scanInline, pinyinKey} from 'typiset:native';
 // Build-time element tree. Text and executable callbacks never share a parser.
 import {readRef} from '../packages/bibliography.mjs';
 import {expandInline as expandCitations} from '../packages/citations.mjs';
 import {expandInline as expandRefs} from '../packages/refs.mjs';
+import {expandInline as expandListings, bracketListingLine} from '../packages/listings.mjs';
+import {resolveLocale, t} from '../packages/i18n.mjs';
+
+function safeHttps(href) {
+  if (typeof href !== 'string' || href.length > 512 || !href.startsWith('https://')) return false;
+  if (/[\s\\<>\"{}|^`]/.test(href) || /[^\x21-\x7e]/.test(href)) return false;
+  const rest = href.slice(8);
+  const host = rest.split(/[/?#]/)[0];
+  if (!host || host.includes('@') || host.includes(':') || host.startsWith('.') || host.endsWith('.') ||
+      host.includes('..') || !/[A-Za-z]/.test(host)) return false;
+  const path = rest.slice(host.length).split(/[?#]/)[0];
+  if (path.split('/').some(part => part === '.' || part === '..')) return false;
+  return true;
+}
 
 import {compute, rules, styleFields} from './cascade.mjs';
 export {style} from './cascade.mjs';
 
 function check(ok,msg){if(!ok)throw Error(msg);}
-export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
-  const locale=chinese?'zh-CN':'en';
+export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,options={}){
+  const locale=resolveLocale(options.locale || (chinese?'zh-CN':'en'));
+  const titles=options.titles || new Map();
+  const names=options.names || new Map();
+  const aliases=options.aliases || new Map();
+  const seen=new Set();
+  const seenNarrative=new Set();
+  const seenShorten=new Set();
+  const citeOptions=options.citeOptions || {};
+  const bibStyle=options.bibStyle;
   for(const part of parts){
     if(!part.equationId)continue;
     const id=part.equationId;
     check(!labels.has(id),'line '+part.at+': duplicate equation label: '+id);
     labels.set(id,(chinese?'\u516c\u5f0f ':'Equation ')+part.equationNumber);
   }
-  const rows=[], ids=new Set(labels.keys()), literalTitles=new Set();
+  const rows=[], ids=new Set(labels.keys()), literalTitles=new Set(), kinds=new Map();
   function add(parent,tag,attributes={},text='',inline=false){
     const n={tag,attrs:attributes,parent,text,inline,counts:new Map(),children:[],index:1,ordinal:1};
     if(parent){
@@ -46,7 +68,23 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     check(/^[-\w:.]{1,96}$/.test(a.id),'Invalid XML id '+a.id);
     check(!ids.has(a.id),'Duplicate anchor '+a.id);
     ids.add(a.id);labels.set(a.id,a.label||text||a.id);
+    if(text)titles.set(a.id,text);
+    const kindMatch = /^(Theorem|Lemma|Corollary|Proposition|Claim|Definition|Example|Figure|Table|Listing|Algorithm)\b/.exec(
+      a.label || text || '');
+    if (kindMatch) kinds.set(a.id, kindMatch[1]);
     a.ref=a.id;
+  }
+  const bookmarkAliases=new Map();
+  for(const part of parts){
+    if(!part.bookmarkPublicId) continue;
+    const alias=part.bookmarkPublicId;
+    bookmarkAliases.set(alias,part.bookmark);
+    if(ids.has(alias)) continue;
+    check(/^[-\w:.]{1,96}$/.test(alias),'Invalid bookmark alias '+alias);
+    ids.add(alias);
+    labels.set(alias,part.text||alias);
+    titles.set(alias,part.text||'');
+    destinations.add(alias);
   }
   for(const part of parts){
     let {text,at}=part;
@@ -60,7 +98,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       if(part.group!==group){
         if(part.group.anchor)destinations.add(part.group.anchor);
         group=part.group;
-        env=add(parent,part.tag,group.anchor?{id:group.anchor,ref:group.anchor}:{});
+        const envTag=part.kind==='code'?'code':part.tag;
+        env=add(parent,envTag,group.anchor?{id:group.anchor,ref:group.anchor}:{});
         env.packageGroup=true;
       }
       if(part.sub)destinations.add(part.sub);
@@ -74,7 +113,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       if(!table) {
         table=add(parent,'table');
       }
-      rows.push({n:table,rowText:text,at});para=null;continue;
+      const row=add(table, table.children.length ? 'tr' : 'thead');
+      rows.push({n:row,rowText:text,at});para=null;continue;
     }
     if(text.startsWith('![')){
       const attrs={};
@@ -100,6 +140,22 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     if(!text.trim()||/^@(article|page|ref|cite-style)\b/.test(text)){
       rows.push({raw:text});para=null;continue;
+    }
+    if(part.bookmark){
+      const attrs={id:part.bookmark,ref:part.bookmark};
+      identify(attrs,text);
+      const n=add(parent,'p',attrs,text);
+      n.target=destination(n);
+      rows.push({raw:''},{n,at},{raw:''});para=null;continue;
+    }
+    if(part.bibPrint){
+      const key=part.bibPrint;
+      const set=part.bibPrintSet||'main';
+      const blockId=set==='main'?key:'bib-'+set+'-'+key;
+      const n=add(root,'p',{id:blockId,ref:key},text);
+      n.target=destination(n);
+      labels.set(key,text);
+      rows.push({n,at},{raw:''});para=null;continue;
     }
     const note=article&&/^\[\^([\w.-]{1,90})\]:[ \t]+(\S.*)$/.exec(text);
     if(note){
@@ -167,10 +223,13 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         if(a.id && !a.label)literalTitles.add(a.id);
         const n=add(parent,tag,a,value);
         rows.push({raw:''});
-        if(tail){n.target=destination(n);rows.push({n,at});}
+        if(a.id)n.target=destination(n);
+        if(tail){n.target=n.target||destination(n);rows.push({n,at});}
         else if(!single){
           check(stack.length<64,'line '+at+': XML nesting too deep');
           n.line=at;stack.push(n);parent=n;
+        }else if(tag==='geometry'||tag==='newgeometry'||tag==='restoregeometry'){
+          rows.push({n,at});
         }
         rows.push({raw:''});para=null;continue;
       }
@@ -182,7 +241,11 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       let title=h[2], a={};
       title=title.replace(/\s+\{#([\w:.-]+)\}$/,(_,id)=>{a.id=id;return '';});
       identify(a,title);
-      if(a.id)literalTitles.add(a.id);
+      if(a.id){
+        literalTitles.add(a.id);
+        titles.set(a.id,title);
+        if(level>=2)kinds.set(a.id,level===2?'sectionName':'subsectionName');
+      }
       while(parent.level>=level)parent=parent.parent;
       if(level>=2){
         parent=add(parent,level===2?'section':'subsection',a);
@@ -198,6 +261,18 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       if(id)destinations.add(id);
       n=add(parent,'equation',id?{id,ref:id}:{},text);
     }else{
+      const bracket = bracketListingLine(text);
+      if (bracket) {
+        para = null;
+        const n = add(parent, 'code', {}, bracket);
+        rows.push({
+          n,
+          at,
+          prefix: '\x1ecode\tlistings.bracket\t\t0\t',
+          packageNode: true,
+        });
+        continue;
+      }
       if(para){
         const cjk=/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/;
         const join=cjk.test(para.text.at(-1))&&cjk.test(text[0])?'':' ';
@@ -215,7 +290,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   function remember(id,child,end) {
     if(!works.has(id)) {
       const record=bibliography.get(id);
-      const label=citationLabel([record],citationStyle,id,false,chinese?'zh-CN':'en');
+        const label=citationLabel([record],citationStyle,id,false,locale);
       if(!groups.has(label))groups.set(label,[]);
       const work={record,uses:[]};
       groups.get(label).push(work);
@@ -230,7 +305,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     if(mode===2)return text.replace(/[A-Z]/g,ch=>ch.toLowerCase());
     return text.replace(/(^|[^A-Za-z])([a-z])/g,(_,a,ch)=>a+ch.toUpperCase());
   }
-  const emit = rows.map(({raw,n,imagePath,rowText,prefix='',at,opaque,packageNode})=>{
+  const emit = rows.map(row=>{
+    const {raw,n,imagePath,rowText,at,opaque,packageNode}=row;
     if(raw!==undefined)return ()=>[0,'',raw];
     const spans=[];
     let groupedYear=false, locator='';
@@ -257,7 +333,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       const child=add(n,tag,id?{target:id,ref:id}:(args||{}),value,true);
       if(key==='bib:'+id){
         cited=true;
-        if(citationStyle==='author-year')remember(id,child,yearEnd);
+        // Author-only labels have no year, so they stay out of suffix assignment.
+        if(citationStyle==='author-year' && /\d{4}/.test(child.text))remember(id,child,yearEnd);
       }
       spans.push({child,key});
       return '\x0b'+(spans.length-1)+'\x0c';
@@ -289,9 +366,16 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         return scanInline(source,at,false).map(({text:span,math}) => {
           if(math)return span;
           span=span.replace(/\[\u00a7[^\[\]]*\]/g,sectionNumbers);
-          span = expandRefs(span, {labels, render, locale, literalTitles});
+          span = span.replace(/\\url\{(https:\/\/[^{}]+)\}/g, (_, href) => {
+            check(safeHttps(href), 'line '+at+': invalid external link');
+            return hyperlink(href, {href});
+          }).replace(/\\href\{(https:\/\/[^{}]+|#|#[\w:.-]{1,96})\}\{([^{}]+)\}/g, (_, href, label) =>
+            hyperlink(label, {href: href === '#' ? href : href}));
+          span = expandListings(span);
+          span = expandRefs(span, {labels, render, locale, literalTitles, titles, names, kinds});
           return expandCitations(span, {
-            citationStyle, bibliography, locale, render,
+            citationStyle, bibliography, locale, render, options: citeOptions, aliases, seen,
+            seenNarrative, seenShorten,
             check(ok, msg) { if (!ok) throw Error('line '+at+': '+msg); }
           });
         }).join('');
@@ -304,20 +388,23 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     // first-use numbering, locale, CSS targets and one link per cited work.
     function groupedProse(source) {
       if(!source.includes('[@') && !source.includes('[+@'))return prose(source);
-      const groups=/\[\+?@[^\[\]]*\]/g;
+      const groups=/\[((?:[^\[\]@]{1,40}?\s+)?)(\+?@[^\[\]]+)\]/g;
       let out='', cursor=0, match;
       while((match=groups.exec(source))) {
         const raw=match[0];
-        if(!/[,;]/.test(raw))continue;
-        const items=raw.slice(1,-1).split(/;|,(?=\s*@)/);
-        const narrative=raw.startsWith('[+@');
+        const inner=match[2];
+        if(!/[,;]/.test(inner) || inner.includes('|'))continue;
+        const prenote=(match[1]||'').trim();
+        const items=inner.split(/;|,(?=\s*@)/);
+        const narrative=inner.startsWith('+@');
         check(items.length<=256 && (!narrative || items.length===1),
               'line '+at+': invalid citation group');
         out+=prose(source.slice(cursor,match.index));
         const seen=new Set(), labels=[];
         groupedYear=citationStyle==='author-year' && !narrative;
         for(const item of items) {
-          const entry=/^(\+?@[\w:.-]{1,92})(?:\s*,\s*(p{1,2})\.\s*([1-9]\d{0,6})(?:\s*[-\u2013]\s*([1-9]\d{0,6}))?)?$/.exec(item.trim());
+          const trimmed=item.trim();
+          const entry=/^(\+?@[\w:.-]{1,92})(?:\s*,\s*(p{1,2})\.\s*([1-9]\d{0,6})(?:\s*[-\u2013]\s*([1-9]\d{0,6}))?)?$/.exec(trimmed);
           check(entry && (entry[1][0]==='+')===narrative, 'line '+at+': invalid citation group');
           const [,key,unit,first,last]=entry;
           if(unit) {
@@ -331,7 +418,9 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
           labels.push(prose('['+key+']'));
           locator='';
         }
-        out+=groupedYear?'('+labels.join('; ')+')':labels.join(', ');
+        let group=groupedYear?'('+labels.join('; ')+')':labels.join(', ');
+        if(prenote)group=prenote+' '+group;
+        out+=group;
         groupedYear=false;
         cursor=groups.lastIndex;
       }
@@ -342,15 +431,17 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
       check(label.trim()&&typeof href==='string','line '+at+': invalid link');
       if(href.startsWith('#')){
         const id=href.slice(1);
-        check(/^[\w:.-]{1,96}$/.test(id)&&destinations.has(id),
+        const ref=bookmarkAliases.get(id)||id;
+        check(/^[\w:.-]{1,96}$/.test(id)&&(destinations.has(id)||labels.has(id)),
               'line '+at+': unknown internal link '+href);
-        return render('',label,'a',attrs,id);
+        return render('',label,'a',{...attrs,target:ref,ref},ref);
       }
-      check(href.startsWith('https://'),'line '+at+': invalid external link');
+      check(safeHttps(href),'line '+at+': invalid external link');
       return render('',label,'a',attrs,href);
     }
     function linkedProse(source){
       if(!source.includes(']('))return groupedProse(source);
+      check(!/\]\((?:http:|javascript:)/i.test(source),'line '+at+': invalid external link');
       // Scan only plain runs. Bound the target scan and retain balanced
       // parentheses in DOI suffixes. Native lowering validates the URL.
       let from=0, out='', open=-1;
@@ -407,7 +498,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         return key&&(child.tag==='a'||destinations.has(key))?'\x04'+key+'\x05'+shown+'\x06':shown;
       });
       if(imagePath)return [n.nodeId,'','!['+content+imagePath];
-      return [n.nodeId,prefix+(n.target||''),n.linkedEntry??content];
+      return [n.nodeId,(row.prefix||'')+(n.target||''),n.linkedEntry??content];
     };
   });
   // Resolve collisions before CSS hooks inspect the XML. Reformat entries
@@ -427,7 +518,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     if(n?.tag!=='reference')continue;
     const work=works.get(n.attrs.ref);
     if(work?.suffix)
-      n.text=formatBib({...work.record,year:work.record.year+work.suffix},chinese);
+      n.text=formatBib({...work.record,year:work.record.year+work.suffix},chinese,0,bibStyle||0,locale);
   }
   if(bibliographyTitle&&!cited){
     // Remove the synthetic heading before structural selectors and style
@@ -445,13 +536,49 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
   }
   const list=earlyRules;
   const nodes=[];
+  const memberSep='\u2029';
+  function linkBibYear(record, text, bibNames, style) {
+    const year=String(record.year)+(works.get(record.key)?.suffix || '');
+    const probe=formatBib({...record,year:'\x10'},chinese,bibNames,style,locale);
+    const at=probe.indexOf('\x10');
+    if(at<0)return text;
+    const slice=probe.slice(0,at)+year;
+    const start=text.indexOf(slice);
+    if(start<0)return text;
+    const pos=start+at;
+    return text.slice(0,pos)+'\x04bib:'+record.key+'\x05'+year+'\x06'+text.slice(pos+year.length);
+  }
   function apply(n) {
     compute(n,list);
+    if((n.tag==='tr'||n.tag==='thead') && n.parent?.tag==='table'){
+      for(const key of ['size','color','background','columnSpan','floating','tableRowPadding','tableRuleGap',
+                        'inset','insetRight','paddingLeft','paddingRight','paddingTop','paddingBottom',
+                        'decoration','letterSpacing','fontFamily','borderWidth','borderColor','wordSpacing']){
+        if(n.style[key]===undefined && n.parent.style[key]!==undefined)
+          n.style[key]=n.parent.style[key];
+      }
+      const allowed=new Set(['size','color','background','columnSpan','floating','tableRowPadding','tableRuleGap',
+                             'inset','insetRight','paddingLeft','paddingRight','paddingTop','paddingBottom',
+                             'decoration','letterSpacing','fontFamily','borderWidth','borderColor','wordSpacing']);
+      n.pending=[...n.parent.pending.filter(rule=>allowed.has(rule.key) &&
+                   !n.pending.some(own=>own.key===rule.key && own.axis===rule.axis)),
+                 ...n.pending];
+    }
     if(n.tag==='reference' && bibliography.has(n.attrs.ref)){
       const record=bibliography.get(n.attrs.ref);
       const year=record.year+(works.get(record.key)?.suffix || '');
-      const format=value=>formatBib({...record,year:value},chinese,n.style.bibNames,n.style.bibStyle);
-      if(n.style.bibNames||n.style.bibStyle)n.text=format(year);
+      const style=bibStyle ?? n.style.bibStyle;
+      const format=value=>formatBib({...record,year:value},chinese,n.style.bibNames,style,locale);
+      if(n.style.bibNames||n.style.bibStyle||bibStyle||locale!=='en')n.text=format(year);
+      if(record.type==='set'&&record.members?.length&&n.text.includes(memberSep)){
+        const parts=n.text.split(memberSep);
+        const linked=[parts[0]];
+        for(let i=0;i<record.members.length;i++){
+          const member=record.members[i], part=parts[i+1];
+          linked.push(member&&part?linkBibYear(member,part,n.style.bibNames,style):part||'');
+        }
+        n.text=linked.join(memberSep);
+      }
       if(citationStyle==='author-year'&&works.has(record.key)&&destinations.has('bib:'+record.key)){
         // Mark the formatter's first year field, not digits in a title, DOI
         // or access date. Keep a repeated journal year as ordinary text.
@@ -460,6 +587,11 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         if(at>=0&&marked.replaceAll('\x10',year)===n.text){
           n.linkedEntry=n.text.slice(0,at)+'\x04bib:'+record.key+'\x05'+year+'\x06'+n.text.slice(at+year.length);
         }
+      }
+      if(citeOptions.backref){
+        const note=t(locale,'cited')+'\u2039cite:'+record.key+'\u203a';
+        n.text=(n.text||'')+' '+note;
+        if(n.linkedEntry)n.linkedEntry+=' '+note;
       }
     }
     if(n.style?.transform){
@@ -475,27 +607,53 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     for(const child of n.children)apply(child);
   }
   apply(root);
-  const lines=emit.map(line=>line());
+  const title = root.children.find(child => child.tag === 'h1');
+  if (!root.style.bibOrder && title?.style.bibOrder)
+    root.style.bibOrder = title.style.bibOrder;
+  void emit.map(line=>line());
+  const setMembersOnly=new Set();
+  if(works.size){
+    for(const record of bibliography.values()){
+      if(record.type!=='set'||!record.members?.length||!works.has(record.key))continue;
+      for(const member of record.members)if(member?.key)setMembersOnly.add(member.key);
+    }
+    for(const row of rows){
+      const key=row.n?.attrs?.ref;
+      if(row.n?.tag==='reference'&&key&&setMembersOnly.has(key)&&row.prefix?.startsWith('@ref '))
+        row.prefix='@ref-skip-order '+row.prefix.slice(5);
+    }
+  }
+  let flow=rows.map((row,i)=>({row,line:emit[i]()}));
+  if(works.size){
+    flow=flow.filter(({row})=>{
+      const key=row.n?.attrs?.ref;
+      if(key&&setMembersOnly.has(key)){
+        const id=row.n?.attrs?.id;
+        if(row.n?.tag==='p'&&typeof id==='string'&&id.startsWith('bib-'))return false;
+      }
+      return !(row.n?.tag==='reference'&&key&&!works.has(key));
+    });
+  }
   const order=rows.find(({n})=>n?.tag==='h1')?.n.style.bibOrder;
   if(order) {
-    // Sort only reference slots. The XML retains source order and each
-    // emitted row keeps its original node ID and computed declarations.
     const slots=[], entries=[];
-    rows.forEach(({n},i)=>{
+    flow.forEach(({row,line},i)=>{
+      const n=row.n;
       if(n?.tag!=='reference')return;
       const id=n.attrs.ref, record=bibliography.get(id);
       const normalize=value=>order===2 ? pinyinKey(value).replace(/\s+/g,'') : value;
-      const names=record?.sortname || record?.familyNames.join('\x01') || n.text;
+      const names=bibSortFamily(record,id) || n.text;
       const fields=record ? [normalize(names),record.sortyear || record.year,
-        record.author,record.sorttitle || record.title] : [normalize(names)];
+        record.author,record.sorttitle || record.title,id] : [normalize(names)];
       slots.push(i);
-      entries.push({key:fields.join('\x00').toLowerCase(),id,line:lines[i]});
+      entries.push({key:fields.join('\x00').toLowerCase(),line});
     });
-    entries.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:a.id<b.id?-1:a.id>b.id?1:0);
-    slots.forEach((slot,i)=>{lines[slot]=entries[i].line;});
+    entries.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
+    slots.forEach((slot,i)=>{flow[slot].line=entries[i].line;});
   }
+  const outLines=flow.map(item=>item.line);
   // A blank flow record binds the generated heading to its exact node.
   // User XML can have the same tag and class without becoming this title.
-  if(bibliographyTitle)lines.push([bibliographyTitle.nodeId,'','']);
-  return [nodes,lines];
+  if(bibliographyTitle)outLines.push([bibliographyTitle.nodeId,'','']);
+  return [nodes,outLines];
 }

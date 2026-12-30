@@ -33,10 +33,14 @@ Text
 | 1 |
 >>>
 <document lang="en">
-  <table/>
+  <table>
+    <thead/>
+    <tr/>
+    <tr/>
+  </table>
 </document>
 ---
-table | A | B |
-table | --- | --- |
-table | 1 |
+thead | A | B |
+tr | --- | --- |
+tr | 1 |
 document

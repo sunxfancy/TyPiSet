@@ -166,8 +166,8 @@ export default {probe: {parse(_, node) {
 
   const labels = new Map([['a', 'Theorem 1'], ['b', 'Theorem 2'], ['c', 'Theorem 3']]);
   const expand = source => refs.expandInline(source, {labels, render, locale: 'en'});
-  same(expand('See [#a].'), 'See <a=Theorem 1>.');
-  same(expand('[#c, #a, #b]'), '<a=Theorems 1>-<c=3>');
+  same(expand('See [#a].'), 'See <a=theorem 1>.');
+  same(expand('[#c, #a, #b]'), 'Theorems <a=1>-<c=3>');
   same(expand('[a] [# a]'), '[a] [# a]');
   rejects(() => expand('[#x]'), 'unknown anchor x');
   rejects(() => expand('[#a, #x]'), 'unknown anchor x');

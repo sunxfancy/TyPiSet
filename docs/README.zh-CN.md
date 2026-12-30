@@ -14,6 +14,7 @@
 | [转换测试](CONVERT.zh-CN.md) | 用 `<<<` / `>>>` 固定 XML、Sass 与 PDF 转换 |
 | [翻页](PAGING.zh-CN.md) | 快速打开与随机翻页 |
 | [路线图](ROADMAP.zh-CN.md) | 逐包工作项 |
+| [LaTeX 包覆盖与完善程度](LATEX_MAP.zh-CN.md) | 按用户手册逐项统计的覆盖率和完善度 |
 | [发展方向](DIRECTION.zh-CN.md) | 科研写作负担、证据限度与系统方向 |
 | [编码](CODING.zh-CN.md) | C++ 工具约定 |
 | [构建](../cmake/README.zh-CN.md) | CMake 模块 |

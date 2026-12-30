@@ -375,7 +375,10 @@ std::string dump_layout(const Layout& layout) {
             }
             std::string text = line.text;
             bool drawing = false;
-            if (text.empty()) {
+            if (text.empty() || text.find('\x01') != std::string::npos) {
+                if (text.find('\x01') != std::string::npos) {
+                    text.clear();
+                }
                 for (const auto& run : line.runs) {
                     if (!run.mathSource.empty()) {
                         text += "$" + run.mathSource + "$";

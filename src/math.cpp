@@ -1,27 +1,206 @@
 #include "equation_syntax.hpp"
 #include "inline_math.hpp"
 #include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include "compiler_internal.hpp"
 
 namespace typiset {
 namespace {
+
+int math_atom(std::string spec) {
+    for (char& c : spec) {
+        c = char(std::tolower(static_cast<unsigned char>(c)));
+    }
+    if (spec == "red") {
+        return 0xff0000;
+    }
+    if (spec == "blue") {
+        return 0x0000ff;
+    }
+    if (spec == "green") {
+        return 0x008000;
+    }
+    if (spec == "navyblue") {
+        return 0x006eb8;
+    }
+    if (spec == "black") {
+        return 0;
+    }
+    if (spec == "white") {
+        return 0xffffff;
+    }
+    if (spec == "yellow") {
+        return 0xffff00;
+    }
+    if (spec.starts_with("#") && (spec.size() == 4 || spec.size() == 7)) {
+        if (spec.size() == 4) {
+            spec = std::string("#") + spec[1] + spec[1] + spec[2] + spec[2] + spec[3] + spec[3];
+        }
+        return std::stoi(spec.substr(1), nullptr, 16);
+    }
+    return -1;
+}
+
+int math_mix(int a, int b, double percent) {
+    const double t = std::clamp(percent, 0.0, 100.0) / 100.0;
+    auto ch = [&](int shift) {
+        const int A = (a >> shift) & 255, B = (b >> shift) & 255;
+        return int(std::lround(A * t + B * (1.0 - t)));
+    };
+    return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
+int math_rgb(std::string spec) {
+    while (!spec.empty() && (spec.front() == ' ' || spec.front() == '\t')) {
+        spec.erase(spec.begin());
+    }
+    bool complement = false;
+    if (!spec.empty() && spec.front() == '-') {
+        complement = true;
+        spec.erase(spec.begin());
+    }
+    int current = math_atom(spec.substr(0, spec.find('!')));
+    if (current < 0) {
+        current = 0x1a3366;
+    }
+    if (complement) {
+        current = 0xffffff - current;
+    }
+    size_t bang = spec.find('!');
+    while (bang != std::string::npos) {
+        const auto next = spec.find('!', bang + 1);
+        const auto pct = spec.substr(bang + 1, next == std::string::npos ? std::string::npos
+                                                                        : next - bang - 1);
+        double percent = 100;
+        std::string other = "white";
+        const auto split = pct.find_first_not_of("0123456789.");
+        if (split == std::string::npos) {
+            percent = std::stod(pct);
+        } else {
+            percent = std::stod(pct.substr(0, split));
+            other = pct.substr(split);
+        }
+        if (next != std::string::npos) {
+            other = spec.substr(next + 1, spec.find('!', next + 1) == std::string::npos
+                                              ? std::string::npos
+                                              : spec.find('!', next + 1) - next - 1);
+        }
+        int rhs = math_atom(other);
+        if (rhs < 0) {
+            rhs = 0xffffff;
+        }
+        current = math_mix(current, rhs, percent);
+        if (next == std::string::npos) {
+            break;
+        }
+        bang = next;
+    }
+    return current;
+}
 struct Equation {
-    int number;
+    std::string number;
     Block* block;
 };
 
 using Labels = std::map<std::string, Equation>;
 
+struct EquationTag {
+    std::string text;
+    bool starred = false;
+    bool left = false;
+    bool present = false;
+};
+
+std::string trim_copy(std::string_view text) {
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == text.npos) {
+        return {};
+    }
+    const auto last = text.find_last_not_of(" \t\r\n");
+    return std::string(text.substr(first, last - first + 1));
+}
+
+EquationTag take_equation_tag(std::string& tex) {
+    EquationTag tag;
+    if (equation_command(tex, "leqno") != std::string::npos) {
+        tag.left = true;
+        const auto pos = equation_command(tex, "leqno");
+        tex.erase(pos, 6);
+    }
+    if (equation_command(tex, "reqno") != std::string::npos) {
+        tag.left = false;
+        const auto pos = equation_command(tex, "reqno");
+        tex.erase(pos, 6);
+    }
+    auto pos = equation_command(tex, "tag*");
+    bool starred = pos != std::string::npos;
+    if (!starred) {
+        pos = equation_command(tex, "tag");
+    }
+    if (pos == std::string::npos) {
+        tex = trim_copy(tex);
+        return tag;
+    }
+    const auto open = tex.find_first_not_of(" \t\r\n", pos + (starred ? 5 : 4));
+    if (open == std::string::npos || tex[open] != '{') {
+        throw std::runtime_error("expected equation tag in braces");
+    }
+    int depth = 0;
+    size_t close = std::string::npos;
+    for (size_t i = open; i < tex.size(); ++i) {
+        if (tex[i] == '{') {
+            ++depth;
+        } else if (tex[i] == '}' && --depth == 0) {
+            close = i;
+            break;
+        }
+    }
+    if (close == std::string::npos) {
+        throw std::runtime_error("unclosed equation tag");
+    }
+    tag.text = trim_copy(std::string_view(tex).substr(open + 1, close - open - 1));
+    if (tag.text.empty() || tag.text.size() > 64 || tag.text.find_first_of("$\\\x01") != std::string::npos) {
+        throw std::runtime_error("invalid equation tag");
+    }
+    tex.erase(pos, close - pos + 1);
+    if (equation_command(tex, "tag") != std::string::npos ||
+        equation_command(tex, "tag*") != std::string::npos) {
+        throw std::runtime_error("multiple equation tags");
+    }
+    tag.starred = starred;
+    tag.present = true;
+    tex = trim_copy(tex);
+    return tag;
+}
+
+std::string render_tag(const EquationTag& tag) {
+    if (!tag.present) {
+        return {};
+    }
+    return tag.starred ? "\\mathrm{" + tag.text + "}" : "\\mathrm{(" + tag.text + ")}";
+}
+
+std::string apply_tag(std::string tex, const EquationTag& tag) {
+    if (!tag.present) {
+        return tex;
+    }
+    const auto mark = render_tag(tag);
+    return tag.left ? mark + "\\qquad " + tex : tex + "\\qquad " + mark;
+}
+
 } // namespace
 
 void prepare_math(Document& doc) {
     Labels labels;
-    auto register_label = [&](const std::string& name, int number, Block& block) {
-        if (!labels.emplace(name, Equation{number, &block}).second) {
+    auto register_label = [&](const std::string& name, std::string number, Block& block) {
+        if (!labels.emplace(name, Equation{std::move(number), &block}).second) {
             throw std::runtime_error("duplicate equation label: " + name);
         }
     };
@@ -36,7 +215,36 @@ void prepare_math(Document& doc) {
             auto id = std::make_pair(display, src);
             auto found = cache.find(id);
             if (found == cache.end()) {
-                found = cache.emplace(id, render_math(src, display).formula).first;
+                auto tex = src;
+                std::string colour;
+                if (tex.starts_with("\\color{")) {
+                    const auto close = tex.find('}');
+                    if (close != std::string::npos) {
+                        colour = tex.substr(7, close - 7);
+                        tex.erase(0, close + 1);
+                        if (tex.starts_with("{") && tex.ends_with("}")) {
+                            tex = tex.substr(1, tex.size() - 2);
+                        }
+                    }
+                }
+                auto formula = render_math(tex, display).formula;
+                std::string prefix;
+                if (!colour.empty()) {
+                    const int rgb = math_rgb(colour);
+                    std::ostringstream tint;
+                    tint.setf(std::ios::fixed);
+                    tint.precision(3);
+                    tint << ((rgb >> 16) & 255) / 255.0 << ' ' << ((rgb >> 8) & 255) / 255.0 << ' '
+                         << (rgb & 255) / 255.0 << " rg ";
+                    prefix = tint.str();
+                }
+                if (!prefix.empty()) {
+                    formula.paths = prefix + formula.paths;
+                    for (auto& cut : formula.breaks) {
+                        cut.offset += int(prefix.size());
+                    }
+                }
+                found = cache.emplace(id, std::move(formula)).first;
             }
             bytes += found->second.paths.size();
             if (bytes > 12 * 1024 * 1024) {
@@ -55,13 +263,16 @@ void prepare_math(Document& doc) {
             }
             int number = std::stoi(s.substr(0, first));
             equation_number = std::max(equation_number, number);
-            if (!b.component.anchor.empty()) {
-                register_label(b.component.anchor, number, b);
-            }
             if (second > first + 1) {
                 append(s.substr(first + 1, second - first - 1), true);
             }
-            append(s.substr(second + 1), true, number);
+            auto right = s.substr(second + 1);
+            const auto tag = take_equation_tag(right);
+            if (!b.component.anchor.empty()) {
+                register_label(b.component.anchor,
+                               tag.present ? tag.text : std::to_string(number), b);
+            }
+            append(apply_tag(right, tag), true, tag.present ? 0 : number);
             s.assign(b.formulas.size(), '\x01');
             continue;
         }
@@ -70,17 +281,18 @@ void prepare_math(Document& doc) {
                 throw std::runtime_error("empty display");
             }
             auto tex = s.substr(2, s.size() - 4);
+            const auto tag = take_equation_tag(tex);
             int number = 0;
             if (auto p = equation_command(tex, "label"); p != std::string::npos) {
                 const auto [name, end] = equation_argument(tex, p + 6);
                 number = ++equation_number;
-                register_label(name, number, b);
+                register_label(name, tag.present ? tag.text : std::to_string(number), b);
                 tex.erase(p, end - p + 1);
                 if (equation_command(tex, "label") != std::string::npos) {
                     throw std::runtime_error("multiple equation labels");
                 }
             }
-            append(tex, true, number);
+            append(apply_tag(tex, tag), true, tag.present ? 0 : number);
             s = "\x01";
             continue;
         }
@@ -138,19 +350,30 @@ void prepare_math(Document& doc) {
         }
     }
     size_t next = 0;
+    auto next_equation_ref = [&](const std::string& text, size_t from) {
+        const size_t eq = equation_command(text, "eqref", from);
+        const size_t plain = equation_command(text, "ref", from);
+        if (eq == text.npos) {
+            return std::pair{plain, false};
+        }
+        if (plain == text.npos || eq <= plain) {
+            return std::pair{eq, true};
+        }
+        return std::pair{plain, false};
+    };
     for (auto& b : doc.blocks) {
         auto& s = b.text;
         if (b.component.style == NodeStyle::code) {
             continue;
         }
-        auto next_ref = equation_command(s, "eqref");
-        if (next_ref == s.npos) {
+        if (next_equation_ref(s, 0).first == s.npos) {
             continue;
         }
         std::string out;
         bool linked = false;
         for (size_t pos = 0; pos < s.size();) {
-            if (pos != next_ref) {
+            const auto [at, eqref] = next_equation_ref(s, pos);
+            if (at != pos) {
                 if (s[pos] == '\x04') {
                     linked = true;
                 }
@@ -160,11 +383,16 @@ void prepare_math(Document& doc) {
                 out += s[pos++];
                 continue;
             }
-            const auto [name, end] = equation_argument(s, pos + 6);
-            next_ref = equation_command(s, "eqref", end + 1);
+            const size_t command = eqref ? 6 : 4;
+            const auto [name, end] = equation_argument(s, pos + command);
             const auto it = labels.find(name);
             if (it == labels.end()) {
-                throw std::runtime_error("undefined equation: " + name);
+                if (eqref) {
+                    throw std::runtime_error("undefined equation: " + name);
+                }
+                out.append(s, pos, end + 1 - pos);
+                pos = end + 1;
+                continue;
             }
             const auto& eq = it->second;
             if (!linked) {
@@ -176,7 +404,8 @@ void prepare_math(Document& doc) {
                 }
                 out += '\x04' + anchor + '\x05';
             }
-            out += "(" + std::to_string(eq.number) + ")";
+            const auto& number = eq.number;
+            out += eqref ? "(" + number + ")" : number;
             if (!linked) {
                 out += '\x06';
             }

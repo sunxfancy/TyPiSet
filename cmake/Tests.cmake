@@ -38,6 +38,7 @@ add_executable(typiset_tests
   tests/footnote_stage.cpp
   tests/session_stage.cpp
   tests/native_syntax.cpp
+  tests/coverage_diagrams.cpp
   tests/convert.cpp
   tests/package_natives.cpp
 )

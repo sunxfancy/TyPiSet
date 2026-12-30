@@ -107,28 +107,14 @@ static typiset::Target dimensions(const fs::path& arg) {
 
 static bool indexed(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
-    char prefix[8];
-    return in.read(prefix, 8) && typiset::is_book({prefix, 8});
+    char prefix[12];
+    return in.read(prefix, 12) && typiset::is_book({prefix, 12});
 }
 
 // A standalone page PDF cannot link to destinations in omitted pages.
 static std::string single_page(typiset::Layout page) {
-    std::set<std::string> anchors;
-    for (const auto& line : page.pages.at(0)) {
-        if (!line.anchor.empty()) {
-            anchors.insert(line.anchor);
-        }
-        for (const auto& link : line.links) {
-            if (link.target.starts_with("fn:") || link.target.starts_with("bib:")) {
-                anchors.insert("@" + link.target);
-            }
-        }
-    }
-    for (auto& line : page.pages.at(0)) {
-        std::erase_if(line.links, [&](const auto& link) {
-            return !anchors.contains(link.target) && !typiset::reference_url(link.target);
-        });
-    }
+    // Keep link rectangles so painted label colour matches the full export.
+    // pdf() omits annotations whose destinations are not on this page.
     return typiset::pdf(page);
 }
 
@@ -231,9 +217,15 @@ int main(int argc, char** args) try {
         if (!numbering.empty()) {
             sheet.css += "\nh1 { typiset-line-numbers: " + numbering + "; }";
         }
-        auto ir = compile_ir(std::move(markdown), script ? read(*script) : "", sheet, packages);
+        const auto manuscript_root = fs::absolute(argv[2]).parent_path();
+        typiset::set_manuscript_root(manuscript_root);
+        auto ir = compile_ir(std::move(markdown),
+                             script ? read(*script) : "",
+                             sheet,
+                             packages,
+                             manuscript_root);
         auto doc = lower_ir(ir,
-                            fs::absolute(argv[2]).parent_path(),
+                            manuscript_root,
                             fonts,
                             bold_fonts,
                             italic_fonts,

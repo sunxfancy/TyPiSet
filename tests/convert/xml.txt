@@ -96,12 +96,16 @@ document
 | A | 1 |
 >>>
 <document lang="en">
-  <table/>
+  <table>
+    <thead/>
+    <tr/>
+    <tr/>
+  </table>
 </document>
 ---
-table | Name | Value |
-table | --- | --- |
-table | A | 1 |
+thead | Name | Value |
+tr | --- | --- |
+tr | A | 1 |
 document
 
 <<<
