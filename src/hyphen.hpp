@@ -214,7 +214,8 @@ enum Extra : int {
     fontset = 61,
     blend = 62,
     mask = 63,
-    reverseNotes = 64
+    reverseNotes = 64,
+    showCrop = 65
 };
 
 inline int extra(const Appearance& style, int property, int fallback) {
@@ -508,20 +509,16 @@ inline void romance_mark(std::string_view word, unsigned char* output) {
             c = char(c + 32);
         }
     }
-    static constexpr std::string_view stems[] = {"tion", "sion", "ment", "ique", "able", "isme"};
-    for (auto stem : stems) {
-        const auto found = lower.find(stem);
-        if (found != std::string::npos && found >= 1 && found + stem.size() + 1 < lower.size()) {
-            output[found] = 1;
-        }
-    }
+    auto vowel = [](char c) {
+        return std::string_view("aeiouyàâéèêëîïôùûü").find(c) != std::string_view::npos;
+    };
+    // French breaks after a vowel before a single consonant, and between two consonants.
     for (size_t i = 2; i + 2 < lower.size(); ++i) {
-        const bool vowel = std::string_view("aeiouyàâéèêëîïôùûü").find(lower[i]) !=
-                           std::string_view::npos;
-        const bool next_vowel = std::string_view("aeiouyàâéèêëîïôùûü").find(lower[i + 1]) !=
-                                std::string_view::npos;
-        if (!vowel && next_vowel) {
-            output[i + 1] = 1;
+        if (vowel(lower[i - 1]) && !vowel(lower[i]) && vowel(lower[i + 1])) {
+            output[i] = 1;
+        } else if (!vowel(lower[i - 1]) && !vowel(lower[i]) && vowel(lower[i + 1]) &&
+                   vowel(lower[i - 2])) {
+            output[i] = 1;
         }
     }
 }

@@ -194,6 +194,31 @@ struct PageMargins {
     std::array<int, 4> edges{-1, -1, -1, -1};
 
     bool apply(const std::string& key, const std::string& value) {
+        if (key == "hmargin" || key == "vmargin") {
+            const int length = page_length(value);
+            if (key == "hmargin") {
+                edges[1] = edges[3] = length;
+            } else {
+                edges[0] = edges[2] = length;
+            }
+            return true;
+        }
+        if (key == "lmargin" || key == "left" || key == "inner") {
+            edges[3] = page_length(value);
+            return true;
+        }
+        if (key == "rmargin" || key == "right" || key == "outer") {
+            edges[1] = page_length(value);
+            return true;
+        }
+        if (key == "tmargin" || key == "top") {
+            edges[0] = page_length(value);
+            return true;
+        }
+        if (key == "bmargin" || key == "bottom") {
+            edges[2] = page_length(value);
+            return true;
+        }
         if (key == "margin") {
             std::istringstream input(value);
             std::string token;
@@ -289,7 +314,7 @@ Stylesheet parse(std::string css) {
                     name != "typiset-fontset" && name != "font-family" &&
                     name != "typiset-blend" && name != "mix-blend-mode" &&
                     name != "typiset-mask" && name != "mask-color" &&
-                    name != "typiset-reversemp") {
+                    name != "typiset-reversemp" && name != "typiset-showcrop") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();
@@ -501,13 +526,15 @@ Stylesheet parse(std::string css) {
         (void)centering;
         const int head = length_or("headheight", 12) + length_or("headsep", 8);
         const int foot = length_or("footskip", std::max(12, font * 2));
-        if (flag("includehead") || flag("includeheadfoot") || flag("includeall")) {
+        if (!flag("nohead") && !flag("noheadfoot") &&
+            (flag("includehead") || flag("includeheadfoot") || flag("includeall"))) {
             if (margins.edges[0] < 0) {
                 throw std::runtime_error("unable to complete omitted page dimensions");
             }
             margins.edges[0] += head;
         }
-        if (flag("includefoot") || flag("includeheadfoot") || flag("includeall")) {
+        if (!flag("nofoot") && !flag("noheadfoot") &&
+            (flag("includefoot") || flag("includeheadfoot") || flag("includeall"))) {
             if (margins.edges[2] < 0) {
                 throw std::runtime_error("unable to complete omitted page dimensions");
             }
@@ -544,6 +571,53 @@ Stylesheet parse(std::string css) {
         }
         if (std::ranges::find(margins.edges, -1) != margins.edges.end()) {
             throw std::runtime_error("unable to complete omitted page dimensions");
+        }
+        auto ratio_parts = [&](const char* key, int& first, int& second) {
+            if (!values.contains(key) && !(std::string(key) == "hmarginratio" && values.contains("marginratio")) &&
+                !(std::string(key) == "vmarginratio" && values.contains("marginratio"))) {
+                return false;
+            }
+            std::string spec = values.contains(key) ? values.at(key) : values.at("marginratio");
+            if (!spec.empty() && (spec.front() == '"' || spec.front() == '\'')) {
+                spec = spec.substr(1, spec.size() - 2);
+            }
+            const auto split = spec.find_first_of(":/");
+            if (split == std::string::npos) {
+                throw std::runtime_error("invalid margin ratio");
+            }
+            first = std::stoi(spec.substr(0, split));
+            second = std::stoi(spec.substr(split + 1));
+            if (first <= 0 || second <= 0) {
+                throw std::runtime_error("invalid margin ratio");
+            }
+            return true;
+        };
+        int ratio_a = 0, ratio_b = 0;
+        if (ratio_parts("hmarginratio", ratio_a, ratio_b)) {
+            const int body = page_w - margins.edges[3] - margins.edges[1];
+            const int rest = std::max(0, page_w - body);
+            margins.edges[3] = rest * ratio_a / (ratio_a + ratio_b);
+            margins.edges[1] = rest - margins.edges[3];
+        }
+        if (ratio_parts("vmarginratio", ratio_a, ratio_b)) {
+            const int body = page_h - margins.edges[0] - margins.edges[2];
+            const int rest = std::max(0, page_h - body);
+            margins.edges[0] = rest * ratio_a / (ratio_a + ratio_b);
+            margins.edges[2] = rest - margins.edges[0];
+        }
+        const int hoffset = values.contains("hoffset") || values.contains("offset")
+                                ? page_length(values.contains("hoffset") ? values.at("hoffset")
+                                                                        : values.at("offset"))
+                                : 0;
+        const int voffset = values.contains("voffset") || values.contains("offset")
+                                ? page_length(values.contains("voffset") ? values.at("voffset")
+                                                                        : values.at("offset"))
+                                : 0;
+        if (hoffset || voffset) {
+            margins.edges[3] += hoffset;
+            margins.edges[1] = std::max(0, margins.edges[1] - hoffset);
+            margins.edges[0] += voffset;
+            margins.edges[2] = std::max(0, margins.edges[2] - voffset);
         }
         if (margins.edges[1] + margins.edges[3] >= page_w ||
             margins.edges[0] + margins.edges[2] >= page_h) {
@@ -586,6 +660,9 @@ Stylesheet parse(std::string css) {
         };
         if (flag("showframe") || flag("showcrop")) {
             add("typiset-showframe: true");
+        }
+        if (flag("showcrop")) {
+            add("typiset-showcrop: true");
         }
         if (flag("twoside")) {
             add("typiset-twoside: true");

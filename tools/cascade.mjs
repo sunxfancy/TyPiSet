@@ -398,7 +398,8 @@ const properties = [
   {key:'fontset', inherit:true},
   {key:'blend', inherit:true},
   {key:'mask', inherit:false},
-  {key:'reverseNotes', inherit:true}
+  {key:'reverseNotes', inherit:true},
+  {key:'showCrop', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -526,6 +527,10 @@ function declaration(k,v) {
     const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,'it-it':9,italian:9,pt:10,'pt-br':10,portuguese:10};
     const id = map[v.toLowerCase()];
     if (id) return {key:'locale',value:id};
+  }
+  if (k === 'typiset-showcrop') {
+    const value = ['false','true','0','1'].indexOf(v);
+    if (value >= 0) return {key:'showCrop',value: value % 2};
   }
   if (k === 'typiset-showframe' || k === 'showframe') {
     const value = ['false','true','0','1'].indexOf(v);

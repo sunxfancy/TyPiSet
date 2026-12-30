@@ -2084,6 +2084,24 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                                     std::to_string(-fh) + " re S"});
             lines.insert(lines.begin(), std::move(box));
         }
+        if (extra_of(furniture, 65, extra_of(title, 65, 0))) {
+            const int mark = 14;
+            const int w = sheet.target.width;
+            const int h = sheet.target.height;
+            Line crop{0, 0, 0, "", Face::roman};
+            crop.anchor = "showframe";
+            auto stroke = [&](int x1, int y1, int x2, int y2) {
+                return std::to_string(x1) + " " + std::to_string(-y1) + " m " + std::to_string(x2) +
+                       " " + std::to_string(-y2) + " l S ";
+            };
+            crop.runs.push_back({0, 1,
+                                 "0 0 0 RG 0.5 w " + stroke(0, 8, mark, 8) + stroke(8, 0, 8, mark) +
+                                     stroke(w - mark, 8, w, 8) + stroke(w - 8, 0, w - 8, mark) +
+                                     stroke(0, h - 8, mark, h - 8) + stroke(8, h - mark, 8, h) +
+                                     stroke(w - mark, h - 8, w, h - 8) +
+                                     stroke(w - 8, h - mark, w - 8, h)});
+            lines.insert(lines.begin(), std::move(crop));
+        }
         if (page_color >= 0) {
             Line fill{0, 0, 0, "", Face::roman};
             fill.anchor = "pagecolor";
