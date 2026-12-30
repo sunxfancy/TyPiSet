@@ -177,7 +177,9 @@ TEST_CASE("css: keeping the last two items prevents a lone item in the next colu
     sheet.css = "li:nth-last-of-type(2){break-after:avoid;}";
     auto kept = decode(encode(compile(md, "", sheet)));
     auto separated = [&](const Layout& out) {
-        int first = -1, last = -1, column = 0;
+        int first = -1;
+        int last = -1;
+        int column = 0;
         for (const auto& page : out.pages) {
             for (const auto& line : page) {
                 if (line.text == "23. Compare") {

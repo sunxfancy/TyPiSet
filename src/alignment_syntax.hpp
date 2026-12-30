@@ -21,8 +21,10 @@ inline Alignment split_aligned(View tex) {
         "Rightarrow", "Leftrightarrow"};
     bool numbered = true;
     View label{};
-    size_t axis = tex.npos, relation = tex.npos;
-    int braces = 0, fences = 0;
+    size_t axis = tex.npos;
+    size_t relation = tex.npos;
+    int braces = 0;
+    int fences = 0;
     std::vector<View> env;
     for (size_t i = 0; i < tex.size();) {
         const size_t start = i;

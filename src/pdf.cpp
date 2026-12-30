@@ -32,7 +32,7 @@ std::string pdf(const Layout& doc) {
     };
     // Keep top-origin layout coordinates stable. Annotations and named
     // destinations use page coordinates outside the content transform.
-    auto pageY = [&](int y) {
+    auto page_y = [&](int y) {
         return decimal(std::clamp(y, 0, doc.target.height) * 1000 + dy);
     };
     std::vector<std::string> objects = {
@@ -49,33 +49,33 @@ std::string pdf(const Layout& doc) {
     const auto& fonts = doc.font_resources();
     std::vector<pdf_fonts::Coverage> coverage(fonts.size());
     // Use an existing subset for the nonpainting TeX layer when possible.
-    int mathFont = -1;
-    int carrierAdvance = 0;
-    std::string carrierCode;
-    size_t carrierIndex = 0;
+    int math_font = -1;
+    int carrier_advance = 0;
+    std::string carrier_code;
+    size_t carrier_index = 0;
     for (size_t i = 0; i < fonts.size(); ++i) {
         const auto& glyphs = fonts[i].glyphs;
         auto glyph = std::find_if(glyphs.begin(), glyphs.end(), [](const auto& g) {
             return g.codepoint == '?' && g.advance > 0;
         });
         if (glyph != glyphs.end()) {
-            mathFont = int(i);
-            carrierAdvance = glyph->advance;
-            carrierIndex = size_t(glyph - glyphs.begin());
+            math_font = int(i);
+            carrier_advance = glyph->advance;
+            carrier_index = size_t(glyph - glyphs.begin());
             break;
         }
     }
     for (const auto& page : doc.pages) {
         for (const auto& line : page) {
             for (const auto& run : line.runs) {
-                if (!run.mathSource.empty() && mathFont >= 0) {
-                    auto& nominal = coverage[mathFont].nominal;
-                    nominal.try_emplace(carrierIndex, 0);
+                if (!run.mathSource.empty() && math_font >= 0) {
+                    auto& nominal = coverage[math_font].nominal;
+                    nominal.try_emplace(carrier_index, 0);
                     if (!line.bidi) {
                         for (size_t pos = 0; pos < run.mathSource.size();) {
                             auto cp = next_utf8(run.mathSource, pos);
                             nominal.try_emplace(pdf_fonts::Coverage::lookup(
-                                                    fonts[mathFont], cp < 32 ? ' ' : cp, true),
+                                                    fonts[math_font], cp < 32 ? ' ' : cp, true),
                                                 0);
                         }
                     }
@@ -106,8 +106,8 @@ std::string pdf(const Layout& doc) {
     for (size_t i = 0; i < fonts.size(); ++i) {
         unicode_fonts += pdf_fonts::embed(objects, fonts[i], i, coverage[i]);
     }
-    if (mathFont >= 0 && coverage[mathFont].nominal.contains(carrierIndex)) {
-        pdf_fonts::hex16(carrierCode, coverage[mathFont].nominal.at(carrierIndex));
+    if (math_font >= 0 && coverage[math_font].nominal.contains(carrier_index)) {
+        pdf_fonts::hex16(carrier_code, coverage[math_font].nominal.at(carrier_index));
     }
     // Each page owns its page dictionary, content stream and optional images.
     // Index the final physical positions before emitting forward links.
@@ -124,7 +124,7 @@ std::string pdf(const Layout& doc) {
                 const int y =
                     std::min(doc.target.height, doc.target.height - line.y + line.size + 2);
                 return "[" + to_string(page_id) + " 0 R /XYZ " + to_string(std::max(0, x - 2)) +
-                       " " + pageY(y) + " null]";
+                       " " + page_y(y) + " null]";
             };
             // Repeated references share the return address of the first callout.
             for (const auto& area : line.links) {
@@ -273,7 +273,7 @@ std::string pdf(const Layout& doc) {
             // A visual RTL line often starts with the logical suffix (e.g. "!").
             // Put the replacement on one cluster that does not match that suffix,
             // preserving paint order and the original ToUnicode fallback.
-            auto beginLogicalText = [&]() {
+            auto begin_logical_text = [&]() {
                 stream += "/Span << /ActualText <FEFF";
                 for (size_t pos = 0; pos < line.text.size();) {
                     unsigned cp = next_utf8(line.text, pos);
@@ -282,11 +282,11 @@ std::string pdf(const Layout& doc) {
                 stream += "> >> BDC\n";
             };
             auto anchor = line.runs.begin();
-            const bool mixedMath =
-                line.bidi && !line.text.empty() && mathFont >= 0 && line.size > 0 &&
+            const bool mixed_math =
+                line.bidi && !line.text.empty() && math_font >= 0 && line.size > 0 &&
                 std::ranges::any_of(line.runs,
                                     [](const Run& run) { return !run.mathSource.empty(); });
-            if (mixedMath) {
+            if (mixed_math) {
                 // PDFium can reverse the replacement if it is attached to an
                 // RTL glyph. Give it an independent nonpainting text object.
                 // Match the number of Unicode scalars. Stretching a single
@@ -295,7 +295,7 @@ std::string pdf(const Layout& doc) {
                 size_t count = 0;
                 for (size_t pos = 0; pos < line.text.size();) {
                     next_utf8(line.text, pos);
-                    code += carrierCode;
+                    code += carrier_code;
                     ++count;
                 }
                 double extent = 0;
@@ -305,10 +305,10 @@ std::string pdf(const Layout& doc) {
                                  part.offset + std::max(part.mathWidth,
                                                         double(part.advance) * line.size / 1000.));
                 }
-                const double stretch =
-                    100000. * std::max(1., extent) / (line.size * double(carrierAdvance) * count);
-                beginLogicalText();
-                stream += "q BT /U" + to_string(mathFont) + " " + to_string(line.size) +
+                const double stretch = 100000. * std::max(1., extent) /
+                                       (line.size * double(carrier_advance) * double(count));
+                begin_logical_text();
+                stream += "q BT /U" + to_string(math_font) + " " + to_string(line.size) +
                           " Tf 3 Tr " + to_string(stretch) + " Tz " + to_string(line.x) + " " +
                           to_string(doc.target.height - line.y) + " Td <" + code +
                           "> Tj ET Q EMC\n";
@@ -329,19 +329,19 @@ std::string pdf(const Layout& doc) {
             }
             for (auto it = line.runs.begin(); it != line.runs.end(); ++it) {
                 const auto& run = *it;
-                if (line.bidi && !mixedMath && it == anchor) {
+                if (line.bidi && !mixed_math && it == anchor) {
                     if (it != line.runs.begin()) {
                         stream += "EMC\n";
                     }
-                    beginLogicalText();
-                } else if (line.bidi && !mixedMath && it == anchor + 1) {
+                    begin_logical_text();
+                } else if (line.bidi && !mixed_math && it == anchor + 1) {
                     stream += "EMC\n/Span << /ActualText <FEFF> >> BDC\n";
                 }
                 if (run.scale == 0) {
                     // Keep the visible glyph while excluding layout-only punctuation
                     // from copied text. RTL lines already have a replacement span.
-                    const bool omitHyphen = run.discretionaryHyphen && !line.bidi;
-                    if (omitHyphen) {
+                    const bool omit_hyphen = run.discretionaryHyphen && !line.bidi;
+                    if (omit_hyphen) {
                         // PDFium turns an empty replacement on a final dash into U+0002.
                         stream += "/Span << /ActualText <FEFF0020> >> BDC\n";
                     }
@@ -354,7 +354,7 @@ std::string pdf(const Layout& doc) {
                     } else {
                         text(run.offset, run.content, run.face);
                     }
-                    if (omitHyphen) {
+                    if (omit_hyphen) {
                         stream += "EMC\n";
                     }
                     continue;
@@ -373,7 +373,7 @@ std::string pdf(const Layout& doc) {
                             cp = ' ';
                         }
                         pdf_fonts::utf16(stream, cp);
-                        if (mathFont < 0) {
+                        if (math_font < 0) {
                             if (cp > 126) {
                                 cp = '?';
                             }
@@ -384,24 +384,25 @@ std::string pdf(const Layout& doc) {
                             nominal += 600;
                         } else {
                             const auto index =
-                                pdf_fonts::Coverage::lookup(fonts[mathFont], cp, true);
-                            pdf_fonts::hex16(codes, coverage[mathFont].nominal.at(index));
-                            nominal += fonts[mathFont].glyphs[index].advance;
+                                pdf_fonts::Coverage::lookup(fonts[math_font], cp, true);
+                            pdf_fonts::hex16(codes, coverage[math_font].nominal.at(index));
+                            nominal += fonts[math_font].glyphs[index].advance;
                         }
                     }
                     stream += "> >> BDC q BT /";
-                    if (mathFont >= 0) {
-                        stream += "U" + to_string(mathFont);
+                    if (math_font >= 0) {
+                        stream += "U" + to_string(math_font);
                     } else {
                         used[0] = local[0] = true;
                         stream += names[0];
                     }
-                    const double stretch = 100000. * run.mathWidth /
-                                           (double(line.size) * std::max<int64_t>(nominal, 1));
+                    const double stretch =
+                        100000. * run.mathWidth /
+                        (double(line.size) * double(std::max<int64_t>(nominal, 1)));
                     stream += " " + to_string(line.size) + " Tf 3 Tr 0 Tw " + to_string(stretch) +
                               " Tz " + to_string(line.x + run.offset) + " " +
                               to_string(doc.target.height - line.y) + " Td " +
-                              (mathFont >= 0 ? "<" + codes + ">" : "(" + codes + ")") +
+                              (math_font >= 0 ? "<" + codes + ">" : "(" + codes + ")") +
                               " Tj ET Q EMC\n";
                 }
                 std::ostringstream cm;

@@ -17,7 +17,12 @@ TEST_CASE("floats: a short table and caption remain above the footnote and keep 
     for (Target t : {Target{250, 540}, Target{280, 540}, Target{420, 600}}) {
         auto out = layout(doc, t);
         CHECK(out.pages.size() == 1);
-        int before = 0, after = 0, caption = 0, header = 0, cell = 0, note = 0;
+        int before = 0;
+        int after = 0;
+        int caption = 0;
+        int header = 0;
+        int cell = 0;
+        int note = 0;
         for (auto& l : out.pages.front()) {
             if (l.text.starts_with("Before")) {
                 before = l.y;
@@ -87,14 +92,15 @@ TEST_CASE("composite table carries its conditional trailing break to the next pa
     for (Target target : {Target{280, 540}, Target{420, 600}}) {
         const auto out = layout(doc, target);
         CHECK(out.pages.size() == (target.width > 300 ? 2u : 1u));
-        bool lastCell = false, following = false;
+        bool last_cell = false;
+        bool following = false;
         for (const auto& line : out.pages.front()) {
-            lastCell |= line.text == "B";
+            last_cell |= line.text == "B";
         }
         for (const auto& line : out.pages.back()) {
             following |= line.text.starts_with("Following");
         }
-        CHECK(lastCell);
+        CHECK(last_cell);
         CHECK(following);
     }
 }

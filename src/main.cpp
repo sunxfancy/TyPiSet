@@ -168,7 +168,8 @@ int main(int argc, char** args) try {
         std::vector<PackageSource> packages;
         std::vector<fs::path> fonts;
         std::vector<fs::path> bold_fonts;
-        std::vector<fs::path> italic_fonts, bold_italic_fonts;
+        std::vector<fs::path> italic_fonts;
+        std::vector<fs::path> bold_italic_fonts;
         const fs::path* script = nullptr;
         const fs::path* style = nullptr;
         std::string numbering;

@@ -31,7 +31,8 @@ inline size_t next_pipe(std::string_view row, size_t i, bool source = false) {
 }
 
 inline size_t pipe_count(std::string_view row, bool source = false) {
-    size_t count = 0, start = 0;
+    size_t count = 0;
+    size_t start = 0;
     while (start < row.size()) {
         const auto at = next_pipe(row, start, source);
         if (at == row.npos) {

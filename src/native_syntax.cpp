@@ -108,7 +108,8 @@ JSValue attrs(JSContext* c, const host::Tag& tag) {
 }
 
 JSValue options(JSContext* c, host::Cursor cur) {
-    Value out(c, JS_NewObject(c)), pairs(c, JS_NewArray(c));
+    Value out(c, JS_NewObject(c));
+    Value pairs(c, JS_NewArray(c));
     cur.space();
     out.str("target", cur.command());
     unsigned id = 0;

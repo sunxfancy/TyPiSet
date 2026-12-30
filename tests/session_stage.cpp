@@ -87,9 +87,9 @@ TEST_CASE("incremental plans: mixed page constraints and edits match clean PDF o
         auto index = 3 + seed % 60;
         auto b = session.document().blocks.at(index);
         b.text = std::string(1 + seed % 160, 'a');
-        b.appearance.size = 8 + seed % 6;
-        b.appearance.breakBefore = (seed >> 8) % 8 < 2 ? 1 + (seed % 2) : 0;
-        b.appearance.breakInside = (seed >> 10) % 2;
+        b.appearance.size = 8 + int(seed % 6);
+        b.appearance.breakBefore = (seed >> 8) % 8 < 2 ? 1 + int(seed % 2) : 0;
+        b.appearance.breakInside = int((seed >> 10) % 2);
         b.appearance.columnSpan = (seed >> 15) % 9 == 0 ? 2 : 0;
         session.replace_paragraph(index, b);
         const Target t{420, 280};

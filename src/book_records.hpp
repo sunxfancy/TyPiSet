@@ -172,7 +172,9 @@ class Record {
             dimensions(p.target, p.media);
             (*this)(p.margin, tag);
             if (tag == Profile::edge_marker) {
-                int right = p.right_margin(), bottom = p.bottom_margin(), left = p.left_margin();
+                int right = p.right_margin();
+                int bottom = p.bottom_margin();
+                int left = p.left_margin();
                 (*this)(right, bottom, left, columns);
                 require(right >= 0 && right <= 10000 && bottom >= 0 && bottom <= 10000 &&
                         left >= 0 && left <= 10000);
@@ -221,7 +223,8 @@ class Record {
             require(l.color >= -1 && l.color <= 0xffffff);
             list(l.runs, 262144, [&](Run& r) {
                 // Bit 2 of the face word identifies a layout-only hyphen.
-                constexpr int discretionary = 4, math = 16;
+                constexpr int discretionary = 4;
+                constexpr int math = 16;
                 if (!reading) {
                     require(r.face >= 0 && r.face <= 4);
                 }

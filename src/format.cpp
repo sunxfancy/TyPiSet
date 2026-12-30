@@ -307,13 +307,14 @@ void validate(const Document& d) {
     if (d.article && d.blocks.front().level != 1) {
         throw std::runtime_error("article requires a title");
     }
-    std::set<std::string> anchors, footnotes;
+    std::set<std::string> anchors;
+    std::set<std::string> footnotes;
     int pending = 0;
     int group_size = 0;
     size_t total = 0;
     size_t columns = 0;
     size_t pixels = 0;
-    bool inAlignment = false;
+    bool in_alignment = false;
     size_t rule_count = 0;
     for (auto& b : d.blocks) {
         const auto& c = b.component;
@@ -322,7 +323,7 @@ void validate(const Document& d) {
         if (a.wire_rule_count() > 256 || rule_count > 262144) {
             throw std::runtime_error("too many style rules");
         }
-        const bool pipeTable = b.role == Role::tableHead && c.command.empty();
+        const bool pipe_table = b.role == Role::tableHead && c.command.empty();
         if (std::ranges::any_of(
                 a.rules,
                 [table =
@@ -385,7 +386,7 @@ void validate(const Document& d) {
             c.tracks().size() > 97 || c.continuation().size() > 256 ||
             (c.grid.ends_with(';') && c.continuation().empty()) ||
             (!c.grid.empty() &&
-             (c.command.empty() ? (!pipeTable || c.grid.size() > 16 ||
+             (c.command.empty() ? (!pipe_table || c.grid.size() > 16 ||
                                    c.grid.find_first_not_of("dlcr") != c.grid.npos ||
                                    pipe_count(b.text) != c.grid.size() + 1)
                                 : !(b.role == Role::tableHead
@@ -424,7 +425,7 @@ void validate(const Document& d) {
         }
         if (c.style == NodeStyle::aligned) {
             const bool continuation =
-                b.text == "\x01" && b.formulas.size() == 1 && inAlignment && !c.indent;
+                b.text == "\x01" && b.formulas.size() == 1 && in_alignment && !c.indent;
             const bool pair = b.text == "\x01\x01" && b.formulas.size() == 2 &&
                               b.formulas.front().display && !b.formulas.front().number;
             if ((!continuation && !pair) || !b.formulas.back().display ||
@@ -433,7 +434,7 @@ void validate(const Document& d) {
                 throw std::runtime_error("invalid aligned equation");
             }
         }
-        inAlignment = c.style == NodeStyle::aligned;
+        in_alignment = c.style == NodeStyle::aligned;
         if (c.style == NodeStyle::code &&
             (b.role != Role::normal || !a.spans.empty() || !b.formulas.empty())) {
             throw std::runtime_error("invalid code block");
@@ -916,8 +917,8 @@ class DocumentReader {
             throw std::runtime_error("too many profiles");
         }
         while (n--) {
-            const unsigned dimensionLimit = version >= 14 ? page_units::marker + 20000000 : 20000;
-            Profile p{{get(dimensionLimit), get(dimensionLimit)}, get(), get(), 0};
+            const unsigned dimension_limit = version >= 14 ? page_units::marker + 20000000 : 20000;
+            Profile p{{get(dimension_limit), get(dimension_limit)}, get(), get(), 0};
             if (version >= 14) {
                 p.target.width = page_units::decode(p.target.width, p.media.width);
                 p.target.height = page_units::decode(p.target.height, p.media.height);

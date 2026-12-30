@@ -69,7 +69,9 @@ TEST_CASE("spanning table balances preceding columns and resumes the body below 
                                      styles)));
     const auto out = layout(doc, {612, 792});
     CHECK(out.pages.size() == 1);
-    int before = 0, header = 0, after = 0;
+    int before = 0;
+    int header = 0;
+    int after = 0;
     for (auto& l : out.pages.front()) {
         if (l.text == "Before") {
             before = l.y;
@@ -203,7 +205,8 @@ TEST_CASE("pipe tables: literal bars and math stay inside their cells") {
     CHECK(doc.blocks.at(3).formulas.size() == 1);
     CHECK(doc.blocks.at(4).formulas.empty());
     auto pages = layout(doc, {612, 792}).pages;
-    int values = 0, literals = 0;
+    int values = 0;
+    int literals = 0;
     for (const auto& line : pages.front()) {
         if (line.text == "12" || line.text == "24" || line.text == "36") {
             CHECK(line.x > 306);
@@ -271,7 +274,7 @@ See \eqref{end}.
         int rows = 0;
         for (const auto& page : result.pages) {
             for (const auto& line : page) {
-                if (line.runs.empty() || !line.runs.front().scale) {
+                if (line.runs.empty() || line.runs.front().scale == 0) {
                     continue;
                 }
                 if (!rows) {
@@ -398,7 +401,8 @@ TEST_CASE("Markdown pipe tables: target styles and continuation headers survive 
         CHECK(pages.size() > 2);
         int next = 0;
         for (const auto& page : pages) {
-            int headers = 0, labels = 0;
+            int headers = 0;
+            int labels = 0;
             const int start = next;
             for (const auto& line : page) {
                 if (line.text == "Value") {
@@ -917,7 +921,8 @@ TEST_CASE("explicit page breaks override environment keeps and long proofs still
     md += "\n\n  End.\n\nConclusion.";
     auto doc = decode(encode(compile(md, "", sheet)));
     auto proof = layout(doc, {320, 260});
-    size_t first = proof.pages.size(), second = first;
+    size_t first = proof.pages.size();
+    size_t second = first;
     int count = 0;
     for (size_t n = 0; n < proof.pages.size(); ++n) {
         for (const auto& line : proof.pages[n]) {
@@ -1076,7 +1081,8 @@ TEST_CASE("conference: mixed nested lists resume counters and resolve target mar
     CHECK(doc.blocks[7].text == "1. Restart");
     for (Target target : {Target{280, 540}, Target{420, 600}}) {
         const auto result = layout(doc, target);
-        int origin = -1, matched = 0;
+        int origin = -1;
+        int matched = 0;
         for (const auto& line : result.pages.front()) {
             if (line.text == "3. Prepare") {
                 origin = line.x;
@@ -1165,27 +1171,29 @@ TEST_CASE("conference: a parent list item stays with its first child at column b
     CHECK(doc.blocks.at(27).appearance.breakAfter == 0);
     CHECK(doc.blocks.at(29).appearance.breakAfter == 1);
     auto split = [&](const Layout& out) {
-        int parentColumn = -1, childColumn = -1;
+        int parent_column = -1;
+        int child_column = -1;
         int page = 0;
         for (const auto& lines : out.pages) {
             for (const auto& line : lines) {
                 const int column = page * 2 + (line.x >= 250);
                 if (line.text == "26. Prepare") {
-                    parentColumn = column;
+                    parent_column = column;
                 }
                 if (line.text == "- Sample") {
-                    childColumn = column;
+                    child_column = column;
                 }
             }
             ++page;
         }
-        CHECK(parentColumn >= 0);
-        CHECK(childColumn >= 0);
-        return parentColumn != childColumn;
+        CHECK(parent_column >= 0);
+        CHECK(child_column >= 0);
+        return parent_column != child_column;
     };
     bool moved = false;
     for (int height = 230; height <= 420; height += 10) {
-        auto a = plain, b = doc;
+        auto a = plain;
+        auto b = doc;
         a.profiles.front().target.height = height;
         b.profiles.front().target.height = height;
         moved |= split(layout(a, {500, height}));

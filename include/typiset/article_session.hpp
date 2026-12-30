@@ -10,7 +10,7 @@ class ArticleSession {
     std::unique_ptr<Impl> impl;
 
   public:
-    explicit ArticleSession(Document article, std::size_t cacheBytes = 8 * 1024 * 1024);
+    explicit ArticleSession(Document article, std::size_t cache_bytes = 8 * 1024 * 1024);
     ~ArticleSession();
     ArticleSession(ArticleSession&&) noexcept;
     ArticleSession& operator=(ArticleSession&&) noexcept;

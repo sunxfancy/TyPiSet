@@ -300,7 +300,7 @@ Document lower_ir(const DocumentIR& ir,
             if (existing && block.links.size() > existing) {
                 std::inplace_merge(
                     block.links.begin(),
-                    block.links.begin() + existing,
+                    block.links.begin() + static_cast<std::ptrdiff_t>(existing),
                     block.links.end(),
                     [](const LinkSpan& a, const LinkSpan& b) { return a.start < b.start; });
             }

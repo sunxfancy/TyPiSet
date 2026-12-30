@@ -131,7 +131,9 @@ MediaSize page_size(std::string value) {
         }
     }
     std::istringstream input(value);
-    std::string first, second, extra;
+    std::string first;
+    std::string second;
+    std::string extra;
     input >> first >> second;
     if (input >> extra) {
         throw std::runtime_error("too many page size values");
@@ -267,19 +269,19 @@ Stylesheet parse(std::string css) {
         css = m.suffix();
         std::map<std::string, std::string> values;
         PageMargins margins;
-        size_t marginCount = 0;
+        size_t margin_count = 0;
         while (std::regex_search(fields, m, decl)) {
             if (!values.emplace(m[1].str(), m[2].str()).second) {
                 throw std::runtime_error("duplicate page declaration");
             }
             if (margins.apply(m[1].str(), m[2].str())) {
-                ++marginCount;
+                ++margin_count;
             }
             fields = m.suffix();
         }
         if (!fields.empty() ||
             values.size() !=
-                3 + marginCount + values.count("gutter") + values.count("column-gap") ||
+                3 + margin_count + values.count("gutter") + values.count("column-gap") ||
             std::ranges::find(margins.edges, -1) != margins.edges.end()) {
             throw std::runtime_error("expected size, all page margins, column-count, font-size and "
                                      "optional gutter or column-gap");

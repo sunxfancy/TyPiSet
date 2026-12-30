@@ -262,7 +262,8 @@ inline Tag tag(Cursor& c) {
 enum class Part { prose, math, element, reference };
 
 inline void inline_parts(Cursor c, bool xml, auto emit) {
-    size_t from = 0, content = 0;
+    size_t from = 0;
+    size_t content = 0;
     Tag open;
     const auto s = c.source;
     auto plain = [&](size_t end) {

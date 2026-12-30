@@ -99,7 +99,8 @@ int main(int argc, char** argv) try {
     if (indexes.empty()) {
         throw std::runtime_error("no indexed pages");
     }
-    std::vector<double> forward, back;
+    std::vector<double> forward;
+    std::vector<double> back;
     size_t peak_payload = 0;
     using Clock = std::chrono::steady_clock;
     auto visit = [&](typiset::Target target, unsigned page, std::vector<double>& times) {

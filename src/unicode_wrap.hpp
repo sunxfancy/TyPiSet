@@ -501,9 +501,9 @@ std::vector<Box> unicode_wrap(const Block& b,
         line.text.reserve(offset(end) - offset(start));
         // ActualText replaces a bidi line as a whole. Expand formula slots in
         // logical order before the visual pass reorders runs for painting.
-        line.bidi = std::any_of(units.begin() + start, units.begin() + end, [](const auto& unit) {
-            return unit.level % 2 != 0;
-        });
+        line.bidi = std::any_of(units.begin() + static_cast<std::ptrdiff_t>(start),
+                                units.begin() + static_cast<std::ptrdiff_t>(end),
+                                [](const auto& unit) { return unit.level % 2 != 0; });
         int up = size;
         int down = line_height(b.appearance, size, size + (size + 3) / 4, rows.size()) - size;
         double x = 0;

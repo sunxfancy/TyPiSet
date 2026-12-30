@@ -14,7 +14,8 @@ TEST_CASE("footnotes: first use, column placement, inline math and repeated link
                 sheet)));
     for (auto target : {Target{420, 260}, Target{180, 190}}) {
         const auto out = layout(doc, target);
-        int links = 0, notes = 0;
+        int links = 0;
+        int notes = 0;
         for (auto& page : out.pages) {
             for (auto& l : page) {
                 for (auto& link : l.links) {
@@ -72,7 +73,8 @@ TEST_CASE("footnotes: long notes split by measured lines and preserve each token
     for (auto t : {Target{420, 220}, Target{180, 180}}) {
         auto out = layout(doc, t);
         CHECK(out.pages.size() > 2);
-        int anchors = 0, following = 0;
+        int anchors = 0;
+        int following = 0;
         std::string actual;
         for (auto& page : out.pages) {
             for (auto& l : page) {
@@ -165,7 +167,8 @@ TEST_CASE("footnotes: adjacent definitions have independent selectors and wrappe
     const auto doc = decode(encode(lower_ir(ir)));
     for (auto target : {Target{420, 400}, Target{180, 410}}) {
         const auto out = layout(doc, target);
-        int anchors = 0, fragments = 0;
+        int anchors = 0;
+        int fragments = 0;
         for (const auto& page : out.pages) {
             for (const auto& line : page) {
                 if (line.anchor == "fn:src") {
@@ -210,7 +213,8 @@ TEST_CASE("footnotes: fixed leading and indent distinguish inherited and direct 
         CHECK(inherited.firstIndent == 0);
         CHECK(inherited.hangingIndent <= 0);
         const auto out = layout(doc, target);
-        int count = 0, prior = 0;
+        int count = 0;
+        int prior = 0;
         for (const auto& line : out.pages.front()) {
             if (line.anchor == "fn:b") {
                 break;

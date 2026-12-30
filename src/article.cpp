@@ -244,7 +244,9 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         // Track boundaries before lowering link and emphasis markers. Number
         // every key even when its label disappears inside a range.
         int previous = 0;
-        size_t run = 0, first_end = 0, prior_end = 0;
+        size_t run = 0;
+        size_t first_end = 0;
+        size_t prior_end = 0;
         size_t cursor = 0;
         for (;;) {
             auto start = b.text.find("[@", cursor);

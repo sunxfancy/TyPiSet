@@ -85,12 +85,12 @@ std::vector<size_t> balanced_breaks(std::string_view text,
             if (pretty) {
                 // Body copy has a ragged final line. Discourage very short
                 // tails and concentrate less stretch in sparsely spaced lines.
-                const auto measureWidth = i == 0 ? first : rest;
-                const auto ratio = std::int64_t(slack) * 1000 / measureWidth;
+                const auto measure_width = i == 0 ? first : rest;
+                const auto ratio = std::int64_t(slack) * 1000 / measure_width;
                 if (j + 1 == n) {
                     penalty = i && i == j && ratio > 666 ? 250000 : 0;
                 } else {
-                    penalty = ratio * ratio / std::max<std::int64_t>(1, j - i);
+                    penalty = ratio * ratio / static_cast<std::int64_t>(std::max<size_t>(1, j - i));
                 }
             }
             const auto cost = tail.cost + penalty;

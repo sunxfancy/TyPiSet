@@ -239,7 +239,8 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
     for (size_t i = automatic ? labels : labels + 1; i < end; ++i) {
         const auto& b = blocks[i];
         const int size = styles[i - first].size;
-        size_t start = 1, formula = 0;
+        size_t start = 1;
+        size_t formula = 0;
         for (auto& column : info) {
             auto stop = b.text.find('|', start);
             if (stop == b.text.npos) {
@@ -329,7 +330,8 @@ boundaries(const Block& header, int width, int minimum, const std::vector<Column
         throw std::runtime_error("fixed columns exceed target width");
     }
     // Shrink only the extra content allowance when the full minima do not fit.
-    int extra = 0, free = width - fixed;
+    int extra = 0;
+    int free = width - fixed;
     for (int i = 0; i < cols; ++i) {
         if (sizes[i] < 0) {
             free -= minimum;
@@ -399,7 +401,7 @@ Row measure(const Block& b,
                b.component.grid == "labels";
     row.ruleGap = row.rule ? style.ruleGap : 0;
     size_t cursor = 1;
-    size_t linkIndex = 0;
+    size_t link_index = 0;
     size_t formula = 0;
     for (size_t col = 0; col + 1 < edges.size(); ++col) {
         const int pitch = edges[col + 1] - edges[col];
@@ -410,7 +412,7 @@ Row measure(const Block& b,
         if (end == b.text.npos) {
             throw std::runtime_error("missing table cell");
         }
-        auto content = table_cell(b, cursor, end, linkIndex);
+        auto content = table_cell(b, cursor, end, link_index);
         size_t stop = col + 1;
         if (groups || spans) {
             if (content.text == ">") {

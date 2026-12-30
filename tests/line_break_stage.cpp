@@ -237,7 +237,8 @@ TEST_CASE("hyphenation: compare trie with exhaustive matches across both paper s
         b.text = word;
         b.appearance.hyphens = 1;
         auto marks = english::opportunities(b);
-        std::string actual, expected;
+        std::string actual;
+        std::string expected;
         for (size_t i = 0; i < word.size(); ++i) {
             if (marks[i]) {
                 actual += '-';

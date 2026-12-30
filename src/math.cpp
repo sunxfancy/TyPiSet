@@ -25,7 +25,7 @@ void prepare_math(Document& doc) {
             throw std::runtime_error("duplicate equation label: " + name);
         }
     };
-    int equationNumber = 0;
+    int equation_number = 0;
     std::map<std::pair<bool, std::string>, Formula> cache;
     size_t bytes = 0;
     for (auto& b : doc.blocks) {
@@ -54,7 +54,7 @@ void prepare_math(Document& doc) {
                 throw std::runtime_error("invalid aligned equation");
             }
             int number = std::stoi(s.substr(0, first));
-            equationNumber = std::max(equationNumber, number);
+            equation_number = std::max(equation_number, number);
             if (!b.component.anchor.empty()) {
                 register_label(b.component.anchor, number, b);
             }
@@ -73,7 +73,7 @@ void prepare_math(Document& doc) {
             int number = 0;
             if (auto p = equation_command(tex, "label"); p != std::string::npos) {
                 const auto [name, end] = equation_argument(tex, p + 6);
-                number = ++equationNumber;
+                number = ++equation_number;
                 register_label(name, number, b);
                 tex.erase(p, end - p + 1);
                 if (equation_command(tex, "label") != std::string::npos) {
@@ -143,14 +143,14 @@ void prepare_math(Document& doc) {
         if (b.component.style == NodeStyle::code) {
             continue;
         }
-        auto nextRef = equation_command(s, "eqref");
-        if (nextRef == s.npos) {
+        auto next_ref = equation_command(s, "eqref");
+        if (next_ref == s.npos) {
             continue;
         }
         std::string out;
         bool linked = false;
         for (size_t pos = 0; pos < s.size();) {
-            if (pos != nextRef) {
+            if (pos != next_ref) {
                 if (s[pos] == '\x04') {
                     linked = true;
                 }
@@ -161,7 +161,7 @@ void prepare_math(Document& doc) {
                 continue;
             }
             const auto [name, end] = equation_argument(s, pos + 6);
-            nextRef = equation_command(s, "eqref", end + 1);
+            next_ref = equation_command(s, "eqref", end + 1);
             const auto it = labels.find(name);
             if (it == labels.end()) {
                 throw std::runtime_error("undefined equation: " + name);

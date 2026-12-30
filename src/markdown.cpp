@@ -344,7 +344,7 @@ void apply_environment_breaks(Block& block, const DocumentIR& ir, NodeId id) {
 
 Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root) {
     SourceLines lines{ir};
-    Appearance bibliographyHeading;
+    Appearance bibliography_heading;
     std::string line;
     Document doc;
     bool paragraph = false;
@@ -358,7 +358,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
             const auto& node = ir.nodes.at(ir.flow[lines.number - 1].node);
             const auto& look = node.css;
             if (line.empty() && node.tag == "h2" && !node.text.empty()) {
-                bibliographyHeading = look;
+                bibliography_heading = look;
             }
             if (!line.starts_with('\x1e')) {
                 std::ranges::replace(line, '\t', ' ');
@@ -462,7 +462,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                                  error.what());
     }
     if (doc.article) {
-        prepare_article(doc, chinese, bibliographyHeading);
+        prepare_article(doc, chinese, bibliography_heading);
     }
     return doc;
 }

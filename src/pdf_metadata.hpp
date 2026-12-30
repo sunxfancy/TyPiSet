@@ -54,7 +54,7 @@ inline std::string emit_metadata(std::vector<std::string>& objects, const PaperM
     std::string authors;
     std::string xml =
         R"(<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><dc:format>application/pdf</dc:format><pdf:Producer>TyPiSet</pdf:Producer>)";
-    auto alt = [&](std::string tag, const std::string& value) {
+    auto alt = [&](const std::string& tag, const std::string& value) {
         if (!value.empty()) {
             xml += "<dc:" + tag + "><rdf:Alt><rdf:li xml:lang=\"x-default\">" + xml_text(value) +
                    "</rdf:li></rdf:Alt></dc:" + tag + ">";

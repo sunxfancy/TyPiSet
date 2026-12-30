@@ -201,7 +201,7 @@ class VBox {
         pendingBreak = std::max(pendingBreak, kind);
     }
 
-    void group_breaks(size_t first, bool inside, bool after, bool avoidAfter) {
+    void group_breaks(size_t first, bool inside, bool after, bool avoid_after) {
         if (first >= rows.size()) {
             return;
         }
@@ -211,7 +211,7 @@ class VBox {
             }
         }
         rows.back().keepNextInGroup = after;
-        rows.back().avoidAfter |= avoidAfter;
+        rows.back().avoidAfter |= avoid_after;
     }
 
     // Resolve environment keeps after packing, before pagination memoization.
@@ -246,8 +246,10 @@ class VBox {
         rows.push_back(std::move(box));
     }
 
-    void
-    append_table(std::vector<Box> table, int size, int capacity, std::vector<Box> caption = {}) {
+    void append_table(std::vector<Box> table,
+                      int size,
+                      int capacity,
+                      const std::vector<Box>& caption = {}) {
         if (table.size() < 2) {
             throw std::runtime_error("table needs a data row");
         }
@@ -369,7 +371,9 @@ class VBox {
             return stop;
         }
         rows[stop].deferred = true;
-        std::rotate(rows.begin() + stop, rows.begin() + stop + 1, rows.begin() + next);
+        std::rotate(rows.begin() + static_cast<std::ptrdiff_t>(stop),
+                    rows.begin() + static_cast<std::ptrdiff_t>(stop) + 1,
+                    rows.begin() + static_cast<std::ptrdiff_t>(next));
         return next - 1;
     }
 
@@ -378,11 +382,11 @@ class VBox {
     }
 
     // At a fresh column the first caption line loses its leading gap.
-    int caption_height(size_t first, int followingGap) const {
+    int caption_height(size_t first, int following_gap) const {
         if (first >= rows.size()) {
             return 0;
         }
-        int height = std::max(followingGap, rows.back().after);
+        int height = std::max(following_gap, rows.back().after);
         for (size_t i = first; i < rows.size(); ++i) {
             height += rows[i].extent(i == first);
         }
@@ -433,7 +437,7 @@ class VBox {
               int x,
               int y,
               int bottom,
-              int columnWidth,
+              int column_width,
               PageFooter* footer = nullptr) const {
         const int leading = first < end ? rows[first].continuationGap : 0;
         int height = leading;
@@ -489,10 +493,10 @@ class VBox {
             footer->top = std::min(footer->top, top);
         }
         // One hairline per column, inside the reserved leading of its first note.
-        const auto extent = std::to_string(std::min(64, columnWidth / 3) * 100);
+        const auto extent = std::to_string(std::min(64, column_width / 3) * 100);
         Line divider{x, top + 3, 1, "", Face::roman};
         divider.runs.push_back({0, .01, "0 0 m " + extent + " 0 l " + extent + " 40 l 0 40 l h f"});
-        const auto firstNote = page.size();
+        const auto first_note = page.size();
         page.push_back(std::move(divider));
         top += leading;
         for (auto i = first; i < end; ++i) {
@@ -504,7 +508,7 @@ class VBox {
             top += rows[i].noteHeight;
         }
         if (footer) {
-            for (auto i = firstNote; i < page.size(); ++i) {
+            for (auto i = first_note; i < page.size(); ++i) {
                 footer->lines.push_back(i);
             }
         }
