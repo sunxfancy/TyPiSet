@@ -112,6 +112,7 @@ struct Box {
     int after = 0;       // Fold into the next gap, never into the final line's height.
 
     bool keepNextInGroup = false;
+    int noteLeft = 0, noteRight = 0;
     size_t sourceByte = 0; // Paragraph line start before shaping or hyphenation.
 
     bool in_flow() const {
@@ -188,6 +189,12 @@ struct PageFooter {
             page[lines[i]].y += i < previous ? top - limit : bottom - limit;
         }
     }
+};
+
+struct PlacedRow {
+    size_t row, limit;
+    int top, bottom;
+    bool auxiliary;
 };
 
 class VBox {
@@ -279,6 +286,26 @@ class VBox {
             box.gap = std::max(box.gap, rows.back().after);
         }
         rows.push_back(std::move(box));
+    }
+
+    // Translate once during measurement, including material that is drawn
+    // independently of its source row during continuation.
+    void inset(int dx, int right) {
+        auto shift = [dx, right](Box& row) {
+            row.noteLeft = dx;
+            row.noteRight = right;
+            row.line.x += dx;
+            for (auto& line : row.children)
+                line.x += dx;
+            for (auto& line : row.notes)
+                line.x += dx;
+        };
+        for (auto& row : rows)
+            shift(row);
+        for (auto& row : headers)
+            shift(row);
+        for (auto& row : feet)
+            shift(row);
     }
 
     // Assemble a frame-local window. Keep one overflow row for fit() to
@@ -490,6 +517,10 @@ class VBox {
         return height;
     }
 
+    bool forced_start(size_t index) const {
+        return index < rows.size() && rows[index].breakBefore != 0;
+    }
+
     bool page_start(size_t index) const {
         inspected = std::max(inspected, std::min(rows.size(), index + 1));
         return index < rows.size() && rows[index].breakBefore == 2;
@@ -544,22 +575,28 @@ class VBox {
               int bottom,
               int column_width,
               PageFooter* footer = nullptr,
-              bool emit = true) const {
+              bool emit = true,
+              std::vector<PlacedRow>* placements = nullptr) const {
+        auto paint = [&](const Box& box, size_t row, int top, bool auxiliary = false) {
+            if (!emit)
+                return;
+            box.place(page, x, top);
+            if (placements)
+                placements->push_back({row, page.size(), top, top + box.height, auxiliary});
+        };
         const int leading = first < end ? rows[first].continuationGap : 0;
         int height = leading;
         for (auto i = first; i < end; ++i) {
             const auto& r = rows[i];
             height += r.noteHeight;
             if (r.placement == 1 || (r.placement == 3 && r.deferred)) {
-                if (emit)
-                    r.place(page, x, y);
+                paint(r, i, y);
                 y += r.height + r.gap;
             }
         }
         if (first < end && rows[first].repeat) {
             const auto& header = headers[rows[first].repeat - 1];
-            if (emit)
-                header.place(page, x, y);
+            paint(header, first, y, true);
             y += header.height;
         }
         size_t foot_slot = 0;
@@ -579,8 +616,7 @@ class VBox {
                 continue;
             }
             y += r.extent(!prose);
-            if (emit)
-                r.place(page, x, y - r.height);
+            paint(r, i, y - r.height);
             prose = true;
         }
         if (foot_slot) {
@@ -589,8 +625,7 @@ class VBox {
             const bool ends = first < end && rows[end - 1].foot == foot_slot;
             if (continues || ends) {
                 // Keep the foot under the last body row on continuation and final pages.
-                if (emit)
-                    foot.place(page, x, y);
+                paint(foot, end - 1, y, true);
                 y += foot.height;
             }
         }
@@ -602,8 +637,7 @@ class VBox {
             for (auto i = first; i < end; ++i) {
                 if (rows[i].placement == 2) {
                     cursor += rows[i].gap;
-                    if (emit)
-                        rows[i].place(page, x, cursor);
+                    paint(rows[i], i, cursor);
                     cursor += rows[i].height;
                 }
             }
@@ -622,11 +656,23 @@ class VBox {
         if (!emit)
             return bottom;
         // One hairline per column, inside the reserved leading of its first note.
+        int inset = 0;
+        auto noteOwner = first;
+        for (auto i = first; i < end; ++i) {
+            if (rows[i].noteHeight) {
+                noteOwner = i;
+                inset = rows[i].noteLeft;
+                column_width -= inset + rows[i].noteRight;
+                break;
+            }
+        }
         const auto extent = std::to_string(std::min(64, column_width / 3) * 100);
-        Line divider{x, top + 3, 1, "", Face::roman};
+        Line divider{x + inset, top + 3, 1, "", Face::roman};
         divider.runs.push_back({0, .01, "0 0 m " + extent + " 0 l " + extent + " 40 l 0 40 l h f"});
         const auto first_note = page.size();
         page.push_back(std::move(divider));
+        if (placements)
+            placements->push_back({noteOwner, page.size(), top, top + 4, true});
         top += leading;
         for (auto i = first; i < end; ++i) {
             for (auto line : rows[i].notes) {
@@ -634,6 +680,8 @@ class VBox {
                 line.y += top;
                 page.push_back(std::move(line));
             }
+            if (placements && !rows[i].notes.empty())
+                placements->push_back({i, page.size(), top, top + rows[i].noteHeight, true});
             top += rows[i].noteHeight;
         }
         if (footer) {

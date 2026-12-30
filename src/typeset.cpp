@@ -3166,6 +3166,18 @@ struct flow::LayoutObject::Impl {
         auto operator<=>(const Cursor&) const = default;
     };
 
+    struct FramePlan {
+        Cursor input, output;
+        Region region;
+        size_t through = 0;
+        SplitStatus status = SplitStatus::no_fit;
+        std::vector<Line> lines;
+        bool valid = true;
+    };
+
+    std::vector<FramePlan> plans;
+    std::vector<Container> containers;
+    size_t through = 0;
     LogicalView view;
     Profile profile;
     LayoutNode root;
@@ -3175,6 +3187,8 @@ struct flow::LayoutObject::Impl {
     int height = 0;
 
     struct NodeState {
+        size_t first = 0, limit = 0;
+        int left = 0, right = 0;
         int boundary = 0;
         std::map<std::string, const Block*> notes;
         // A null entry is a known geometry rejection at this width.
@@ -3253,10 +3267,13 @@ struct flow::LayoutObject::Impl {
                               tail.groupAfter - 1,
                               style.breakAfter - 1,
                               style.groupAfter - 1});
+            state.first = i;
+            state.limit = end;
             auto& node = root.children.emplace_back(LayoutNode{i, end, {}});
+            node.groupIndex = states.size() - 1;
             for (auto j = i; j < end; ++j) {
                 if (end > i + 1)
-                    node.children.push_back({j, j + 1, {}});
+                    node.children.push_back({j, j + 1, {}, NodeKind::source});
                 if (!is_paragraph(blocks[j]) && blocks[j].role != Role::author)
                     continue;
                 for (const auto& link : blocks[j].links) {
@@ -3271,9 +3288,53 @@ struct flow::LayoutObject::Impl {
             throw std::runtime_error("unplaced footnote");
     }
 
+    void nest(std::span<const Container> containers) {
+        root.kind = NodeKind::root;
+        if (containers.empty())
+            return;
+        auto groups = std::move(root.children);
+        root.children.clear();
+        size_t at = 0;
+        auto visit = [&](auto&& self,
+                         LayoutNode& parent,
+                         std::span<const Container> children,
+                         int left,
+                         int right,
+                         unsigned depth) -> void {
+            if (depth > 64)
+                throw std::invalid_argument("container nesting exceeds 64");
+            auto appendUntil = [&](size_t limit) {
+                while (at < groups.size() && groups[at].first < limit) {
+                    if (groups[at].limit > limit)
+                        throw std::invalid_argument("container splits a measurement group");
+                    states[at].left = left;
+                    states[at].right = right;
+                    parent.children.push_back(std::move(groups[at++]));
+                }
+            };
+            auto previous = parent.first;
+            for (const auto& c : children) {
+                if (c.first < previous || c.limit <= c.first || c.limit > parent.limit ||
+                    c.left < 0 || c.right < 0 || c.left > profile.target.width - left ||
+                    c.right > profile.target.width - right ||
+                    left + right + c.left + c.right >= profile.target.width)
+                    throw std::invalid_argument("invalid container range or insets");
+                appendUntil(c.first);
+                auto& child = parent.children.emplace_back(
+                    LayoutNode{c.first, c.limit, {}, NodeKind::container, c.left, c.right});
+                self(self, child, c.children, left + c.left, right + c.right, depth + 1);
+                if (child.children.empty())
+                    throw std::invalid_argument("empty layout container");
+                previous = c.limit;
+            }
+            appendUntil(parent.limit);
+        };
+        visit(visit, root, containers, 0, 0, 0);
+    }
+
     const PreparedBody* measure(size_t index, int width, Cursor cursor) {
         auto& state = states[index];
-        const auto& node = root.children[index];
+        const auto& node = state;
         if (!cursor.byte) {
             if (auto hit = state.widths.find(width); hit != state.widths.end()) {
                 ++counters.cacheHits;
@@ -3292,7 +3353,12 @@ struct flow::LayoutObject::Impl {
         part->resumeByte = cursor.byte;
         part->notes = state.notes;
         try {
-            compose_article(view.document(), profile, nullptr, part.get(), {0, 0, width, height});
+            const int inner = width - state.left - state.right;
+            if (inner < profile.size * 3)
+                throw FrameFitError("container too narrow");
+            compose_article(view.document(), profile, nullptr, part.get(), {0, 0, inner, height});
+            if (state.left || state.right)
+                part->boxes.inset(state.left, state.right);
         } catch (const FrameFitError&) {
             ++counters.rejected;
             part.reset();
@@ -3325,8 +3391,12 @@ struct flow::LayoutObject::Impl {
     }
 };
 
-flow::LayoutObject::LayoutObject(
-    const LogicalView& view, Target target, std::optional<size_t> block, int size, int maxHeight)
+flow::LayoutObject::LayoutObject(const LogicalView& view,
+                                 Target target,
+                                 std::optional<size_t> block,
+                                 int size,
+                                 int maxHeight,
+                                 std::span<const Container> containers)
     : impl(std::make_unique<Impl>(view)) {
     if (!view.original() || size < 6 || size > 48)
         throw std::invalid_argument("expected original view and size of 6..48 pt");
@@ -3346,6 +3416,8 @@ flow::LayoutObject::LayoutObject(
     impl->profile.margin = 0;
     impl->profile.size = size;
     impl->build_tree(block);
+    impl->nest(containers);
+    impl->containers.assign(containers.begin(), containers.end());
 }
 
 const flow::LayoutNode& flow::LayoutObject::tree() const& {
@@ -3367,12 +3439,23 @@ flow::BreakToken flow::LayoutObject::token(size_t id) const {
     result.checkpoint = id;
     result.source = {c.block, c.byte};
     result.row = c.row;
+    auto* node = &impl->root;
+    while (node->kind == NodeKind::root || node->kind == NodeKind::container) {
+        auto child = std::ranges::partition_point(
+            node->children, [&](const auto& item) { return item.limit <= c.block; });
+        if (child == node->children.end())
+            break;
+        result.indices.push_back(child - node->children.begin());
+        node = &*child;
+    }
     return result;
 }
 
 flow::Measurement flow::LayoutObject::fit(Constraints constraints,
                                           const BreakToken& from,
-                                          std::vector<Line>* output) {
+                                          std::vector<Line>* output,
+                                          std::vector<FragmentBand>* bands,
+                                          std::vector<LineOrigin>* origins) {
     if ((from.owner || from.checkpoint) && from.owner != impl->owner)
         throw std::invalid_argument("break token belongs to another layout object");
     const auto r = constraints.available;
@@ -3380,6 +3463,80 @@ flow::Measurement flow::LayoutObject::fit(Constraints constraints,
     if (r.width < 1 || r.height < 1 || r.height > impl->height || r.x < 0 || r.y < 0 ||
         r.x > target.width - r.width || r.y > target.height - r.height)
         throw std::invalid_argument("invalid available rectangle");
+    auto place = [&](Rect rect, const BreakToken& cursor) {
+        const auto first = output ? output->size() : 0;
+        auto result = fit_rect(
+            {rect, constraints.relaxKeeps, {}, constraints.stopBefore}, cursor, output, origins);
+        if (bands && result.height) {
+            rect.height = result.height;
+            bands->push_back({rect, first, output->size()});
+        }
+        return result;
+    };
+    if (constraints.exclusions.empty())
+        return place(r, from);
+    RegionCursor area({r, {constraints.exclusions.begin(), constraints.exclusions.end()}});
+    if (from.checkpoint && from.position().occurrence == impl->root.limit)
+        return {SplitStatus::complete, from, 0};
+    const int bottom = r.y + r.height;
+    std::vector<int> edges;
+    for (const auto& obstacle : constraints.exclusions) {
+        if (obstacle.x >= r.x + r.width || obstacle.x + obstacle.width <= r.x ||
+            obstacle.y >= bottom || obstacle.y + obstacle.height <= r.y)
+            continue;
+        if (obstacle.y > r.y)
+            edges.push_back(obstacle.y);
+        if (obstacle.y + obstacle.height < bottom)
+            edges.push_back(obstacle.y + obstacle.height);
+    }
+    // Coalesce dense contour strips. Each trial uses the union of obstacles
+    // over its entire height, even when a tall object needs several bands.
+    std::ranges::sort(edges);
+    std::vector<int> cuts{r.y};
+    edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+    for (size_t k = 0; k < edges.size(); ++k) {
+        const int edge = edges[k];
+        if (!k || k + 1 == edges.size() || edge - edges[k - 1] >= impl->profile.size ||
+            edges[k + 1] - edge >= impl->profile.size ||
+            edge - cuts.back() >= impl->profile.size * 3)
+            cuts.push_back(edge);
+    }
+    cuts.push_back(bottom);
+    Measurement result{SplitStatus::no_fit, from, 0};
+    for (size_t i = 0; i + 1 < cuts.size();) {
+        size_t j = i + 1;
+        for (;;) {
+            const auto slot = area.band(cuts[i], cuts[j] - cuts[i]);
+            if (slot.width < impl->profile.size * 3) {
+                ++i;
+                break;
+            }
+            auto trial = place(slot, result.next);
+            if (trial.status != SplitStatus::no_fit) {
+                if (!trial.height && trial.status == SplitStatus::complete)
+                    return trial;
+                trial.height += slot.y - r.y;
+                result = std::move(trial);
+                if (result.forced || result.status == SplitStatus::complete)
+                    return result;
+                i = j;
+                break;
+            }
+            if (j + 1 == cuts.size()) {
+                ++i;
+                break;
+            }
+            j = std::min(cuts.size() - 1, j + (j - i < 8 ? 1 : j - i));
+        }
+    }
+    return result;
+}
+
+flow::Measurement flow::LayoutObject::fit_rect(Constraints constraints,
+                                               const BreakToken& from,
+                                               std::vector<Line>* output,
+                                               std::vector<LineOrigin>* origins) {
+    const auto r = constraints.available;
     const auto start = from.checkpoint;
     const auto cursor = impl->cursors.at(start);
     const auto& tree = impl->root;
@@ -3392,16 +3549,24 @@ flow::Measurement flow::LayoutObject::fit(Constraints constraints,
     struct Segment {
         size_t at, local, block;
         const PreparedBody* part;
+        bool paused = false;
     };
 
     std::vector<Segment> segments;
     VBox body;
     int remaining = r.height;
-    auto node = std::ranges::partition_point(
-        tree.children, [&](const auto& child) { return child.limit <= cursor.block; });
-    for (; node != tree.children.end() && remaining >= 0; ++node) {
-        const size_t index = node - tree.children.begin();
-        const int boundary = impl->states[index].boundary;
+    // Follow the saved container path, then advance through the same groups
+    // in reading order. Container exits restore the next group's own insets.
+    const auto* resume = &tree;
+    for (auto index : from.path())
+        resume = &resume->children.at(index);
+    auto node = impl->states.begin() + resume->groupIndex;
+    for (; node != impl->states.end() && remaining >= 0; ++node) {
+        // Overflow and forced-break lookahead affect the preceding frame.
+        impl->through = std::max(impl->through, node->limit);
+        const size_t index = node - impl->states.begin();
+        const bool pause = constraints.stopBefore && node->first >= *constraints.stopBefore;
+        const int boundary = std::max(node->boundary, int(pause));
         const bool initial = node->first <= cursor.block;
         const auto* part =
             body.size() && boundary
@@ -3414,7 +3579,7 @@ flow::Measurement flow::LayoutObject::fit(Constraints constraints,
                 return miss;
             // An unplaceable successor participates in keep/backtracking
             // decisions but cannot consume any space in this frame.
-            segments.push_back({body.size(), 0, node->first, nullptr});
+            segments.push_back({body.size(), 0, node->first, nullptr, pause && !node->boundary});
             body.request_break(boundary);
             body.append(Box{{}, r.height + 1, 0, false});
             break;
@@ -3439,6 +3604,7 @@ flow::Measurement flow::LayoutObject::fit(Constraints constraints,
     const auto end = body.fit(first, r.height, constraints.relaxKeeps && r.height == impl->height);
     if (!end && body.size())
         return miss;
+    std::vector<PlacedRow> placed;
     std::vector<Line> empty;
     int height = 0;
     if (end != first)
@@ -3450,8 +3616,36 @@ flow::Measurement flow::LayoutObject::fit(Constraints constraints,
                             r.y + r.height,
                             r.width,
                             nullptr,
-                            output != nullptr) -
+                            output != nullptr,
+                            origins ? &placed : nullptr) -
                  r.y;
+    for (const auto& mark : placed) {
+        const auto& segment =
+            *std::prev(std::ranges::upper_bound(segments, mark.row, {}, &Segment::at));
+        const auto& part = *segment.part;
+        const size_t row = segment.local + mark.row - segment.at;
+        const auto [firstRow, group] = *std::prev(part.starts.upper_bound(row));
+        const auto& blocks = impl->view.document().blocks;
+        size_t occurrence = group;
+        if (!mark.auxiliary && blocks[group].role == Role::tableHead &&
+            blocks[group].component.command.empty() && group + row - firstRow < part.limit)
+            occurrence += row - firstRow;
+        size_t begin = 0, limit = blocks[occurrence].text.size();
+        if (is_paragraph(blocks[group]) && !mark.auxiliary) {
+            const size_t prefix = part.resumeBlock == group ? part.resumeByte : 0;
+            begin = prefix + part.boxes.source_byte(row);
+            for (auto next = row + 1; next < part.boxes.size() && !part.starts.contains(next);
+                 ++next) {
+                if (auto byte = part.boxes.source_byte(next)) {
+                    limit = prefix + byte;
+                    break;
+                }
+            }
+        }
+        origins->resize(
+            mark.limit,
+            LineOrigin{occurrence, begin, limit, mark.top, mark.bottom, mark.auxiliary});
+    }
     if (end < body.size()) {
         const auto& segment = *std::prev(std::ranges::upper_bound(segments, end, {}, &Segment::at));
         const auto local = segment.local + end - segment.at;
@@ -3463,7 +3657,9 @@ flow::Measurement flow::LayoutObject::fit(Constraints constraints,
         }
         return {body.page_start(end) ? SplitStatus::next_page : SplitStatus::next_region,
                 token(impl->checkpoint(next)),
-                height};
+                height,
+                body.forced_start(end),
+                segment.paused};
     }
     return {SplitStatus::complete, token(impl->checkpoint({tree.limit})), height};
 }
@@ -3474,7 +3670,7 @@ flow::Measurement flow::LayoutObject::measure(Constraints space, const BreakToke
 
 flow::LayoutFragment flow::LayoutObject::layout(Constraints space, const BreakToken& from) {
     LayoutFragment fragment{};
-    fragment.result = fit(space, from, &fragment.lines);
+    fragment.result = fit(space, from, &fragment.lines, &fragment.bands, &fragment.origins);
     fragment.begin = from.owner ? from : token(0);
     fragment.bounds = space.available;
     fragment.bounds.height = fragment.result.height;
@@ -3482,7 +3678,7 @@ flow::LayoutFragment flow::LayoutObject::layout(Constraints space, const BreakTo
 }
 
 struct flow::MeasuredFlow::Impl {
-    std::vector<Rect> frames;
+    std::vector<Region> frames;
     LayoutObject root;
 
     Impl(const LogicalView& view, Target target, int size, int height)
@@ -3499,37 +3695,107 @@ flow::MeasuredFlow::MeasuredFlow(const LogicalView& view,
     int height = 0;
     for (const auto& frame : frames) {
         const auto r = frame.bounds;
-        if (!frame.exclusions.empty() || r.width < size * 3 || r.height <= 0 || r.x < 0 ||
-            r.y < 0 || r.x > target.width - r.width || r.y > target.height - r.height)
-            throw std::invalid_argument("expected unobstructed rectangles inside target");
+        if (r.width < size * 3 || r.height <= 0 || r.x < 0 || r.y < 0 ||
+            r.x > target.width - r.width || r.y > target.height - r.height)
+            throw std::invalid_argument("expected rectangles inside target");
+        if (!frame.exclusions.empty())
+            (void)RegionCursor(frame);
         height = std::max(height, r.height);
     }
     impl = std::make_unique<Impl>(view, target, size, height);
     for (const auto& frame : frames)
-        impl->frames.push_back(frame.bounds);
+        impl->frames.push_back(frame);
 }
 
 flow::MeasuredFlow::~MeasuredFlow() = default;
 
 flow::Slice flow::MeasuredFlow::split(size_t start, size_t region) {
-    auto fragment = impl->root.layout({impl->frames.at(region)}, impl->root.token(start));
+    const auto& area = impl->frames.at(region);
+    auto fragment = impl->root.layout({area.bounds, true, area.exclusions}, impl->root.token(start));
     return {fragment.result.next.checkpoint, fragment.result.status, std::move(fragment.lines)};
 }
 
 Layout flow::MeasuredFlow::paginate() {
     return impl->root.paginate({impl->root.impl->height, [&](size_t, Position) {
-                                    std::vector<Region> frames;
-                                    for (const auto& r : impl->frames)
-                                        frames.push_back({r, {}});
-                                    return frames;
-                                }});
+        return impl->frames;
+    }});
+}
+
+void flow::LayoutObject::revise(const LogicalView& view) {
+    if (!impl->whole)
+        throw std::invalid_argument("revise requires a whole view");
+    LayoutObject fresh(
+        view, impl->profile.target, {}, impl->profile.size, impl->height, impl->containers);
+    auto& old = *impl;
+    auto& next = *fresh.impl;
+    const auto& a = old.view.document();
+    const auto& b = next.view.document();
+    if (a.article != b.article || a.fonts != b.fonts || old.profile != next.profile ||
+        (a.article && a.blocks.front().appearance != b.blocks.front().appearance)) {
+        impl.swap(fresh.impl);
+        return;
+    }
+    // Only exact, structurally equal measurements are transferable. Dirty
+    // ranges include the complete owning group, even for an edited footnote.
+    std::vector<size_t> dirty(a.blocks.size() + 1, 1);
+    dirty[0] = 0;
+    auto previous = old.states.begin();
+    for (auto& state : next.states) {
+        while (previous != old.states.end() && previous->first < state.first)
+            ++previous;
+        if (previous == old.states.end())
+            break;
+        auto& source = *previous;
+        if (source.first != state.first || source.limit != state.limit ||
+            source.left != state.left || source.right != state.right ||
+            source.boundary != state.boundary || source.notes.size() != state.notes.size())
+            continue;
+        if (!std::equal(a.blocks.begin() + state.first,
+                        a.blocks.begin() + state.limit,
+                        b.blocks.begin() + state.first))
+            continue;
+        if (!std::ranges::equal(source.notes, state.notes, [](const auto& x, const auto& y) {
+                return x.first == y.first && *x.second == *y.second;
+            }))
+            continue;
+        std::fill(dirty.begin() + state.first + 1, dirty.begin() + state.limit + 1, 0);
+        if (!source.widths.empty()) {
+            ++next.counters.transferredGroups;
+            state.widths = std::move(source.widths);
+        }
+    }
+    std::partial_sum(dirty.begin(), dirty.end(), dirty.begin());
+    next.plans = std::move(old.plans);
+    for (auto& plan : next.plans) {
+        if (!plan.valid)
+            continue;
+        const bool reachesEnd =
+            plan.status == SplitStatus::complete || plan.through == a.blocks.size();
+        if ((reachesEnd && a.blocks.size() != b.blocks.size()) || plan.through > b.blocks.size() ||
+            plan.input.block > plan.through || dirty[plan.through] != dirty[plan.input.block]) {
+            plan.valid = false;
+            plan.lines.clear();
+        }
+    }
+    impl.swap(fresh.impl);
 }
 
 Layout flow::LayoutObject::paginate(const RegionProvider& provider) {
+    return paginate_impl(provider, false);
+}
+
+Layout flow::LayoutObject::reflow(const RegionProvider& provider) {
+    return paginate_impl(provider, true);
+}
+
+Layout flow::LayoutObject::paginate_impl(const RegionProvider& provider, bool retain) {
     if (!impl->whole || provider.maxHeight != impl->height)
         throw std::invalid_argument("expected whole view and matching fresh frame height");
     Layout out = article_base(impl->view.document(), impl->profile);
     auto cursor = start();
+    auto& stats = impl->counters;
+    stats.reusedFrames = stats.computedFrames = 0;
+    std::vector<Impl::FramePlan> plans;
     schedule(
         out,
         provider,
@@ -3537,13 +3803,45 @@ Layout flow::LayoutObject::paginate(const RegionProvider& provider) {
         impl->profile.size,
         [&] { return cursor.position(); },
         [&](const Region& region, std::vector<Line>& lines) {
-            auto result = fit({region.bounds}, cursor, &lines);
+            const auto input = impl->cursors[cursor.checkpoint];
+            if (retain && plans.size() < impl->plans.size()) {
+                auto& plan = impl->plans[plans.size()];
+                if (plan.valid && input == plan.input && region.bounds == plan.region.bounds &&
+                    region.exclusions == plan.region.exclusions) {
+                    lines.insert(lines.end(), plan.lines.begin(), plan.lines.end());
+                    if (plan.status != SplitStatus::no_fit)
+                        cursor = token(impl->checkpoint(plan.output));
+                    ++stats.reusedFrames;
+                    plans.push_back(std::move(plan));
+                    plan.valid = false;
+                    return plans.back().status;
+                }
+            }
+            const auto first = lines.size();
+            impl->through = input.block;
+            auto result = fit({region.bounds, true, region.exclusions}, cursor, &lines);
             cursor = result.next;
+            ++stats.computedFrames;
+            if (retain) {
+                plans.push_back({input,
+                                 impl->cursors[cursor.checkpoint],
+                                 region,
+                                 impl->through,
+                                 result.status,
+                                 {lines.begin() + first, lines.end()}});
+            }
             return result.status;
         });
+    if (retain)
+        impl->plans = std::move(plans);
     bind_reference_returns(out);
     embed_labels(out);
     return out;
+}
+
+void flow::finish_story(Layout& layout) {
+    bind_reference_returns(layout);
+    embed_labels(layout);
 }
 
 struct ArticleSession::Impl {
