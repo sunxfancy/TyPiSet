@@ -100,6 +100,9 @@ int main() {
         check_contains("@import units\n@sisetup retain-explicit-plus=true\n@num +1.5", "+1");
         check_contains("@import units\n@sisetup retain-zero-exponent=false\n@num 2e0", "2");
         check_contains("@import units\n@sisetup locale=fr\n@measure\n  12.5 V", "12,5");
+        check_contains("@import units\n@sisetup locale=zh\n@measure\n  12.5 V", "12,5");
+        check_contains("@import units\n@measure\n  12.340 \u00b1 0.015 V", "\\pm");
+        check_contains("@set lemma counter=lemma\n## One\n@lemma #a\n  L\n@lemma #b\n  M", "Lemma 1.2");
         check_contains("@corollary\n  A corollary.", "Corollary");
         check_contains("@import chemistry\n@ce 1/2 O2", "frac{1}{2}");
         check_contains("@import chemistry\n@ce [Cu(NH3)4]^2+", "[");

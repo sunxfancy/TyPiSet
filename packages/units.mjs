@@ -221,7 +221,7 @@ function durationTex(source) {
 // Keep mantissas as strings: trailing zeros specify the precision of a reading.
 function measurement(source) {
   if (source.length > 256) throw Error('Measurement too long');
-  const trimmed = source.trim();
+  const trimmed = source.trim().replace(/\u00b1/g, '+/-').replace(/\u2212/g, '-');
   if (trimmed.includes(';') && /^[+-]?\d/.test(trimmed) && !/[A-Za-z]/.test(trimmed.replace(/[eE]/g, ''))) {
     const dms = angleTex(trimmed);
     if (dms) return dms;
