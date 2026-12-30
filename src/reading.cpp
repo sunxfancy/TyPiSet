@@ -1,9 +1,11 @@
+#include <typiset/view_plan.hpp>
 #include <typiset/reading.hpp>
 #include <typiset/flow.hpp>
 #include "boxes.hpp"
 #include "utf8.hpp"
 #include <algorithm>
 #include <map>
+#include <set>
 #include <stdexcept>
 
 namespace typiset {
@@ -27,15 +29,36 @@ std::string label_id(std::string_view id) {
     }
     return out;
 }
-} // namespace
-
-QueryView::QueryView(PublicationReader& reader, std::string_view query) {
-    size_t remaining = 8 * 1024 * 1024, assets = 128 * 1024 * 1024, hits = 0;
-    auto account = [&](size_t bytes) {
+struct ReadingBudget {
+    size_t remaining = 8 * 1024 * 1024, assets = 128 * 1024 * 1024;
+    void account(size_t bytes) {
         if (bytes > assets)
             throw std::length_error("reading asset budget exceeded");
         assets -= bytes;
-    };
+    }
+    void fonts(const std::vector<FontResource>& fonts) {
+        for (const auto& f : fonts)
+            account(f.data.size() + f.glyphs.size() * sizeof(FontGlyph));
+    }
+    void passage(const ContentRef& ref, const Block& block, bool has_fonts) {
+        if (block.text.size() > remaining)
+            throw std::length_error("reading text budget exceeded");
+        remaining -= block.text.size();
+        if (non_ascii(block.text) && !has_fonts)
+            throw std::runtime_error("missing fonts for query passage");
+        account(ref.document.size() + ref.revision.size() + ref.node.size());
+        for (const auto& link : block.links)
+            account(link.target.size());
+        account(block.image.rgb.size());
+        for (const auto& f : block.formulas)
+            account(f.paths.size() + f.tex.size());
+    }
+};
+} // namespace
+
+QueryView::QueryView(PublicationReader& reader, std::string_view query) {
+    ReadingBudget budget;
+    size_t hits = 0;
     reader.visit_hits(query, [&](const SearchHit& hit) {
         if (++hits > 100000)
             throw std::length_error("too many matches for a reading view");
@@ -43,21 +66,10 @@ QueryView::QueryView(PublicationReader& reader, std::string_view query) {
             if (selected.empty() || selected.back().ref.document != hit.ref.document ||
                 selected.back().ref.revision != hit.ref.revision) {
                 resources.push_back(reader.fonts({hit.ref.document, hit.ref.revision}));
-                for (const auto& f : resources.back())
-                    account(f.data.size() + f.glyphs.size() * sizeof(FontGlyph));
+                budget.fonts(resources.back());
             }
             auto block = reader.block(hit.ref);
-            if (block.text.size() > remaining)
-                throw std::length_error("reading text budget exceeded");
-            remaining -= block.text.size();
-            if (non_ascii(block.text) && resources.back().empty())
-                throw std::runtime_error("missing fonts for query passage");
-            account(hit.ref.document.size() + hit.ref.revision.size() + hit.ref.node.size());
-            for (const auto& link : block.links)
-                account(link.target.size());
-            account(block.image.rgb.size());
-            for (const auto& f : block.formulas)
-                account(f.paths.size() + f.tex.size());
+            budget.passage(hit.ref, block, !resources.back().empty());
             selected.push_back({hit.ref, resources.size() - 1, std::move(block), {}});
         }
         auto& p = selected.back();
@@ -73,10 +85,46 @@ QueryView::QueryView(PublicationReader& reader, std::string_view query) {
     });
 }
 
+QueryView::QueryView(const PlannedView& plan) {
+    ReadingBudget budget;
+    std::map<std::string, size_t> last;
+    for (const auto& entry : plan.occurrences()) {
+        const auto [source, block] = entry.origin;
+        const auto& doc = plan.document(source);
+        if (source == resources.size()) {
+            budget.fonts(doc.fonts);
+            resources.push_back(doc.fonts);
+        }
+        auto ref = plan.reference(selected.size());
+        const auto& content = doc.blocks.at(block);
+        budget.passage(ref, content, !doc.fonts.empty());
+        const auto& item = plan.items().at(entry.item);
+        if (last.contains(item.id)) {
+            precedence.emplace_back(last.at(item.id), selected.size());
+        } else {
+            for (const auto& id : item.prerequisites)
+                if (last.contains(id))
+                    precedence.emplace_back(last.at(id), selected.size());
+        }
+        last[item.id] = selected.size();
+        groups.push_back(entry.root ? item.group : "");
+        std::string label;
+        if (!plan.confirmed(entry.item))
+            label = "Unconfirmed | ";
+        label += label_id(item.id);
+        if (!entry.context.empty())
+            label += " / " + label_id(entry.context);
+        budget.account(label.size() + groups.back().size());
+        annotations.push_back(std::move(label));
+        selected.push_back({std::move(ref), source, content, {}});
+    }
+}
+
 std::vector<ReadingRow> QueryView::rows(ReadingMode mode) const {
     const auto passages = this->passages();
     std::vector<ReadingRow> rows;
     std::map<std::string, size_t> aligned;
+    std::map<std::pair<std::string, size_t>, size_t> repeats;
     size_t ordinal = 0;
     for (size_t i = 0; i < passages.size(); ++i) {
         const auto& p = passages[i];
@@ -89,12 +137,52 @@ std::vector<ReadingRow> QueryView::rows(ReadingMode mode) const {
         const auto& anchor = p.block.component.anchor;
         auto key =
             anchor.empty() ? "Match " + std::to_string(++ordinal) : "Anchor " + label_id(anchor);
+        if (!groups.empty()) {
+            if (groups[i].empty()) {
+                rows.push_back({"Item " + std::to_string(i + 1), {i}});
+                continue;
+            }
+            key = "Group " + label_id(groups[i]);
+        }
+        // Each source occupies at most one cell per row.
+        auto repeat = ++repeats[{key, p.source}];
+        if (repeat > 1)
+            key += " #" + std::to_string(repeat);
         auto [it, added] = aligned.emplace(key, rows.size());
         if (added)
             rows.push_back({key, {}});
         rows[it->second].passages.push_back(i);
     }
-    return rows;
+    if (mode != ReadingMode::compare || precedence.empty())
+        return rows;
+
+    // Pairing can move a later source ahead of its context. Order the merged
+    // rows by the original constraints, keeping first appearance as tie-break.
+    std::vector<size_t> row_of(passages.size()), pending(rows.size());
+    std::vector<std::vector<size_t>> children(rows.size());
+    for (size_t r = 0; r < rows.size(); ++r)
+        for (auto i : rows[r].passages)
+            row_of[i] = r;
+    for (auto [from, to] : precedence) {
+        children[row_of[from]].push_back(row_of[to]);
+        ++pending[row_of[to]];
+    }
+    std::set<size_t> ready;
+    for (size_t r = 0; r < rows.size(); ++r)
+        if (!pending[r])
+            ready.insert(r);
+    std::vector<ReadingRow> ordered;
+    while (!ready.empty()) {
+        auto r = *ready.begin();
+        ready.erase(ready.begin());
+        ordered.push_back(std::move(rows[r]));
+        for (auto next : children[r])
+            if (!--pending[next])
+                ready.insert(next);
+    }
+    if (ordered.size() != rows.size())
+        throw std::invalid_argument("comparison grouping conflicts with required order");
+    return ordered;
 }
 
 namespace {
@@ -113,8 +201,13 @@ Cell compose_cell(
         title = row.name + " | ";
     if (mode != ReadingMode::topic || !i || view.passages()[i - 1].source != p.source)
         title += label_id(p.ref.document) + " @ " + label_id(p.ref.revision);
+    auto annotation = view.annotation(i);
+    if (!annotation.empty())
+        title += (title.empty() ? "" : " | ") + annotation;
     if (mode == ReadingMode::evidence) {
-        title += " / " + label_id(p.ref.node) + " | bytes";
+        title += " / " + label_id(p.ref.node);
+        if (!p.matches.empty())
+            title += " | bytes";
         for (auto match : p.matches)
             title += " [" + std::to_string(match.begin) + "," + std::to_string(match.end) + ")";
         for (const auto& link : b.links)

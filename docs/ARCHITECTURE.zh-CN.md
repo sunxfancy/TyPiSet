@@ -89,6 +89,8 @@ flowchart TB
 
 `LogicalView::compose` 按来源与块号交错引用多个原序视图，共享快照。连续排版片段记录来源、块号、出现序号与字节范围。分页沿用首个来源的配置。命令行可重复使用 `--source`，以 `来源号:块号` 选段，两个编号均从 1 开始，省略来源号时取第一份文档。每份输入仍需完整解码。
 
+在已有视图上，`LogicalView` 和 `ResolvedView` 均可调用 `select_occurrences({2, 0, 2})`，依次读取当前视图的第 3、1、3 项。每次选择后出现序号从零重新计数，来源号、原始块号和首份文档的分页配置保持不变。`ResolvedView::reference` 仍可定位原文档、修订和节点。单来源的 `select` 始终按原文块号选择。
+
 ```sh
 typiset preview plain.typs --viewport 320x200 --top 0
 typiset preview plain.typs --viewport 320x200 --top 0 --blocks 3 1 3
@@ -155,6 +157,33 @@ typiset preview plain.typs --viewport 320x200 --top 0 --source other.typs --bloc
 | 阅读方式 | 原文、主题学习、并列对照都使用同一批内容对象。复制的是出现位置与视图规则，原稿保持不变 |
 
 对照视图规定哪些指标配对，关系视图规定哪些节点相连，两者都保留可访问的线性遍历顺序。切换到窄屏时，成对内容可以上下排列，关系图可以采用关联列表。若目标无法保留必要关系，应报告缺失的能力并请求替代方案。
+
+### 显式计划与固定结果
+
+[ViewPlan](../include/typiset/view_plan.hpp) 在内存目录上执行。以下示例假设目录已登记两份报告，节点键由导入方提供。
+
+```cpp
+using namespace typiset;
+ViewPlan plan;
+for (std::string id : {"A", "B"}) {
+    PlanItem metric{id, {{id, "", "elapsed"}}, "elapsed"};
+    for (std::string key : {"precision", "unit", "timing-scope"})
+        metric.required.push_back({key, {id, "", key}});
+    plan.items.push_back(metric);
+}
+auto pinned = plan.execute(catalog, {{"A", "v1"}, {"B", "v1"}});
+auto updated = plan.execute(catalog, {{"A", "v2"}, {"B", "v1"}});
+auto changed = updated.changes_since(pinned);
+QueryView reading(updated);
+auto scroll = continuous(reading, ReadingMode::compare, {800});
+auto pages = paginate(reading, ReadingMode::evidence, {320, 600});
+```
+
+1. 每个计划项有唯一 ID，选择块或子树。`contains` 按根块原文做区分大小写的子串过滤。修订非空时固定，空时查调用方提供的绑定表。缺少绑定、修订或节点时，`gaps()` 保留缺口，绝不按位置猜测替代节点。
+2. 默认沿父链补入标题和表头。精度、单位、计时范围等业务上下文需要显式声明，可跨文档。缺失时保留能读取的内容，相关项和依赖它的项标为 `Unconfirmed`。调用方应先检查缺口，完全缺失的选段没有可显示的行。`confirmed` 只表示声明的依赖齐全，不验证指标含义或单位是否相容。
+3. 按先修项 ID 拓扑排序，可选项按修订首次出现顺序、原文块号和计划顺序决定先后。环路报出实际路径。每项先显示上下文，再按原序显示选段。结果共享不可变快照，最多展开 10 万块、8 MiB 正文。`reference(i)` 回到原文，`resolve()` 接入简单文本的 ResolvedView。
+4. `QueryView` 复用阅读排版。仅相同非空组名的根块对齐，同来源重复项另起行。合并后再次检查先修和上下文顺序，冲突时比较模式报错，主题与证据仍可用。行来源中的 passage 即计划结果的出现序号。
+5. 保留旧结果即可固定视图。更新绑定并重新执行，`changes_since` 返回新增、移除或发生位置、引用、上下文、分组或缺口变化的项 ID。没有后台版本监听或持久化。原文编号作为内容保留，计划不推断未声明的编号和语义关系。
 
 ### 4.1 C++ 查询驱动阅读
 

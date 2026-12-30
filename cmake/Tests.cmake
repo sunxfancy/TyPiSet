@@ -29,6 +29,7 @@ add_executable(typiset_tests
   tests/book.cpp
   tests/css_stage.cpp
   tests/layout_stage.cpp
+  tests/view_plan.cpp
   tests/media_stage.cpp
   tests/line_break_stage.cpp
   tests/conference_stage.cpp
