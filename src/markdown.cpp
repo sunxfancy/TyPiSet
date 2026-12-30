@@ -199,11 +199,28 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
             engine::set_extra(b.appearance, engine::captionAlign, value);
         }
         if (auto style = take("capstyle"); !style.empty()) {
-            if (style == "plain" || style == "hang") {
-                engine::set_extra(b.appearance, engine::captionAlign, 1);
-            } else if (style == "ruled") {
-                engine::set_extra(b.appearance, engine::captionAlign, 2);
+            const int value = style == "ruled"   ? 1
+                              : style == "hang"  ? 2
+                              : style == "plain" ? 3
+                                                 : 0;
+            if (value) {
+                engine::set_extra(b.appearance, engine::captionStyle, value);
             }
+        }
+        if (auto font = take("capfont"); !font.empty()) {
+            const int value = font == "small" || font == "footnotesize" ? 1
+                              : font == "bf" || font == "bold"          ? 2
+                              : font == "it" || font == "italic"        ? 3
+                                                                        : 0;
+            if (value) {
+                engine::set_extra(b.appearance, engine::captionFont, value);
+            }
+        }
+        if (auto origin = take("origin"); !origin.empty()) {
+            const int value = origin == "l" || origin == "lt" || origin == "lb" ? 1
+                              : origin == "r" || origin == "rt" || origin == "rb" ? 3
+                                                                                    : 2;
+            engine::set_extra(b.appearance, engine::figureOriginAlign, value);
         }
         if (auto margin = take("capmargin"); !margin.empty()) {
             engine::set_extra(b.appearance, engine::captionMargin, std::max(0, std::atoi(std::string(margin).c_str())));

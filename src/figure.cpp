@@ -194,7 +194,7 @@ FigureOpts parse_fragment(std::string_view fragment) {
             opt.origin = std::string(value);
         } else if (key == "height" || key == "totalheight" || key == "scale" || key == "widthpt" ||
                    key == "keepaspectratio" || key == "capalign" || key == "capstyle" ||
-                   key == "capmargin") {
+                   key == "capmargin" || key == "capfont" || key == "caplabelfont") {
             // Layout keys travel with the figure path and are applied after decode.
         } else if (key == "clip") {
             if (value != "0" && value != "1") {

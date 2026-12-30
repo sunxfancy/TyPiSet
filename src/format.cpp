@@ -147,7 +147,8 @@ constexpr ExtraSpec extra_specs[] = {
     {45, 0, 1},        {46, 0, 1},   {47, 0, 10},   {48, 0, 0xffffff}, {49, 0, 1},
     {50, 0, 1},        {51, 0, 1},   {52, 0, 144},  {53, 0, 100}, {54, 0, 1},
     {55, 0, 100},      {56, 0, 2000}, {57, 0, 2000}, {58, 0, 400}, {59, 0, 256},
-    {60, 0, 4},        {61, 0, 2000}, {62, 0, 100},
+    {60, 0, 4},        {61, 0, 2000}, {62, 0, 100}, {63, 0, 3},
+    {64, 1, 3},        {65, 0, 3},
 };
 
 const ExtraSpec* extra_property(CssDeclaration d) {
@@ -394,7 +395,7 @@ void validate(const Document& d) {
                            r.declaration.property != CssDeclaration::groupKeep &&
                            r.declaration.property != CssDeclaration::groupBefore &&
                            r.declaration.property != CssDeclaration::groupAfter &&
-                           (id < 40 || id > 62);
+                           (id < 40 || id > 65);
                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||

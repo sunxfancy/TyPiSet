@@ -175,8 +175,9 @@ function frameLine(text, width, kind) {
   if (kind === 'lines' || kind === 'topline' || kind === 'bottomline') return text;
   if (kind === 'leftline') return '| ' + text;
   const inner = Math.max(0, width - 4);
-  const shown = text.replace(/\x7f./g, '');
-  const body = shown.length > inner ? text : text + ' '.repeat(inner - shown.length);
+  const clean = text.replace(/\x7f./g, '');
+  if (clean.length > inner) return '| ' + text + ' |';
+  const body = clean.length > inner ? clean : text + ' '.repeat(inner - clean.length);
   return '| ' + body + ' |';
 }
 

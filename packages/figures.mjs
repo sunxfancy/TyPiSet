@@ -40,6 +40,7 @@ function settings(options) {
   let sawRotate = false, sawAngle = false;
   let trim = null, viewport = null, align = captionSetup.align, style = captionSetup.style;
   let subtop = null, columns = 0, margin = captionSetup.margin;
+  let capfont = captionSetup.font, caplabel = captionSetup.labelfont;
   for (const option of options) {
     if (option === 'draft' || option === 'keepaspectratio' || option === 'nosubcaption' ||
         option === 'clip' || option === 'noclip') {
@@ -135,8 +136,12 @@ function settings(options) {
     } else if (key === 'columns') {
       if (!/^[1-4]$/.test(value)) throw Error('Expected columns from 1 to 4');
       columns = Number(value);
-    } else if (key === 'font' || key === 'labelfont' || key === 'labelsep' || key === 'type') {
-      // Stored on the fragment for layout and captions.
+    } else if (key === 'font') {
+      capfont = value;
+    } else if (key === 'labelfont') {
+      caplabel = value;
+    } else if (key === 'labelsep' || key === 'type') {
+      // Caption text only.
     }
   }
   if (!sawWidth && !scale && height.endsWith('%') && !widthAbs) width = Number(height.slice(0, -1));
@@ -152,6 +157,8 @@ function settings(options) {
   if (align) fragment.push('capalign=' + align);
   if (style) fragment.push('capstyle=' + style);
   if (margin) fragment.push('capmargin=' + margin);
+  if (capfont) fragment.push('capfont=' + capfont);
+  if (caplabel) fragment.push('caplabelfont=' + caplabel);
   if (trim) fragment.push('trim=' + trim.join(','));
   if (viewport) fragment.push('viewport=' + viewport.join(','));
   if (!clip) fragment.push('clip=0');
@@ -279,7 +286,8 @@ const captionof = {
 };
 
 const captionsetup = {
-  parse({title}, node) {
+  silent: true,
+  parse({title}) {
     const parsed = takeOptions(title.startsWith('[') ? title : '[' + title.replaceAll(' ', '') + ']');
     for (const option of parsed.options) {
       const [key, value] = option.split('=');
@@ -293,7 +301,7 @@ const captionsetup = {
       else if (key === 'skip') captionSetup.skip = value;
       else throw Error('Unknown caption setup ' + key);
     }
-    return [node.text('Caption setup')];
+    return [];
   }
 };
 

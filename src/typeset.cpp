@@ -729,10 +729,26 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     if (caption_align) {
         caption_block.appearance.alignment = caption_align;
     }
+    const int cap_style = extra_of(b.appearance, 63, 0);
+    if (cap_style == 2) {
+        const int caption_margin_probe =
+            std::max(extra_of(b.appearance, 59, 0), b.appearance.inset);
+        const int probe_width = std::max(12, width - 2 * caption_margin_probe);
+        caption_block.appearance.hangingIndent = std::min(probe_width / 4, base * 4);
+    }
+    const int cap_font = extra_of(b.appearance, 65, 0);
+    const int caption_base = std::max(6, base - 1);
+    if (cap_font == 1) {
+        caption_block.appearance.size = std::max(6, caption_base - 2);
+    } else if (cap_font == 2) {
+        caption_block.appearance.face = int(Face::bold);
+    } else if (cap_font == 3) {
+        caption_block.appearance.face = int(Face::italic);
+    }
     const int caption_margin =
         std::max(extra_of(b.appearance, 59, 0), b.appearance.inset);
     const int caption_width = std::max(12, width - 2 * caption_margin);
-    auto caption = wrap(caption_block, caption_width, std::max(6, base - 1), fonts);
+    auto caption = wrap(caption_block, caption_width, caption_base, fonts);
     const int gap = b.appearance.captionGap < 0 ? base / 2 : b.appearance.captionGap;
     int reserved = gap;
     for (auto& line : caption) {
@@ -782,9 +798,27 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     item.image = img;
     item.drawWidth = std::max(1, int(img.width * scale));
     item.drawHeight = std::max(1, int(img.height * scale));
-    item.x = (width - item.drawWidth) / 2;
+    const int origin_align = extra_of(b.appearance, 64, 2);
+    if (origin_align == 1) {
+        item.x = caption_margin;
+    } else if (origin_align == 3) {
+        item.x = std::max(0, width - caption_margin - item.drawWidth);
+    } else {
+        item.x = (width - item.drawWidth) / 2;
+    }
     const int image_height = item.drawHeight + gap;
     box.height = b.component.captionTop ? 0 : image_height;
+    if (cap_style == 1 && !caption.empty()) {
+        Box ruled{};
+        ruled.height = 2;
+        Line rule{0, 0, 1, "", Face::roman};
+        const std::string path =
+            "0 0 0 RG 0.6 w 0 0 m " + std::to_string(caption_width) + " 0 l S";
+        rule.runs.push_back({0., 1., path});
+        ruled.children.push_back(std::move(rule));
+        ruled.place(box.children, caption_margin, box.height);
+        box.height += ruled.height;
+    }
     for (auto& line : caption) {
         line.place(box.children, caption_margin, box.height);
         box.height += line.height;

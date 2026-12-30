@@ -209,7 +209,10 @@ enum Extra : int {
     captionMargin = 59,
     captionAlign = 60,
     figureWidth = 61,
-    figureHeightPercent = 62
+    figureHeightPercent = 62,
+    captionStyle = 63,
+    figureOriginAlign = 64,
+    captionFont = 65
 };
 
 inline int extra(const Appearance& style, int property, int fallback) {

@@ -1,0 +1,5 @@
+<svg width="120" height="60" viewBox="0 0 120 60">
+<rect x="2" y="2" width="116" height="56" fill="#e8f1fb"/>
+<circle cx="60" cy="30" r="16" fill="#c0392b"/>
+<line x1="8" y1="52" x2="112" y2="8" stroke="#1f4e79"/>
+</svg>

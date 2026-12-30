@@ -47,7 +47,8 @@ function options(spec) {
     const ok = key==='label' ? plain(value) :
       key==='counter' ? value===false || (typeof value==='string' && namePattern.test(value)) :
       key==='scope' ? ['section','document'].includes(value) :
-      key==='style' ? ['text','emphasis'].includes(value) : false;
+      key==='style' ? ['text','emphasis'].includes(value) :
+      key==='silent' ? value === true : false;
     check(ok,'Invalid environment option '+key+'='+String(value));
   }
   return spec;
@@ -353,7 +354,12 @@ export function expandDocument(markdown,css) {
       if(anchor){check(reference,'Anchor requires a label or title');labels.set(anchor,reference);}
       const input={equationStart:equationNumber+1,locale,readTable,readTableGroups:id=>tableGroups.get(id),form,title,body:body.join('\n'),anchor,number,reference,config,line:at};
       let nodes=cmd.parse(Object.freeze(input),emit);
-      check(Array.isArray(nodes)&&nodes.length>0&&nodes.length<=100000,'Parser must return a non-empty node array');
+      check(Array.isArray(nodes)&&nodes.length<=100000,'Parser must return a node array');
+      if(cmd.config.silent){
+        check(!nodes.length,'Silent command must not emit nodes');
+        continue;
+      }
+      check(nodes.length>0,'Parser must return a non-empty node array');
       if(anchor&&nodes.some(item=>item?.type==='thead')){
         const rows=nodes.filter(item=>['thead','tr'].includes(item?.type))
           .map(item=>item.text.slice(1,-1).split('|').map(v=>v.trim()));
