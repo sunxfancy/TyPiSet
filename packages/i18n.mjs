@@ -9,7 +9,8 @@ const en = {
   Input: 'Input: ', Output: 'Output: ', Equation: 'Equation ',
   Mean: 'Mean', SampleSD: 'Sample SD', Median: 'Median', Range: 'Range', to: ' to ',
   and: ' and ', etAl: ' et al.', listAnd: ', and ', page: 'page ', pages: 'pages ',
-  cited: 'cited on ',References:'References'
+  cited: 'cited on ', References: 'References',
+  sectionName: 'section', subsectionName: 'subsection'
 };
 
 const zh = {
@@ -52,7 +53,8 @@ const fr = {
   Input: 'Entrée : ', Output: 'Sortie : ', Equation: 'Équation ',
   Mean: 'Moyenne', SampleSD: 'Écart-type', Median: 'Médiane', Range: 'Étendue', to: ' à ',
   and: ' et ', etAl: ' et al.', listAnd: ' et ', page: 'p. ', pages: 'pp. ',
-  cited: 'cité p. ', References: 'Références'
+  cited: 'cité p. ', References: 'Références',
+  sectionName: 'section', subsectionName: 'sous-section'
 };
 
 const es = {

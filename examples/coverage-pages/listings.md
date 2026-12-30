@@ -24,7 +24,7 @@ def	loop():
 	return halt
 :::
 
-:::code #custom [language=Tiny] Custom keywords
+:::code #custom [language=Tiny style=boldkeywords] Custom keywords
 loop halt start
 :::
 

@@ -260,7 +260,7 @@ See [@paper].
     auto& b = doc.blocks;
     CHECK(bytes[4] == 8);
     CHECK(encode(doc) == bytes);
-    CHECK(b.at(2).text == "See Lemma 1.1 and here.");
+    CHECK(b.at(2).text == "See lemma 1.1 and here.");
     CHECK(b.at(2).appearance.spans.at(0).face == 2);
     CHECK(b.at(2).appearance.spans.at(1).face == 3);
     CHECK(b.at(3).component.anchor == "key");
@@ -282,7 +282,7 @@ See [@paper].
             }
         }
     }
-    CHECK(bold.find("Lemma") != std::string::npos);
+    CHECK(bold.find("lemma") != std::string::npos);
     CHECK(rejects([&] { decode(bytes.substr(0, bytes.size() - 2)); }));
     b[2].appearance.spans.front().end = 999;
     CHECK(rejects([&] { encode(doc); }));

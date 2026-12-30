@@ -76,6 +76,24 @@ function capital(labelText, locale) {
   return labelText[0].toUpperCase() + labelText.slice(1);
 }
 
+function lowerLabelName(name, locale) {
+  if (!name || locale === 'zh-CN' || locale === 'zh-TW' || locale === 'ja') return name;
+  return name[0].toLowerCase() + name.slice(1);
+}
+
+const crefSentenceKinds = new Set([
+  'Theorem', 'Lemma', 'Corollary', 'Proposition', 'Assumption', 'Definition', 'Example', 'Remark'
+]);
+
+function formatTypeRef(match, locale, names, {sentence = false, abbr = false} = {}) {
+  const key = catalogKey(locale, match[1]);
+  const custom = crefOverride(match[1], locale, names);
+  const namePart = custom ? displayName(match[1], locale, {names, abbr}) : label(locale, key);
+  const lower = !sentence && (custom || crefSentenceKinds.has(key));
+  const typeShown = sentence ? capital(namePart, locale) : (lower ? lowerLabelName(namePart, locale) : namePart);
+  return typeShown + ' ' + match[2];
+}
+
 function parseLabel(labelText, literal) {
   if (literal) return null;
   return /^(.+?) (\d{1,9}(?:\.\d{1,9})*)$/.exec(labelText);
@@ -88,17 +106,20 @@ export function pageReference(id, labels, render, locale, {plural = false} = {})
   return render(id, word + '\u2039' + id + '\u203a' + tail);
 }
 
-export function namedReference(id, labels, titles, render) {
+export function namedReference(id, labels, titles, render, locale, {kinds} = {}) {
   if (!labels.has(id)) throw Error('unknown anchor ' + id);
-  return render(id, titles?.get(id) || labels.get(id));
+  const name = titles?.get(id) || labels.get(id);
+  const kind = kinds?.get(id);
+  const prefix = kind ? t(locale, kind) + ' ' : '';
+  return render(id, prefix + name);
 }
 
-export function expandInline(source, {labels, render, locale, literalTitles, titles, names}) {
+export function expandInline(source, {labels, render, locale, literalTitles, titles, names, kinds}) {
   source = source.replace(
     /\[#([\w:.-]+)\s+page\]|\[#([\w:.-]+)\s+name\]|\[#([\w:.-]+)\s+abbr\]/g,
     (all, pageId, nameId, abbrId) => {
       if (pageId) return pageReference(pageId, labels, render, locale);
-      if (nameId) return namedReference(nameId, labels, titles, render);
+      if (nameId) return namedReference(nameId, labels, titles, render, locale, {kinds});
       if (!labels.has(abbrId)) throw Error('unknown anchor ' + abbrId);
       const text = labels.get(abbrId);
       const match = parseLabel(text, literalTitles?.has(abbrId));
@@ -119,11 +140,8 @@ export function expandInline(source, {labels, render, locale, literalTitles, tit
       const labelText = labels.get(id);
       const match = parseLabel(labelText, literalTitles?.has(id));
       const key = match && catalogKey(locale, match[1]);
-      const custom = match && crefOverride(match[1], locale, names);
-      const shown = custom
-        ? displayName(match[1], locale, {names}) + ' ' + match[2]
-        : labelText;
-      return render(id, sentence || marks === '##' ? capital(shown, locale) : shown);
+      const shown = match ? formatTypeRef(match, locale, names, {sentence: sentence || marks === '##'}) : labelText;
+      return render(id, shown);
     });
 }
 

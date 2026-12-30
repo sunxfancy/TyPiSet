@@ -146,7 +146,7 @@ function highlightLine(line, lang, emph, showSpaces) {
         out += wrapMark('emph', word);
         marked = true;
       } else if (lang?.keywords.has(word) || lang?.more?.has(word)) {
-        out += wrapMark('keyword', word);
+        out += lang.keywordFace === 'bold' ? wrapMark('emph', word) : wrapMark('keyword', word);
         marked = true;
       } else out += word;
       i = j;
@@ -218,6 +218,7 @@ function renderListing({anchor, title, body, reference, locale, opts}, n) {
   if (!['fixed', 'flexible', 'fullflexible'].includes(columns))
     fail('Expected columns=fixed, flexible or fullflexible');
   const lang = languageOf(opts.language, [opts.keywords, opts.morekeywords, opts.moreemph].filter(Boolean).join(' '));
+  if (style.keywordFace) lang.keywordFace = style.keywordFace;
   const emph = new Set((opts.emph || '').split(',').filter(Boolean));
   for (const word of emph) if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(word)) fail('Invalid emphasised identifier');
   const escape = opts.escape || opts.escapeinside || '';
@@ -387,7 +388,8 @@ const language = {
       keywords: [...new Set([...(previous?.keywords || '').split(/\s+/).filter(Boolean), ...words])].join(' '),
       more: words.join(' '),
       comment: previous?.comment || '//',
-      block: previous?.block || ['/*','*/']
+      block: previous?.block || ['/*','*/'],
+      keywordFace: 'bold'
     };
     return [n.code(m[1] + ' keywords ' + words.join(' '))];
   }

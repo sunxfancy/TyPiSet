@@ -37,7 +37,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     check(!labels.has(id),'line '+part.at+': duplicate equation label: '+id);
     labels.set(id,(chinese?'\u516c\u5f0f ':'Equation ')+part.equationNumber);
   }
-  const rows=[], ids=new Set(labels.keys()), literalTitles=new Set();
+  const rows=[], ids=new Set(labels.keys()), literalTitles=new Set(), kinds=new Map();
   function add(parent,tag,attributes={},text='',inline=false){
     const n={tag,attrs:attributes,parent,text,inline,counts:new Map(),children:[],index:1,ordinal:1};
     if(parent){
@@ -218,7 +218,11 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       let title=h[2], a={};
       title=title.replace(/\s+\{#([\w:.-]+)\}$/,(_,id)=>{a.id=id;return '';});
       identify(a,title);
-      if(a.id){literalTitles.add(a.id);titles.set(a.id,title);}
+      if(a.id){
+        literalTitles.add(a.id);
+        titles.set(a.id,title);
+        if(level>=2)kinds.set(a.id,level===2?'sectionName':'subsectionName');
+      }
       while(parent.level>=level)parent=parent.parent;
       if(level>=2){
         parent=add(parent,level===2?'section':'subsection',a);
@@ -324,7 +328,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
             return hyperlink(href, {href});
           }).replace(/\\href\{(https:\/\/[^{}]+|#)\}\{([^{}]+)\}/g, (_, href, label) =>
             hyperlink(label, {href: href === '#' ? href : href}));
-          span = expandRefs(span, {labels, render, locale, literalTitles, titles, names});
+          span = expandRefs(span, {labels, render, locale, literalTitles, titles, names, kinds});
           return expandCitations(span, {
             citationStyle, bibliography, locale, render, options: citeOptions, aliases, seen,
             check(ok, msg) { if (!ok) throw Error('line '+at+': '+msg); }
