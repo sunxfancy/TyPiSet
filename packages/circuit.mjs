@@ -19,6 +19,12 @@ const ALIAS = {
   wilkinson:'wilkinson', splitter:'splitter', mzm:'mzm', coupler2:'coupler2', fourport:'fourport',
   ganhemt:'ganhemt', 'gan hemt':'ganhemt', isfet:'isfet', lnigbt:'lnigbt',
   instamp:'instamp', 'inst amp':'instamp', fdopamp:'fdopamp', 'fd op amp':'fdopamp',
+  nv:'nv', nvsource:'nv', ni:'ni', nisource:'ni', tv:'tv', tvsource:'tv',
+  pvsource:'pvsource', qiprobe:'qiprobe', currtap:'currtap',
+  afuse:'afuse', squid:'squid', barrier:'barrier', bulb:'bulb', surge:'surge',
+  iecconn:'iecconn', proximeter:'proximeter', msport:'msport', msrstub:'msrstub',
+  vco:'vco', dipchip:'dipchip', qfpchip:'qfpchip', gmamp:'gmamp',
+  photopnp:'photopnp', lpigbt:'lpigbt',
   wfuse:'wfuse', sparkgap:'sparkgap', neon:'neon',
   cpol:'cpol', ecapacitor:'cpol', variablec:'cvar', cvar:'cvar',
   ccute:'ccute', cute:'ccute',
@@ -32,7 +38,7 @@ const ALIAS = {
   esource:'esource', gsource:'gsource', hsource:'hsource', fsource:'fsource',
   ammeter:'ammeter', voltmeter:'voltmeter', ohmmeter:'ohmmeter', wattmeter:'wattmeter',
   spring:'spring', damper:'damper', mass:'mass',
-  fuse:'fuse', lamp:'lamp', bulb:'lamp', speaker:'speaker', mic:'mic', microphone:'mic',
+  fuse:'fuse', lamp:'lamp', speaker:'speaker', mic:'mic', microphone:'mic',
   buzzer:'buzzer', crystal:'crystal', jumper:'jumper',
   antenna:'antenna', rxantenna:'rxantenna', txantenna:'txantenna', tline:'tline',
   mixer:'mixer', oscillator:'oscillator',
@@ -70,7 +76,8 @@ const MULTI = new Set(['npn','pnp','nmos','pmos','njfet','pjfet','nigbt','pigbt'
   'dff','jkff','srff','tff','latch','mux','demux','chip','sevenseg','relay',
   'photo','nujt','pujt','hemt','nigfetebulk','pigfetebulk','vacdiode','nixie','magnetron',
   'circulator','coupler','gyrator','rotary','schmitt','invschmitt','tgate','nmosd','pmosd',
-  'wilkinson','splitter','mzm','coupler2','fourport','ganhemt','isfet','lnigbt','instamp','fdopamp']);
+  'wilkinson','splitter','mzm','coupler2','fourport','ganhemt','isfet','lnigbt','instamp','fdopamp',
+  'dipchip','qfpchip','gmamp','photopnp','lpigbt']);
 
 const GROUND = /^(GND|SGND|PGND|CGND|NGND|TGND|TLGND|RGND|EGND|EGND2)$/i;
 const SUPPLY = /^(VCC|VDD|VEE|VSS)$/i;
@@ -149,6 +156,7 @@ function looksExtended(body){
   if(/\b(photo|phototransistor|nujt|pujt|ujt|hemt|nigfetebulk|pigfetebulk|vacdiode|tvtube|nixie|magnetron|circulator|coupler|mstline|microstrip|gyrator|rotary|schmitt|invschmitt)\b/i.test(body)) return true;
   if(/\b(allpass|adder|sacdc|strokediode|nmosd|pmosd|cutesw|dinantenna|waves|tgate)\b/i.test(body)) return true;
   if(/\b(bnc|dynode|harmonics|tlinestub|mslstub|wilkinson|splitter|mzm|coupler2|fourport|ganhemt|isfet|lnigbt|instamp|fdopamp)\b/i.test(body)) return true;
+  if(/\b(nv|ni|tv|pvsource|qiprobe|currtap|afuse|squid|barrier|bulb|surge|iecconn|proximeter|msport|msrstub|vco|dipchip|qfpchip|gmamp|photopnp|lpigbt)\b/i.test(body)) return true;
   if(/\bS\d*\s+(push|spdt|toggle|opening|closing)\b/.test(body)) return true;
     if(/\b[A-Za-z][A-Za-z0-9]*\.[A-Za-z+-]+\b/.test(body)) return true;
   return false;
@@ -366,7 +374,7 @@ function extendedParse({title,body,reference,form,locale}, n){
   }
 
   function pinsFor(kind){
-    if(kind==='npn'||kind==='pnp'||kind==='nigbt'||kind==='pigbt'||kind==='photo'||kind==='lnigbt') return {b:[-22,0], c:[12,-20], e:[12,20]};
+    if(kind==='npn'||kind==='pnp'||kind==='nigbt'||kind==='pigbt'||kind==='photo'||kind==='lnigbt'||kind==='photopnp'||kind==='lpigbt') return {b:[-22,0], c:[12,-20], e:[12,20]};
     if(kind==='nmos'||kind==='pmos'||kind==='nmosd'||kind==='pmosd'||kind==='njfet'||kind==='pjfet'||kind==='hemt'||kind==='ganhemt'||kind==='isfet') return {g:[-22,0], d:[12,-20], s:[12,20]};
     if(kind==='nigfetebulk'||kind==='pigfetebulk') return {g:[-22,0], d:[12,-20], s:[12,20], bulk:[24,0]};
     if(kind==='nujt'||kind==='pujt') return {e:[-22,0], b1:[12,-20], b2:[12,20]};
@@ -379,6 +387,8 @@ function extendedParse({title,body,reference,form,locale}, n){
     if(kind==='wilkinson'||kind==='splitter') return {in:[-22,0], o1:[22,-12], o2:[22,12]};
     if(kind==='mzm') return {in:[-22,0], out:[22,0], m:[0,22]};
     if(kind==='fourport') return {w:[-22,0], e:[22,0], n:[0,-22], s:[0,22]};
+    if(kind==='gmamp') return {in:[-22,0], out:[22,0]};
+    if(kind==='dipchip'||kind==='qfpchip') return {p1:[-24,-8], p2:[-24,8], p3:[24,-8], p4:[24,8]};
     if(kind==='instamp'||kind==='fdopamp'||kind==='opamp'||kind==='amp'){
       if(kind==='fdopamp') return {'+':[-22,-10], '-':[-22,10], outp:[22,-8], outm:[22,8]};
       return {'+':[-22,-10], '-':[-22,10], out:[22,0]};
@@ -404,19 +414,19 @@ function extendedParse({title,body,reference,form,locale}, n){
     const k=part.kind, m=part.mirror?-1:1, r=part.reverse?-1:1;
     const P=(dx,dy)=>[x+dx*m, y+dy*r];
     const S=(a,b,c,e)=>line(...P(a,b),...P(c,e));
-    if(k==='npn'||k==='pnp'||k==='nigbt'||k==='pigbt'||k==='photo'||k==='lnigbt'){
-      if(k==='nigbt'||k==='pigbt'||k==='lnigbt'){
+    if(k==='npn'||k==='pnp'||k==='nigbt'||k==='pigbt'||k==='photo'||k==='lnigbt'||k==='photopnp'||k==='lpigbt'){
+      if(k==='nigbt'||k==='pigbt'||k==='lnigbt'||k==='lpigbt'){
         S(-22,0,-14,0); S(-14,-14,-14,14); S(-9,-16,-9,16);
       }else S(-22,0,-8,0);
-      if(k==='npn'||k==='pnp'||k==='photo') S(-8,-16,-8,16);
+      if(k==='npn'||k==='pnp'||k==='photo'||k==='photopnp') S(-8,-16,-8,16);
       else S(-9,-16,-9,16);
-      const base=k==='nigbt'||k==='pigbt'||k==='lnigbt'?-9:-8;
+      const base=k==='nigbt'||k==='pigbt'||k==='lnigbt'||k==='lpigbt'?-9:-8;
       S(base,-8,12,-20); S(base,8,12,20);
       S(12,-20,12,-28); S(12,20,12,28);
       if(k==='npn'||k==='nigbt'||k==='photo'||k==='lnigbt'){ S(12,20,5,14); S(12,20,10,12); }
       else { S(base,8,base+6,14); S(base,8,base+4,4); }
-      if(k==='lnigbt'){ S(-20,-10,-20,-4); S(-20,-4,-14,-4); }
-      if(k==='photo'){ S(-20,-16,-12,-8); S(-20,-16,-16,-16); S(-20,-16,-20,-12); S(-14,-18,-6,-10); S(-14,-18,-10,-18); S(-14,-18,-14,-14); }
+      if(k==='lnigbt'||k==='lpigbt'){ S(-20,-10,-20,-4); S(-20,-4,-14,-4); }
+      if(k==='photo'||k==='photopnp'){ S(-20,-16,-12,-8); S(-20,-16,-16,-16); S(-20,-16,-20,-12); S(-14,-18,-6,-10); S(-14,-18,-10,-18); S(-14,-18,-14,-14); }
     }else if(k==='nujt'||k==='pujt'){
       S(-8,-16,-8,16);
       S(-8,-10,12,-20); S(-8,10,12,20);
@@ -570,9 +580,17 @@ function extendedParse({title,body,reference,form,locale}, n){
       S(-22,-12,-10,-12); S(-22,12,-10,12); S(10,-12,22,-12); S(10,12,22,12);
     }else if(k==='relay'){
       box(x-16,y-8,x-2,y+8); S(6,-10,18,-10); S(6,10,18,10); S(6,-10,16,6);
-    }else if(k==='chip'){
+    }else if(k==='chip'||k==='dipchip'||k==='qfpchip'){
       box(x-18,y-16,x+18,y+16); text(x,y,32, part.value||part.id||'IC');
       S(-24,-8,-18,-8); S(-24,8,-18,8); S(18,-8,24,-8); S(18,8,24,8);
+      if(k==='dipchip'){ S(-6,-16,6,-16); S(-6,-16,-6,-12); S(6,-16,6,-12); }
+      if(k==='qfpchip'){
+        S(-8,-20,-8,-16); S(8,-20,8,-16); S(-8,16,-8,20); S(8,16,8,20);
+        S(-22,-4,-18,-4); S(-22,4,-18,4); S(18,-4,22,-4); S(18,4,22,4);
+      }
+    }else if(k==='gmamp'){
+      S(-16,-14,-16,14); S(-16,-14,16,0); S(-16,14,16,0);
+      S(-4,-5,0,0); S(0,0,-4,5); S(-4,5,-8,0); S(-8,0,-4,-5);
     }else if(k==='sevenseg'){
       const digit=String(part.value||'8');
       const on={
@@ -599,7 +617,7 @@ function extendedParse({title,body,reference,form,locale}, n){
     const below=Object.values(pins).some(off=>off[1]>=16 && Math.abs(off[0])<8);
     if(k==='mux'||k==='demux') text(x, Math.max(12, y-44), 52, part.label);
     else if(k==='triode'||k==='tetrode'||k==='pentode'||k==='vacdiode'||k==='nixie'||k==='magnetron') text(x+42, Math.max(12, y-30), 36, part.label);
-    else if(k==='nigbt'||k==='pigbt'||k==='lnigbt') text(x-36, Math.max(12, y-40), 36, part.label);
+    else if(k==='nigbt'||k==='pigbt'||k==='lnigbt'||k==='lpigbt'||k==='photopnp') text(x-36, Math.max(12, y-40), 36, part.label);
     else if(k==='photo'||k==='nujt'||k==='pujt'||k==='hemt'||k==='ganhemt'||k==='isfet'||k==='nigfetebulk'||k==='pigfetebulk'||k==='nmosd'||k==='pmosd') text(x-36, Math.max(12, y-40), 36, part.label);
     else if(k==='fourport') text(x+48, y-28, 40, part.label);
     else if(k==='circulator'||k==='coupler'||k==='coupler2'||k==='gyrator'||k==='rotary'||k==='tgate'||k==='wilkinson'||k==='splitter'||k==='mzm') text(x, Math.max(12, y-36), 48, part.label);
@@ -629,7 +647,8 @@ function extendedParse({title,body,reference,form,locale}, n){
       return [sx*14*m, dy*r];
     }
     if(kind==='sevenseg') return [sx*14*m, 0];
-    if(kind==='chip') return [sx*18*m, dy*r];
+    if(kind==='chip'||kind==='dipchip'||kind==='qfpchip') return [sx*18*m, dy*r];
+    if(kind==='gmamp') return [sx*16*m, 0];
     if(['dff','jkff','srff','tff','latch'].includes(kind)) return [sx*16*m, dy*r];
     if(kind==='opamp'||kind==='amp'||kind==='instamp') return [sx*18*m, dy*r];
     if(kind==='fdopamp') return dx<0 ? [sx*18*m, dy*r] : [18*m, dy*r];
@@ -698,7 +717,10 @@ function extendedParse({title,body,reference,form,locale}, n){
     else if(k==='dinantenna'||k==='waves'){ leadL=8; leadR=8; }
     else if(k==='cutesw'){ leadL=12; leadR=12; }
     else if(k==='strokediode'){ leadL=10; leadR=10; }
-    else if(k==='bnc'||k==='dynode'||k==='harmonics'||k==='tlinestub'||k==='mslstub'){ leadL=10; leadR=10; }
+    else if(k==='bnc'||k==='dynode'||k==='harmonics'||k==='tlinestub'||k==='mslstub'||k==='currtap'||k==='barrier'||k==='msport'||k==='msrstub'||k==='iecconn'){ leadL=10; leadR=10; }
+    else if(k==='proximeter'){ leadL=10; leadR=10; }
+    else if(k==='nv'||k==='ni'||k==='tv'||k==='pvsource'||k==='qiprobe'||k==='bulb'||k==='surge'||k==='squid'||k==='afuse'){ leadL=14; leadR=14; }
+    else if(k==='vco'){ leadL=18; leadR=18; }
     else if(k==='jumper'){ leadL=12; leadR=12; }
     else if(k==='currarrow'||k==='voltarrow'){ leadL=16; leadR=16; }
     line(a,b,...point(-leadL,0)); line(...point(leadR,0),c,e);
@@ -994,6 +1016,60 @@ function extendedParse({title,body,reference,form,locale}, n){
       stroke(-10,-6,10,-6); stroke(10,-6,10,6); stroke(10,6,-10,6); stroke(-10,6,-10,-6);
       stroke(-10,10,10,10);
       stroke(-8,10,-4,14); stroke(-2,10,2,14); stroke(4,10,8,14);
+    }else if(k==='nv'||k==='ni'){
+      ringStroke();
+      stroke(-9,3,-6,-4); stroke(-6,-4,-2,4); stroke(-2,4,2,-4); stroke(2,-4,6,3); stroke(6,3,9,-1);
+      if(k==='ni'){ stroke(-4,-8,5,-8); stroke(5,-8,1,-10); stroke(5,-8,1,-6); }
+    }else if(k==='tv'){
+      ringStroke();
+      stroke(-7,5,0,-6); stroke(0,-6,7,5); stroke(7,5,-7,5);
+    }else if(k==='pvsource'){
+      ringStroke();
+      stroke(-8,-2,-8,2); stroke(-12,0,-4,0); stroke(6,-4,6,4);
+      stroke(-2,-16,4,-22); stroke(4,-14,10,-20);
+    }else if(k==='qiprobe'){
+      stroke(-10,-10,10,-10); stroke(10,-10,10,10); stroke(10,10,-10,10); stroke(-10,10,-10,-10);
+      text(...point(0,1), 14, 'I');
+    }else if(k==='currtap'){
+      stroke(-10,0,-6,0); stroke(6,0,10,0);
+      stroke(-6,-7,-6,7); stroke(-6,7,6,7); stroke(6,7,6,-7); stroke(6,-7,-6,-7);
+      stroke(0,7,0,12);
+    }else if(k==='afuse'){
+      stroke(-14,-5,8,-5); stroke(8,-5,8,5); stroke(8,5,-14,5); stroke(-14,5,-14,-5);
+      stroke(-8,0,4,0); stroke(8,-5,14,-5); stroke(8,5,14,5);
+    }else if(k==='squid'){
+      ringStroke();
+      stroke(-6,-6,-2,-2); stroke(-6,-2,-2,-6); stroke(2,2,6,6); stroke(2,6,6,2);
+    }else if(k==='barrier'){
+      stroke(-6,-14,-6,14); stroke(6,-14,6,14);
+      stroke(-6,-10,6,-4); stroke(-6,-2,6,4); stroke(-6,6,6,12);
+    }else if(k==='bulb'){
+      ringStroke();
+      stroke(-8,5,-8,-1); stroke(-8,-1,-4,-6); stroke(-4,-6,0,-1);
+      stroke(0,-1,4,-6); stroke(4,-6,8,-1); stroke(8,-1,8,5);
+    }else if(k==='surge'){
+      ringStroke();
+      stroke(-8,0,-3,0); stroke(3,0,8,0); stroke(-3,-5,-3,5); stroke(3,-5,3,5);
+      fill(...point(-1,-1), ...point(1,1));
+    }else if(k==='iecconn'){
+      stroke(-8,-7,-8,7); stroke(-8,-7,2,-7); stroke(-8,7,2,7); stroke(2,-7,8,0); stroke(2,7,8,0);
+      stroke(8,-4,8,4);
+    }else if(k==='proximeter'){
+      stroke(-10,0,-8,0); stroke(8,0,10,0);
+      stroke(-8,-8,8,-8); stroke(8,-8,8,8); stroke(8,8,-8,8); stroke(-8,8,-8,-8);
+      stroke(-5,-3,5,-3); stroke(-5,3,5,3);
+    }else if(k==='msport'){
+      const [mx,my]=hub();
+      ringAt(mx, my, sc(5));
+      stroke(5,0,10,0);
+    }else if(k==='msrstub'){
+      stroke(-10,0,0,0);
+      stroke(0,0,11,-8); stroke(0,0,13,-3); stroke(0,0,13,3); stroke(0,0,11,8);
+      stroke(11,-8,13,-3); stroke(13,-3,13,3); stroke(13,3,11,8);
+    }else if(k==='vco'){
+      stroke(-18,-12,18,-12); stroke(18,-12,18,12); stroke(18,12,-18,12); stroke(-18,12,-18,-12);
+      stroke(-12,0,-8,-5); stroke(-8,-5,-4,0); stroke(-4,0,0,5); stroke(0,5,4,0);
+      stroke(6,4,12,-4); stroke(12,-4,7,-3); stroke(12,-4,11,1);
     }else{
       for(const q of [-6,6]) stroke(-16,q,16,q);
       for(const p of [-16,16]) stroke(p,-6,p,6);

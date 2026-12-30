@@ -654,3 +654,55 @@ Each figure places one catalogue family so the symbol can be checked on its own.
   FP1.e -- OUT
   FP1.n -- VCC
   FP1.s -- GND
+
+@circuit #noise Noise sources
+  IN -- nv NV1 -- OUT
+  OUT -- ni NI1 -- GND
+
+@circuit #source6 Triangle and photovoltaic sources
+  IN -- tv TV1 -- OUT
+  OUT -- pvsource PV1 -- GND
+
+@circuit #probe Current probe and tap
+  IN -- qiprobe QP1 -- OUT
+  OUT -- currtap CT1 -- GND
+
+@circuit #misc3 Asymmetric fuse, squid and barrier
+  IN -- afuse AF1 -- MID -- squid SQ1 -- OUT
+  OUT -- barrier BR1 -- GND
+
+@circuit #misc4 Bulb and surge arrester
+  IN -- bulb BL1 -- OUT
+  OUT -- surge SA1 -- GND
+
+@circuit #conn4 IEC connector and proximity switch
+  IN -- iecconn IC1 -- MID -- proximeter PX1 -- OUT
+
+@circuit #rf13 Microstrip port and radial stub
+  IN -- msport MP1 -- MID -- msrstub MS3 -- OUT
+
+@circuit #block7 Voltage-controlled oscillator
+  IN -- vco VC1 -- OUT
+
+@circuit #chip2 DIP and QFP chips
+  place dipchip U10 at 120 90 l=U10
+  place qfpchip U11 at 280 90 l=U11
+  U10.p1 -- IN
+  U10.p3 -- MID
+  U11.p1 -- MID
+  U11.p3 -- OUT
+
+@circuit #amp3 Transconductance amplifier
+  place gmamp G13 at 180 90 l=G13
+  G13.in -- IN
+  G13.out -- OUT
+
+@circuit #tran10 Photo PNP and logic-level P-IGBT
+  place photopnp Q10 at 120 110 l=Q10
+  place lpigbt Q11 at 280 110 l=Q11
+  Q10.b -- IN
+  Q10.c -- GND
+  Q10.e -- VCC
+  Q11.b -- A
+  Q11.c -- GND
+  Q11.e -- VCC

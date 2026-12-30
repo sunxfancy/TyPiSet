@@ -103,6 +103,10 @@ CHECK(circuit("IN -- thyristor TH1 -- OUT\n  OUT -- EGND").blocks.at(1).text.fin
     CHECK(circuit("place wilkinson WK1 at 120 100 l=WK1\n  WK1.in -- IN\n  WK1.o1 -- OUT").blocks.at(1).text.find("WK1") != std::string::npos);
     CHECK(circuit("place ganhemt H2 at 120 110 l=H2\n  H2.g -- IN\n  H2.d -- VCC\n  H2.s -- GND").blocks.at(1).text.find("H2") != std::string::npos);
     CHECK(circuit("place fdopamp U9 at 180 100 l=U9\n  U9.+ -- IN\n  U9.outp -- OUT").blocks.at(1).text.find("U9") != std::string::npos);
+    CHECK(circuit("IN -- nv NV1 -- MID -- tv TV1 -- OUT\n  OUT -- ni NI1 -- GND").blocks.at(1).text.find("NV1") != std::string::npos);
+    CHECK(circuit("IN -- vco VC1 -- OUT\n  IN -- bulb BL1 -- GND").blocks.at(1).text.find("VC1") != std::string::npos);
+    CHECK(circuit("place dipchip U10 at 120 90 l=U10\n  U10.p1 -- IN\n  U10.p3 -- OUT").blocks.at(1).text.find("U10") != std::string::npos);
+    CHECK(circuit("place photopnp Q10 at 120 110 l=Q10\n  Q10.b -- IN\n  Q10.e -- VCC\n  Q10.c -- GND").blocks.at(1).text.find("Q10") != std::string::npos);
     CHECK(sequence("instance Cache\n  bias Cache 8\n  Client -> Cache: ping").blocks.at(1).text.find("Cache +8") != std::string::npos);
 }
 
