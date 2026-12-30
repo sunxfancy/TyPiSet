@@ -142,26 +142,60 @@ inline std::vector<unsigned char> opportunities(const Block& b) {
     }
     size_t link = 0;
     std::string_view text = b.text;
+    auto unit = [&](size_t at) -> size_t {
+        const unsigned char c = static_cast<unsigned char>(text[at]);
+        if (c < 0x80) {
+            return 1;
+        }
+        if ((c & 0xE0) == 0xC0 && at + 1 < text.size()) {
+            return 2;
+        }
+        return 1;
+    };
+    auto latin = [&](size_t at) {
+        if (letter(text[at])) {
+            return true;
+        }
+        if ((locale != 6 && locale != 7) || unit(at) != 2 ||
+            static_cast<unsigned char>(text[at]) != 0xC3 || at + 1 >= text.size()) {
+            return false;
+        }
+        const unsigned char d = static_cast<unsigned char>(text[at + 1]);
+        return d >= 0x80 && d <= 0xBF && d != 0x97 && d != 0xB7;
+    };
     for (size_t i = 0; i < text.size();) {
-        if (!letter(text[i])) {
-            ++i;
+        if (!latin(i)) {
+            i += unit(i);
             continue;
         }
-        size_t begin = i++;
+        const size_t begin = i;
         bool plain = true;
-        while (i < text.size() && letter(text[i])) {
-            if (text[i] < 'a') {
+        size_t letters = 0;
+        while (i < text.size() && latin(i)) {
+            if (text[i] >= 'A' && text[i] <= 'Z') {
                 plain = false;
             }
-            ++i;
+            i += unit(i);
+            ++letters;
         }
-        if (!plain || i - begin < 5 || i - begin > 64) {
+        if (!plain || letters < 5 || i - begin > 64) {
             continue;
         }
-        if (begin && std::string_view(" ([{\"'").find(text[begin - 1]) == text.npos) {
+        if (begin) {
+            size_t prev = begin - 1;
+            while (prev > 0 && (static_cast<unsigned char>(text[prev]) & 0xC0) == 0x80) {
+                --prev;
+            }
+            if (latin(prev) || (unit(prev) == 1 &&
+                                std::string_view(" ([{\"'").find(text[prev]) == text.npos)) {
+                continue;
+            }
+        }
+        if (i < text.size() && latin(i)) {
             continue;
         }
-        if (i < text.size() && std::string_view(" )]}\"'.,:;!?").find(text[i]) == text.npos) {
+        if (i < text.size() && unit(i) == 1 &&
+            std::string_view(" )]}\"'.,:;!?").find(text[i]) == text.npos) {
             continue;
         }
         if (i + 1 < text.size() && text[i] == '.' && letter(text[i + 1])) {
@@ -503,22 +537,43 @@ inline void romance_mark(std::string_view word, unsigned char* output) {
     if (word.size() < 5 || word.size() > 64) {
         return;
     }
-    std::string lower(word);
-    for (char& c : lower) {
-        if (c >= 'A' && c <= 'Z') {
-            c = char(c + 32);
+    struct Letter {
+        char32_t cp;
+        size_t byte;
+    };
+    std::vector<Letter> letters;
+    for (size_t at = 0; at < word.size();) {
+        const unsigned char c = static_cast<unsigned char>(word[at]);
+        char32_t cp = c;
+        size_t width = 1;
+        if (c == 0xC3 && at + 1 < word.size()) {
+            cp = 0xC0 | (static_cast<unsigned char>(word[at + 1]) & 0x3F);
+            width = 2;
         }
+        if (cp >= 'A' && cp <= 'Z') {
+            cp += 32;
+        }
+        if (cp >= 0xC0 && cp <= 0xDE && cp != 0xD7) {
+            cp += 0x20;
+        }
+        letters.push_back({cp, at});
+        at += width;
     }
-    auto vowel = [](char c) {
-        return std::string_view("aeiouyàâéèêëîïôùûü").find(c) != std::string_view::npos;
+    if (letters.size() < 5) {
+        return;
+    }
+    auto vowel = [](char32_t c) {
+        return std::string_view("aeiouy").find(char(c < 128 ? c : '?')) != std::string_view::npos ||
+               c == 0xE0 || c == 0xE2 || c == 0xE9 || c == 0xE8 || c == 0xEA || c == 0xEB ||
+               c == 0xEE || c == 0xEF || c == 0xF4 || c == 0xF9 || c == 0xFB || c == 0xFC;
     };
     // French breaks after a vowel before a single consonant, and between two consonants.
-    for (size_t i = 2; i + 2 < lower.size(); ++i) {
-        if (vowel(lower[i - 1]) && !vowel(lower[i]) && vowel(lower[i + 1])) {
-            output[i] = 1;
-        } else if (!vowel(lower[i - 1]) && !vowel(lower[i]) && vowel(lower[i + 1]) &&
-                   vowel(lower[i - 2])) {
-            output[i] = 1;
+    for (size_t i = 2; i + 2 < letters.size(); ++i) {
+        if (vowel(letters[i - 1].cp) && !vowel(letters[i].cp) && vowel(letters[i + 1].cp)) {
+            output[letters[i].byte] = 1;
+        } else if (!vowel(letters[i - 1].cp) && !vowel(letters[i].cp) && vowel(letters[i + 1].cp) &&
+                   vowel(letters[i - 2].cp)) {
+            output[letters[i].byte] = 1;
         }
     }
 }
