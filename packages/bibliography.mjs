@@ -1,5 +1,5 @@
 // Plain-text BibTeX reader. Braces protect case and corporate author names.
-// No expansion of TeX commands, string macros, crossrefs or external files.
+// No expansion of TeX commands, crossrefs or external files.
 export function readBib(source) {
   if (typeof source !== 'string') throw Error('Expected BibTeX text');
   const records = [], keys = new Set();
@@ -32,10 +32,31 @@ export function readBib(source) {
     pos = pattern.lastIndex;
     return match[0];
   }
+  const strings = new Map([
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ].map(month => [month.slice(0, 3).toLowerCase(), month]));
+  let remaining = 16 * 1024 * 1024;
   function value() {
+    const parts = [];
+    do {
+      const part = atom();
+      remaining -= part.length;
+      if (remaining < 0) fail('Expanded bibliography too large');
+      if (parts.length >= 4096) fail('Too many concatenated values');
+      parts.push(part);
+    } while (take('#'));
+    return parts.join('');
+  }
+  function atom() {
     spaces();
     const open = source[pos];
-    if (open !== '{' && open !== '"') return token(/\d+/y, 'braced, quoted or numeric field');
+    if (open !== '{' && open !== '"') {
+      if (/\d/.test(open)) return token(/\d+/y, 'number');
+      const name = token(/[a-z_][a-z0-9_.:-]*/iy, 'string name').toLowerCase();
+      if (!strings.has(name)) fail('Undefined string ' + name);
+      return strings.get(name);
+    }
     const end = open === '{' ? '}' : '"';
     let depth = 0;
     const start = ++pos;
@@ -114,9 +135,20 @@ export function readBib(source) {
   while (pos < source.length) {
     expect('@');
     const type = token(/[a-z]+/iy, 'entry type').toLowerCase();
-    if (!['article', 'book', 'inproceedings', 'misc', 'software', 'dataset', 'online', 'techreport', 'unpublished'].includes(type)) fail('Unsupported type ' + type);
+    if (type !== 'string' && !['article', 'book', 'inproceedings', 'misc', 'software', 'dataset', 'online', 'techreport', 'unpublished'].includes(type)) fail('Unsupported type ' + type);
     const end = take('{') ? '}' : take('(') ? ')' : null;
     if (!end) fail('Expected { or (');
+    if (type === 'string') {
+      const name = token(/[a-z_][a-z0-9_.:-]*/iy, 'string name').toLowerCase();
+      if (strings.has(name)) fail('Duplicate string ' + name);
+      expect('=');
+      const raw = value();
+      strings.set(name, raw);
+      take(',');
+      expect(end);
+      spaces();
+      continue;
+    }
     const key = token(/[a-z0-9_.:-]+/iy, 'citation key');
     if (key.length > 92) fail('Citation key too long');
     if (keys.has(key)) fail('Duplicate citation key ' + key);

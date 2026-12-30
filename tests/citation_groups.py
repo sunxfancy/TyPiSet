@@ -244,3 +244,29 @@ See [#trace].
     md.write_text(r"![Use $(0,1]$ (plot[raw](1).png)", encoding="utf8")
     bad = subprocess.run([cli, "build", md, book], capture_output=True)
     assert bad.returncode != 0 and b"expected ![caption](path)" in bad.stderr, bad.stderr
+
+    # Compare macro expansion with the literal reference in both venue styles.
+    md.write_text("@article\n# Strings\nSee [@knuth1984].\n", encoding="utf8")
+    bib = md.with_suffix(".bib")
+    literal = (samples / "references.bib").read_text(encoding="utf8")
+    expanded = ('@string(pub = "The " # {Computer},)\n@STRING{J = PUB # " Journal"}\n'
+                + literal.replace("{The Computer Journal}", "j")
+                .replace("year = 1984", 'month = JAN, year = 19 # "84"'))
+    for venue in ("ieee", "acm"):
+        copies = []
+        for data in (literal, expanded):
+            bib.write_text(data, encoding="utf8")
+            subprocess.run([cli, "build", md, book, "--style", samples / (venue + ".scss"),
+                            "--bib", bib], check=True)
+            with export("strings.pdf") as doc:
+                copies.append(" ".join(" ".join(p.get_text() for p in doc).split()))
+        assert copies[0] == copies[1] and "Computer Journal" in copies[1], copies
+    for prefix, error in [("@string{x=x}", "Undefined string"),
+                          ("@string{x=1} @string{X=2}", "Duplicate string"),
+                          ("@string{x=1 #}", "Expected string name"),
+                          ("@string{x0=1}" + "".join(
+                              f"@string{{x{i}=x{i-1} # x{i-1}}}" for i in range(1, 26)),
+                           "Expanded bibliography too large")]:
+        bib.write_text(prefix + "\n" + literal, encoding="utf8")
+        bad = subprocess.run([cli, "build", md, book, "--bib", bib], capture_output=True)
+        assert bad.returncode and error.encode() in bad.stderr, bad.stderr

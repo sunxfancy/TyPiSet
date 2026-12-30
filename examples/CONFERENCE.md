@@ -488,3 +488,17 @@ Omit `--reader` to use the compiler executable for export. On Visual Studio buil
 ### Copying math from PDF
 
 The PDF keeps the original vector outlines and supplies the compiled TeX expression as selectable text, without delimiters or equation labels. For a display split across lines the first fragment carries the full expression. Alignment cells are separate expressions. Readers may normalize spaces. For [mixed-direction lines](bidi-math.md), the whole-line replacement includes inline TeX in logical order. With the embedded fonts below, MuPDF and PDFium extract the same text after whitespace normalization on both full and indexed pages. Readers that ignore PDF `ActualText` may copy placeholder characters. Build with Noto Serif, Noto Sans Hebrew and Noto Sans Arabic using three `--font` arguments. Rebuild existing page indexes with the current compiler and use the matching reader for formula selection.
+
+### Reuse journal names in BibTeX
+
+Define strings before use in the same file. Names ignore ASCII case. The month names `jan` through `dec` are predefined. Use `#` to concatenate values, including numbers. Include spaces inside the quotes. Duplicate names and forward references are errors. Each value accepts up to 4096 parts. All expanded values together are limited to 16,777,216 UTF-16 code units per import.
+
+```bibtex
+@string{journalName = "The " # {Computer Journal}}
+@article{knuth1984,
+  author = {Knuth, Donald E.},
+  title = {Literate Programming},
+  journal = journalName,
+  year = 1984
+}
+```

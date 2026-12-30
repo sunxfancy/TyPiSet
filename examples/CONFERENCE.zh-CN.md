@@ -488,3 +488,17 @@ python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifIt
 ### 从 PDF 复制数学公式
 
 公式仍以矢量轮廓显示，选中复制时可取得编译后的 TeX 表达式，不含定界符和公式标签。跨行公式的完整表达式附在第一段，对齐公式按单元格分别提取。阅读器可能调整空格。[双向混排示例](bidi-math.md)按原文逻辑顺序将行内 TeX 写入整行替代文本。嵌入下列字体后，MuPDF 和 PDFium 从整篇和索引单页提取的文本在统一空白后相同。不读取 PDF `ActualText` 的阅读器仍可能复制出占位符。构建时用三个 `--font` 参数依次指定 Noto Serif、Noto Sans Hebrew 和 Noto Sans Arabic。旧文件请用新版编译器重新生成分页索引，并用配套阅读器导出。
+
+### 在 BibTeX 中复用期刊名称
+
+在同一文件内先定义再引用，名称不区分 ASCII 大小写。系统已预定义 `jan` 到 `dec` 的月份名。用 `#` 拼接字符串和数字，所需空格写在引号内。重复定义和前向引用会报错。每个值最多拼接 4096 段，每次导入的所有展开值合计不超过 16,777,216 个 UTF-16 代码单元。
+
+```bibtex
+@string{journalName = "The " # {Computer Journal}}
+@article{knuth1984,
+  author = {Knuth, Donald E.},
+  title = {Literate Programming},
+  journal = journalName,
+  year = 1984
+}
+```
