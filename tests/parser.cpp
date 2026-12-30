@@ -121,6 +121,78 @@ TEST_CASE("grammar: host headers stay generic and package syntax stays in packag
     CHECK(chart.blocks.at(chart.blocks.size() - 2).text.find("Chart") != std::string::npos);
 }
 
+TEST_CASE("grammar: package modules parse their own directives and inline forms") {
+    using namespace typiset;
+    const std::vector<PackageSource> pkg = {{"probe.mjs", R"js(
+import {readBib, readRef} from 'typiset:/packages/bibliography.mjs';
+import * as citations from 'typiset:/packages/citations.mjs';
+import * as refs from 'typiset:/packages/refs.mjs';
+import {expandSpans} from 'typiset:/packages/tables.mjs';
+import figures from 'typiset:/packages/figures.mjs';
+
+const same = (actual, expected) => {
+  if (actual !== expected) throw Error('expected ' + expected + ', got ' + actual);
+};
+const rejects = (fn, reason) => {
+  try { fn(); } catch (e) {
+    if (e.message.includes(reason)) return;
+    throw e;
+  }
+  throw Error('expected rejection: ' + reason);
+};
+const render = (id, value) => '<' + id + '=' + value + '>';
+
+export default {probe: {parse(_, node) {
+  const ref = readRef('  work \t A  paper. ');
+  same(ref.key, 'work');
+  same(ref.entry, 'A  paper.');
+  same(ref.text, '@ref work A  paper.');
+  rejects(() => readRef('work'), 'expected @ref key text');
+  rejects(() => readRef(''), 'expected @ref key text');
+
+  same(citations.readCiteStyle(' numeric '), 'numeric');
+  same(citations.readCiteStyle('author-year'), 'author-year');
+  rejects(() => citations.readCiteStyle('chicago'), 'numeric or author-year');
+  const record = readBib('@book{k,author={Knuth, Donald},title={Notes},year=1984}')[0];
+  const cite = (source, citationStyle) => citations.expandInline(source, {
+    citationStyle, bibliography: new Map([['k', record]]), locale: 'en', render,
+    check(ok, msg) { if (!ok) throw Error(msg); }
+  });
+  same(cite('See [@k].', 'numeric'), 'See <k=[@k]>.');
+  same(cite('[@k] [+@k]', 'author-year'), '<k=[@k](Knuth, 1984)> <k=[@k]Knuth (1984)>');
+  same(cite('[k] [@ k]', 'numeric'), '[k] [@ k]');
+  rejects(() => cite('[+@k]', 'numeric'), 'require @cite-style author-year');
+  rejects(() => cite('[@x]', 'author-year'), 'missing BibTeX record x');
+
+  const labels = new Map([['a', 'Theorem 1'], ['b', 'Theorem 2'], ['c', 'Theorem 3']]);
+  const expand = source => refs.expandInline(source, {labels, render, locale: 'en'});
+  same(expand('See [#a].'), 'See <a=Theorem 1>.');
+  same(expand('[#c, #a, #b]'), '<a=Theorems 1>-<c=3>');
+  same(expand('[a] [# a]'), '[a] [# a]');
+  rejects(() => expand('[#x]'), 'unknown anchor x');
+  rejects(() => expand('[#a, #x]'), 'unknown anchor x');
+
+  const rows = expandSpans([['Size', 'Score'], ['A', '1'], ['^', '2'], ['^', '^']]);
+  same(rows.map(row => row.join(',')).join(';'), 'Size,Score;A,1;A,2;A,2');
+  same(Object.isFrozen(rows) && rows.every(Object.isFrozen), true);
+
+  const panels = figures.panels.parse({title: 'Halves', anchor: 'g', locale: 'en',
+    reference: 'Figure 1', body: 'a.png | #l Left\nb.png | #r Right'}, node);
+  same(panels.map(p => p.type).join(','), 'heading,image,image');
+  same(panels[0].text, 'Figure 1. Halves');
+  same(panels[2].panel.reference, 'Figure 1b');
+  return [node.text('ok')];
+}}};
+)js"}};
+    CHECK(compile("@import probe\n@probe", "", {}, {}, pkg).blocks.at(0).text == "ok");
+
+    // Math spans stay opaque while references on either side still expand.
+    const auto ir = compile_ir("## Bound {#bound}\n[#bound] $[#missing]$ [#bound] \\([#gone]\\)");
+    const auto& prose = ir.nodes.at(ir.flow.back().node);
+    CHECK(prose.children.size() == 2);
+    CHECK(ir.nodes.at(prose.children.at(0)).text == "Bound");
+}
+
 TEST_CASE("grammar: malformed nested structures fail before layout") {
     CHECK(fails("A $x^{2$", "unclosed TeX group"));
     CHECK(
