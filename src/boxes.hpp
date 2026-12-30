@@ -446,7 +446,8 @@ class VBox {
     }
 
     // When a float just misses the remaining space, fill it with following
-    // prose up to a legal break. Never pass another float or a new heading.
+    // prose up to a legal break. A queue of top floats may move together
+    // across headings if it fits the next column and leaves no orphan heading.
     size_t fit_column(size_t start, int capacity) {
         const size_t stop = fit(start, capacity, true);
         // Moving prose ahead of a kept float would sever its trailing keep
@@ -471,11 +472,23 @@ class VBox {
             left -= r.extent(!prose && r.in_flow()) + r.noteHeight;
             prose |= r.in_flow();
         }
-        auto next = stop + 1;
-        for (size_t i = next; i < rows.size(); ++i) {
+        const bool top = rows[stop].placement == 1;
+        int pending = rows[stop].extent(false);
+        size_t next = stop;
+        for (size_t i = stop + 1; i < rows.size(); ++i) {
             const auto& r = rows[i];
-            if (r.breakBefore || r.placement || r.repeat || !r.children.empty() ||
-                r.line.headingLevel || !r.line.anchor.empty() || r.noteHeight) {
+            if (r.breakBefore || r.repeat || r.foot || r.noteHeight) {
+                break;
+            }
+            if (r.placement) {
+                if (!top || r.placement != 1 || r.deferred || r.avoidAfter ||
+                    r.extent(false) > capacity - pending) {
+                    break;
+                }
+                pending += r.extent(false);
+                continue;
+            }
+            if (!r.children.empty() || (r.line.headingLevel ? !top : !r.line.anchor.empty())) {
                 break;
             }
             left -= r.extent(!prose);
@@ -483,18 +496,22 @@ class VBox {
             if (left < 0) {
                 break;
             }
-            if (!r.avoidAfter) {
+            if (!r.avoidAfter && !r.line.headingLevel) {
                 next = i + 1;
             }
         }
-        if (next == stop + 1) {
+        if (next == stop) {
             return stop;
         }
-        rows[stop].deferred = true;
-        std::rotate(rows.begin() + static_cast<std::ptrdiff_t>(stop),
-                    rows.begin() + static_cast<std::ptrdiff_t>(stop) + 1,
-                    rows.begin() + static_cast<std::ptrdiff_t>(next));
-        return next - 1;
+        auto first = rows.begin() + static_cast<std::ptrdiff_t>(stop);
+        auto last = rows.begin() + static_cast<std::ptrdiff_t>(next);
+        auto split = std::stable_partition(first, last, [](const Box& row) {
+            return !row.placement;
+        });
+        for (auto it = split; it != last; ++it) {
+            it->deferred = true;
+        }
+        return static_cast<size_t>(split - rows.begin());
     }
 
     size_t source_byte(size_t row) const {

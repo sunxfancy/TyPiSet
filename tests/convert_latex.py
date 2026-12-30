@@ -131,6 +131,19 @@ with tempfile.TemporaryDirectory() as directory:
     assert (root / "clean.bib").read_text(encoding="utf8") == bib.read_text(encoding="utf8")
 
     source, book, pdf = root / "paper.md", root / "paper.typs", root / "paper.pdf"
+    Image.new("RGB", (90, 60), "blue").save(root / "figures" / "small.png")
+    group = r"\begin{figure}" + "\n".join(
+        r"\begin{subfigure}[t]{.32\textwidth}\includegraphics{small.png}\caption{" +
+        name + r"}\end{subfigure}" for name in ("One", "Two", "Three")
+    ) + r"\caption{Group}\label{fig:row}\end{figure}"
+    grid = convert_body(group, {}, Figures(root / "figures", root / "figures"))
+    assert "@panels #fig-row [columns=3]" in grid, grid
+    source.write_text("@import figures\n@article\n# Panels\n\n" + grid, encoding="utf8")
+    subprocess.run([sys.argv[1], "build", source, book], check=True)
+    subprocess.run([sys.argv[1], "export", book, pdf, "--target", "360x640", "--format", "pdf"], check=True)
+    with pymupdf.open(pdf) as doc:
+        images = doc[0].get_image_info()
+        assert len(images) == 3 and len({info["bbox"][1] for info in images}) == 1, images
     algorithm = convert_body(r"""
 \begin{algorithm}[t]
 \renewcommand{\algorithmicrequire}{\textbf{Input:}}

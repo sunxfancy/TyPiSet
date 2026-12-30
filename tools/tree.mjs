@@ -102,6 +102,13 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         env=add(parent,envTag,group.anchor?{id:group.anchor,ref:group.anchor}:{});
         env.packageGroup=true;
       }
+      if(part.columns){
+        check(Number.isInteger(part.columns) && part.columns>=1 && part.columns<=8,
+              'line '+at+': invalid panel columns');
+        check(!env.panelColumns || env.panelColumns===part.columns,
+              'line '+at+': inconsistent panel columns');
+        env.panelColumns=part.columns;
+      }
       if(part.sub)destinations.add(part.sub);
       const attrs=part.sub?{id:part.sub,ref:part.sub}:{};
       if(part.highlight)attrs.class='highlight';

@@ -459,7 +459,7 @@ export function expandDocument(markdown,css) {
         check(parts.length<200000,'too many expanded lines');
         const sourceLine = item.type === 'code' && Number.isInteger(item.bodyLine) &&
           item.bodyLine > 0 && item.bodyLine <= body.length ? at + item.bodyLine : at;
-        parts.push({at:sourceLine,text,sub:item.panel?.id||item.id,group:input,opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
+        parts.push({at:sourceLine,text,sub:item.panel?.id||item.id,columns:item.panel?.columns,group:input,opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
       }
     }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
   }

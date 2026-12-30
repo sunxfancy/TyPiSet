@@ -752,8 +752,19 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
         markers = re.findall(r"\[\^fn\d+\]", cap)
         cap = re.sub(r"\[\^fn\d+\]", "", cap)
         after = "\n" + " ".join(markers) + "\n" if markers else ""
-        lines = [f"@panels #{fid} {cap}"]
         panels = re.findall(r"\\begin\{subfigure\}(.*?)\\end\{subfigure\}", block, re.S)
+        # Equal fractional subfigure widths describe a regular grid. Leave
+        # mixed widths and explicit row breaks to the automatic layout.
+        widths = [re.match(r"\s*(?:\[[^]]*\]\s*)?\{\s*(0?\.\d+)\s*\\(?:textwidth|linewidth|columnwidth)\s*\}", panel)
+                  for panel in panels]
+        options = ""
+        if len(widths) == len(images) and all(widths) and not re.search(
+                r"\\end\{subfigure\}\s*(?:\\\\|\\(?:par|newline)\b)", block):
+            fractions = {float(width[1]) for width in widths}
+            if len(fractions) == 1 and (fraction := fractions.pop()) > 0:
+                columns = next(n for n in range(len(images), 0, -1) if n * fraction <= 1)
+                options = f"[columns={columns}] "
+        lines = [f"@panels #{fid} {options}{cap}"]
         for i, (im, sub) in enumerate(zip(images, captions)):
             name = f"{fid}-{i+1}.png"
             path = figs.save(im, name)

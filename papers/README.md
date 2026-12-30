@@ -125,3 +125,13 @@ Import `align` when converting an equation containing an `aligned` environment.
 For a single alignment axis the converter numbers only the middle row of a
 numbered equation. Set `line-height` on `aligned` to control row spacing.
 Tall formulas expand the row to fit both operands.
+
+### Subfigure grids
+
+For two to four captioned subfigures of equal fractional width, the
+converter emits a column count such as `@panels #plots [columns=3] Results`.
+The count is a default. A stylesheet can override it with `panel-columns`,
+including in media queries for narrow screens. Mixed widths use automatic
+layout. When several top floats fit together in a fresh column, the
+paginator can move them together in source order and use the remaining
+space for the next heading and its text.

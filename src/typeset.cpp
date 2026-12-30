@@ -3028,6 +3028,11 @@ static Layout compose_article(const Document& doc,
                     auto& item = first.children.empty() ? first.line : first.children.front();
                     item.anchor = caption_block.component.anchor;
                 }
+                // The heading is now below its panels. Its implicit keep
+                // applies to the panels, not the next paragraph.
+                if (!caption_rows.empty()) {
+                    caption_rows.back().avoidAfter = caption_block.appearance.breakAfter == 1;
+                }
                 for (auto& row : caption_rows) {
                     body.append(std::move(row));
                 }

@@ -131,3 +131,32 @@ TEST_CASE("floats: a spanning top figure lets following prose fill the current c
     CHECK(images == 1);
     CHECK(anchors == 1);
 }
+
+TEST_CASE("top floats defer together without stranding an intervening heading") {
+    using namespace typiset::flow;
+    for (int remaining : {20, 35}) {
+        VBox body;
+        body.append({{0, 0, 10, "Before"}, 100 - remaining, 0, false});
+        body.append({{0, 0, 10, "First"}, 40, 3, false});
+        body.float_group(1, 1, 100);
+        Box heading{{0, 0, 10, "Section"}, 15, 0, true};
+        heading.line.headingLevel = 1;
+        heading.line.anchor = "section";
+        body.append(std::move(heading));
+        body.append({{0, 0, 10, "Second"}, 40, 3, false});
+        body.float_group(3, 1, 100);
+        body.append({{0, 0, 10, "Text"}, 15, 0, false});
+        auto stop = body.fit_column(0, 100);
+        CHECK(stop == (remaining == 20 ? 1u : 3u));
+        if (remaining == 35) {
+            std::vector<typiset::Line> lines;
+            body.place(lines, 0, stop, 0, 0, 100, 200);
+            CHECK(lines.at(1).text == "Section");
+            CHECK(lines.at(2).text == "Text");
+            CHECK(body.fit_column(stop, 100) == 5);
+            body.place(lines, stop, 5, 0, 0, 100, 200);
+            CHECK(lines.at(3).text == "First");
+            CHECK(lines.at(4).text == "Second");
+        }
+    }
+}
