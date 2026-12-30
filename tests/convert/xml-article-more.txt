@@ -1,0 +1,107 @@
+# Footnotes, citations, combined references and Chinese labels.
+
+<<<
+@article
+# Paper
+@author Ada
+
+## Results {#results}
+See [#results, #next] and the note[^n].
+
+## Next {#next}
+Done.
+
+[^n]: Footnote text.
+>>>
+<document>
+  <h1>Paper</h1>
+  <author>Ada</author>
+  <section id="results" ref="results">
+    <h2>Results</h2>
+    <p>
+      See [#results, #next] and the note[^n].
+      <ref target="results" ref="results">Results</ref>
+      <ref target="next" ref="next">Next</ref>
+    </p>
+  </section>
+  <section id="next" ref="next">
+    <h2>Next</h2>
+    <p>Done.</p>
+    <footnote ref="n">Footnote text.</footnote>
+  </section>
+</document>
+---
+document @article
+h1 [# ] Paper
+author [@author ] Ada
+document
+h2 [## \x07results\x08] Results
+p See \x04results\x05Results\x06 and \x04next\x05Next\x06 and the note[^n].
+document
+h2 [## \x07next\x08] Next
+p Done.
+document
+document
+footnote [[^n]: ] Footnote text.
+document
+
+<<<
+@article
+# Paper
+
+## Related
+See [@knuth1984] and [@hopper1952].
+
+@ref knuth1984 Knuth 1984.
+@ref hopper1952 Hopper 1952.
+>>>
+<document>
+  <h1>Paper</h1>
+  <section>
+    <h2>Related</h2>
+    <p>
+      See [@knuth1984] and [@hopper1952].
+      <ref target="knuth1984" ref="knuth1984">[@knuth1984]</ref>
+      <ref target="hopper1952" ref="hopper1952">[@hopper1952]</ref>
+    </p>
+  </section>
+  <h2 class="bibliography">References</h2>
+  <reference ref="knuth1984" id="knuth1984">Knuth 1984.</reference>
+  <reference ref="hopper1952" id="hopper1952">Hopper 1952.</reference>
+</document>
+---
+document @article
+h1 [# ] Paper
+document
+h2 [## ] Related
+p See \x04bib:knuth1984\x05[@knuth1984]\x06 and \x04bib:hopper1952\x05[@hopper1952]\x06.
+document
+reference [@ref knuth1984 ] Knuth 1984.
+reference [@ref hopper1952 ] Hopper 1952.
+document
+h2
+
+<<<
+@article zh-CN
+# 纸面
+
+## 结果 {#width}
+按[#width]阅读。
+>>>
+<document>
+  <h1>纸面</h1>
+  <section id="width" ref="width">
+    <h2>结果</h2>
+    <p>
+      按[#width]阅读。
+      <ref target="width" ref="width">结果</ref>
+    </p>
+  </section>
+</document>
+---
+document @article zh-CN
+h1 [# ] 纸面
+document
+h2 [## \x07width\x08] 结果
+p 按\x04width\x05结果\x06阅读。
+document

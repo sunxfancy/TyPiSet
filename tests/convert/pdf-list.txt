@@ -1,0 +1,14 @@
+# Lists keep markers and nested indentation.
+
+<<<
+@page 360 600 30 1 11
+- Outer item that wraps onto a second line when the measure is narrow
+  - Inner item
+- Last
+>>>
+page 1 360x600
+30 52 11 roman - Outer item that wraps onto a second line when the measure is
+30 66 11 roman narrow
+46 85 11 roman - Inner item
+30 104 11 roman - Last
+178 585 9 roman 1

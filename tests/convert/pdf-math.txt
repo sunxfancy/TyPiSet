@@ -1,0 +1,14 @@
+# Display and inline math appear in the layout snapshot.
+
+<<<
+@page 595 842 42 1 12
+The bound is $M$.
+
+$$
+E = mc^2
+$$
+>>>
+page 1 595x842
+42 66 12 roman The bound is $M$.
+42 90 12 roman $ E = mc^2 $
+295 821 10 roman 1

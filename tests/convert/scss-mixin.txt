@@ -1,0 +1,31 @@
+# Mixins, maps of declarations and nested media blocks.
+
+<<<
+@mixin note($size) {
+  font-size: $size;
+  color: navy;
+}
+p { @include note(12pt); }
+@media (max-width: 360pt) {
+  p { @include note(10pt); }
+}
+>>>
+p {
+  font-size: 12pt;
+  color: navy;
+}
+
+@media (max-width: 360pt) {
+  p {
+    font-size: 10pt;
+    color: navy;
+  }
+}
+
+<<<
+$colors: navy;
+section { color: $colors; }
+>>>
+section {
+  color: navy;
+}

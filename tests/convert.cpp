@@ -244,6 +244,14 @@ fs::path resolve_path(const std::string& value) {
     return path;
 }
 
+void copy_modules(const ConvertFile& file, const fs::path& scratch) {
+    std::istringstream in(option(file, "module"));
+    for (std::string item; in >> item;) {
+        auto source = resolve_path(item);
+        fs::copy_file(source, scratch / source.filename(), fs::copy_options::overwrite_existing);
+    }
+}
+
 Stylesheet load_sheet(const ConvertFile& file, const fs::path& scratch) {
     Stylesheet sheet;
     auto style = option(file, "style");
@@ -306,10 +314,14 @@ std::string dump_layout(const Layout& layout) {
                     << std::dec << std::setfill(' ');
             }
             std::string text = line.text;
+            bool drawing = false;
             if (text.empty()) {
                 for (const auto& run : line.runs) {
                     if (!run.mathSource.empty()) {
                         text += "$" + run.mathSource + "$";
+                    } else if (run.content.find(" m ") != std::string::npos &&
+                               run.content.find(" l ") != std::string::npos) {
+                        drawing = true;
                     } else {
                         text += run.content;
                     }
@@ -319,6 +331,8 @@ std::string dump_layout(const Layout& layout) {
                 out << " " << visible(text);
             } else if (!line.image.rgb.empty()) {
                 out << " image " << line.drawWidth << "x" << line.drawHeight;
+            } else if (drawing || line.drawWidth || line.drawHeight) {
+                out << " drawing " << line.drawWidth << "x" << line.drawHeight;
             }
             out << "\n";
         }
@@ -398,6 +412,7 @@ std::string convert_case(const ConvertFile& file,
             if (syntax != "sass" && syntax != "scss") {
                 throw std::runtime_error("expected syntax sass or scss");
             }
+            copy_modules(file, scratch);
             auto path = scratch / ("sheet." + syntax);
             write_file(path, item.input);
             if (file.kind == "sass") {

@@ -1,0 +1,14 @@
+# Inline CSS changes size, color and first-line indent.
+css:
+p { font-size: 14pt; color: navy; text-indent: 12pt; }
+h1 { font-size: 18pt; }
+
+<<<
+# Title
+
+First paragraph wraps when the measure is short enough to force a second line.
+>>>
+page 1 595x842
+279 54 18 bold Title
+48 85 14 roman #000080 First paragraph wraps when the measure is short enough to force a second line.
+295 824 10 roman 1

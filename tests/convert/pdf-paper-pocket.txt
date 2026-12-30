@@ -1,0 +1,14 @@
+# The same paper stylesheet reflows at the pocket target.
+target: 320x600
+style: examples/paper.scss
+
+<<<
+# One source, two pages
+
+A printed paper can place two columns side by side.
+>>>
+page 1 320x600
+18 42 24 mono One source, two
+18 74 24 mono pages
+18 103 14 mono A printed paper can place two
+18 121 14 mono columns side by side.

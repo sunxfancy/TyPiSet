@@ -1,0 +1,22 @@
+# Article numbering, wrapping and footnotes.
+
+<<<
+@article
+@page 420 640 36 1 11
+# Paper
+@author Ada
+
+## Results
+A printed paper can place two columns side by side. A narrow reader needs a single column.[^n]
+
+[^n]: Keep the note with the citing paragraph.
+>>>
+page 1 420x640
+181 58 22 bold Paper
+200 81 12 roman Ada
+36 109 14 bold 1   Results
+36 129 11 roman A printed paper can place two columns side by side. A narrow reader needs a
+36 143 11 roman single column.[1]
+36 586 1 roman drawing 0x0
+36 601 9 roman [1] Keep the note with the citing paragraph.
+208 622 9 roman 1

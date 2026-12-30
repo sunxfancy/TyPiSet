@@ -1,0 +1,12 @@
+# The paper stylesheet selects journal and pocket profiles.
+style: examples/paper.scss
+
+<<<
+# One source, two pages
+
+A printed paper can place two columns side by side.
+>>>
+page 1 595x842
+42 59 17 mono One source, two pages
+42 79 10 mono A printed paper can place two columns
+42 92 10 mono side by side.

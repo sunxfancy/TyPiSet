@@ -18,7 +18,7 @@ Hello.
 
 文件名主干决定转换种类。`xml` 调用 `compile_ir()`，导出元素树，并附上表格和独立公式所用的阅读顺序流。`sass` 与 `scss` 用 `compile_css()` 展开样式表。`style` 解析页面配置和剩余 CSS。`pdf` 完成编译和排版，在确认 PDF 头存在且字节稳定后写出页面快照。
 
-第一个 `<<<` 之前可以写 `target`、`style`、`css`、`script`、`root` 或 `syntax`。期望输出若以 `! ` 开头，则要求这次转换失败，并匹配该诊断。
+第一个 `<<<` 之前可以写 `target`、`style`、`css`、`script`、`root`、`syntax` 或 `module`。`module` 把一份或多份样式文件复制到临时 Sass 输入旁边，供 `@use` 解析。期望输出若以 `! ` 开头，则要求这次转换失败，并匹配该诊断。
 
 `typiset_tests` 会跑遍 `tests/convert/*.txt`。设置 `TYPISET_UPDATE_CONVERT=1` 可按当前编译器重写期望输出。
 
