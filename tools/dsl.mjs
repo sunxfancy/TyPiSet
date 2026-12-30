@@ -279,6 +279,7 @@ export function expandDocument(markdown,css) {
         }
         for(let r=1;r<rows.length;r++){
           const prev=rows[r-1];
+          rows[r]=[...rows[r]];
           for(let c=0;c<rows[r].length;c++){
             if(rows[r][c]==='^')rows[r][c]=prev[c];
             else if(rows[r][c]==='>')rows[r][c]=rows[r][c-1];
