@@ -1056,6 +1056,31 @@ TEST_CASE("matrix plot emits rgbfill heat cells") {
     CHECK(found);
 }
 
+TEST_CASE("chart bars keep separate y tick labels") {
+    const char* md = R"(@import charts
+@article
+# Title
+@bars Category
+  xlabel: batch
+  ylabel: ms
+  style: scientific
+  A: 1
+  B: 3
+  C: 2)";
+    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    bool found = false;
+    for (const auto& block : doc.blocks) {
+        if (block.component.style == NodeStyle::drawing) {
+            found = true;
+            CHECK(block.text.find("0123") == std::string::npos);
+            auto first = block.text.find("text 21");
+            CHECK(first != std::string::npos);
+            CHECK(block.text.find("text 21", first + 1) != std::string::npos);
+        }
+    }
+    CHECK(found);
+}
+
 TEST_CASE("plot colour key emits rgbline strokes") {
     const char* md = R"(@import plot
 @article
