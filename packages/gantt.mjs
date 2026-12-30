@@ -224,7 +224,7 @@ function parseExtended({title, body, reference, locale}, n) {
   const groups = [], stack = [];
   let origin = null, unit = 'day', end = 0;
   let titles = null, vrules = null, barStyle = 'fill', labelMode = 'left';
-  let today = null;
+  let today = null, startWritten = '';
   const lines = body.trim().split(/\n+/);
   for (const raw of lines) {
     const line = raw.trim();
@@ -233,6 +233,7 @@ function parseExtended({title, body, reference, locale}, n) {
     if ((m = /^start\s+(.+)$/.exec(line))) {
       if (tasks.length || origin !== null || groups.length) throw Error('Put one start date before all tasks');
       origin = parseAnyDate(m[1]);
+      startWritten = m[1].trim();
       continue;
     }
     if ((m = /^unit\s+(hour|day|week|month)$/.exec(line))) {
@@ -350,7 +351,8 @@ function parseExtended({title, body, reference, locale}, n) {
     unit === 'hour' ? ['day', 'hour'] : unit === 'month' ? ['year', 'month'] :
     unit === 'week' ? ['month', 'week'] : ['month', 'day']);
   const noteBand = extras.some(item => item.kind === 'note') ? 22 : 0;
-  const header = 18 + titleRows.length * 16 + noteBand;
+  const showStart = Boolean(startWritten) && unit !== 'month';
+  const header = 18 + titleRows.length * 16 + noteBand + (showStart ? 16 : 0);
   const rowH = 24;
   const rows = [];
   const opened = new Set();
@@ -381,7 +383,7 @@ function parseExtended({title, body, reference, locale}, n) {
     if (row === 'hour') {
       for (let i = 0; i < columns; i++) {
         const t = (i + 0.5) * end / columns;
-        emit(d, ['text', x(t), 12 + idx * 16, 36, titleAt(i * end / columns, 'hour')]);
+        emit(d, ['text', x(t), 12 + idx * 16 + (showStart ? 16 : 0), 36, titleAt(i * end / columns, 'hour')]);
       }
       return;
     }
@@ -394,12 +396,13 @@ function parseExtended({title, body, reference, locale}, n) {
         const slot = end / columns;
         const wide = span > slot * 1.2;
         const cx = wide ? x(start) + 22 : Math.round((x(start) + x(edge)) / 2);
-        emit(d, ['text', cx, 12 + idx * 16, Math.max(28, Math.min(80, x(edge) - x(start) - 2)), prev]);
+        emit(d, ['text', cx, 12 + idx * 16 + (showStart ? 16 : 0), Math.max(28, Math.min(80, x(edge) - x(start) - 2)), prev]);
         start = edge;
         prev = label;
       }
     }
   });
+  if (showStart) emit(d, ['text', 56, 12, 96, startWritten]);
   for (let i = 0; i <= columns; i++) {
     const t = i === columns ? end : i * end / columns;
     if (showRules) emit(d, ['grid', x(t), header, x(t), bottom]);
@@ -416,13 +419,17 @@ function parseExtended({title, body, reference, locale}, n) {
     for (let t = 0; t <= end + 1e-9 && d.length < 500; t += step)
       emit(d, ['line', x(t), header, x(t), bottom]);
   }
-  if (today !== null && today >= 0 && today <= end)
+  if (today !== null && today >= 0 && today <= end) {
     emit(d, ['line', x(today), header, x(today), bottom]);
+    emit(d, ['text', Math.min(372, x(today) + 22), Math.max(12, header - 10), 36, 'today']);
+  }
   for (const extra of extras) {
     const t = resolveAt(extra.at);
     if (t < 0 || t > end) throw Error('Mark outside the schedule');
-    if (extra.kind === 'vline') emit(d, ['line', x(t), header, x(t), bottom]);
-    else emit(d, ['text', x(t), header - 16, 70, extra.text]);
+    if (extra.kind === 'vline') {
+      emit(d, ['line', x(t), header, x(t), bottom]);
+      emit(d, ['text', Math.min(372, x(t) + 18), bottom - 8, 32, 'rule']);
+    } else emit(d, ['text', x(t), header - 16, 70, extra.text]);
   }
   for (const band of groups) {
     const members = tasks.slice(band.from, band.to);
@@ -475,6 +482,8 @@ function parseExtended({title, body, reference, locale}, n) {
     }
     if (labelMode === 'bar' && !task.milestone)
       emit(d, ['text', Math.round((cx + stop) / 2), cy - 10, Math.max(24, stop - cx), shown]);
+    if (labelMode === 'inside' && !task.milestone)
+      emit(d, ['text', Math.round((cx + stop) / 2), cy, Math.max(24, stop - cx), shown]);
   }
   if (!d.length) throw Error('Empty schedule drawing');
   const height = Math.min(2000, bottom + 4);

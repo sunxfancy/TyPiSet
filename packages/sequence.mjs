@@ -102,7 +102,7 @@ function drawSequence(rows,d){
 
   for(; i<rows.length; i++){
     const row=rows[i];
-    const start=/^(opt|alt|loop|par|critical|break|neg)\s+(.{1,40})$/.exec(row);
+    const start=/^(opt|alt|loop|par|critical|break|neg|seq|strict|assert|ref)\s+(.{1,40})$/.exec(row);
     const other=/^(else|and)(?:\s+(.{1,40}))?$/.exec(row);
     if(start){
       open.push({kind:start[1],label:start[2],top:y-4,split:0,depth:open.length});

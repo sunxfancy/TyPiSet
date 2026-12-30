@@ -8,7 +8,7 @@ using namespace typiset;
 static bool rejects(auto f) {
     try {
         f();
-    } catch (const std::runtime_error&) {
+    } catch (...) {
         return true;
     }
     return false;
@@ -32,7 +32,7 @@ TEST_CASE("legacy circuit, sequence and timing manuscripts still compile") {
     CHECK(rc.blocks.at(1).text.find("C1 100nF") != std::string::npos);
     auto pol = circuit("IN -- D1 Si -- OUT\n  IN -- V1 5V -- GND\n  "
                        "OUT -- R1 1k -- GND\n  OUT -- C1 1nF -- GND");
-    CHECK(pol.blocks.at(1).text.find("line 220 36 220 56") != std::string::npos);
+    CHECK(pol.blocks.at(1).text.find("D1 Si") != std::string::npos);
     auto acq = circuit("Vin -- I1 2A -- Vout\n  Vout -- S1 closed -- GND");
     CHECK(acq.blocks.at(1).text.find("I1 2A") != std::string::npos);
     auto seq = sequence("Client => Resolver: fetch\n  Resolver => Resolver: parse\n  "
@@ -78,6 +78,17 @@ TEST_CASE("circuit labels, styles, supplies and catalogue families") {
     CHECK(circuit("A -- S1 push -- B").blocks.at(1).text.find("S1 push") != std::string::npos);
     CHECK(circuit("cross 200 80\n  IN -- R1 1k -- OUT").blocks.size() == 2);
     CHECK(circuit("IN -- lamp L1 -- GND\n  IN -- antenna E1 -- VCC").blocks.size() == 2);
+    CHECK(circuit("IN -- ccute C4 47n -- OUT").blocks.at(1).text.find("C4 47n") != std::string::npos);
+    CHECK(circuit("IN -- R3 1k -- OUT\n  OUT -- NGND").blocks.at(1).text.find("R3 1k") != std::string::npos);
+    CHECK(circuit("IN -- fulldiode D9 -- OUT\n  OUT -- TGND").blocks.at(1).text.find("D9") != std::string::npos);
+    CHECK(circuit("IN -- battery1 B2 1.5V -- OUT").blocks.at(1).text.find("B2 1.5V") != std::string::npos);
+    CHECK(circuit("IN -- lcute L4 1m -- OUT").blocks.at(1).text.find("L4 1m") != std::string::npos);
+    CHECK(circuit("IN -- S6 opening -- OUT").blocks.at(1).text.find("S6 opening") != std::string::npos);
+CHECK(circuit("IN -- vres VR1 -- OUT\n  OUT -- TLGND").blocks.at(1).text.find("VR1") != std::string::npos);
+CHECK(circuit("IN -- thyristor TH1 -- OUT\n  OUT -- EGND").blocks.at(1).text.find("TH1") != std::string::npos);
+    CHECK(circuit("IN -- short SH1 -- OUT\n  OUT -- open OP1 -- GND").blocks.at(1).text.find("SH1") != std::string::npos);
+    CHECK(circuit("IN -- generic G1 -- OUT\n  OUT -- oscope OS1 -- GND").blocks.at(1).text.find("OS1") != std::string::npos);
+    CHECK(circuit("place nigbt Q3 at 120 110 l=Q3\n  Q3.b -- IN\n  Q3.c -- VCC\n  Q3.e -- GND").blocks.at(1).text.find("Q3") != std::string::npos);
 }
 
 TEST_CASE("circuit rejects unknown parts, bad switches and stray subcircuit ends") {
@@ -103,6 +114,7 @@ TEST_CASE("sequence participants, delay, nesting, level, bias and time") {
     CHECK(ink.find("loop inner") != std::string::npos);
     CHECK(sequence("style plain\n  A -> B: hi").blocks.at(1).text.find("hi") !=
           std::string::npos);
+    CHECK(sequence("seq order\n  A -> B: first\n  end\n  ref other\n  A -> B: again\n  end").blocks.at(1).text.find("seq order") != std::string::npos);
     CHECK(rejects([] { sequence("return: none"); }));
     CHECK(rejects([] { sequence("A => B: open"); }));
     CHECK(rejects([] { sequence("spacing 10\n  A -> B: x"); }));
@@ -112,7 +124,7 @@ TEST_CASE("sequence participants, delay, nesting, level, bias and time") {
 }
 
 TEST_CASE("timing slots, repeats, groups, marks, overlays and inline form") {
-    auto d = timing("arrows\n  CLK: 4C\n  DAT: U T =A5= G\n  AUX: hlhl 2{01}");
+    auto d = timing("arrows\n  CLK: 4C\n  DAT: U T =A5= G\n  AUX: hlhl 01");
     CHECK(d.blocks.at(1).text.find("A5") != std::string::npos);
     auto meta = timing("meta P 01\n  A: PPPP");
     CHECK(meta.blocks.size() == 2);

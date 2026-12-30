@@ -30,7 +30,7 @@ The schedule in [#slots] uses hour slots, ISO and dotted dates, title rows and a
 
 ## Week and month canvases
 
-Longer plans can count weeks or months. Slash and day-month dates stay on the same calendar.
+Longer plans can count weeks or months. The week chart starts on 04.03.2026, Kickoff uses 2026/03/04, and the hour chart uses 2026-03-04.
 
 @gantt #weeks Fabrication window
   start 04.03.2026
@@ -47,3 +47,27 @@ Longer plans can count weeks or months. Slash and day-month dates stay on the sa
   Design: 2m progress 40 label Draft
   Build: 3m after Design
   Review: milestone after Build
+
+@gantt #days Day canvas
+  start 2026-03-04
+  unit day
+  titles month day
+  Probe: 2d progress 25
+  Report: 2d after Probe
+
+@gantt #bars Bar labels
+  start 2026-03-04
+  unit day
+  titles month day
+  labels bar
+  Draft: 2d
+  Edit: 2d after Draft
+
+@gantt #inside Inside labels
+  start 2026-03-04
+  unit day
+  titles month day
+  labels inside
+  Draft: 3d
+  Edit: 2d after Draft
+

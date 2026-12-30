@@ -6,25 +6,53 @@
 Each figure places one catalogue family so the symbol can be checked on its own.
 
 @circuit #gnd Grounds
-  IN -- R1 1k -- MID
-  MID -- R2 1k -- OUT
+  IN -- R1 1k -- MID -- R2 1k -- OUT
   IN -- GND
   MID -- SGND
-  OUT -- PGND
+  OUT -- CGND
 
+@circuit #gnd2 Protective and noiseless grounds
+  IN -- R3 1k -- OUT
+  IN -- PGND
+  OUT -- NGND
+
+@circuit #gnd3 Reference and European grounds
+  IN -- R5 1k -- A -- R6 1k -- OUT
+  IN -- TLGND
+  A -- RGND
+  OUT -- EGND
+
+@circuit #gnd4 Second European ground
+  IN -- R7 1k -- OUT
+  OUT -- EGND2
 
 @circuit #supply Supplies
-  IN -- R1 1k -- MID
-  MID -- R2 1k -- OUT
+  IN -- R1 1k -- A -- R2 1k -- B -- R3 1k -- OUT
   IN -- VCC
-  MID -- VDD
-  MID -- VSS
+  A -- VDD
+  B -- VSS
   OUT -- VEE
 
 @circuit #resist European resistors
   style european
   IN -- R1 1k -- OUT
   OUT -- pot P1 10k -- GND
+
+@circuit #rheo Rheostat
+  style european
+  IN -- rheostat RH1 -- OUT
+
+@circuit #varistor Varistor
+  style european
+  IN -- varistor RV1 -- OUT
+
+@circuit #therm Thermistor
+  style european
+  IN -- thermistor RT1 -- OUT
+
+@circuit #photores Photoresistor
+  style european
+  IN -- photoR LDR1 -- OUT
 
 @circuit #resistus American resistors
   style american
@@ -44,9 +72,17 @@ Each figure places one catalogue family so the symbol can be checked on its own.
   IN -- cpol C2 10u -- GND
   OUT -- cvar C3 20p -- GND
 
+@circuit #caps2 Cute capacitor
+  IN -- ccute C4 47n -- OUT
+
 @circuit #coils Inductor variants
+  style american
   IN -- L1 1m -- OUT
   OUT -- lvar L2 10u -- GND
+
+@circuit #coilseu European inductor
+  style european
+  IN -- L3 2m -- OUT
 
 @circuit #diode Diode variants
   IN -- D1 Si -- OUT
@@ -57,6 +93,10 @@ Each figure places one catalogue family so the symbol can be checked on its own.
   IN -- led D4 -- OUT
   IN -- tunnel D5 -- GND
   OUT -- varicap D6 -- GND
+
+@circuit #diode3 Photo and TVS diodes
+  IN -- photoD D7 -- OUT
+  OUT -- tvs D8 -- GND
 
 @circuit #mirror Mirror and reverse
   IN -- zener D1 5V -- OUT
@@ -72,60 +112,123 @@ Each figure places one catalogue family so the symbol can be checked on its own.
   IN -- sine VS1 -- OUT
   OUT -- square VS2 -- GND
 
+@circuit #sourcectl Controlled sources
+  IN -- cvsource E1 -- OUT
+  OUT -- cisource G1 -- GND
+
 @circuit #meter Instruments
   IN -- ammeter A1 -- OUT
   OUT -- voltmeter VM1 -- GND
 
+@circuit #meter2 More instruments
+  IN -- ohmmeter OM1 -- OUT
+  OUT -- wattmeter WM1 -- GND
+
 @circuit #mech Mechanical analogies
-  IN -- spring K1 -- OUT
-  OUT -- damper B1 -- GND
+  IN -- spring K1 -- MID -- damper B1 -- OUT
+  OUT -- mass M1 -- GND
 
 @circuit #misc Miscellaneous bipoles
   IN -- lamp L1 -- OUT
   OUT -- fuse F1 -- GND
 
+@circuit #sound Speaker and microphone
+  IN -- speaker SP1 -- OUT
+  OUT -- mic MK1 -- GND
+
+@circuit #sound2 Crystal and buzzer
+  IN -- crystal Y1 -- OUT
+  OUT -- buzzer BZ1 -- GND
+
 @circuit #bus Bus
-  A -- R1 1k -- B
+  A -- B
   bus DATA 8 from A to B
 
 @circuit #cross Crossing
   IN -- R1 1k -- OUT
-  cross 120 56
+  cross jump 96 56
+  cross plain 236 56
 
 @circuit #arrow Arrows
   IN -- currarrow I1 -- OUT
   OUT -- voltarrow VE -- GND
 
 @circuit #term Terminals
-  IN -- terminal T1 -- OUT
+  IN -- terminal T1 -- MID -- circ T3 -- OUT
   OUT -- ocirc T2 -- GND
 
 @circuit #conn Connectors
   IN -- connector J1 -- OUT
 
 @circuit #block Blocks
-  IN -- adc U1 -- OUT
-  OUT -- dac U2 -- GND
+  IN -- adc U1 -- MID -- dac U2 -- OUT
+  OUT -- filter F1 -- GND
 
-@circuit #tran Transistor
-  place npn Q1 at 200 110 l=Q1
+@circuit #block2 More blocks
+  IN -- mixer MX1 -- OUT
+  OUT -- oscillator OSC1 -- GND
+
+@circuit #block3 Generic block
+  IN -- block H1 amp -- OUT
+
+@circuit #tran NPN transistor
+  place npn Q1 at 180 110 l=Q1
   Q1.b -- R1 10k -- IN
   Q1.c -- R2 1k -- VCC
   Q1.e -- GND
 
+@circuit #tranp PNP transistor
+  place pnp Q2 at 180 110 l=Q2
+  Q2.b -- R3 10k -- IN
+  Q2.c -- VCC
+  Q2.e -- GND
+
+@circuit #fet NMOS and PMOS
+  place nmos M1 at 120 100 l=M1
+  place pmos M2 at 260 100 l=M2
+  M1.g -- IN
+  M1.d -- VCC
+  M1.s -- GND
+  M2.g -- A
+  M2.d -- VCC
+  M2.s -- GND
+
+@circuit #jfet NJFET and PJFET
+  place njfet J1 at 120 100 l=J1
+  place pjfet J2 at 260 100 l=J2
+  J1.g -- IN
+  J1.d -- VCC
+  J1.s -- GND
+  J2.g -- A
+  J2.d -- VCC
+  J2.s -- GND
+
 @circuit #tube Tube
-  place triode V1 at 140 100 l=V1
-  place pentode V2 at 260 100 l=V2
+  place triode V1 at 140 110 l=V1
+  place pentode V2 at 270 110 l=V2
   V1.a -- R1 10k -- VCC
   V1.k -- GND
+  V1.g -- IN
   V2.a -- R2 4k -- VCC
   V2.k -- GND
+  V2.g -- A
 
 @circuit #rf RF
   IN -- antenna E1 -- GND
 
+@circuit #rf2 RF blocks
+  IN -- mixer MX1 -- OUT
+  OUT -- oscillator OSC1 -- GND
+
 @circuit #em Electromechanical
   IN -- motor M1 -- OUT
+  OUT -- generator G1 -- GND
+
+@circuit #relay Relay
+  place relay K1 at 200 100 l=K1
+  K1.coil -- IN
+  K1.a -- OUT
+  K1.b -- GND
 
 @circuit #xfmr Transformer
   place transformer T1 at 200 100 l=T1
@@ -135,18 +238,26 @@ Each figure places one catalogue family so the symbol can be checked on its own.
   T1.s2 -- GND
 
 @circuit #amp Amplifier
-  place opamp U1 at 200 100 l=U1
+  place opamp U1 at 140 100 l=U1
+  place amp U2 at 280 100 l=U2
   U1.+ -- IN
   U1.- -- GND
-  U1.out -- OUT
+  U1.out -- MID
+  U2.+ -- MID
+  U2.- -- GND
+  U2.out -- OUT
 
 @circuit #sw Switch
-  IN -- S1 push -- OUT
-  OUT -- S2 toggle -- GND
+  IN -- S1 push -- MID -- S2 toggle -- OUT
+  OUT -- S3 spdt -- GND
 
-@circuit #gate Logic gate
-  place and G1 at 110 90 l=G1
-  place or G2 at 290 90 l=G2
+@circuit #sw2 Open and closed switches
+  IN -- S4 open -- OUT
+  OUT -- S5 closed -- GND
+
+@circuit #gate AND and OR gates
+  place and G1 at 110 80 l=G1
+  place or G2 at 270 80 l=G2
   G1.a -- IN
   G1.b -- A
   G1.y -- MID
@@ -154,18 +265,67 @@ Each figure places one catalogue family so the symbol can be checked on its own.
   G2.b -- B
   G2.y -- OUT
 
+@circuit #gate2 NAND NOR and XOR
+  place nand G3 at 90 80 l=G3
+  place nor G4 at 220 80 l=G4
+  place xor G5 at 300 80 l=G5
+  G3.a -- IN
+  G3.b -- A
+  G3.y -- N1
+  G4.a -- N1
+  G4.b -- B
+  G4.y -- N2
+  G5.a -- N2
+  G5.b -- C
+  G5.y -- OUT
+
+@circuit #gate3 XNOR NOT and buffer
+  place xnor G6 at 100 80 l=G6
+  place not G7 at 230 80 l=G7
+  place buffer G8 at 290 80 l=G8
+  G6.a -- IN
+  G6.b -- A
+  G6.y -- N1
+  G7.in -- N1
+  G7.out -- N2
+  G8.in -- N2
+  G8.out -- OUT
+
 @circuit #ff Flip-flop
-  place dff U1 at 200 100 l=U1
+  place dff U1 at 90 90 l=DFF
+  place tff U2 at 200 90 l=TFF
+  place latch U3 at 310 90 l=LAT
   U1.d -- IN
   U1.clk -- CLK
-  U1.q -- OUT
+  U1.q -- N1
+  U2.d -- N1
+  U2.clk -- CLK
+  U2.q -- N2
+  U3.d -- N2
+  U3.clk -- CLK
+  U3.q -- OUT
+
+@circuit #ff2 JK and SR flip-flops
+  place jkff U4 at 120 100 l=JK
+  place srff U5 at 270 100 l=SR
+  U4.j -- J
+  U4.k -- K
+  U4.q -- N1
+  U5.j -- N1
+  U5.k -- R
+  U5.q -- OUT
 
 @circuit #mux Mux
-  place mux MX1 at 200 100 l=MX1
+  place mux MX1 at 140 100 l=MX1
+  place demux DX1 at 280 100 l=DX1
   MX1.a -- IN
   MX1.b -- A
   MX1.s -- SEL
-  MX1.y -- OUT
+  MX1.y -- MID
+  DX1.a -- MID
+  DX1.b -- B
+  DX1.s -- SEL
+  DX1.y -- OUT
 
 @circuit #chip Chip
   place chip U1 at 200 100 74HC00
@@ -175,9 +335,12 @@ Each figure places one catalogue family so the symbol can be checked on its own.
   U1.p4 -- B
 
 @circuit #seg Seven segment
-  place sevenseg DS1 at 200 100 8
+  place sevenseg DS1 at 140 100 8
+  place sevenseg DS2 at 260 100 3
   DS1.in -- IN
-  DS1.out -- OUT
+  DS1.out -- MID
+  DS2.in -- MID
+  DS2.out -- OUT
 
 @circuit #sub Subcircuit
   sub Bias
@@ -185,7 +348,136 @@ Each figure places one catalogue family so the symbol can be checked on its own.
   OUT -- C1 100n -- GND
   end
 
+@circuit #gndtee Tailless reference ground
+  IN -- R4 1k -- OUT
+  OUT -- TGND
+
+@circuit #diode4 Full and laser diodes
+  IN -- fulldiode D9 -- OUT
+  OUT -- laser D10 -- GND
+
+@circuit #source2 Single cell and dependent diamonds
+  IN -- battery1 B2 1.5V -- OUT
+  OUT -- esource E2 -- GND
+
+@circuit #source3 Other dependent sources
+  IN -- gsource G2 -- OUT
+  OUT -- hsource H2 -- GND
+
+@circuit #source4 Current dependent source
+  IN -- fsource F2 -- OUT
+
+@circuit #coilcute Cute inductor
+  IN -- lcute L4 1m -- OUT
+
+@circuit #tube2 Tetrode
+  place tetrode V3 at 180 110 l=V3
+  V3.a -- R4 2k -- VCC
+  V3.k -- GND
+  V3.g -- IN
+
+@circuit #rf3 Receive and transmit antennas
+  IN -- rxantenna RX1 -- GND
+  OUT -- txantenna TX1 -- GND
+
+@circuit #rf4 Transmission line
+  IN -- tline TL1 -- OUT
+
+@circuit #term2 Diamond terminal
+  IN -- dpole T4 -- OUT
+
+@circuit #jumper Jumper
+  IN -- jumper JP1 -- OUT
+
+@circuit #sw3 Opening and closing switches
+  IN -- S6 opening -- OUT
+  OUT -- S7 closing -- GND
+
+@circuit #gateeu European gates
+  style european
+  place and G9 at 120 80 l=G9
+  place or G10 at 260 80 l=G10
+  G9.a -- IN
+  G9.b -- A
+  G9.y -- MID
+  G10.a -- MID
+  G10.b -- B
+  G10.y -- OUT
+
 @circuit #label Labels voltage and current
   style american
   Vin -- R1 10k v=Vin i=Iin -- Vout
   Vout -- pot P1 10k -- GND
+
+@circuit #resist2 Variable resistor, memristor and varistor
+  style american
+  IN -- vres VR1 -- MID -- memristor MR1 -- OUT
+  OUT -- mov MV1 -- GND
+
+@circuit #therm2 PTC and NTC thermistors
+  IN -- ptc TP1 -- OUT
+  OUT -- ntc TN1 -- GND
+
+@circuit #caps3 Piezo, CPE and ferroelectric
+  IN -- piezo PZ1 -- OUT
+  OUT -- cpe CP1 -- GND
+  IN -- fec FC1 -- GND
+
+@circuit #thyristors Thyristor and triac
+  IN -- thyristor TH1 -- OUT
+  OUT -- triac TR1 -- GND
+
+@circuit #source5 Solar cell and nullor pair
+  IN -- solar SL1 -- OUT
+  OUT -- nullator NU1 -- GND
+  IN -- norator NO1 -- GND
+
+@circuit #mech2 Inerter
+  IN -- inerter IN1 -- OUT
+
+@circuit #reed Reed switch
+  IN -- reed RD1 -- OUT
+
+@circuit #smeter Square meter
+  IN -- smeter SM1 -- GND
+
+@circuit #misc2 Wiggly fuse, spark gap and neon
+  IN -- wfuse WF1 -- OUT
+  OUT -- sparkgap SG1 -- GND
+  IN -- neon NE1 -- GND
+
+@circuit #filters Filter blocks
+  IN -- lowpass LP1 -- MID -- highpass HP1 -- OUT
+  OUT -- bandpass BP1 -- A -- bandstop BS1 -- GND
+
+@circuit #opens Short and open
+  IN -- short SH1 -- OUT
+  OUT -- open OP1 -- GND
+
+@circuit #generics Generic bipoles
+  IN -- generic G1 -- MID -- xgeneric X1 -- OUT
+  OUT -- tgeneric T1 -- GND
+
+@circuit #generics2 Filled and round generics
+  IN -- sgeneric S1 -- OUT
+  OUT -- ageneric A1 -- GND
+
+@circuit #scope Oscilloscope and thermocouple
+  IN -- oscope OS1 -- OUT
+  OUT -- thermocouple TC1 -- GND
+
+@circuit #visco Viscoelastic element
+  IN -- viscoelastic VE1 -- OUT
+
+@circuit #conn2 Jack and plug
+  IN -- jack JK1 -- MID -- plug PL1 -- OUT
+
+@circuit #igbt N-channel and P-channel IGBT
+  place nigbt Q3 at 120 110 l=Q3
+  place pigbt Q4 at 280 110 l=Q4
+  Q3.b -- IN
+  Q3.c -- VCC
+  Q3.e -- GND
+  Q4.b -- IN
+  Q4.c -- GND
+  Q4.e -- VEE

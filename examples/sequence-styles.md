@@ -20,7 +20,80 @@
   Client -> Cache: ping
   Cache --> Client: pong
 
+## Instances and threads
+
+@sequence #kinds Named parties
+  instance Client
+  thread Cache
+  Client -> Cache: ping
+  Cache --> Client: pong
+
+## Calls, returns and self messages
+
+@sequence #call Cached refresh
+  Client => Cache: fetch
+  Cache => Cache: parse
+  return: key
+  Cache ~> Client: later
+  return: value
+
+## Fragments
+
+@sequence #frag Choice and abort
+  alt hit
+  Cache -> Client: value
+  else miss
+  Cache -> Client: empty
+  end
+  critical store
+  Client -> Cache: write
+  end
+  break stop
+  Client -> Cache: halt
+  end
+  neg denied
+  Cache -> Client: reject
+  end
+  opt extra
+  Cache -> Client: note
+  end
+  loop retry
+  Client -> Cache: again
+  end
+
+## Spacing range
+
+Spacing 90 keeps the pair close. Spacing 120 sets them farther apart.
+
+@sequence #near Close pair
+  spacing 90
+  Client -> Cache: ping
+  Cache --> Client: pong
+
+@sequence #far Wide pair
+  spacing 120
+  Client -> Cache: ping
+  Cache --> Client: pong
+
+## Further fragments
+
+@sequence #more Sequence, strict, assert and ref
+  seq order
+  Client -> Cache: first
+  end
+  strict once
+  Client -> Cache: second
+  end
+  assert ok
+  Cache -> Client: third
+  end
+  ref other
+  Client -> Cache: again
+  end
+
 ## Six participants
+
+The chart below uses spacing 56 and bias C 8 so A through F stay apart.
 
 @sequence #six Six parties
   instance A
@@ -50,6 +123,17 @@
   DAT: D U T M
   AUX: G S 0 1
   BUS: 0 ? 1 0
+
+@timing #half Half slots and data labels
+  arrows
+  CLK: 4C
+  DAT: =A5= =B2= hlhl
+  AUX: hlhl hlhl
+
+@timing #either Either transitions
+  uncertain
+  SIG: 0?1?
+  REF: 01M0
 
 @timing #rep Repeat groups and meta
   meta P HL
