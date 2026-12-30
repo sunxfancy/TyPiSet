@@ -1262,3 +1262,29 @@ Each figure places one catalogue family so the symbol can be checked on its own.
   DS8.out -- MID
   DS9.in -- MID
   DS9.out -- OUT
+
+@circuit #caps4 Curved capacitor
+  IN -- ccurve C5 10u -- OUT
+
+@circuit #diode8 Full zener, Schottky and LED
+  IN -- fullzener D11 5V -- MID -- fullschottky D12 -- OUT
+  P -- fullled D13 -- Q
+
+@circuit #thy3 Full thyristor and triac
+  IN -- fullthyristor TY2 -- OUT
+  P -- fulltriac TR2 -- Q
+
+@circuit #misc14 Gas-filled surge arresters
+  IN -- eugas EG1 -- OUT
+  A -- amgas AG1 -- B
+
+@circuit #gate14 Path not, buffer and Schmitt
+  IN -- pathnot N1 -- MID -- pathbuffer B1 -- OUT
+  P -- pathschmitt SM2 -- Q
+
+@circuit #caps5 Capacitive sensor
+  IN -- capsense CS2 -- OUT
+
+@circuit #gate15 Path inverting Schmitt and transmission gates
+  IN -- pathinvschmitt IS2 -- OUT
+  A -- pathtgate TG2 -- MID -- pathdtgate TG3 -- B

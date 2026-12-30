@@ -140,6 +140,10 @@ CHECK(circuit("IN -- thyristor TH1 -- OUT\n  OUT -- EGND").blocks.at(1).text.fin
     CHECK(circuit("place jksr U6 at 160 110 l=JKSR\n  U6.j -- J\n  U6.q -- OUT").blocks.at(1).text.find("JKSR") != std::string::npos);
     CHECK(circuit("place cutearrowup SU2 at 120 110 l=SU2\n  SU2.in -- IN\n  SU2.o1 -- OUT").blocks.at(1).text.find("SU2") != std::string::npos);
     CHECK(circuit("place sevenseg DS8 at 120 100 A l=HA\n  DS8.in -- IN\n  DS8.out -- OUT").blocks.at(1).text.find("HA") != std::string::npos);
+    CHECK(circuit("IN -- ccurve C5 10u -- OUT\n  OUT -- fullzener D11 -- GND").blocks.at(1).text.find("C5") != std::string::npos);
+    CHECK(circuit("IN -- fullthyristor TY2 -- OUT\n  OUT -- eugas EG1 -- GND").blocks.at(1).text.find("TY2") != std::string::npos);
+    CHECK(circuit("IN -- pathnot N1 -- OUT\n  OUT -- pathschmitt SM2 -- GND").blocks.at(1).text.find("N1") != std::string::npos);
+    CHECK(circuit("IN -- capsense CS2 -- OUT\n  OUT -- pathtgate TG2 -- GND").blocks.at(1).text.find("CS2") != std::string::npos);
     CHECK(sequence("instance Cache\n  bias Cache 8\n  Client -> Cache: ping").blocks.at(1).text.find("Cache +8") != std::string::npos);
     CHECK(sequence("Client -> Cache: ping\n  note Cache: hit\n  Cache --> Client: pong").blocks.at(1).text.find("hit") != std::string::npos);
 }

@@ -57,6 +57,10 @@ TEST_CASE("gantt accepts hour slots nested groups extra links and marks") {
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  A: 1d\n  end"); }));
     auto outline = compile("@import gantt\n@gantt\n  start 2026-03-04\n  style outline\n  Draft: 2d");
     CHECK(drawing_of(outline).find("box") != std::string::npos);
+    auto filled = compile("@import gantt\n@gantt\n  start 2026-03-04\n  style fill\n  Draft: 2d");
+    CHECK(drawing_of(filled).find("fill") != std::string::npos);
+    auto norules = compile("@import gantt\n@gantt\n  start 2026-03-04\n  vrules off\n  titles day\n  Draft: 2d");
+    CHECK(drawing_of(norules).find("Draft") != std::string::npos);
 }
 
 TEST_CASE("gantt week month and alternate date forms") {

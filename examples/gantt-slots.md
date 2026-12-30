@@ -86,3 +86,19 @@ Longer plans can count weeks or months. The week chart starts on 04.03.2026, Kic
   Draft: 2d
   Edit: 2d after Draft
 
+@gantt #fill Filled bars
+  start 2026-03-04
+  unit day
+  titles month day
+  style fill
+  Draft: 2d
+  Edit: 2d after Draft
+
+@gantt #norules Hidden vertical rules
+  start 2026-03-04
+  unit day
+  titles month day
+  vrules off
+  Draft: 2d
+  Edit: 2d after Draft
+
