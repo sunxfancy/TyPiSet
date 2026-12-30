@@ -577,12 +577,16 @@ void add_return_link(Block& block) {
 std::vector<Box>
 make_boxes(const Block& b, int width, int base, int capacity, bool last, const Fonts& fonts) {
     if (b.component.style == NodeStyle::code) {
+        int inset = std::min(width / 3, b.appearance.inset);
         if (non_ascii(b.text)) {
             int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
-            return unicode_wrap(b, width, base, size, Face::roman, false, false, fonts);
+            auto rows = unicode_wrap(b, width - inset, base, size, Face::roman, false, false, fonts);
+            for (auto& row : rows) {
+                row.line.x += inset;
+            }
+            return rows;
         }
         int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
-        int inset = std::min(width / 3, b.appearance.inset);
         int chars = (width - inset) * 10 / (size * 6);
         if (chars < 1) {
             throw std::runtime_error("listing column too narrow");
@@ -666,7 +670,15 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         return rows;
     }
     Box box{{}, 0, base / 2, false};
-    auto caption = wrap(b, width, std::max(6, base - 1), fonts);
+    Block caption_block = b;
+    const int caption_align = extra_of(b.appearance, 60, b.appearance.alignment);
+    if (caption_align) {
+        caption_block.appearance.alignment = caption_align;
+    }
+    const int caption_margin =
+        std::max(extra_of(b.appearance, 59, 0), b.appearance.inset);
+    const int caption_width = std::max(12, width - 2 * caption_margin);
+    auto caption = wrap(caption_block, caption_width, std::max(6, base - 1), fonts);
     const int gap = b.appearance.captionGap < 0 ? base / 2 : b.appearance.captionGap;
     int reserved = gap;
     for (auto& line : caption) {
@@ -678,6 +690,20 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     auto& img = b.image;
     auto scale = std::min((width * b.component.widthPercent / 100.) / img.width,
                           double(capacity - reserved) / img.height);
+    const int want_height = extra_of(b.appearance, 56, 0);
+    const int want_total = extra_of(b.appearance, 57, 0);
+    const int want_scale = extra_of(b.appearance, 58, 0);
+    if (want_height > 0) {
+        scale = std::min(scale, double(want_height) / img.height);
+    }
+    if (want_total > 0) {
+        scale = std::min(scale, double(std::max(1, want_total - reserved)) / img.height);
+    }
+    if (want_scale > 0) {
+        scale *= want_scale / 100.0;
+        scale = std::min(scale, (width * b.component.widthPercent / 100.) / img.width);
+        scale = std::min(scale, double(capacity - reserved) / img.height);
+    }
     Line item{0, 0, base, ""};
     item.image = img;
     item.drawWidth = std::max(1, int(img.width * scale));
@@ -686,7 +712,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     const int image_height = item.drawHeight + gap;
     box.height = b.component.captionTop ? 0 : image_height;
     for (auto& line : caption) {
-        line.place(box.children, 0, box.height);
+        line.place(box.children, caption_margin, box.height);
         box.height += line.height;
     }
     if (b.component.captionTop) {

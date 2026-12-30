@@ -365,7 +365,12 @@ const properties = [
   {key:'marginPar', inherit:true},
   {key:'opacity', inherit:true},
   {key:'twoside', inherit:true},
-  {key:'seriesStep', inherit:false}
+  {key:'seriesStep', inherit:false},
+  {key:'figureHeight', inherit:false},
+  {key:'figureTotalHeight', inherit:false},
+  {key:'figureScale', inherit:false},
+  {key:'captionMargin', inherit:true},
+  {key:'captionAlign', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -510,6 +515,27 @@ function declaration(k,v) {
   if (k === 'typiset-marginpar') {
     const value = lengthInPoints(v);
     if (value >= 0 && value <= 144) return {key:'marginPar',value};
+  }
+  if (k === 'height' || k === 'typiset-height') {
+    const value = lengthInPoints(v);
+    if (value >= 1 && value <= 2000) return {key:'figureHeight',value};
+  }
+  if (k === 'typiset-totalheight' || k === 'totalheight') {
+    const value = lengthInPoints(v);
+    if (value >= 1 && value <= 2000) return {key:'figureTotalHeight',value};
+  }
+  if (k === 'typiset-scale' || k === 'scale') {
+    const n = Number(v);
+    const pct = n <= 4 ? Math.round(n * 100) : Math.round(n);
+    if (pct >= 1 && pct <= 400) return {key:'figureScale',value:pct};
+  }
+  if (k === 'typiset-caption-margin' || k === 'caption-margin') {
+    const value = lengthInPoints(v);
+    if (value >= 0 && value <= 256) return {key:'captionMargin',value};
+  }
+  if (k === 'typiset-caption-align' || k === 'caption-align') {
+    const value = ['auto','left','center','right','justify'].indexOf(v);
+    if (value >= 0) return {key:'captionAlign',value};
   }
   if (k === 'line-height') {
     if (v === 'normal') return {key:'lineHeight',value:0};

@@ -202,7 +202,12 @@ enum Extra : int {
     marginPar = 52,
     opacity = 53,
     twoside = 54,
-    seriesStep = 55
+    seriesStep = 55,
+    figureHeight = 56,
+    figureTotalHeight = 57,
+    figureScale = 58,
+    captionMargin = 59,
+    captionAlign = 60
 };
 
 inline int extra(const Appearance& style, int property, int fallback) {

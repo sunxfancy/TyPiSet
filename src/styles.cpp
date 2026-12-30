@@ -280,7 +280,11 @@ Stylesheet parse(std::string css) {
                     name != "typiset-page-color" && name != "page-color" &&
                     name != "typiset-showframe" && name != "showframe" && name != "typiset-opacity" &&
                     name != "opacity" && name != "typiset-twoside" && name != "typiset-marginpar" &&
-                    name != "typiset-row-color" && name != "typiset-define") {
+                    name != "typiset-row-color" && name != "typiset-define" && name != "height" &&
+                    name != "typiset-height" && name != "typiset-totalheight" &&
+                    name != "totalheight" && name != "typiset-scale" && name != "scale" &&
+                    name != "typiset-caption-margin" && name != "caption-margin" &&
+                    name != "typiset-caption-align" && name != "caption-align") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();
