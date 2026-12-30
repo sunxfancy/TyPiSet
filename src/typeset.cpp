@@ -1578,6 +1578,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     }
     size_t caption = 0;
     std::string_view caption_command;
+    size_t deferred_panel_caption = doc.blocks.size();
     int previous_break = 0;
     for (size_t index = 0; index < doc.blocks.size(); ++index) {
         Block scratch{};
@@ -1588,6 +1589,14 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         }
         const Block& block = listed;
         if (block.role == Role::footnote || block.component.anchor.starts_with("run:")) {
+            continue;
+        }
+        if (block.component.style == NodeStyle::heading && index + 1 < doc.blocks.size() &&
+            doc.blocks[index + 1].component.panelCount &&
+            block.component.command == doc.blocks[index + 1].component.command) {
+            deferred_panel_caption = index;
+            caption = body.size();
+            caption_command = block.component.command;
             continue;
         }
         // Carry forced breaks to the next visible block. A trailing request
@@ -1725,6 +1734,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             continue;
         }
         if (block.component.panelCount) {
+            const size_t panel_start = body.size();
             auto rows = panel_rows(doc,
                                    index,
                                    track_width,
@@ -1732,11 +1742,31 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                                    page.available_height,
                                    page.profile.target,
                                    block,
-                                   body.caption_height(group_start, page.profile.size / 2));
+                                   0);
             for (auto& row : rows) {
                 body.append(std::move(row));
             }
-            body.float_group(group_start, block.appearance.floating, page.available_height);
+            if (deferred_panel_caption < doc.blocks.size()) {
+                Block caption_scratch{};
+                const Block& caption_block =
+                    resolve_style(doc.blocks[deferred_panel_caption], profile.target, caption_scratch);
+                auto caption_rows = block_boxes(caption_block,
+                                                track_width,
+                                                page.profile.size,
+                                                page.available_height,
+                                                true,
+                                                doc.fonts);
+                if (!caption_rows.empty() && !caption_block.component.anchor.empty()) {
+                    auto& first = caption_rows.front();
+                    auto& item = first.children.empty() ? first.line : first.children.front();
+                    item.anchor = caption_block.component.anchor;
+                }
+                for (auto& row : caption_rows) {
+                    body.append(std::move(row));
+                }
+                deferred_panel_caption = doc.blocks.size();
+            }
+            body.float_group(panel_start, block.appearance.floating, page.available_height);
             finish_group(index + block.component.panelCount - 1);
             continue;
         }

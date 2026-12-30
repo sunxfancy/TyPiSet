@@ -307,6 +307,7 @@ Document lower_ir(const DocumentIR& ir,
             }
         }
     }
+    run_in_paper_headings(doc);
     embed_fonts(doc, fonts, bold_fonts, italic_fonts, bold_italic_fonts);
     validate(doc);
     if (!styles.empty()) {

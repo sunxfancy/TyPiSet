@@ -32,12 +32,12 @@ typiset export /tmp/acm.typs /tmp/acm.pdf --target 612x792 --format pdf
 
 typiset build papers/ieee-vis30k/paper.md /tmp/ieee.typs \
   --style papers/ieee-vis30k/ieee.scss --bib papers/ieee-vis30k/references.bib \
-  --font /usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf \
+  --font /usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf \
   --font /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf \
-  --font-bold /usr/share/fonts/truetype/noto/NotoSerif-Bold.ttf \
-  --font-italic /usr/share/fonts/truetype/noto/NotoSerif-Italic.ttf \
-  --font-bold-italic /usr/share/fonts/truetype/noto/NotoSerif-BoldItalic.ttf
+  --font-bold /usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf \
+  --font-italic /usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf \
+  --font-bold-italic /usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf
 typiset export /tmp/ieee.typs /tmp/ieee.pdf --target 612x792 --format pdf
 ```
 
-本次对照结果：ACM 原文 20 页，TyPiSet 为 24 页；IEEE 原文 12 页，TyPiSet 为 15 页。逐项得分见 [TRACKING.md](TRACKING.md)。
+本次对照结果：ACM 原文 20 页，TyPiSet 为 25 页；IEEE 原文 12 页，TyPiSet 为 12 页。逐项得分见 [TRACKING.md](TRACKING.md)。

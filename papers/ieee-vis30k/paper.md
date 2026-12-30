@@ -288,7 +288,7 @@ After model prediction, we used heuristics in [@ling2020deeppapercomposer] to co
 ### Fine-Grained Recognition and Data Validation
 
 @figure #fig-cnnDecisionErrors Fine-grained human recognition to correct CNN errors. The orange boxes show the machine prediction and the green boxes the human results to curate bounding box regions.
-  figures/fig-cnnDecisionErrors.png | width=100% | caption=bottom
+  figures/fig-cnnDecisionErrors.png | width=78% | caption=bottom
 
 Fine-grained recognition refers to the task of distinguishing very similar categories or correcting the results to obtain the ground truth. CNN results can lead to errors or imprecision in image detection and localization [@paliwal2019tablenet].
 

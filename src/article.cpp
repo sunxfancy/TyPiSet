@@ -540,4 +540,69 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
     }
     blocks = std::move(result);
 }
+
+void run_in_paper_headings(Document& doc) {
+    if (doc.blocks.empty()) {
+        return;
+    }
+    const int paper = doc.blocks.front().appearance.paper;
+    if (paper != 1 && paper != 2) {
+        return;
+    }
+    auto& blocks = doc.blocks;
+    for (size_t i = 0; i + 1 < blocks.size();) {
+        auto& heading = blocks[i];
+        auto& next = blocks[i + 1];
+        const bool paragraph = next.level == 0 && next.role == Role::normal &&
+                               next.component.command.empty() && next.image.rgb.empty() &&
+                               next.component.style == NodeStyle::text;
+        if (heading.level < 4 || !paragraph || !heading.formulas.empty()) {
+            ++i;
+            continue;
+        }
+        std::string title = heading.text;
+        if (paper == 2) {
+            size_t at = 0;
+            while (at < title.size() &&
+                   ((title[at] >= '0' && title[at] <= '9') || title[at] == '.')) {
+                ++at;
+            }
+            while (at < title.size() && title[at] == ' ') {
+                ++at;
+            }
+            if (at > 0 && at < title.size()) {
+                title.erase(0, at);
+            }
+        }
+        while (!title.empty() && title.back() == ' ') {
+            title.pop_back();
+        }
+        if (title.empty()) {
+            ++i;
+            continue;
+        }
+        if (title.back() != '.' && title.back() != '?' && title.back() != '!') {
+            title.push_back('.');
+        }
+        const std::string prefix = title + ' ';
+        const int shift = static_cast<int>(prefix.size());
+        for (auto& span : next.appearance.spans) {
+            span.start += shift;
+            span.end += shift;
+        }
+        for (auto& link : next.links) {
+            link.start += shift;
+            link.end += shift;
+        }
+        next.appearance.spans.insert(next.appearance.spans.begin(),
+                                     {0, static_cast<int>(title.size()),
+                                      static_cast<int>(Face::italic)});
+        next.text = prefix + next.text;
+        next.appearance.firstIndent = 0;
+        if (next.component.anchor.empty()) {
+            next.component.anchor = heading.component.anchor;
+        }
+        blocks.erase(blocks.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+}
 } // namespace typiset
