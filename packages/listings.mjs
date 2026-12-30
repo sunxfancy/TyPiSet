@@ -149,7 +149,8 @@ function highlightLine(line, lang, emph, showSpaces) {
       while (j < source.length && /[A-Za-z0-9_]/.test(source[j])) j++;
       const word = source.slice(i, j);
       if (emph.has(word)) {
-        out += word;
+        out += wrapMark('emph', word);
+        marked = true;
       } else if (lang?.keywords.has(word) || lang?.more?.has(word)) {
         out += lang.keywordFace === 'bold' ? wrapMark('emph', word) : wrapMark('keyword', word);
         marked = true;

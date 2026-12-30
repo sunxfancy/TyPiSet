@@ -763,6 +763,42 @@ loop halt start
     CHECK(styledMono);
 }
 
+TEST_CASE("listing emph identifiers stay bold in framed listings") {
+    auto d = compile(R"(@import listings
+@article
+# T
+:::code [language=python emph=add style=boxed frame=single]
+def add(a, b):
+    return a + b
+:::)");
+    const Block* row = nullptr;
+    for (const auto& b : d.blocks) {
+        if (b.component.style == NodeStyle::code && b.text.find("add") != std::string::npos) {
+            row = &b;
+        }
+    }
+    REQUIRE(row);
+    bool addBold = false;
+    for (const auto& span : row->appearance.spans) {
+        if (row->text.substr(span.start, span.end - span.start) == "add" && span.face == 2) {
+            addBold = true;
+        }
+    }
+    CHECK(addBold);
+    auto pages = layout(decode(encode(d)), {700, 900});
+    bool layoutBold = false;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            for (const auto& run : line.runs) {
+                if (run.content == "add" && run.face == int(Face::bold)) {
+                    layoutBold = true;
+                }
+            }
+        }
+    }
+    CHECK(layoutBold);
+}
+
 TEST_CASE("forward and backward links include styled spans and bibliography "
           "anchors") {
     auto doc = compile("@article\n# Links\n## First {#sec}\nSee [#later] and "

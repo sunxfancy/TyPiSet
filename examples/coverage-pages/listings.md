@@ -1,6 +1,6 @@
 @import listings
 @article
-@page 595 842 50 1 12
+@page 700 900 50 1 12
 
 # Listings coverage
 
