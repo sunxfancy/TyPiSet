@@ -118,6 +118,11 @@ TEST_CASE("native equation metrics, vector output and QuickJS API") {
  markdown+" "+inline("x^2")+display("x^2",{label:"test"})
  )JS");
     CHECK(d.blocks.front().text.starts_with("See (1)."));
+    auto both = compile("Eq \\eqref{tag} and \\ref{tag}.", R"JS(
+ const {display} = typiset.math;
+ markdown + display("x",{label:"tag"})
+ )JS");
+    CHECK(both.blocks.front().text == "Eq (1) and 1.");
     CHECK(d.blocks.back().formulas.at(0).number == 1);
     CHECK(encode(decode(encode(d))) == encode(d));
     CHECK(rejects([] { compile("See \\eqref{missing}"); }));

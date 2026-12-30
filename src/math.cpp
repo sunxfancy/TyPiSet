@@ -225,19 +225,30 @@ void prepare_math(Document& doc) {
         }
     }
     size_t next = 0;
+    auto next_equation_ref = [&](const std::string& text, size_t from) {
+        const size_t eq = equation_command(text, "eqref", from);
+        const size_t plain = equation_command(text, "ref", from);
+        if (eq == text.npos) {
+            return std::pair{plain, false};
+        }
+        if (plain == text.npos || eq <= plain) {
+            return std::pair{eq, true};
+        }
+        return std::pair{plain, false};
+    };
     for (auto& b : doc.blocks) {
         auto& s = b.text;
         if (b.component.style == NodeStyle::code) {
             continue;
         }
-        auto next_ref = equation_command(s, "eqref");
-        if (next_ref == s.npos) {
+        if (next_equation_ref(s, 0).first == s.npos) {
             continue;
         }
         std::string out;
         bool linked = false;
         for (size_t pos = 0; pos < s.size();) {
-            if (pos != next_ref) {
+            const auto [at, eqref] = next_equation_ref(s, pos);
+            if (at != pos) {
                 if (s[pos] == '\x04') {
                     linked = true;
                 }
@@ -247,11 +258,16 @@ void prepare_math(Document& doc) {
                 out += s[pos++];
                 continue;
             }
-            const auto [name, end] = equation_argument(s, pos + 6);
-            next_ref = equation_command(s, "eqref", end + 1);
+            const size_t command = eqref ? 6 : 4;
+            const auto [name, end] = equation_argument(s, pos + command);
             const auto it = labels.find(name);
             if (it == labels.end()) {
-                throw std::runtime_error("undefined equation: " + name);
+                if (eqref) {
+                    throw std::runtime_error("undefined equation: " + name);
+                }
+                out.append(s, pos, end + 1 - pos);
+                pos = end + 1;
+                continue;
             }
             const auto& eq = it->second;
             if (!linked) {
@@ -263,7 +279,8 @@ void prepare_math(Document& doc) {
                 }
                 out += '\x04' + anchor + '\x05';
             }
-            out += "(" + std::to_string(eq.number) + ")";
+            const auto number = std::to_string(eq.number);
+            out += eqref ? "(" + number + ")" : number;
             if (!linked) {
                 out += '\x06';
             }
