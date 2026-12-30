@@ -1527,7 +1527,9 @@ function parse3d(input, n) {
   };
   const draw = [];
   const fmt3d = v => String(Number(Number(v).toPrecision(4)));
-  push(draw, ['line', 70, 170, 290, 170], ['line', 70, 170, 140, 130], ['line', 70, 170, 70, 70]);
+  push(draw, ['line', 70, 170, 290, 170]);
+  push(draw, ['line', 70, 170, 140, 130]);
+  push(draw, ['line', 70, 170, 70, 70]);
   for (const tick of niceTicks(xr[0], xr[1]).ticks.slice(0, 5)) {
     const p = project(tick, yr[0], z0);
     push(draw, ['text', Math.round(p[0]), Math.round(p[1]) + 24, 28, fmt3d(tick)]);
@@ -1537,13 +1539,12 @@ function parse3d(input, n) {
     const p = project(xr[0], tick, z0);
     push(draw, ['text', Math.round(p[0]) + 14, Math.round(p[1]) - 10, 28, fmt3d(tick)]);
   }
-  const zTicks = niceTicks(z0, z1).ticks.slice(0, 3);
-  let zSlot = 0;
+  const zTickSpec = niceTicks(z0, z1, zr ? 5 : 4);
+  const zTicks = zr ? zTickSpec.ticks : zTickSpec.ticks.slice(0, 3);
   for (const tick of zTicks) {
     const p = project(xr[0], yr[0], tick);
-    const labelY = Math.max(66, Math.min(164, 62 + zSlot * 46));
+    const labelY = Math.max(66, Math.min(174, Math.round(p[1])));
     push(draw, ['text', 18, labelY, 28, fmt3d(tick)]);
-    zSlot++;
   }
   for (let j = 0; j <= ny; j++) {
     for (let i = 0; i < nx; i++) {
