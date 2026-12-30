@@ -41,6 +41,42 @@ For case \ref{two}, the rule."""
             pos = locate(index(path), "Probability measures and : where")
             self.assertEqual(pos[2:], (90, 200))
 
+    def test_split_bullet_fragments_retain_the_marker_baseline(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "fractions.pdf"
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                # WinAnsi 0x95 is a bullet in Helvetica.
+                page.insert_text((80, 100), "\x95", fontsize=10)
+                page.insert_text((92, 96), "x", fontsize=7)
+                page.insert_text((92, 103), "y", fontsize=7)
+                page.insert_text((125, 103), "Ratio of finite measures.")
+                page.insert_text((95, 116), "Separate paragraph below.")
+                page.insert_text((270, 150), "\x95")
+                page.insert_text((340, 150), "Independent column text.")
+                page.insert_text((80, 200), "\x95")
+                doc.new_page().insert_text((120, 200), "Next page paragraph.")
+                doc.save(path)
+            full = index(path)
+            self.assertEqual(locate(full, "Ratio of finite measures.")[2:], (80, 100))
+            self.assertEqual(locate(full, "Separate paragraph below.")[2:], (95, 116))
+            self.assertEqual(locate(full, "Independent column text.")[2:], (340, 150))
+            self.assertEqual(locate(full, "Next page paragraph."), (2, False, 120, 200))
+
+    def test_formula_definitions_require_unique_complete_text(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "symbols.pdf"
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                page.insert_text((80, 70), "\x95 max(x): Upper bound of the sample.")
+                page.insert_text((80, 100), "\x95 f(t): A continuous mapping.")
+                page.insert_text((80, 130), "\x95 g(t): A continuous mapping.")
+                doc.save(path)
+            full = index(path)
+            self.assertEqual(locate(full, ": Upper bound of the sample.")[2:], (80, 70))
+            self.assertIsNone(locate(full, ": Upper bound of the"))
+            self.assertIsNone(locate(full, ": A continuous mapping."))
+
     def test_alphabetic_marker_keeps_its_own_origin(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "items.pdf"
