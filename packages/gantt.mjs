@@ -226,6 +226,10 @@ function parseExtended({title, body, reference, locale}, n) {
       barStyle = m[1] === 'outline' ? 'box' : m[1];
       continue;
     }
+    if ((m = /^bar\s+(fill|box|outline)$/.exec(line))) {
+      barStyle = m[1] === 'outline' ? 'box' : m[1];
+      continue;
+    }
     if ((m = /^labels\s+(left|bar|inside|progress)$/.exec(line))) {
       labelMode = m[1] === 'inside' ? 'bar' : m[1];
       continue;

@@ -95,8 +95,8 @@ TEST_CASE("plot types log axes polar smith mesh and interruptions") {
               .find("fill") != std::string::npos);
     CHECK(drawing_of(compile("@import plot\n@plot\n  polar\n  x: 0..6\n  1+cos(x)"))
               .find("grid") != std::string::npos);
-    CHECK(drawing_of(compile("@import plot\n@plot\n  smith\n  coordinates: (0.2,0.1) (0.3,-0.2)"))
-              .find("box") != std::string::npos);
+    CHECK(drawing_of(compile("@import plot\n@plot\n  smith\n  coordinates: (0.5,0.5) (1,1) (2,-0.5)"))
+              .find("grid") != std::string::npos);
     CHECK(drawing_of(compile("@import plot\n@plot\n  mesh\n  coordinates: (0,0.2) (1,0.8) (2,0.4)"))
               .find("box") != std::string::npos);
     CHECK(drawing_of(compile("@import plot\n@plot\n  3d\n  x: -1..1\n  y: -1..1\n  x^2+y^2"))
@@ -114,6 +114,11 @@ TEST_CASE("plot expressions file rows matrix quiver histogram and patches") {
     CHECK(drawing_of(extra).find("line") != std::string::npos);
     auto file = compile("@import plot\n@plot\n  data:\n  0 1\n  1 3\n  2 2");
     CHECK(drawing_of(file).find("line") != std::string::npos);
+    auto tableFile = compile("@import tables\n@import plot\n@table #t Samples\n  X | Y\n  0 | 1\n  "
+                             "1 | 2\n@plot\n  file: #t: X -> Y");
+    CHECK(drawing_of(tableFile).find("line") != std::string::npos);
+    CHECK(rejects([] { compile("@import plot\n@plot\n  file: pts.txt"); }));
+    CHECK(rejects([] { compile("@import plot\n@plot\n  file: pts.txt\n  0 1\n  1 2"); }));
     auto matrix = compile("@import plot\n@plot\n  matrix: 1 2; 3 4");
     CHECK(drawing_of(matrix).find("map") != std::string::npos);
     auto quiver = compile("@import plot\n@plot\n  quiver: 0 0 1 1; 1 1 1 -0.5");

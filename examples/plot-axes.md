@@ -4,9 +4,9 @@
 # Sampling a Driven Oscillator
 @author Numerical Notes
 
-## Coordinate lists and file rows
+## Coordinate lists and table files
 
-[#trace] draws listed coordinates, then a second series from the table. The dashed fit is a straight regression line. Error bars and an annotation mark the peak.
+[#trace] draws listed coordinates, then a second series from the table. `file: #samples: Time -> Amplitude` reads the same table. A bare path such as `file: pts.txt` is rejected because the parser cannot open files. The dashed fit is a straight regression line. Error bars and an annotation mark the peak.
 
 @table #samples Oscillator samples
   Time | Amplitude
@@ -21,7 +21,9 @@
   ylabel: amplitude
   coordinates: (0,0.1) (1,0.8) (2,1.1) (3,0.7) (4,0.2)
   from #samples: Time -> Amplitude
+  file: #samples: Time -> Amplitude
   mark: square
+  treatment: outline
   style: dashed
   fit
   error 2 1.1 0.1
@@ -32,16 +34,16 @@
 
 ## Polar, Smith and a 2D surface
 
-[#polar] uses polar axes. [#smith] maps the same idea onto a Smith disk. [#surf] draws z = x^2 + y^2 as an isometric mesh.
+[#polar] uses polar axes. [#smith] draws resistance circles and reactance arcs, then plots impedance samples as (resistance, reactance). [#surf] draws z = x^2 + y^2 as an isometric mesh.
 
 @plot #polar Cardioid sketch
   polar
   x: 0..6.28
   1+cos(x)
 
-@plot #smith Reflection samples
+@plot #smith Impedance samples
   smith
-  coordinates: (0.2,0.1) (0.4,-0.2) (0.1,-0.4)
+  coordinates: (0.5,0.5) (1,1) (2,-0.5)
 
 @plot #surf Quadratic bowl
   3d

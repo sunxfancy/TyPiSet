@@ -182,7 +182,7 @@ function parseBody(kind, input) {
   const meta = {
     scale: 'linear', xlabel: '', ylabel: '', legend: [], ticks: null,
     fit: false, mark: kind === 'scatter' ? 'circle' : 'circle',
-    style: 'solid', colour: 'solid', cycle: false, axis: 'left',
+    style: 'solid', treatment: 'solid', cycle: false, axis: 'left',
     errors: [], notes: [], y2: null
   };
   const kept = [];
@@ -223,8 +223,9 @@ function parseBody(kind, input) {
       meta.style = m[1];
       continue;
     }
-    if ((m = /^(?:colour|color)\s*:\s*(solid|outline|hatch|dot)$/.exec(line))) {
-      meta.colour = m[1];
+    if ((m = /^(?:treatment|colour|color)\s*:\s*(solid|outline|hatch|dot)$/.exec(line))) {
+      // Line treatment only. Drawing ink stays fixed.
+      meta.treatment = m[1];
       continue;
     }
     if (/^cycle\s*(?::\s*on)?$/.test(line)) {
@@ -425,7 +426,7 @@ function extendedChart(kind, input, n) {
           if (kind === 'bars') {
             const w = Math.min(18, Math.round(pitch * 0.28 / Math.max(1, series.length)));
             const left = mid + (j - (series.length - 1) / 2) * (w * 2 + 1) - w;
-            const op = meta.colour === 'outline' || j ? 'box' : 'fill';
+            const op = meta.treatment === 'outline' || j ? 'box' : 'fill';
             if (value) push(draw, [op, Math.round(left), Math.min(top, y(0)), Math.round(left + w * 2), Math.max(top, y(0))]);
           } else markAt(draw, mid, top, mk);
           if (!j) push(draw, ['text', mid, 158, Math.floor(pitch) - 3, labels[i]]);

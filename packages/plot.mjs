@@ -383,7 +383,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   const series = [];
   let kind = 'linear';
   let logX = false, logY = false;
-  let mark = 'circle', lineStyle = 'solid', colour = 'solid', cycle = false;
+  let mark = 'circle', lineStyle = 'solid', treatment = 'solid', cycle = false;
   let clip = true, axisBox = false, fit = false;
   let ticksX = null, ticksY = null;
   let y2range = null, y2series = null;
@@ -445,8 +445,9 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       lineStyle = style[1];
       continue;
     }
-    if ((m = /^(?:colour|color)\s*:\s*(solid|outline|hatch|dot)$/.exec(line))) {
-      colour = m[1];
+    if ((m = /^(?:treatment|colour|color)\s*:\s*(solid|outline|hatch|dot)$/.exec(line))) {
+      // Line treatment only. The reader paints one ink, so these keys are not plot colours.
+      treatment = m[1];
       continue;
     }
     if (/^cycle\s*(?::\s*on)?$/.test(line)) {
@@ -496,16 +497,9 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       const rows = [];
       if (/^file\s*:/.test(line)) {
         const spec = line.slice(5).trim();
-        if (spec.startsWith('#')) series.push(...readTableSeries(readTable, readTableGroups, 'from ' + spec));
-        else {
-          while (i + 1 < lines.length && lines[i + 1].trim() && !optionLine.test(lines[i + 1].trim()))
-            rows.push(lines[++i].trim());
-          series.push({name: 'file', points: rows.map(row => {
-            const parts = row.split(/[,\s]+/).filter(Boolean);
-            if (parts.length < 2) throw Error('Expected x y in file data');
-            return [numeric(parts[0]), /^nan$/i.test(parts[1]) ? NaN : numeric(parts[1])];
-          })});
-        }
+        if (!spec.startsWith('#'))
+          throw Error('Cannot read external plot files; use file: #table: x -> y or inline data:');
+        series.push(...readTableSeries(readTable, readTableGroups, 'from ' + spec));
       } else {
         while (i + 1 < lines.length && lines[i + 1].trim() && !optionLine.test(lines[i + 1].trim()) && !/^[xy]\s*:/.test(lines[i + 1].trim()))
           rows.push(lines[++i].trim());
@@ -584,7 +578,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   const draw = [];
   const fmt = v => String(Number(Number(v).toPrecision(4)));
 
-  if (kind === 'polar' || kind === 'smith') {
+  if (kind === 'polar') {
     const cx = 200, cy = 112, radius = 78;
     push(draw, ['box', cx - radius, cy - radius, cx + radius, cy + radius]);
     for (let k = 1; k <= 3; k++) {
@@ -600,7 +594,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       push(draw, ['grid', cx, cy, Math.round(cx + radius * Math.cos(ang)), Math.round(cy - radius * Math.sin(ang))]);
     }
     const all = curves.flatMap(c => c.points.filter(([, y]) => Number.isFinite(y)));
-    const rmax = Math.max(1e-9, ...all.map(([x, y]) => kind === 'polar' ? Math.abs(y) : Math.hypot(x, y)));
+    const rmax = Math.max(1e-9, ...all.map(([, y]) => Math.abs(y)));
     for (const [j, curve] of curves.entries()) {
       const style = cycle ? ['solid', 'dashed', 'dotted'][j % 3] : lineStyle;
       let prev = null;
@@ -609,13 +603,18 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
           prev = null;
           continue;
         }
-        const pt = kind === 'polar' ? polarProject(Math.abs(y), x, cx, cy, radius, rmax)
-          : [cx + radius * (x / (1 + Math.hypot(x, y) || 1)), cy - radius * (y / (1 + Math.hypot(x, y) || 1))];
+        const pt = polarProject(Math.abs(y), x, cx, cy, radius, rmax);
         if (prev) dashLine(draw, prev[0], prev[1], pt[0], pt[1], style);
         marker(draw, pt[0], pt[1], mark, 2);
         prev = pt;
       }
     }
+    if (labels.xlabel) push(draw, ['text', 200, 208, 160, labels.xlabel]);
+    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(width, height, fitCanvas(draw, width, height))];
+  }
+
+  if (kind === 'smith') {
+    drawSmith(draw, curves, {mark, lineStyle, cycle});
     if (labels.xlabel) push(draw, ['text', 200, 208, 160, labels.xlabel]);
     return [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(width, height, fitCanvas(draw, width, height))];
   }
@@ -835,10 +834,10 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
         if (mk !== 'none' && (kind === 'linear' || kind === 'smooth' || mark !== 'circle' || curves.length > 1)) {
           const stride = Math.max(1, Math.ceil(mapped.length / 12));
           mapped.forEach((p, idx) => {
-            if (p && idx % stride === 0) marker(draw, p[0], p[1], colour === 'dot' ? 'circle' : mk, 3);
+            if (p && idx % stride === 0) marker(draw, p[0], p[1], treatment === 'dot' ? 'circle' : mk, 3);
           });
         }
-        if (colour === 'hatch') {
+        if (treatment === 'hatch') {
           const vis = mapped.filter(Boolean);
           if (vis.length) polyFill(draw, vis.map(p => [p[0], p[1]]), bottom);
         }
@@ -870,6 +869,66 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   const nodes = [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(width, height, fitCanvas(draw, width, height))];
   if (graphic) nodes.unshift(n.image(graphic, 'Plot background', {width: 80}));
   return nodes;
+}
+
+function smithGamma(r, x) {
+  const den = (r + 1) * (r + 1) + x * x;
+  if (!den) return [NaN, NaN];
+  return [(r * r + x * x - 1) / den, 2 * x / den];
+}
+
+function smithPoint(r, x, cx, cy, radius) {
+  const [gr, gi] = smithGamma(r, x);
+  return [cx + radius * gr, cy - radius * gi];
+}
+
+function drawArc(draw, cx, cy, radius, a0, a1, steps, inside) {
+  let prev = null;
+  for (let i = 0; i <= steps; i++) {
+    const a = a0 + (a1 - a0) * i / steps;
+    const x = cx + radius * Math.cos(a), y = cy - radius * Math.sin(a);
+    if (inside && !inside(x, y)) {
+      prev = null;
+      continue;
+    }
+    if (prev) push(draw, ['grid', Math.round(prev[0]), Math.round(prev[1]), Math.round(x), Math.round(y)]);
+    prev = [x, y];
+  }
+}
+
+function drawSmith(draw, curves, style) {
+  const cx = 200, cy = 112, radius = 78;
+  const inside = (x, y) => (x - cx) * (x - cx) + (y - cy) * (y - cy) <= (radius + 1.5) * (radius + 1.5);
+  drawArc(draw, cx, cy, radius, 0, 2 * Math.PI, 48);
+  push(draw, ['grid', cx - radius, cy, cx + radius, cy]);
+  for (const r of [0, 0.5, 1, 2]) {
+    const center = cx + radius * (r / (r + 1));
+    const rad = radius / (r + 1);
+    drawArc(draw, center, cy, rad, 0, 2 * Math.PI, 36, inside);
+    const label = smithPoint(r, 0, cx, cy, radius);
+    push(draw, ['text', Math.round(label[0]), Math.round(cy + 10), 24, String(r)]);
+  }
+  for (const x of [0.5, 1, 2, -0.5, -1, -2]) {
+    const centerY = cy - radius / x;
+    const rad = Math.abs(radius / x);
+    drawArc(draw, cx + radius, centerY, rad, 0, 2 * Math.PI, 36, inside);
+  }
+  push(draw, ['text', cx + radius + 8, cy, 20, '0']);
+  push(draw, ['text', cx, cy - radius - 8, 24, 'x']);
+  for (const [j, curve] of curves.entries()) {
+    const dash = style.cycle ? ['solid', 'dashed', 'dotted'][j % 3] : style.lineStyle;
+    let prev = null;
+    for (const [r, x] of curve.points) {
+      if (!Number.isFinite(r) || !Number.isFinite(x) || r < 0) {
+        prev = null;
+        continue;
+      }
+      const pt = smithPoint(r, x, cx, cy, radius);
+      if (prev) dashLine(draw, prev[0], prev[1], pt[0], pt[1], dash);
+      marker(draw, pt[0], pt[1], style.mark, 2);
+      prev = pt;
+    }
+  }
 }
 
 function parseGroup(input, n) {
