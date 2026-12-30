@@ -54,7 +54,10 @@ theorem > equation, corollary > equation {
 proof > equation { margin-top: 1pt; margin-bottom: 2pt; }
 proposition > equation { margin-bottom: 2pt; }
 proof > aligned { margin-top: 5pt; margin-bottom: 5pt; }
-proposition + proof > aligned { margin-bottom: 3pt; }
+// Use a smaller type size for aligned derivations that open a proposition proof.
+proposition + proof > heading + p + aligned { font-size: 10pt; }
+proposition + proof > aligned { margin-bottom: 1pt; }
+lemma + proof > aligned { margin-top: 7pt; margin-bottom: 7pt; }
 example > aligned { margin-top: 13pt; margin-bottom: 13pt; }
 proof > heading + p + aligned { margin-top: 1pt; }
 definition + p { margin-top: 5pt; }
@@ -73,3 +76,20 @@ theorem > equation + p.lettered-item { margin-top: 6pt; }
 
 // The cases array already provides vertical clearance in standalone displays.
 section > equation.piecewise { margin-top: 0; margin-bottom: 0; }
+
+// Separate an isolated closing display from the proof and the following text.
+proof > heading + p + equation:last-child { margin-top: 9pt; margin-bottom: 10pt; }
+
+// In a chain of displays, keep the final equation close to its introduction.
+// A proof ending in prose instead needs space before the next paragraph.
+proposition + proof > equation + p + equation:last-child {
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+}
+proposition + proof > equation + p:last-child { margin-bottom: 5pt; }
+
+lemma > heading { margin-top: 6pt; }
+lemma > p.lettered-item:last-child { margin-bottom: 7pt; }
+proof > p.lettered-item { margin-top: 12pt; }
