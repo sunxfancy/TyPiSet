@@ -12,7 +12,7 @@ import {math} from './math-api.mjs';
 import {style, tree} from './tree.mjs';
 
 const packages = new Set(), commands = new Map(), aliases = new Map();
-const reserved = new Set(['article','page','ref','author','affiliation','abstract','keywords','set','import','document']);
+const reserved = new Set(['article','page','ref','author','affiliation','abstract','keywords','running-left','running-right','set','import','document']);
 const namePattern = /^[a-z][a-z0-9-]{0,47}$/;
 const check = (test, message) => { if (!test) throw new Error(message); };
 const plain = v => typeof v === 'string' && v.trim() && !/[\x00-\x1f]/.test(v);

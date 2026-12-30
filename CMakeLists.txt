@@ -29,6 +29,7 @@ add_library(typiset_engine STATIC
   src/pdf.cpp
   src/shaping.cpp
   src/typeset.cpp
+  src/xml.cpp
 )
 target_include_directories(typiset_engine PUBLIC include)
 target_link_libraries(typiset_engine PRIVATE harfbuzz harfbuzz-subset typiset_bidi libzstd_static)
@@ -63,6 +64,11 @@ add_library(typiset_compiler STATIC
   src/markdown.cpp
   src/script_runtime.cpp
   src/native_syntax.cpp
+  src/package_natives.cpp
+  src/i18n.cpp
+  src/numeric.cpp
+  src/units.cpp
+  src/bibliography.cpp
   src/syntax.cpp
   src/math.cpp
   src/math_render.cpp
@@ -82,19 +88,25 @@ if(MSVC)
 endif()
 # Only the compiler needs transliteration. Keep indexed readers ICU-free.
 option(TYPISET_PINYIN "Enable ICU-backed pinyin bibliography sorting when available" ON)
+option(TYPISET_REQUIRE_PINYIN "Fail configuration when ICU pinyin sorting is unavailable" OFF)
 if(TYPISET_PINYIN)
   find_package(ICU QUIET COMPONENTS uc i18n)
   if(ICU_FOUND)
     target_link_libraries(typiset_compiler PRIVATE ICU::uc ICU::i18n)
     target_compile_definitions(typiset_compiler PRIVATE TYPISET_ICU)
+    message(STATUS "ICU pinyin sorting enabled")
   elseif(MSVC)
     include(CheckIncludeFileCXX)
     check_include_file_cxx(icu.h TYPISET_WINDOWS_ICU)
     if(TYPISET_WINDOWS_ICU)
       target_link_libraries(typiset_compiler PRIVATE icu)
       target_compile_definitions(typiset_compiler PRIVATE TYPISET_WINDOWS_ICU)
+      message(STATUS "Windows ICU pinyin sorting enabled")
     endif()
   endif()
+endif()
+if(TYPISET_REQUIRE_PINYIN AND NOT (TYPISET_PINYIN AND (ICU_FOUND OR TYPISET_WINDOWS_ICU)))
+  message(FATAL_ERROR "ICU is required for pinyin bibliography sorting")
 endif()
 target_link_libraries(typiset PRIVATE typiset_compiler)
 

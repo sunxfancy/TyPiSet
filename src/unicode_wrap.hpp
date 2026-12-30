@@ -297,7 +297,8 @@ std::vector<Unit> shape(const Block& b, Face face, const Fonts& fonts, bool& rtl
         size_t limit = j < src.size() ? src[j].byte : b.text.size();
         auto text = std::string_view(b.text).substr(a.byte, limit - a.byte);
         size_t k = i;
-        for (auto& c : shape_text(fonts[a.font], text, a.level % 2)) {
+        for (auto& c : shape_text(fonts[a.font], text, a.level % 2,
+                                  b.level == 1 && b.appearance.paper == 1)) {
             while (k + 1 < j && src[k + 1].byte <= a.byte + c.byte) {
                 ++k;
             }
@@ -360,7 +361,7 @@ std::vector<Box> unicode_wrap(const Block& b,
     }();
     int liga = 0;
     for (const auto& rule : b.appearance.rules) {
-        if (static_cast<int>(rule.declaration.property) == 46) {
+        if (static_cast<int>(rule.declaration.property) == 58) {
             liga = rule.declaration.value;
         }
     }
@@ -378,7 +379,8 @@ std::vector<Box> unicode_wrap(const Block& b,
     // discretionary breaks use the language-aware breaker below.
     const int hanging = code ? 0 : continuation_indent(b.appearance, ref, base, width, size);
     std::vector<size_t> breaks;
-    if (b.appearance.balance && !code && !single_line && count <= 65536 && !rtl) {
+    if (b.appearance.balance && !b.appearance.whiteSpace && !code && !single_line && count <= 65536 &&
+        !rtl) {
         std::string markers;
         markers.reserve(count);
         int space = -1;
@@ -390,7 +392,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                 if (space >= 0 && space != unit.advance * size) {
                     break;
                 }
-                space = unit.advance * size;
+                space = unit.advance * size + b.appearance.wordSpacing;
             }
             markers += unit.cp == ' ' ? ' ' : 'x';
         }
@@ -402,12 +404,16 @@ std::vector<Box> unicode_wrap(const Block& b,
                 (width - indent) * 1000,
                 (width - hanging) * 1000,
                 space,
-                [&](size_t i) { return units[i].advance * size; },
+                [&](size_t i) {
+                    return units[i].advance * size +
+                           (units[i].cp == ' ' ? b.appearance.wordSpacing : 0);
+                },
                 b.appearance.balance == 2,
                 b.appearance.hyphens);
         }
     }
-    if (b.appearance.hyphens && !rtl && !single_line && !code && breaks.empty()) {
+    if (b.appearance.hyphens && !b.appearance.whiteSpace && !rtl && !single_line && !code &&
+        breaks.empty()) {
         const auto marks = english::opportunities(b);
         std::vector<cjk::Unit> expanded;
         expanded.reserve(count);
@@ -426,7 +432,8 @@ std::vector<Box> unicode_wrap(const Block& b,
     std::vector<Box> rows;
     size_t link = 0;
     for (size_t start = 0; start < count;) {
-        if ((!code && units[start].cp == ' ') || cjk::discretionary(units[start].cp)) {
+        if ((b.appearance.whiteSpace != 2 && !code && units[start].cp == ' ') ||
+            cjk::discretionary(units[start].cp)) {
             ++start;
             continue;
         }
@@ -437,12 +444,12 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         const double limit = width - inset;
         const bool justify = !code && justify_text(b, centered, ref);
-        const int track = cjk::extra_rule(b.appearance, 41, cjk::extra_rule(b.appearance, 44, 0));
-        const bool micro = cjk::extra_rule(b.appearance, 68, 0) != 0;
-        const int kern = cjk::extra_rule(b.appearance, 45, micro ? 1 : 0);
-        const int protrude = cjk::extra_rule(b.appearance, 42, micro ? 350 : 0);
-        const int expand = cjk::extra_rule(b.appearance, 43, micro ? 20 : 0);
-        const int spacing = cjk::extra_rule(b.appearance, 67, micro ? 40 : 0);
+        const int track = b.appearance.letterSpacing ? b.appearance.letterSpacing / 100 : cjk::extra_rule(b.appearance, 56, 0);
+        const bool micro = cjk::extra_rule(b.appearance, 79, 0) != 0;
+        const int kern = cjk::extra_rule(b.appearance, 57, micro ? 1 : 0);
+        const int protrude = cjk::extra_rule(b.appearance, 54, micro ? 350 : 0);
+        const int expand = cjk::extra_rule(b.appearance, 55, micro ? 20 : 0);
+        const int spacing = b.appearance.wordSpacing ? b.appearance.wordSpacing / 100 : (micro ? 40 : 0);
         const double bound = expand > 0 ? expand / 1000.0 : 0;
         double glyph_scale = 1;
         auto tracking = [&](size_t i) {
@@ -482,7 +489,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                 continue;
             }
             if (!code && cp == ' ') {
-                used += measure(scan);
+                used += tracking(scan) + measure(scan);
                 continue;
             }
             if (visible > start) {
@@ -504,7 +511,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             double hang = protrude > 0 && width >= 8 * size && (cjk::hangs(cp) || scan + 1 == planned)
                               ? std::min(size * (protrude / 1000.), measure(scan) * .5)
                               : 0.;
-            if (used > limit + hang + 1e-7) {
+            if (!b.appearance.whiteSpace && used > limit + hang + 1e-7) {
                 break;
             }
             visible = scan + 1;
@@ -515,8 +522,8 @@ std::vector<Box> unicode_wrap(const Block& b,
         if (scan == start) {
             throw std::runtime_error("column too narrow for a Unicode character");
         }
-        size_t next = scan;
-        if (scan < planned) {
+        size_t next = b.appearance.whiteSpace ? planned : scan;
+        if (!b.appearance.whiteSpace && scan < planned) {
             if (preferred > start) {
                 next = preferred;
             } else if (separator > start) {
@@ -538,7 +545,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             --next;
         }
         size_t end = next;
-        if (!code) {
+        if (!code && b.appearance.whiteSpace != 2) {
             while (end > start && units[end - 1].cp == ' ') {
                 --end;
             }
@@ -615,8 +622,8 @@ std::vector<Box> unicode_wrap(const Block& b,
         size_t active = b.links.size();
         for (size_t i = start; i < end; ++i) {
             if (!hidden(i)) {
-                if (line.bidi && units[i].font < 0) {
-                    line.text += b.formulas.at(-1 - units[i].font).tex;
+                if (units[i].font < 0) {
+                    line.text += '$' + b.formulas.at(-1 - units[i].font).tex + '$';
                 } else if (units[i].cp == 0xad) {
                     line.text += '-';
                 } else {
@@ -688,6 +695,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         const int gap = code || !rows.empty() ? 0 : (b.level ? base : base / 2);
         rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
+        paint_inline_line(rows.back(), b, units[start].byte, rows.back().line.text, size);
         start = next;
     }
     if (!code) {

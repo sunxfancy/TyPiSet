@@ -1,0 +1,55 @@
+# Built-in theorem environments and imported listings.
+
+<<<
+@theorem #limit Mean bound
+  The mean is at most $M$.
+
+See [#limit].
+>>>
+<document lang="en">
+  <theorem id="limit" ref="limit">
+    <heading>Theorem 1 (Mean bound).</heading>
+    <p>The mean is at most $M$.</p>
+  </theorem>
+  <p>
+    See [#limit].
+    <ref target="limit" ref="limit">theorem 1</ref>
+  </p>
+</document>
+---
+heading [\x1eheading	academic.theorem	limit	0	] Theorem 1 (Mean bound).
+p [\x1eemphasis	academic.theorem		0	] The mean is at most $M$.
+p See \x04limit\x05theorem 1\x06.
+document
+
+<<<
+@import listings
+:::code Sample
+print("[#limit]")
+:::
+>>>
+<document lang="en">
+  <code>
+    <heading>Listing 1. Sample</heading>
+    <code>1  print("[#limit]")</code>
+  </code>
+</document>
+---
+heading [\x1eheading	listings.code		0	] Listing 1. Sample
+code [\x1ecode	listings.code		0	] 1  print("[#limit]")
+document
+
+<<<
+@import chemistry
+@reaction 2H2 + O2 -> 2H2O
+>>>
+<document lang="en">
+  <reaction>
+    <heading>Reaction 1</heading>
+    <equation>$$2\mathrm{H}_{2}+\mathrm{O}_{2}\rightarrow 2\mathrm{H}_{2}\mathrm{O}$$</equation>
+  </reaction>
+</document>
+---
+heading [\x1eheading	chemistry.reaction		0	] Reaction 1
+equation [\x1eequation	chemistry.reaction		0	] $$2\mathrm{H}_{2}+\mathrm{O}_{2}\rightarrow 2\mathrm{H}_{2}\mathrm{O}$$
+document

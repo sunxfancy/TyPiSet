@@ -1,0 +1,42 @@
+# Parameterized @use expands the shared layout partial.
+syntax: scss
+
+<<<
+@use "layout" with ($unit: 2pt);
+
+@page journal {
+  @include layout.page(595pt, 842pt, 21, 2, 5);
+}
+
+@page pocket {
+  @include layout.page(320pt, 600pt, 9, 1, 7);
+}
+<<<
+$unit: 2pt !default;
+
+@mixin page($width, $height, $inset, $columns, $body) {
+  size: $width $height;
+  margin: $inset * $unit;
+  column-count: $columns;
+  font-size: $body * $unit;
+}
+>>>
+@page journal {
+  size: 595pt 842pt;
+  margin: 42pt;
+  column-count: 2;
+  font-size: 10pt;
+}
+
+@page pocket {
+  size: 320pt 600pt;
+  margin: 18pt;
+  column-count: 1;
+  font-size: 14pt;
+}
+
+<<<
+@use "missing";
+p { font-size: 12pt; }
+>>>
+! missing stylesheet module: missing

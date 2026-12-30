@@ -121,7 +121,7 @@ export function readBib(source) {
     fail('Unclosed field');
   }
   function plain(text) {
-    const result = text.replace(/[{}]/g, '').replace(/\\([&%_#"])/g, '$1')
+    const result = text.replace(/\\url\{([^{}]*)\}/g, '$1').replace(/[{}]/g, '').replace(/\\([&%_#"])/g, '$1')
       .replace(/\s+/g, ' ').trim();
     if (/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(result))
       fail('Unexpected control character in field');
@@ -700,7 +700,8 @@ export function formatBib(r, chinese = false, mode = 0, style = 0, locale) {
     ? 'https://arxiv.org/abs/' + r.eprint : '';
   if (arxiv) links.push(arxiv);
   else if (r.eprint) links.push([archive, r.eprint].filter(Boolean).join(' '));
-  if (r.url && r.type !== 'online' && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi))
+  if (r.url && r.type !== 'online' && r.url !== arxiv && !(doi && r.url === 'https://doi.org/' + doi) &&
+      !(r.howpublished && r.howpublished.includes(r.url)))
     links.push(r.url);
   const author = authorText(r,chinese,mode) +
     (r.editedBook ? (chinese ? '' : ', ') + role(r.people.length) : '');

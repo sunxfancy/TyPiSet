@@ -121,6 +121,8 @@ struct PackageSource {
 
 struct Span {
     int start, end, face;
+    int color = -1;
+    int decoration = 0;
 };
 
 // Bounds are inclusive page points, independent of margins and columns.
@@ -173,7 +175,21 @@ struct CssDeclaration {
         panelAlign,
         tableRowPadding,
         tableRuleGap,
-        panelWeight
+        panelWeight,
+        insetRight,
+        paddingLeft,
+        paddingRight,
+        paddingTop,
+        paddingBottom,
+        background,
+        decoration,
+        letterSpacing,
+        fontFamily,
+        whiteSpace,
+        borderWidth,
+        borderColor,
+        wordSpacing,
+        paper
     };
 
     Property property;
@@ -225,8 +241,19 @@ struct Appearance {
     int tableRowPadding = -1;
     int tableRuleGap = 0;
     int panelWeight = 1;
+    int paper = 0; // 1 ACM proceedings, 2 IEEE journal. Zero keeps the default labels.
     int groupKeep = 0;      // 1 keeps this block, 2 also keeps the following sibling.
     int hangingIndent = -1; // Implicit reference indent until text-indent is specified.
+    int insetRight = 0;
+    int paddingLeft = -1, paddingRight = -1, paddingTop = -1, paddingBottom = -1;
+    int background = -1;
+    int decoration = 0;
+    int letterSpacing = 0; // Thousandths of a point between glyphs.
+    int fontFamily = 0;    // 0 default, 1 serif, 2 monospace, 3 sans-serif
+    int whiteSpace = 0;    // 0 normal, 1 nowrap, 2 pre
+    int borderWidth = 0;
+    int borderColor = -1;
+    int wordSpacing = 0; // Extra thousandths of a point added to each space.
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
     void append_rule(StyleRule rule);
@@ -389,6 +416,10 @@ Document lower_ir(const DocumentIR& ir,
                   const std::vector<std::filesystem::path>& italic_fonts = {},
                   const std::vector<std::filesystem::path>& bold_italic_fonts = {});
 
+// Pretty-print the ordered element tree used by cascade matching.
+std::string dump_xml(const DocumentIR& ir);
+// Expand Sass or SCSS to CSS, including @page rules, without parsing profiles.
+std::string compile_css(const std::filesystem::path& path);
 Stylesheet compile_styles(const std::filesystem::path& path);
 Document compile(std::string markdown,
                  const std::string& script = {},

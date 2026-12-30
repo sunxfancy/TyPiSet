@@ -32,6 +32,7 @@ void shape_run(hb_font_t* font,
                size_t end,
                hb_script_t script,
                bool rtl,
+               bool small_caps,
                std::vector<Cluster>& out) {
     hb_buffer_reset(buf);
     hb_buffer_set_direction(buf, rtl ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
@@ -50,8 +51,20 @@ void shape_run(hb_font_t* font,
     hb_buffer_set_flags(buf, HB_BUFFER_FLAG_REMOVE_DEFAULT_IGNORABLES);
     // Supply the whole string so HarfBuzz returns original byte indices.
     hb_buffer_add_utf8(buf, text.data(), int(text.size()), unsigned(begin), int(end - begin));
+    hb_feature_t caps[2]{};
+    const hb_feature_t* shape_features = feature_count ? features : nullptr;
+    unsigned shape_count = feature_count;
+    if (small_caps) {
+        if (feature_count) {
+            caps[0] = features[0];
+        }
+        caps[feature_count] = {HB_TAG('s', 'm', 'c', 'p'), 1, HB_FEATURE_GLOBAL_START,
+                               HB_FEATURE_GLOBAL_END};
+        shape_features = caps;
+        shape_count = feature_count + 1;
+    }
     if (!hb_buffer_allocation_successful(buf) ||
-        !hb_shape_full(font, buf, feature_count ? features : nullptr, feature_count, nullptr) ||
+        !hb_shape_full(font, buf, shape_features, shape_count, nullptr) ||
         !hb_buffer_allocation_successful(buf)) {
         throw std::runtime_error("HarfBuzz shaping failed");
     }
@@ -85,7 +98,10 @@ void shape_run(hb_font_t* font,
 }
 } // namespace
 
-std::vector<Cluster> shape_text(const FontResource& font, std::string_view text, bool rtl) {
+std::vector<Cluster> shape_text(const FontResource& font,
+                               std::string_view text,
+                               bool rtl,
+                               bool small_caps) {
     if (text.empty()) {
         return {};
     }
@@ -124,12 +140,12 @@ std::vector<Cluster> shape_text(const FontResource& font, std::string_view text,
             continue;
         }
         if (script != HB_SCRIPT_COMMON && script != next) {
-            shape_run(f.get(), buf.get(), text, start, byte, script, rtl, out);
+            shape_run(f.get(), buf.get(), text, start, byte, script, rtl, small_caps, out);
             start = byte;
         }
         script = next;
     }
-    shape_run(f.get(), buf.get(), text, start, text.size(), script, rtl, out);
+    shape_run(f.get(), buf.get(), text, start, text.size(), script, rtl, small_caps, out);
     return out;
 }
 } // namespace typiset

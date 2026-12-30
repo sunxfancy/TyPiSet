@@ -1,0 +1,30 @@
+# The paper stylesheet selects journal and pocket profiles.
+
+<<<
+# One source, two pages
+
+A printed paper can place two columns side by side.
+<<<
+@use "layout" with ($unit: 2pt);
+
+@page journal {
+  @include layout.page(595pt, 842pt, 21, 2, 5);
+}
+
+@page pocket {
+  @include layout.page(320pt, 600pt, 9, 1, 7);
+}
+<<<
+$unit: 2pt !default;
+
+@mixin page($width, $height, $inset, $columns, $body) {
+  size: $width $height;
+  margin: $inset * $unit;
+  column-count: $columns;
+  font-size: $body * $unit;
+}
+>>>
+page 1 595x842
+42 59 17 mono One source, two pages
+42 79 10 mono A printed paper can place two columns
+42 92 10 mono side by side.

@@ -1,0 +1,32 @@
+# The same paper stylesheet reflows at the pocket target.
+target: 320x600
+
+<<<
+# One source, two pages
+
+A printed paper can place two columns side by side.
+<<<
+@use "layout" with ($unit: 2pt);
+
+@page journal {
+  @include layout.page(595pt, 842pt, 21, 2, 5);
+}
+
+@page pocket {
+  @include layout.page(320pt, 600pt, 9, 1, 7);
+}
+<<<
+$unit: 2pt !default;
+
+@mixin page($width, $height, $inset, $columns, $body) {
+  size: $width $height;
+  margin: $inset * $unit;
+  column-count: $columns;
+  font-size: $body * $unit;
+}
+>>>
+page 1 320x600
+18 42 24 mono One source, two
+18 74 24 mono pages
+18 103 14 mono A printed paper can place two
+18 121 14 mono columns side by side.

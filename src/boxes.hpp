@@ -32,6 +32,25 @@ inline bool justify_text(const Block& b, bool centered, bool reference) {
            (!b.appearance.alignment && !centered && !reference && !b.level);
 }
 
+inline int padding_or_zero(int value) {
+    return value < 0 ? 0 : value;
+}
+
+inline int left_inset(const Appearance& style, int width, int extra = 0) {
+    const int inset = extra + style.inset + padding_or_zero(style.paddingLeft) + style.borderWidth;
+    return std::min(std::max(0, width - 2), std::max(0, inset));
+}
+
+inline int right_inset(const Appearance& style, int width) {
+    const int inset = style.insetRight + padding_or_zero(style.paddingRight) + style.borderWidth;
+    return std::min(std::max(0, width - 2), std::max(0, inset));
+}
+
+inline int content_width(const Appearance& style, int width, int extra = 0) {
+    const int left = left_inset(style, width, extra);
+    return std::max(1, width - left - right_inset(style, std::max(0, width - left)));
+}
+
 struct Glue {
     int natural, stretch, shrink;
 

@@ -124,7 +124,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::balance, &Appearance::balance, 0, 2, 0},
     {CssDeclaration::alignment, &Appearance::alignment, 0, 4, 0},
     {CssDeclaration::columnSpan, &Appearance::columnSpan, 0, 2, 0},
-    {CssDeclaration::folio, &Appearance::folio, 0, 1, 0},
+    {CssDeclaration::folio, &Appearance::folio, 0, 2, 0},
     {CssDeclaration::sectionLabel, &Appearance::sectionLabel, 0, 4, 0},
     {CssDeclaration::columnGap, &Appearance::columnGap, 0, 72, -1},
     {CssDeclaration::breakBefore, &Appearance::breakBefore, 0, 2, 0},
@@ -132,7 +132,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::breakAfter, &Appearance::breakAfter, 0, 3, 0},
     {CssDeclaration::floating, &Appearance::floating, 0, 3, 0},
     {CssDeclaration::hyphens, &Appearance::hyphens, 0, 1, 0},
-    {CssDeclaration::runningHead, &Appearance::runningHead, 0, 2, 0},
+    {CssDeclaration::runningHead, &Appearance::runningHead, 0, 4, 0},
     {CssDeclaration::weight, &Appearance::weight, 0, 1, -1},
     {CssDeclaration::slant, &Appearance::slant, 0, 1, -1},
     {CssDeclaration::orphans, &Appearance::orphans, 1, 255, 2},
@@ -147,11 +147,25 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::groupBefore, &Appearance::groupBefore, 0, 2, 0},
     {CssDeclaration::groupAfter, &Appearance::groupAfter, 0, 3, 0},
     {CssDeclaration::captionGap, &Appearance::captionGap, 0, 256, -1},
-    {CssDeclaration::panelColumns, &Appearance::panelColumns, 0, 4, 0},
+    {CssDeclaration::panelColumns, &Appearance::panelColumns, 0, 8, 0},
     {CssDeclaration::panelAlign, &Appearance::panelAlign, 0, 3, 0},
     {CssDeclaration::tableRowPadding, &Appearance::tableRowPadding, 0, 72, -1},
     {CssDeclaration::tableRuleGap, &Appearance::tableRuleGap, 0, 72, 0},
     {CssDeclaration::panelWeight, &Appearance::panelWeight, 1, 100, 1},
+    {CssDeclaration::insetRight, &Appearance::insetRight, 0, 256, 0},
+    {CssDeclaration::paddingLeft, &Appearance::paddingLeft, 0, 256, -1},
+    {CssDeclaration::paddingRight, &Appearance::paddingRight, 0, 256, -1},
+    {CssDeclaration::paddingTop, &Appearance::paddingTop, 0, 256, -1},
+    {CssDeclaration::paddingBottom, &Appearance::paddingBottom, 0, 256, -1},
+    {CssDeclaration::background, &Appearance::background, 0, 0xffffff, -1},
+    {CssDeclaration::decoration, &Appearance::decoration, 0, 1, 0},
+    {CssDeclaration::letterSpacing, &Appearance::letterSpacing, 0, 50000, 0},
+    {CssDeclaration::fontFamily, &Appearance::fontFamily, 0, 3, 0},
+    {CssDeclaration::whiteSpace, &Appearance::whiteSpace, 0, 2, 0},
+    {CssDeclaration::borderWidth, &Appearance::borderWidth, 0, 16, 0},
+    {CssDeclaration::borderColor, &Appearance::borderColor, 0, 0xffffff, -1},
+    {CssDeclaration::wordSpacing, &Appearance::wordSpacing, 0, 20000, 0},
+    {CssDeclaration::paper, &Appearance::paper, 0, 2, 0},
 };
 
 struct ExtraSpec {
@@ -159,14 +173,13 @@ struct ExtraSpec {
 };
 
 constexpr ExtraSpec extra_specs[] = {
-    {40, 0, 0xffffff}, {41, 0, 500}, {42, 0, 1000}, {43, 0, 40}, {44, 0, 500},
-    {45, 0, 1},        {46, 0, 2},   {47, 0, 42},   {48, 0, 0xffffff}, {49, 0, 1},
-    {50, 0, 1},        {51, 0, 1},   {52, 0, 144},  {53, 0, 100}, {54, 0, 1},
-    {55, 0, 100},      {56, 0, 2000}, {57, 0, 2000}, {58, 0, 400}, {59, 0, 256},
-    {60, 0, 4},        {61, 0, 5},   {62, 0, 1},        {63, 0, 0xffffff},
-    {64, 0, 1},        {65, 0, 1},        {66, 0, 1},        {67, 0, 120},
-    {68, 0, 1},        {69, 0, 2000}, {70, 0, 100}, {71, 0, 3},
-    {72, 1, 3},        {73, 0, 3},
+    {54, 0, 1000}, {55, 0, 40}, {56, 0, 500}, {57, 0, 1}, {58, 0, 2},
+    {59, 0, 42}, {60, 0, 0xffffff}, {61, 0, 1}, {62, 0, 1}, {63, 0, 1},
+    {64, 0, 144}, {65, 0, 100}, {66, 0, 1}, {67, 0, 100}, {68, 0, 2000},
+    {69, 0, 2000}, {70, 0, 400}, {71, 0, 256}, {72, 0, 4}, {73, 0, 5},
+    {74, 0, 1}, {75, 0, 0xffffff}, {76, 0, 1}, {77, 0, 1}, {78, 0, 1},
+    {79, 0, 1}, {80, 0, 2000}, {81, 0, 100}, {82, 0, 3}, {83, 1, 3},
+    {84, 0, 3},
 };
 
 const ExtraSpec* extra_property(CssDeclaration d) {
@@ -414,7 +427,20 @@ void validate(const Document& d) {
                            r.declaration.property != CssDeclaration::groupKeep &&
                            r.declaration.property != CssDeclaration::groupBefore &&
                            r.declaration.property != CssDeclaration::groupAfter &&
-                           (id < 40 || id > 73);
+                           r.declaration.property != CssDeclaration::insetRight &&
+                           r.declaration.property != CssDeclaration::paddingLeft &&
+                           r.declaration.property != CssDeclaration::paddingRight &&
+                           r.declaration.property != CssDeclaration::paddingTop &&
+                           r.declaration.property != CssDeclaration::paddingBottom &&
+                           r.declaration.property != CssDeclaration::background &&
+                           r.declaration.property != CssDeclaration::decoration &&
+                           r.declaration.property != CssDeclaration::letterSpacing &&
+                           r.declaration.property != CssDeclaration::fontFamily &&
+                           r.declaration.property != CssDeclaration::whiteSpace &&
+                           r.declaration.property != CssDeclaration::borderWidth &&
+                           r.declaration.property != CssDeclaration::borderColor &&
+                           r.declaration.property != CssDeclaration::wordSpacing &&
+                           (id < 54 || id > 84);
                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||
@@ -425,7 +451,8 @@ void validate(const Document& d) {
         int prev = 0;
         for (auto span : a.spans) {
             if (span.start < prev || span.end <= span.start || span.end > int(b.text.size()) ||
-                span.face < 1 || span.face > 4) {
+                span.face < 0 || span.face > 4 || span.color < -1 || span.color > 0xffffff ||
+                span.decoration < 0 || span.decoration > 1) {
                 throw std::runtime_error("invalid inline style");
             }
             prev = span.end;
@@ -452,7 +479,7 @@ void validate(const Document& d) {
             prev = link.end;
         }
         if (c.widthPercent < 1 || c.widthPercent > 100 || c.captionTop < 0 || c.captionTop > 1 ||
-            c.panelIndex < 0 || c.panelCount < 0 || c.panelCount > 4 ||
+            c.panelIndex < 0 || c.panelCount < 0 || c.panelCount > 12 ||
             ((c.widthPercent != 100 || c.panelIndex || c.panelCount || c.captionTop) &&
              (b.role != Role::figure || c.command.empty())) ||
             c.tracks().size() > 97 || c.continuation().size() > 256 ||
@@ -617,7 +644,8 @@ void validate(const Document& d) {
     // Resolve forward references only after collecting the complete anchor set.
     for (const auto& b : d.blocks) {
         for (const auto& link : b.links) {
-            if (b.role == Role::normal && !b.level && b.component.command.empty()) {
+            if ((b.role == Role::normal || b.role == Role::author) && !b.level &&
+                b.component.command.empty()) {
                 footnotes.erase(link.target);
             }
             if (!anchors.contains(link.target) && !reference_url(link.target)) {
@@ -651,7 +679,7 @@ void validate(const Document& d) {
 static int drawing_backdrop_version(const Document& doc) {
     for (const auto& block : doc.blocks) {
         if (block.component.style == NodeStyle::drawing && !block.image.rgb.empty()) {
-            return 16;
+            return 18;
         }
     }
     return 0;
@@ -668,12 +696,19 @@ static int required_version(const Document& doc) {
                     (b.image.refWidth > 0 && b.image.refWidth != b.image.width) ||
                     (b.image.refHeight > 0 && b.image.refHeight != b.image.height));
         })) {
-        return finish(15);
+        return finish(17);
     }
     if (std::ranges::any_of(doc.profiles, [](const Profile& p) {
             return p.columnGap != 16 || p.separate_edges() || p.media.width || p.media.height;
         })) {
         return finish(14);
+    }
+    if (std::ranges::any_of(doc.blocks, [](const Block& b) {
+            return std::ranges::any_of(b.appearance.spans, [](const Span& span) {
+                return span.color >= 0 || span.decoration;
+            });
+        })) {
+        return finish(16);
     }
     if (std::ranges::any_of(doc.blocks,
                             [](const Block& b) { return b.appearance.wire_rule_count() != 0; })) {
@@ -718,7 +753,7 @@ static int required_version(const Document& doc) {
         } else if (component.style == NodeStyle::drawing) {
             version = std::max(version, 6);
             if (!block.image.rgb.empty()) {
-                version = std::max(version, 16);
+                version = std::max(version, 18);
             }
         } else if (!component.command.empty() && block.role != Role::normal) {
             version = std::max(version, 6);
@@ -813,6 +848,12 @@ std::string encode_reflow(const Document& d, size_t limit) {
                 put(span.start);
                 put(span.end);
                 put(span.face);
+                if (version >= 16) {
+                    const int rgba = span.color + 1;
+                    put(rgba >> 16);
+                    put(rgba & 65535);
+                    put(span.decoration);
+                }
             }
         }
         if (version >= 8) {
@@ -855,13 +896,13 @@ std::string encode_reflow(const Document& d, size_t limit) {
             put(b.image.width);
             put(b.image.height);
             out += b.image.rgb;
-            if (version >= 15) {
+            if (version >= 17) {
                 put(static_cast<unsigned>(static_cast<uint32_t>(b.image.pivotX)));
                 put(static_cast<unsigned>(static_cast<uint32_t>(b.image.pivotY)));
                 put(b.image.refWidth);
                 put(b.image.refHeight);
             }
-        } else if (version >= 16 && b.component.style == NodeStyle::drawing) {
+        } else if (version >= 18 && b.component.style == NodeStyle::drawing) {
             if (!b.image.rgb.empty()) {
                 put(b.image.width);
                 put(b.image.height);
@@ -980,7 +1021,17 @@ class DocumentReader {
             throw std::runtime_error("too many inline styles");
         }
         while (n-- > 0) {
-            a.spans.push_back({get(), get(), get()});
+            Span span{get(), get(), get()};
+            if (version >= 16) {
+                const int hi = get();
+                const int lo = get();
+                if (hi > 256 || lo > 65535) {
+                    throw std::runtime_error("invalid text color");
+                }
+                span.color = hi * 65536 + lo - 1;
+                span.decoration = get(1);
+            }
+            a.spans.push_back(span);
         }
         if (version >= 8) {
             int count = get();
@@ -1035,7 +1086,7 @@ class DocumentReader {
 
     Document read() {
         int version = s.starts_with("TYPS") ? get() : 0;
-        if (version < 1 || version > 16) {
+        if (version < 1 || version > 18 || version == 15) {
             throw std::runtime_error("unsupported TYPS file");
         }
         Document d;
@@ -1119,13 +1170,13 @@ class DocumentReader {
                     throw std::runtime_error("truncated raster");
                 }
                 block.image = {w, h, read_bytes(count, "truncated raster")};
-                if (version >= 15) {
+                if (version >= 17) {
                     block.image.pivotX = get(0xffffffffu);
                     block.image.pivotY = get(0xffffffffu);
                     block.image.refWidth = get();
                     block.image.refHeight = get();
                 }
-            } else if (version >= 16 && block.component.style == NodeStyle::drawing) {
+            } else if (version >= 18 && block.component.style == NodeStyle::drawing) {
                 int w = get();
                 int h = get();
                 if (w > 0 || h > 0) {

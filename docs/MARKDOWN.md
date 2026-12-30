@@ -146,7 +146,7 @@ Always-on syntax modules are not command tables. [`citations.mjs`](../packages/c
 | `node.image(path, caption, options?)` | Figure |
 | `node.panel(path, caption, options)` | Panel inside a figure group |
 
-A package may `export const styles` as a map of synchronous callbacks. A stylesheet names a callback with `typiset-js: name`. The callback receives `tag`, `attrs`, `index`, `ordinal` and `text` and returns a property object. Document strings live in [i18n.mjs](../packages/i18n.mjs). A package may `import {heading, t} from 'typiset:/packages/i18n.mjs'`.
+A package may `export const styles` as a map of synchronous callbacks. A stylesheet names a callback with `typiset-js: name`. The callback receives `tag`, `attrs`, `index`, `ordinal` and `text` and returns a property object. Document strings live in [i18n.mjs](../packages/i18n.mjs). A package may `import {heading, t} from 'typiset:/packages/i18n.mjs'`. Shared numeric, unit, tick, table-span, statistics and bibliography kernels run in C++ and are also exported from `typiset:native`.
 
 ```js
 export default {

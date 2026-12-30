@@ -1,0 +1,19 @@
+# Layout conversion reports lowering and reference errors.
+
+<<<
+| A | B |
+| --- | --- |
+| 1 |
+>>>
+! expanded line 3: table row has wrong column count
+
+<<<
+See [#missing].
+>>>
+! document: Error: line 1: unknown anchor missing
+
+<<<
+<note>
+unclosed
+>>>
+! document: Error: line 1: unclosed XML element note

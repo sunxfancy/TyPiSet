@@ -1,0 +1,21 @@
+# Cascade example just above the documented breakpoint.
+target: 361x600
+
+<<<
+## Introduction {#intro}
+First paragraph.
+
+Second paragraph.
+<<<
+$limit: 360pt;
+section { color: navy; }
+p { font-size: 12pt; }
+@media (max-width: $limit) {
+  #intro > p:nth-of-type(2) { font-size: 10pt; color: red; }
+}
+>>>
+page 1 361x600
+30 58 16 bold #000080 Introduction
+30 80 12 roman #000080 First paragraph.
+30 101 12 roman #000080 Second paragraph.
+178 585 10 roman 1

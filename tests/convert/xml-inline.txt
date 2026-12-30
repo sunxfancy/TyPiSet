@@ -1,0 +1,71 @@
+# Inline references, links, comparisons and quoted attributes.
+
+<<<
+Compare x < y and keep $x<y$ as math.
+
+See <ref target="intro"/> and <a href="https://example.com">site</a>.
+
+## Introduction {#intro}
+Body.
+>>>
+<document lang="en">
+  <p>Compare x &lt; y and keep $x&lt;y$ as math.</p>
+  <p>
+    See &lt;ref target="intro"/&gt; and &lt;a href="https://example.com"&gt;site&lt;/a&gt;.
+    <ref target="intro" ref="intro">Introduction</ref>
+    <a href="https://example.com">site</a>
+  </p>
+  <section id="intro" ref="intro">
+    <h2>Introduction</h2>
+    <p>Body.</p>
+  </section>
+</document>
+---
+p Compare x < y and keep $x<y$ as math.
+document
+p See \x04intro\x05Introduction\x06 and \x04https://example.com\x05site\x06.
+document
+h2 [## \x07intro\x08] Introduction
+p Body.
+document
+
+<<<
+<note title="a > b">
+Quoted attribute.
+</note>
+>>>
+<document lang="en">
+  <note title="a &gt; b">
+    <p>Quoted attribute.</p>
+  </note>
+</document>
+---
+document
+document
+p Quoted attribute.
+document
+document
+
+<<<
+A <term class="gl">cascade</term> and a <term>second</term> on one line.
+>>>
+<document lang="en">
+  <p>
+    A &lt;term class="gl"&gt;cascade&lt;/term&gt; and a &lt;term&gt;second&lt;/term&gt; on one line.
+    <term class="gl">cascade</term>
+    <term>second</term>
+  </p>
+</document>
+---
+p A cascade and a second on one line.
+document
+
+<<<
+**bold** and *italic* stay literal.
+>>>
+<document lang="en">
+  <p>**bold** and *italic* stay literal.</p>
+</document>
+---
+p **bold** and *italic* stay literal.
+document

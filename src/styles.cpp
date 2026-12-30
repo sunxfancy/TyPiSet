@@ -13,7 +13,9 @@
 #include <cstdio>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <typiset/typiset.hpp>
+#include <unordered_set>
 
 namespace typiset {
 namespace fs = std::filesystem;
@@ -300,40 +302,32 @@ Stylesheet parse(std::string css) {
             std::string fields = m[2];
             std::string rule_text = m[0];
             css = m.suffix();
+            static const std::unordered_set<std::string_view> allowed{
+                "font-size",           "font-style",           "font-weight",
+                "margin",              "margin-left",          "margin-right",
+                "margin-top",          "margin-bottom",        "padding",
+                "padding-left",        "padding-right",        "padding-top",
+                "padding-bottom",      "color",                "background",
+                "background-color",    "text-indent",          "line-height",
+                "letter-spacing",      "hyphens",              "text-wrap",
+                "text-align",          "text-decoration",      "text-decoration-line",
+                "column-span",         "typiset-running-head", "typiset-folio",
+                "typiset-numbering",   "typiset-bib-names",    "typiset-bib-style",
+                "typiset-bib-order",   "typiset-citation-ranges",
+                "typiset-line-numbers","column-gap",           "break-before",
+                "break-inside",        "break-after",          "page-break-before",
+                "page-break-inside",   "page-break-after",     "widows",
+                "orphans",             "float",                "table-row-padding",
+                "table-rule-gap",      "panel-weight",         "panel-columns",
+                "panel-align",         "caption-gap",          "typiset-js",
+                "font-family",         "font",                 "white-space",
+                "text-transform",      "border",               "border-width",
+                "border-color",        "border-top",           "border-right",
+                "border-bottom",       "border-left",          "word-spacing",
+                "typiset-paper"};
             while (std::regex_search(fields, m, decl)) {
                 std::string name = m[1];
-                if (name != "font-size" && name != "font-style" && name != "font-weight" &&
-                    name != "margin-left" && name != "color" && name != "text-indent" &&
-                    name != "margin-top" && name != "margin-bottom" && name != "line-height" &&
-                    name != "hyphens" && name != "text-wrap" && name != "text-align" &&
-                    name != "column-span" && name != "typiset-running-head" &&
-                    name != "typiset-folio" && name != "typiset-numbering" &&
-                    name != "typiset-bib-names" && name != "typiset-bib-style" &&
-                    name != "typiset-bib-order" && name != "typiset-citation-ranges" &&
-                    name != "typiset-line-numbers" && name != "column-gap" &&
-                    name != "break-before" && name != "break-inside" && name != "widows" &&
-                    name != "orphans" && name != "break-after" && name != "float" &&
-                    name != "table-row-padding" && name != "table-rule-gap" &&
-                    name != "panel-weight" && name != "panel-columns" && name != "panel-align" &&
-                    name != "caption-gap" && name != "typiset-js" && name != "background-color" &&
-                    name != "background" && name != "letter-spacing" && name != "typiset-tracking" &&
-                    name != "typiset-protrusion" && name != "typiset-expansion" &&
-                    name != "typiset-kerning" && name != "typiset-ligatures" &&
-                    name != "font-variant-ligatures" && name != "typiset-locale" && name != "lang" &&
-                    name != "typiset-page-color" && name != "page-color" &&
-                    name != "typiset-showframe" && name != "showframe" && name != "typiset-opacity" &&
-                    name != "opacity" && name != "typiset-twoside" && name != "typiset-marginpar" &&
-                    name != "typiset-row-color" && name != "typiset-define" && name != "height" &&
-                    name != "typiset-height" && name != "typiset-totalheight" &&
-                    name != "totalheight" && name != "typiset-scale" && name != "scale" &&
-                    name != "typiset-caption-margin" && name != "caption-margin" &&
-                    name != "typiset-caption-align" && name != "caption-align" &&
-                    name != "typiset-fontset" && name != "font-family" &&
-                    name != "typiset-blend" && name != "mix-blend-mode" &&
-                    name != "typiset-mask" && name != "mask-color" &&
-                    name != "typiset-reversemp" && name != "typiset-showcrop" &&
-                    name != "typiset-nomarginpar" && name != "typiset-spacing" &&
-                    name != "word-spacing" && name != "typiset-microtype") {
+                if (!allowed.contains(name)) {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();
@@ -969,7 +963,7 @@ std::string absorb_colors(std::string src) {
     return rebuilt;
 }
 
-Stylesheet compile_styles(const fs::path& file) {
+std::string compile_css(const fs::path& file) {
     std::set<fs::path> chain;
     auto src = absorb_colors(expand(file, chain));
     if (src.find_first_not_of(" \t\r\n") == std::string::npos) {
@@ -991,6 +985,14 @@ Stylesheet compile_styles(const fs::path& file) {
     if (!css) {
         throw std::runtime_error("empty stylesheet");
     }
-    return parse(css);
+    return css;
+}
+
+Stylesheet compile_styles(const fs::path& file) {
+    auto css = compile_css(file);
+    if (css.empty()) {
+        return {};
+    }
+    return parse(std::move(css));
 }
 } // namespace typiset

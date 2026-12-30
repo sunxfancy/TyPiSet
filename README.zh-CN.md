@@ -6,7 +6,7 @@
 
 TyPiSet 是用 C++20 编写的文档编译器与排版引擎。`.typs` 文件保存阅读顺序、语义块和排版约束，阅读器提供页面尺寸。作者可以为期刊指定双栏版式，同时让其他尺寸自动重排。
 
-**0.1.0 原型**已在 Windows 上用 MSVC 构建并导出示例。[CI 配置](.github/workflows/ci.yml)覆盖 Windows、macOS 和 Linux，后两个平台尚待验证。二进制格式仍可能调整。
+**0.1.0 原型**由 [CI 配置](.github/workflows/ci.yml)在 Windows、macOS 和 Linux 上构建并测试。二进制格式仍可能调整。
 
 构建入口见 [CMakeLists.txt](CMakeLists.txt)，[模块说明](cmake/README.zh-CN.md) 列出各项配置的维护位置。写作语法见 [TyPiSet Markdown](docs/MARKDOWN.zh-CN.md)，其余手册集中在 [docs](docs/README.zh-CN.md)。
 

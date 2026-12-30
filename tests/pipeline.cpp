@@ -154,7 +154,7 @@ TEST_CASE("native stylesheet parameter overrides and validation") {
         make("@page {size: 1px 3px; margin: 2pt; font-size: 10pt; column-count: "
              "1;}");
     }));
-    CHECK(rejects([&] { make("body { border: none; }"); }));
+    CHECK(rejects([&] { make("body { outline: none; }"); }));
     auto ink = make("$ink: #123; document { color: $ink; } "
                     "p { text-indent: 2 * 9pt; } p:nth-child(2) { color: black; }");
     auto colored = decode(encode(compile("First.\n\nSecond.", "", ink)));
@@ -1509,7 +1509,7 @@ TEST_CASE("caption-align justified from stylesheet") {
     REQUIRE(figure != nullptr);
     int align = 0;
     for (const auto& rule : figure->appearance.rules) {
-        if (int(rule.declaration.property) == 60) {
+        if (int(rule.declaration.property) == 72) {
             align = rule.declaration.value;
         }
     }
@@ -1614,7 +1614,7 @@ TEST_CASE("figure caption accepts justified alignment") {
     REQUIRE(figure != nullptr);
     auto align = 0;
     for (const auto& rule : figure->appearance.rules) {
-        if (int(rule.declaration.property) == 60) {
+        if (int(rule.declaration.property) == 72) {
             align = rule.declaration.value;
         }
     }
@@ -1645,18 +1645,27 @@ TEST_CASE("graphicx height and totalheight size figures in points") {
 }
 
 TEST_CASE("figure rotation origin metadata survives TYPS encode") {
-    std::ifstream in("/tmp/docs-probe/origin.typs", std::ios::binary);
-    if (!in) {
-        return;
-    }
-    const std::string bytes((std::istreambuf_iterator<char>(in)), {});
-    const auto doc = decode(bytes);
-    for (const auto& b : doc.blocks) {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto doc = compile(R"(@import figures
+@article
+# T
+@figure Origin
+  profile.png | width=40% | origin=bl | angle=90
+)",
+                       "",
+                       {},
+                       root);
+    const auto again = decode(encode(doc));
+    bool seen = false;
+    for (const auto& b : again.blocks) {
         if (b.role != Role::figure) {
             continue;
         }
+        seen = true;
         CHECK(b.image.pivotX < 0);
-        CHECK(b.image.refWidth == 867);
-        CHECK(b.image.refHeight == 580);
+        CHECK(b.image.refWidth > 0);
+        CHECK(b.image.refHeight > 0);
     }
+    CHECK(seen);
 }

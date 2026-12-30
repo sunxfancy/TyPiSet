@@ -50,7 +50,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     }
     return n;
   }
-  const root=add(null,'document');
+  const root=add(null,'document',{lang:locale});
   let bibliographyTitle, cited=false;
   let table=false;let parent=root, para=null, group, env, display='';
   const stack=[], lists=[], destinations=new Set();
@@ -234,7 +234,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         rows.push({raw:''});para=null;continue;
       }
     }
-    const h=/^(#{1,6}) (.*)$/.exec(text), field=/^@(author|affiliation|keywords|abstract) (.*)$/.exec(text);
+    const h=/^(#{1,6}) (.*)$/.exec(text), field=/^@(author|affiliation|keywords|abstract|running-left|running-right) (.*)$/.exec(text);
     let n,prefix='';
     if(h){
       const level=h[1].length;
@@ -297,6 +297,13 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       works.set(id,work);
     }
     works.get(id).uses.push({child,end});
+  }
+  const earlyRules=rules(css);
+  function transformText(text, mode){
+    if(!mode || !text)return text;
+    if(mode===1)return text.replace(/[a-z]/g,ch=>ch.toUpperCase());
+    if(mode===2)return text.replace(/[A-Z]/g,ch=>ch.toLowerCase());
+    return text.replace(/(^|[^A-Za-z])([a-z])/g,(_,a,ch)=>a+ch.toUpperCase());
   }
   const emit = rows.map(row=>{
     const {raw,n,imagePath,rowText,at,opaque,packageNode}=row;
@@ -476,12 +483,18 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         return linkedProse(part.text);
       }).join('');
     return ()=>{
-      const content=(n.tag==='reference'?n.text:text).replace(/\x0b(\d+)\x0c/g,(_,index)=>{
+      let source=n.tag==='reference'?n.text:text;
+      if(n.tag!=='reference'&&n.style?.transform)source=transformText(source,n.style.transform);
+      const content=source.replace(/\x0b(\d+)\x0c/g,(_,index)=>{
         const {child,key}=spans[index];
         const value=spans[index].section?'\x0e'+spans[index].section+'\x0f':child.text;
-        const f=child.style.face;
+        const family=child.style.fontFamily || n.style.fontFamily;
+        const f=child.style.face || n.style.face || (family===2?0:1);
         const explicit=n.pending.some(r=>r.key==='face') && !child.pending.some(r=>r.key==='face');
-        const shown=value&&f&&(f!==n.style.face||explicit)?'\x02'+f+value+'\x03':value;
+        const painted=child.style.color!==undefined || child.style.decoration;
+        const shown=!value ? value : painted
+          ? '\x11'+f+(child.style.color===undefined?'------':child.style.color.toString(16).padStart(6,'0'))+(child.style.decoration?1:0)+value+'\x12'
+          : (child.style.face&&(child.style.face!==n.style.face||explicit)?'\x02'+child.style.face+value+'\x03':value);
         return key&&(child.tag==='a'||destinations.has(key))?'\x04'+key+'\x05'+shown+'\x06':shown;
       });
       if(imagePath)return [n.nodeId,'','!['+content+imagePath];
@@ -521,7 +534,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     }
     bibliographyTitle=null;
   }
-  const list=rules(css);
+  const list=earlyRules;
   const nodes=[];
   const memberSep='\u2029';
   function linkBibYear(record, text, bibNames, style) {
@@ -538,11 +551,15 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
   function apply(n) {
     compute(n,list);
     if((n.tag==='tr'||n.tag==='thead') && n.parent?.tag==='table'){
-      for(const key of ['size','color','background','columnSpan','floating','tableRowPadding','tableRuleGap']){
+      for(const key of ['size','color','background','columnSpan','floating','tableRowPadding','tableRuleGap',
+                        'inset','insetRight','paddingLeft','paddingRight','paddingTop','paddingBottom',
+                        'decoration','letterSpacing','fontFamily','borderWidth','borderColor','wordSpacing']){
         if(n.style[key]===undefined && n.parent.style[key]!==undefined)
           n.style[key]=n.parent.style[key];
       }
-      const allowed=new Set(['size','color','background','columnSpan','floating','tableRowPadding','tableRuleGap']);
+      const allowed=new Set(['size','color','background','columnSpan','floating','tableRowPadding','tableRuleGap',
+                             'inset','insetRight','paddingLeft','paddingRight','paddingTop','paddingBottom',
+                             'decoration','letterSpacing','fontFamily','borderWidth','borderColor','wordSpacing']);
       n.pending=[...n.parent.pending.filter(rule=>allowed.has(rule.key) &&
                    !n.pending.some(own=>own.key===rule.key && own.axis===rule.axis)),
                  ...n.pending];
@@ -575,6 +592,13 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         const note=t(locale,'cited')+'\u2039cite:'+record.key+'\u203a';
         n.text=(n.text||'')+' '+note;
         if(n.linkedEntry)n.linkedEntry+=' '+note;
+      }
+    }
+    if(n.style?.transform){
+      n.text=transformText(n.text,n.style.transform);
+      if(n.linkedEntry){
+        n.linkedEntry=n.linkedEntry.replace(/\x04[^\x05]*\x05|[^\x04\x05]+/g,
+          part=>part.startsWith('\x04')?part:transformText(part,n.style.transform));
       }
     }
     n.nodeId=nodes.length;

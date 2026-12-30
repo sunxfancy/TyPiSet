@@ -3,7 +3,24 @@ set(sample "${PROJECT_SOURCE_DIR}/examples")
 set(TYPISET_CFF_FONTS "" CACHE PATH "Directory with the Adobe CFF sample fonts")
 set(TYPISET_SCRIPT_FONTS "" CACHE PATH "Directory with the Noto script sample fonts")
 set(TYPISET_TEST_FONT "" CACHE FILEPATH "Optional TrueType font for Chinese tests")
+option(TYPISET_REQUIRE_PYTHON_TESTS "Fail Python checks instead of skipping when packages are missing" OFF)
+# Resolve optional font paths before CTest changes the working directory.
+foreach(font_var IN ITEMS TYPISET_TEST_FONT TYPISET_CFF_FONTS TYPISET_SCRIPT_FONTS)
+  if(${font_var})
+    get_filename_component(${font_var} "${${font_var}}" ABSOLUTE)
+    file(TO_CMAKE_PATH "${${font_var}}" ${font_var})
+  endif()
+endforeach()
 find_package(Python3 COMPONENTS Interpreter QUIET)
+if(TYPISET_REQUIRE_PYTHON_TESTS AND NOT Python3_Interpreter_FOUND)
+  message(FATAL_ERROR "Python 3 is required for document checks")
+endif()
+
+function(typiset_optional_python_test name)
+  if(NOT TYPISET_REQUIRE_PYTHON_TESTS)
+    set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
+endfunction()
 
 add_executable(typiset_tests
   tests/pipeline.cpp
@@ -22,9 +39,14 @@ add_executable(typiset_tests
   tests/session_stage.cpp
   tests/native_syntax.cpp
   tests/coverage_diagrams.cpp
+  tests/convert.cpp
+  tests/package_natives.cpp
 )
+target_include_directories(typiset_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(typiset_tests PRIVATE typiset_compiler zeroerr harfbuzz)
-target_compile_definitions(typiset_tests PRIVATE TYPISET_EXAMPLES="${sample}")
+target_compile_definitions(typiset_tests PRIVATE
+  TYPISET_EXAMPLES="${sample}"
+  TYPISET_CONVERT="${PROJECT_SOURCE_DIR}/tests/convert")
 if(MSVC)
   target_compile_options(typiset_tests PRIVATE /utf-8)
 endif()
@@ -42,8 +64,8 @@ function(typiset_test_extract pdf producer)
   add_test(NAME extract_${stem} COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/pdf_extract.py"
     "${CMAKE_CURRENT_BINARY_DIR}/${pdf}")
-  set_tests_properties(extract_${stem} PROPERTIES
-    FIXTURES_REQUIRED "pdf_${stem}" SKIP_RETURN_CODE 77)
+  set_tests_properties(extract_${stem} PROPERTIES FIXTURES_REQUIRED "pdf_${stem}")
+  typiset_optional_python_test(extract_${stem})
 endfunction()
 
 # Compile once per document. The fixture also works with filtered or parallel runs.
@@ -153,7 +175,8 @@ foreach(paper IN ITEMS ieee acm)
         add_test(NAME check_${file} COMMAND "${Python3_EXECUTABLE}"
           "${PROJECT_SOURCE_DIR}/tests/conference_pdf.py" "${file}.pdf" ${size}
           "$<TARGET_FILE:typiset>" "${stem}.typs")
-        set_tests_properties(check_${file} PROPERTIES FIXTURES_REQUIRED ${file} SKIP_RETURN_CODE 77)
+        set_tests_properties(check_${file} PROPERTIES FIXTURES_REQUIRED ${file})
+        typiset_optional_python_test(check_${file})
       endif()
     endforeach()
   endforeach()
@@ -162,17 +185,17 @@ endforeach()
 if(Python3_Interpreter_FOUND)
   add_test(NAME check_reference_flow COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/reference_flow.py" "$<TARGET_FILE:typiset>")
-  set_tests_properties(check_reference_flow PROPERTIES SKIP_RETURN_CODE 77)
+  typiset_optional_python_test(check_reference_flow)
   add_test(NAME check_heading_indent COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/heading_indent.py" "$<TARGET_FILE:typiset>")
-  set_tests_properties(check_heading_indent PROPERTIES SKIP_RETURN_CODE 77)
+  typiset_optional_python_test(check_heading_indent)
   add_test(NAME paper_pdf_compat COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/pdf_compat.py" ${paper_proofs})
-  set_tests_properties(paper_pdf_compat PROPERTIES
-    FIXTURES_REQUIRED "${paper_fixtures}" SKIP_RETURN_CODE 77)
+  set_tests_properties(paper_pdf_compat PROPERTIES FIXTURES_REQUIRED "${paper_fixtures}")
+  typiset_optional_python_test(paper_pdf_compat)
   add_test(NAME review_credits COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/review_credits.py" "$<TARGET_FILE:typiset>")
-  set_tests_properties(review_credits PROPERTIES SKIP_RETURN_CODE 77)
+  typiset_optional_python_test(review_credits)
   add_test(NAME paper_init COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/paper_init.py" "$<TARGET_FILE:typiset>")
 endif()
@@ -181,26 +204,26 @@ if(Python3_Interpreter_FOUND AND TYPISET_SCRIPT_FONTS)
   add_test(NAME paper_fonts COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/paper_fonts.py" "$<TARGET_FILE:typiset>"
     "${sample}" "${TYPISET_SCRIPT_FONTS}")
-  set_tests_properties(paper_fonts PROPERTIES SKIP_RETURN_CODE 77)
+  typiset_optional_python_test(paper_fonts)
 endif()
 
 if(Python3_Interpreter_FOUND)
   add_test(NAME wide_proof COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/wide_proof.py" "$<TARGET_FILE:typiset>" "${sample}")
-  set_tests_properties(wide_proof PROPERTIES SKIP_RETURN_CODE 77)
+  typiset_optional_python_test(wide_proof)
   add_test(NAME citation_groups COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/citation_groups.py" "$<TARGET_FILE:typiset>" "${sample}")
-  set_tests_properties(citation_groups PROPERTIES SKIP_RETURN_CODE 77)
+  typiset_optional_python_test(citation_groups)
   add_test(NAME page_edges COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/page_edges.py" "$<TARGET_FILE:typiset>")
-  set_tests_properties(page_edges PROPERTIES SKIP_RETURN_CODE 77)
+  typiset_optional_python_test(page_edges)
   add_test(NAME internal_links COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/internal_links.py" "$<TARGET_FILE:typiset>")
-  set_tests_properties(internal_links PROPERTIES SKIP_RETURN_CODE 77)
+  typiset_optional_python_test(internal_links)
   add_test(NAME doi_export COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/doi_export.py" "$<TARGET_FILE:typiset>")
-  set_tests_properties(doi_export PROPERTIES SKIP_RETURN_CODE 77)
+  typiset_optional_python_test(doi_export)
   add_test(NAME split_notes COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/split_notes.py" "$<TARGET_FILE:typiset>")
-  set_tests_properties(split_notes PROPERTIES SKIP_RETURN_CODE 77)
+  typiset_optional_python_test(split_notes)
 endif()

@@ -26,13 +26,15 @@ p { font-size: 12pt; }
 ## Build
 
 1. Build one ordered element tree from Markdown sections, headings, paragraphs and explicit tags. Validate tag balance, attributes, identifiers and references. Code, formulas and literal package output have independent parsing boundaries. Report structural errors before invoking style hooks.
-2. Sass expands variables, nesting and mixins. Match each selector in a list independently. Child combinators inspect only the immediate parent. Positions count elements from one, with type positions restricted to siblings of the same name.
+2. Sass expands variables, nesting and mixins. Match each selector in a list independently. Child combinators inspect only the immediate parent. Adjacent `+` and general `~` siblings follow source order. `:not()` accepts one compound selector. Attribute tests include `=`, `^=`, `$=` and `*=`. Positions count elements from one, with type positions restricted to siblings of the same name.
 3. Sort matching declarations from low to high by importance, specificity (IDs, then classes, attributes and pseudo-classes, then elements) and source order. Keep declarations that can win at another size.
 4. Start each child with inherited values, then apply its own declarations. Parent specificity never competes with child declarations. Size, face, color and first-line indent inherit. Left margin does not. Build hooks must produce data. Conditions cannot invoke scripts.
 
 ## Layout
 
-Evaluate anew for every target. Conditions use integer page width and height in pt before margins or columns. Support width and height and their min- and max- forms. Bounds are inclusive. AND intersects conditions. Unconditional declarations always apply. Reject unknown conditions. The last enabled declaration for each property wins. Resolve before measuring, breaking lines or paginating. Keep the source document immutable.
+Evaluate anew for every target. Conditions use integer page width and height in pt before margins or columns. Support width and height and their min- and max- forms. Media lengths accept `pt`, `pc`, `px`, `in`, `mm` and `cm`, then round to whole points. Bounds are inclusive. AND intersects conditions. Unconditional declarations always apply. Reject unknown conditions. The last enabled declaration for each property wins. Resolve before measuring, breaking lines or paginating. Keep the source document immutable.
+
+Authors can write the usual CSS forms. `margin` and `padding` accept one to four values. `padding-*` adds to the corresponding margin when both are set. Lengths accept the same absolute units as `@page`, plus `em` and `rem`. `em` uses the cascaded font size, or 12 pt when the engine default applies. `rem` uses the document font size. `line-height` also accepts a percentage. `font-weight` accepts `normal`, `bold` and 100–900, with 600 and above treated as bold. `font-style: oblique` selects italic. `text-align` accepts `start` and `end`. `hyphens: none` matches `manual`. Legacy `page-break-*` maps onto `break-*`, and `always` matches `page`. Colors accept CSS named colors, `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` with opaque alpha, `rgb()`, `rgba()`, `hsl()` and `hsla()`. `background` may be a single color. `text-decoration: underline` draws a rule under each text line. `letter-spacing` and `word-spacing` accept a non-negative length and are stored in thousandths of a point. `font-family` selects serif, sans-serif or monospace. `white-space` accepts `normal`, `nowrap` and `pre`. `text-transform` rewrites ASCII letters at build time. `border` draws a rule around each line box. `:lang()` matches the document language or an element `lang` attribute. Inline elements may set `color` and `text-decoration`. Documents that use inline paint write TYPS v16 span records; older files stay readable.
 
 | Target | First paragraph | Second paragraph |
 |---|---|---|
@@ -70,5 +72,10 @@ Bounds lie in 0–20000 and must be ordered. Limits are 256 rules per block and 
 | 3 | margin-left | 0–256 pt |
 | 4 | color | 0x000000–0xffffff |
 | 5 | text-indent | 0–100 pt |
+| 40 | margin-right | 0–256 pt |
+| 41–44 | padding-left / right / top / bottom | 0–256 pt |
+| 45 | background-color | 0x000000–0xffffff |
+| 46 | text-decoration | 0 none, 1 underline |
+| 47 | letter-spacing | 0–20000 thousandths of a point |
 
-This first implementation targets text blocks. Weight and italic share one face slot and cannot be combined. Inline elements support only static face overrides. Tables, figures, drawings, panels and aligned formulas lack conditional styling. Build hooks return final static overrides. This extension adds no chunk indexing or incremental input.
+IDs 6–39 keep the properties already implemented for leading, breaks, tables and bibliography. Weight and italic share one face slot and cannot be combined. Inline elements support only static face overrides. Paragraphs, listings, tables, figures, drawings and aligned formulas apply the box, paint and tracking properties above during layout and PDF export. Tables still reject unrelated conditional text styles. Build hooks return final static overrides. This extension adds no chunk indexing or incremental input.

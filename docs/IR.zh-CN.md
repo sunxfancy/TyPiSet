@@ -31,4 +31,6 @@ void example() {
 
 ## 持久化边界
 
-`DocumentIR` 为编译期结构。`decode()` 读取已排版准备好的 `Document`，保留可用条件声明，不能反推出原 XML 树、源选择器或脚本。TYPS v1–v14 的字节布局未改。当前仍需完整构建节点和排版块，长书的[按需读取与检查点](PAGING.zh-CN.md)是独立工作。
+`dump_xml()` 导出元素树，供检查以及 [`<<<` / `>>>` 转换用例](CONVERT.zh-CN.md) 对照。
+
+`DocumentIR` 为编译期结构。`decode()` 读取已排版准备好的 `Document`，保留可用条件声明，不能反推出原 XML 树、源选择器或脚本。TYPS v1–v14 的字节布局未改。行内 span 的颜色和下划线使用 v16。当前仍需完整构建节点和排版块，长书的[按需读取与检查点](PAGING.zh-CN.md)是独立工作。

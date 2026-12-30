@@ -605,7 +605,7 @@ markdown;
                 else:
                     assert all(i < j or a.y1 < b.y0 for (i, a), (j, b) in zip(pictures, pictures[1:]))
                     assert len({round(box.x0) for _, box in pictures}) == 1
-    for field in ("panel-columns: 0", "panel-columns: 5", "panel-align: left"):
+    for field in ("panel-columns: 0", "panel-columns: 9", "panel-align: left"):
         style.write_text("panels {" + field + ";}", encoding="utf8")
         assert subprocess.run([cli, "build", grid, book, "--style", style],
                               capture_output=True).returncode != 0
@@ -943,7 +943,7 @@ markdown;
         assert subprocess.run([cli, "build", grid, book, "--style", style],
                               capture_output=True).returncode != 0
 
-    # A tall first panel must reserve the wrapped group heading and its gap.
+    # A tall panel group keeps each panel caption under its image and the group caption after the panels.
     import shutil
     shutil.copyfile(grid.with_name("profile.png"), root / "profile.png")
     source.write_text("""@import figures
@@ -961,11 +961,18 @@ markdown;
             images = [(p.number, fitz.Rect(img["bbox"])) for p in doc for img in p.get_image_info()]
             assert len(images) == 2
             first, second = images
-            assert first[0] < second[0] and first[1].height < second[1].height
+            assert first[0] <= second[0]
+            caption_page = None
+            for i, page in enumerate(doc):
+                hits = page.search_for("across trials")
+                if hits:
+                    caption_page = i
+                    caption_box = hits[0]
+            assert caption_page is not None and caption_page >= second[0]
+            if caption_page == second[0]:
+                assert caption_box.y0 >= second[1].y1
             for i, (number, rect) in enumerate(images):
                 page = doc[number]
-                if not i:
-                    assert page.search_for("across trials")[0].y1 <= rect.y0
                 assert page.search_for(("(a)", "(b)")[i])[0].y0 >= rect.y1
                 with export("280x540", "tall-page.pdf", "--page", str(number+1)) as one:
                     assert page.get_pixmap().digest == one[0].get_pixmap().digest

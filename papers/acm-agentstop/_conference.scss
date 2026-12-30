@@ -1,0 +1,68 @@
+$body: 10pt !default;
+$gap: 16pt !default;
+$inset: 45pt !default;
+$title: 22pt !default;
+$indent: 10pt !default;
+
+@mixin page($width, $height, $margin, $columns, $size) {
+  size: $width $height;
+  margin: $margin;
+  column-count: $columns;
+  @if $columns > 1 { column-gap: $gap; }
+  font-size: $size;
+}
+
+@mixin paper {
+  code > code { break-inside: avoid; }
+  code > code:first-of-type, code > code:nth-last-of-type(2) { break-after: avoid; }
+  code.highlight { color: #174b88; }
+  @page letter {
+    size: 8.5in 11in;
+    margin: 72pt 54pt 82pt 54pt;
+    column-count: 2;
+    column-gap: $gap;
+    font-size: $body;
+  }
+  @page a4 { @include page(210mm, 297mm, 42pt, 2, $body); }
+  @page pocket { @include page(280pt, 540pt, 18pt, 1, 11pt); }
+
+  h1 { text-wrap: balance; font-size: $title; margin-bottom: 6pt; }
+  author { font-size: 12pt; }
+  affiliation { font-size: 10pt; }
+  abstract, keywords { column-span: none; font-size: 9pt; }
+  section > p, subsection > p {
+    text-wrap: pretty;
+    hyphens: auto;
+    orphans: 2;
+    widows: 3;
+    text-align: justify;
+    text-indent: $indent;
+    line-height: 1.2;
+    margin-bottom: 2pt;
+  }
+  section#data-availability > h2, section#acknowledgments > h2 { typiset-numbering: none; }
+  section[id^="app-"] > h2 { typiset-numbering: appendix; }
+  h2 { margin-top: 8pt; margin-bottom: 4pt; }
+  h3 { margin-top: 5pt; margin-bottom: 3pt; }
+  section > h2 + p, subsection > h3 + p, subsection > h4 + p,
+  subsection > h5 + p, subsection > h6 + p { text-indent: 0; }
+  li:has(> ol, > ul), li:nth-last-of-type(2) { break-after: avoid; }
+  ol > li { text-indent: 16pt hanging; margin-bottom: 3pt; }
+  ul > li { text-indent: 10pt hanging; margin-bottom: 3pt; }
+  footnote { text-indent: 12pt hanging; }
+  reference { break-inside: avoid; font-size: 8pt; text-indent: 16pt hanging; }
+
+  @media (min-width: 540pt) {
+    table { float: auto; }
+    theorem, lemma, corollary, proposition, definition, proof { break-inside: avoid; }
+    theorem[id^="wide-"], lemma[id^="wide-"], proof[id^="wide-"],
+    code[id^="wide-"], figure[id^="wide-"], algorithm[id^="wide-"], table[id^="wide-"] { column-span: all; }
+  }
+
+  @media (max-width: 360pt) {
+    h1 { font-size: 17pt; }
+    author, affiliation, abstract, keywords { font-size: 11pt; }
+    reference { font-size: 10pt; text-indent: 20pt hanging; }
+    section > p, subsection > p { text-align: auto; line-height: 15pt; widows: 2; margin-bottom: 5pt; }
+  }
+}

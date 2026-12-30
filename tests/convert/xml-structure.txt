@@ -1,0 +1,118 @@
+# Nested headings, lists, paragraphs and notes.
+
+<<<
+# Title
+
+First line
+continues here.
+
+## Section {#sec}
+
+### Detail
+Nested body.
+
+## Next
+Done.
+>>>
+<document lang="en">
+  <h1>Title</h1>
+  <p>First line continues here.</p>
+  <section id="sec" ref="sec">
+    <h2>Section</h2>
+    <subsection>
+      <h3>Detail</h3>
+      <p>Nested body.</p>
+    </subsection>
+  </section>
+  <section>
+    <h2>Next</h2>
+    <p>Done.</p>
+  </section>
+</document>
+---
+h1 [# ] Title
+document
+p First line continues here.
+document
+h2 [## \x07sec\x08] Section
+document
+h3 [### ] Detail
+p Nested body.
+document
+h2 [## ] Next
+p Done.
+document
+
+<<<
+- Outer
+  - Inner
+- Again
+
+1. First
+   1. Nested
+2. Second
+>>>
+<document lang="en">
+  <ul>
+    <li>
+      - Outer
+      <ul>
+        <li>- Inner</li>
+      </ul>
+    </li>
+    <li>- Again</li>
+  </ul>
+  <ol start="1">
+    <li>
+      1. First
+      <ol start="1">
+        <li>1. Nested</li>
+      </ol>
+    </li>
+    <li>2. Second</li>
+  </ol>
+</document>
+---
+document
+li - Outer
+document
+li - Inner
+document
+li - Again
+document
+document
+li 1. First
+document
+li 1. Nested
+document
+li 2. Second
+document
+
+<<<
+<note>
+Outer paragraph.
+
+<aside>
+Inner paragraph.
+</aside>
+</note>
+>>>
+<document lang="en">
+  <note>
+    <p>Outer paragraph.</p>
+    <aside>
+      <p>Inner paragraph.</p>
+    </aside>
+  </note>
+</document>
+---
+document
+document
+p Outer paragraph.
+document
+document
+document
+p Inner paragraph.
+document
+document
+document

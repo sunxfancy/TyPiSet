@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <map>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace typiset {
@@ -35,7 +36,8 @@ void lower_footnotes(Document& doc) {
 
     std::map<std::string, Note> definitions;
     auto eligible = [](const Block& b) {
-        return b.role == Role::normal && !b.level && b.component.command.empty();
+        return (b.role == Role::normal || b.role == Role::author) && !b.level &&
+               b.component.command.empty();
     };
     auto key = [](const std::string& text, size_t start, size_t end) {
         if (end == std::string::npos || end <= start || end - start > 90) {
@@ -162,40 +164,56 @@ void link_reference(Block& block) {
 }
 
 void lower_inline_markers(Block& b) {
-    if (b.text.find_first_of("\x02\x03\x04\x05\x06\x07\x08\x7f") == b.text.npos) {
+    if (b.text.find_first_of("\x02\x03\x04\x05\x06\x07\x08\x11\x12\x7f") == b.text.npos) {
         return;
     }
     std::string clean;
-    int face = 0;
+    int face = -1;
     int begin = 0;
+    int span_color = -1;
+    int span_decoration = 0;
     int link_start = -1;
     std::string target;
     for (size_t i = 0; i < b.text.size(); ++i) {
         char c = b.text[i];
-        if (c == 2 && !face && i + 1 < b.text.size()) {
+        if (c == 2 && face < 0 && i + 1 < b.text.size()) {
             face = b.text[++i] - '0';
             begin = int(clean.size());
-        } else if (c == 3 && face) {
-            b.appearance.spans.push_back({begin, int(clean.size()), face});
-            face = 0;
+        } else if (c == 3 && face >= 0) {
+            b.appearance.spans.push_back({begin, int(clean.size()), face, span_color, span_decoration});
+            face = -1;
+            span_color = -1;
+            span_decoration = 0;
+        } else if (c == 0x11 && face < 0 && i + 8 < b.text.size()) {
+            face = b.text[++i] - '0';
+            const auto hex = b.text.substr(i + 1, 6);
+            i += 7;
+            span_decoration = b.text[i] - '0';
+            span_color = hex == "------" ? -1 : std::stoi(hex, nullptr, 16);
+            begin = int(clean.size());
+        } else if (c == 0x12 && face >= 0) {
+            b.appearance.spans.push_back({begin, int(clean.size()), face, span_color, span_decoration});
+            face = -1;
+            span_color = -1;
+            span_decoration = 0;
         } else if (c == 0x7f && i + 1 < b.text.size()) {
             const char mark = b.text[++i];
             if (mark == 'F') {
                 b.appearance.face = 1;
-            } else if (mark == 'K' && !face) {
+            } else if (mark == 'K' && face < 0) {
                 face = 4;
                 begin = int(clean.size());
-            } else if (mark == 'E' && !face) {
+            } else if (mark == 'E' && face < 0) {
                 face = 2;
                 begin = int(clean.size());
-            } else if (mark == 'C' && !face) {
+            } else if (mark == 'C' && face < 0) {
                 face = 3;
                 begin = int(clean.size());
-            } else if ((mark == 'k' || mark == 'e' || mark == 'c') && face) {
+            } else if ((mark == 'k' || mark == 'e' || mark == 'c') && face >= 0) {
                 if (int(clean.size()) > begin) {
                     b.appearance.spans.push_back({begin, int(clean.size()), face});
                 }
-                face = 0;
+                face = -1;
             } else {
                 throw std::runtime_error("invalid listing highlight marker");
             }
@@ -237,7 +255,7 @@ void lower_inline_markers(Block& b) {
     if (link_start >= 0) {
         throw std::runtime_error("unclosed link");
     }
-    if (face) {
+    if (face >= 0) {
         throw std::runtime_error("unclosed inline style");
     }
     b.text = std::move(clean);
@@ -329,6 +347,7 @@ Document lower_ir(const DocumentIR& ir,
             }
         }
     }
+    run_in_paper_headings(doc);
     embed_fonts(doc, fonts, bold_fonts, italic_fonts, bold_italic_fonts);
     validate(doc);
     if (!styles.empty()) {

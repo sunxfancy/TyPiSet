@@ -1,0 +1,36 @@
+# Indented Sass expands to CSS.
+
+<<<
+$limit: 360pt
+section
+  color: navy
+p
+  font-size: 12pt
+@media (max-width: $limit)
+  #intro > p:nth-of-type(2)
+    font-size: 10pt
+    color: red
+>>>
+section {
+  color: navy;
+}
+
+p {
+  font-size: 12pt;
+}
+
+@media (max-width: 360pt) {
+  #intro > p:nth-of-type(2) {
+    font-size: 10pt;
+    color: red;
+  }
+}
+
+<<<
+$unit: 2pt
+.note
+  margin-left: 4 * $unit
+>>>
+.note {
+  margin-left: 8pt;
+}
