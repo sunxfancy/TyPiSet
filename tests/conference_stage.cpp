@@ -692,6 +692,34 @@ TEST_CASE("BibTeX: software, data and preprints preserve artifact identifiers") 
     CHECK(b.at(5).links.at(1).target == "https://arxiv.org/abs/2101.12345v2");
 }
 
+TEST_CASE("bibliography url commands print as plain links") {
+    using namespace typiset;
+    PackageSource bib{"links.bib",
+                      R"(@misc{pricing,author={{OpenAI}},title={OpenAI API Pricing},year=2026,
+        howpublished={\url{https://openai.com/api/pricing/}},note={Accessed: 2026-02-28}}
+        @misc{tool,author={Jeremy Stribling},title={SCIgen},year=2005,
+        howpublished={Online tool: \url{https://pdos.csail.mit.edu/archive/scigen/}},
+        url={https://pdos.csail.mit.edu/archive/scigen/}})",
+                      true};
+    auto ir = compile_ir("@article\n# Test\nSee [@pricing; @tool].", "", {}, {bib});
+    int found = 0;
+    for (const auto& n : ir.nodes) {
+        if (n.tag != "reference") {
+            continue;
+        }
+        CHECK(n.text.find("\\url") == std::string::npos);
+        if (found++ == 0) {
+            CHECK(n.text.find("https://openai.com/api/pricing/") != std::string::npos);
+        } else {
+            CHECK(n.text.find("Online tool: https://pdos.csail.mit.edu/archive/scigen/") !=
+                  std::string::npos);
+            CHECK(n.text.find("https://pdos.csail.mit.edu/archive/scigen/") ==
+                  n.text.rfind("https://pdos.csail.mit.edu/archive/scigen/"));
+        }
+    }
+    CHECK(found == 2);
+}
+
 TEST_CASE("bibliography fields follow manuscript language without rewriting source data") {
     using namespace typiset;
     PackageSource bib{"records.bib",

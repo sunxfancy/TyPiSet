@@ -1,11 +1,11 @@
-@use "conference" with ($body: 9pt, $inset: 54pt, $title: 14pt, $indent: 9pt);
+@use "conference" with ($body: 9pt, $inset: 54pt, $title: 17pt, $indent: 9pt);
 @include conference.paper;
 reference { typiset-bib-style: acm; typiset-bib-names: full; }
 
 @page reading { @include conference.page(540pt, 720pt, 48pt 54pt 60pt, 1, 11pt); }
 
 h1, h2, h3 { font-weight: bold; }
-h1 { typiset-folio: none; typiset-paper: acm; font-weight: normal; }
+h1 { typiset-folio: none; typiset-paper: acm; font-weight: bold; text-wrap: auto; }
 @media (min-width: 540pt) {
   h1 { typiset-running-head: conference; }
   figure, panels { float: top; }
