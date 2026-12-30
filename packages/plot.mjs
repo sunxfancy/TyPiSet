@@ -792,15 +792,11 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     series.push({name: source, source, fn: expression(source), breaks: null});
   }
   if (graphic && !series.length && !matrix && !quiver && !patches.length) {
-    const width = 400, height = 180;
-    const left = 52, top = 44, right = 360, bottom = 150;
+    const width = 400, height = 196;
+    const left = 52, top = 44, right = 360, bottom = 142;
     const inset = [left, top, right, bottom];
     const frame = [];
-    push(frame, ['line', left, bottom, right, bottom],
-           ['line', right, bottom, right, top],
-           ['line', right, top, left, top],
-           ['line', left, top, left, bottom]);
-    if (labels.xlabel) push(frame, ['text', 200, 168, 160, labels.xlabel]);
+    if (labels.xlabel) push(frame, ['text', 200, 182, 160, labels.xlabel]);
     if (labels.ylabel) push(frame, ['text', 18, 28, 80, labels.ylabel]);
     return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
             n.drawing(width, height, fitCanvas(frame, width, height), {
@@ -1384,17 +1380,22 @@ function parse3d(input, n) {
   const draw = [];
   const fmt3d = v => String(Number(Number(v).toPrecision(4)));
   push(draw, ['line', 70, 170, 290, 170], ['line', 70, 170, 140, 130], ['line', 70, 170, 70, 70]);
-  for (const tick of niceTicks(xr[0], xr[1]).ticks.slice(0, 4)) {
+  for (const tick of niceTicks(xr[0], xr[1]).ticks.slice(0, 5)) {
     const p = project(tick, yr[0], z0);
-    push(draw, ['text', Math.round(p[0]), Math.round(p[1]) + 22, 30, fmt3d(tick)]);
+    push(draw, ['text', Math.round(p[0]), Math.round(p[1]) + 24, 28, fmt3d(tick)]);
   }
-  for (const tick of niceTicks(yr[0], yr[1]).ticks.slice(0, 3)) {
+  const yTicks = niceTicks(yr[0], yr[1]).ticks.slice(0, 3);
+  for (const tick of yTicks) {
     const p = project(xr[0], tick, z0);
-    push(draw, ['text', Math.round(p[0]) - 30, Math.round(p[1]) + 4, 30, fmt3d(tick)]);
+    push(draw, ['text', Math.round(p[0]) + 14, Math.round(p[1]) - 10, 28, fmt3d(tick)]);
   }
-  for (const tick of niceTicks(z0, z1).ticks.slice(0, 3)) {
+  const zTicks = niceTicks(z0, z1).ticks.slice(0, 3);
+  let zSlot = 0;
+  for (const tick of zTicks) {
     const p = project(xr[0], yr[0], tick);
-    push(draw, ['text', 34, Math.round(p[1]) + 4, 30, fmt3d(tick)]);
+    const labelY = Math.max(66, Math.min(164, 62 + zSlot * 46));
+    push(draw, ['text', 18, labelY, 28, fmt3d(tick)]);
+    zSlot++;
   }
   for (let j = 0; j <= ny; j++) {
     for (let i = 0; i < nx; i++) {
@@ -1414,9 +1415,9 @@ function parse3d(input, n) {
       }
     }
   }
-  if (labels.xlabel) push(draw, ['text', 200, 208, 80, labels.xlabel]);
-  if (labels.ylabel) push(draw, ['text', 8, 108, 36, labels.ylabel]);
-  if (labels.zlabel) push(draw, ['text', 8, 52, 36, labels.zlabel]);
+  if (labels.xlabel) push(draw, ['text', 206, 198, 80, labels.xlabel]);
+  if (labels.ylabel) push(draw, ['text', 124, 146, 36, labels.ylabel]);
+  if (labels.zlabel) push(draw, ['text', 6, 78, 36, labels.zlabel]);
   return [n.heading(heading(input.locale, input.reference, input.form !== 'line' ? input.title : '')),
           n.drawing(400, 210, fitCanvas(draw, 400, 210))];
 }

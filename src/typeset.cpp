@@ -588,15 +588,14 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
         result.children.insert(result.children.begin(), std::move(backdrop));
     }
     if (!b.image.rgb.empty() && drawing.hasFrame) {
-        const int fl = int(std::lround(drawing.frameL * scale));
-        const int ft = int(std::lround(drawing.frameT * scale));
-        const int fr = int(std::lround(drawing.frameR * scale));
-        const int fb = int(std::lround(drawing.frameB * scale));
         std::ostringstream frame;
         frame.imbue(std::locale::classic());
-        frame << rgb(b.appearance.color, "0.09 0.24 0.36 ") << "RG 1.45 w " << fl << " " << -ft
-              << " m " << fr << " " << -ft << " l " << fr << " " << -fb << " l " << fl << " "
-              << -fb << " l " << fl << " " << -ft << " l S ";
+        // Inset corners use drawing units; the PDF cm matrix below applies scale once.
+        frame << rgb(b.appearance.color, "0.09 0.24 0.36 ") << "RG 1.45 w " << drawing.frameL
+              << " " << -drawing.frameT << " m " << drawing.frameR << " " << -drawing.frameT
+              << " l " << drawing.frameR << " " << -drawing.frameB << " l " << drawing.frameL
+              << " " << -drawing.frameB << " l " << drawing.frameL << " " << -drawing.frameT
+              << " l S ";
         path << frame.str();
     }
     Line layer{left, 0, base, "", Face::roman};
