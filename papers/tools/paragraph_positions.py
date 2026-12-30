@@ -19,12 +19,18 @@ def letters(text):
 
 
 def paragraphs(body):
+    # Counter definitions and a standalone spanning title are not prose.
+    body = re.sub(r"\\setcounter\{[^{}]+\}\{[^{}]*\}|\\renewcommand\{\\\w+\}(?:\[\d+\])?\{(?:[^{}]|\{[^{}]*\})*\}", " ", body)
+    body = re.sub(r"\\onecolumngrid\s*\\begin\{center\}\s*\{\\large\s*\\bf\s+[^{}]+\}\s*\\end\{center\}", "\n\n", body)
     body = body.split(r'\maketitle', 1)[-1]
     body = re.sub(r'\\section\*?\{(?:References|Bibliography)\}.*?'
                   r'(?=\\appendix\b|\\section\b|\Z)', '', body, flags=re.S | re.I)
-    body = re.sub(r'\\begin\{(frontmatter|keywords?|figure\*?|table\*?|algorithm\*?|abstract|IEEEkeywords|'
+    body = re.sub(r'\\begin\{(frontmatter|keywords?|algorithm\*?|abstract|IEEEkeywords|'
                   r'thebibliography|verbatim|lstlisting|tikzpicture|tabular\*?)\}.*?'
                   r'\\end\{\1\}', '\n', body, flags=re.S)
+    # Floats embedded between sentences do not end a paragraph. Keep the
+    # actual blank lines around them, without adding a new one.
+    body = re.sub(r'\\begin\{((?:figure|table)\*?)\}.*?\\end\{\1\}', r'\\relax ', body, flags=re.S)
     # Preserve explicit blank lines before removing inline commands or displays.
     body = re.sub(r'\n[ \t]*\n', r'\n\n', body)
     body = re.sub(r'(?<!\n)\n(?!\n)', ' ', body)
@@ -33,7 +39,8 @@ def paragraphs(body):
                   r'\{(?:[^{}]|\{[^{}]*\})*\}', ' ', body)
     body = re.sub(r'\\(?:chapter|(?:sub)*section|(?:sub)?paragraph)\*?'
                   r'(?:\[[^]]*\])?\{(?:[^{}]|\{[^{}]*\})*\}', '\n\n', body)
-    body = re.sub(r'\\begin\{(equation\*?|align\*?|gather\*?|multline\*?|displaymath)'
+    body = re.sub(r'\\(?:begin|end)\{subequations\}', ' ', body)
+    body = re.sub(r'\\begin\{(eqnarray\*?|equation\*?|align\*?|gather\*?|multline\*?|displaymath)'
                   r'\}.*?\\end\{\1\}|\\\[.*?\\\]|\$\$.*?\$\$', ' ', body, flags=re.S)
     body = re.sub(r'\\(?:begin|end)\{[^{}]*\}(?:\[[^]]*\])?|\\(?:par|item)\b',
                   '\n\n', body)
@@ -90,7 +97,7 @@ def locate(lookup, paragraph, length=60):
     if len(key) < 8:
         return None
     scores = []
-    short = re.match(r'[a-zA-Z]{3}\s', paragraph) and len(key) >= 40
+    short = re.match(r'[a-zA-Z]{3}(?:\s|\.~)', paragraph) and len(key) >= 40
     for text, pos in lookup.get(key[:3] if short else key[:4], ()):
         text = text[:length + 20]
         # Citations and formula glyphs can insert letters into a PDF prefix.

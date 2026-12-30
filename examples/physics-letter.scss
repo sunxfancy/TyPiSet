@@ -17,7 +17,7 @@ section.appendix > h2 {
   break-before: page;
   column-span: all;
   text-transform: none;
-  font-size: 12pt;
+  font-size: 10pt;
   margin-top: 0;
   margin-bottom: 0;
 }
@@ -27,13 +27,18 @@ h3 {
   font-style: normal;
   font-weight: bold;
   font-size: 9pt;
-  margin-top: 21pt;
-  margin-bottom: 16pt;
+  margin-top: 26pt;
+  margin-bottom: 11pt;
 }
 subsection > h3 + p { text-indent: 10pt; }
 table { font-size: 9pt; table-row-padding: 0; }
 table > heading { font-weight: normal; line-height: 10pt; margin-top: 0; margin-bottom: 0; }
 table[id^="bottom-"], figure[id^="bottom-"] { float: bottom; }
-table[id^="top-"] { float: top; }
-figure > image { margin-top: 22pt; line-height: 1.16; caption-gap: 11pt; }
+table[id^="top-"] { float: top; font-size: 8pt; table-row-padding: 2pt; }
+figure > image { margin-top: 21pt; line-height: 1.16; caption-gap: 11pt; }
 reference { margin-top: 0; margin-bottom: 0; font-size: 8.8pt; line-height: 9.8pt; }
+table[id^="bottom-"] > heading { margin-top: 5pt; }
+figure[id^="bottom-"] > image { margin-top: 22pt; }
+equation { margin-bottom: 8pt; }
+subsection > equation { margin-bottom: 6pt; }
+equation + p + equation { margin-bottom: 5pt; }

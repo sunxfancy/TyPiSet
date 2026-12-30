@@ -233,3 +233,12 @@ use `top-`. References are resolved after the entire body is converted.
 Grouped equation arrays retain native sequential numbering. Lettered
 subequation numbers and counter resets in supplementary material are not
 reproduced yet.
+
+When preparing paragraph fixtures, resolve literal false branches with
+`choose_if(text, "false", False)` after stripping comments. A line occupied by
+an inactive conditional must not create a new blank line. Likewise a float
+inside a paragraph preserves prose continuity unless the author left a blank
+line or inserted an explicit break. Counter definitions, standalone part
+titles and displayed arrays are not body starts. Keep old reports when these
+boundaries change and rescore both PDF versions against the same expanded
+source. Unlocated paragraphs still count as failures.

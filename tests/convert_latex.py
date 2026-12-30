@@ -343,3 +343,12 @@ part = convert_body(r"""\clearpage\setcounter{figure}{0}
 \subsection{Methods}Text""", {}, None)
 assert "## Additional experiments {.appendix}" in part and "### Methods" in part
 assert "clearpage" not in part and "setcounter" not in part
+
+inline_table = r"""\begin{table}\begin{tabular}{cc}A&B\\C&D\end{tabular}
+\caption{Data}\label{tab:data}\end{table}"""
+joined = convert_body("Before.\n" + inline_table + "\nAfter.\n\nNext.", {}, None)
+assert "Before. After." in joined and joined.index("@table") < joined.index("Next.")
+separate = convert_body("Before.\n" + inline_table + "\n\nAfter.", {}, None)
+assert separate.index("Before.") < separate.index("@table") < separate.index("After.")
+hidden = convert_body("Before.\n\\iffalse\nHidden.\n\\fi\nAfter.", {}, None)
+assert "Before. After." in hidden

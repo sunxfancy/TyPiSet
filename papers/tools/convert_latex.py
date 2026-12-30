@@ -231,6 +231,8 @@ def choose_if(text: str, name: str, truth: bool) -> str:
                         yes, no = body, ""
                     out.append(yes if truth else no)
                     i = p + 3
+                    # TeX consumes spaces and one line end after a control word.
+                    i += re.match(r"[ \t]*\n?", text[i:]).end()
                     break
                 p += 3
                 continue
@@ -1145,6 +1147,7 @@ def academic_block(kind, chunk, command, macros, figs):
 def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested: bool = False,
                  *, environments: dict[str, str] | None = None) -> str:
     text = expand_macros(text, macros)
+    text = choose_if(text, "false", False)
     # A centered title between column switches starts a separate part.
     # Only consume layout commands around it, never arbitrary intervening prose.
     text = re.sub(
@@ -1184,6 +1187,23 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
         block = text[m.start() : end + len("\\end{" + name + "}")]
         parts.append((name, block))
         pos = end + len("\\end{" + name + "}")
+
+    # An inline float does not end a TeX paragraph. Emit the float after
+    # that paragraph so it cannot interrupt line breaking or add an indent.
+    for i in range(1, len(parts) - 1):
+        if parts[i][0] not in ("figure", "figure*", "table", "table*"):
+            continue
+        before, after = parts[i - 1], parts[i + 1]
+        if before[0] != "text" or after[0] != "text":
+            continue
+        left, right = before[1], after[1]
+        if (not left.strip() or not right.strip() or re.search(r"\n[ \t]*\n\s*$", left)
+                or re.match(r"\s*\n[ \t]*\n", right) or not right.lstrip()[0].isalpha()
+                or re.search(r"\\(?:par|(?:sub)*section\*?\{[^{}]*\})\s*$", left)):
+            continue
+        tail = re.split(r"(\n[ \t]*\n|\\(?:par|(?:sub)*section)\b)", right, maxsplit=1)
+        parts[i - 1] = ("text", left.rstrip() + " " + tail[0].lstrip())
+        parts[i + 1] = ("text", "".join(tail[1:]))
 
     out: list[str] = []
     in_appendix = False

@@ -8,6 +8,23 @@ from paragraph_positions import agrees, index, locate, paragraphs
 
 
 class PositionTests(unittest.TestCase):
+    def test_float_inside_paragraph(self):
+        source = r"""Before.
+\begin{figure}Image\end{figure}
+After.
+
+\setcounter{equation}{0}
+\renewcommand{\theequation}{S\arabic{equation}}
+
+Another
+\begin{subequations}\begin{eqnarray}x&=&y\end{eqnarray}\end{subequations}
+sentence."""
+        self.assertEqual(list(paragraphs(source)), ["Before. After.", "Another sentence."])
+
+    def test_abbreviated_reference(self):
+        source = "Fig.~ shows all values from the previous experiment with new data."
+        self.assertEqual(locate({"fig": [("figureshowsallvaluesfromthepreviousexperimentwithnewdata", 1)]}, source), 1)
+
     def test_body_boundaries(self):
         source = r"""\maketitle
 \begin{abstract}Excluded\end{abstract}
