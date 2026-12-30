@@ -391,19 +391,20 @@ def compose_grid(images: list[Image.Image], cols: int) -> Image.Image:
     return canvas
 
 
+SUBFIGURE_RE = re.compile(r"\\begin\{subfigure\}(.*?)\\end\{subfigure\}", re.S)
 INCLUDE_RE = re.compile(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}")
 
 
 def extract_graphics(block: str) -> list[tuple[str, str]]:
     """Return (path, subcaption) pairs in source order."""
     items = []
-    # ACM subfigure environments.
-    for match in re.finditer(
-        r"\\begin\{subfigure\}.*?\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}.*?\\caption\{(.*?)\}.*?\\end\{subfigure\}",
-        block,
-        re.S,
-    ):
-        items.append((match.group(1), match.group(2)))
+    # Read each panel separately so nested braces in math captions survive
+    # and a missing caption cannot consume the next panel's caption.
+    for panel in SUBFIGURE_RE.findall(block):
+        images = INCLUDE_RE.findall(panel)
+        caption = re.search(r"\\caption\s*\{", panel)
+        sub = take_group(panel, caption.end() - 1)[0] if caption and len(images) == 1 else ""
+        items.extend((path, sub) for path in images)
     if items:
         return items
     # IEEE subfigure/subfloat: \subfigure[caption]{...\includegraphics...}
@@ -1033,25 +1034,43 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
         markers = re.findall(r"\[\^fn\d+\]", cap)
         cap = re.sub(r"\[\^fn\d+\]", "", cap)
         after = "\n" + " ".join(markers) + "\n" if markers else ""
-        panels = re.findall(r"\\begin\{subfigure\}(.*?)\\end\{subfigure\}", block, re.S)
+        spans = list(SUBFIGURE_RE.finditer(block))
+        panels = [match[1] for match in spans]
         # Equal fractional subfigure widths describe a regular grid. Leave
         # mixed widths and explicit row breaks to the automatic layout.
         widths = [re.match(r"\s*(?:\[[^]]*\]\s*)?\{\s*(0?\.\d+)\s*\\(?:textwidth|linewidth|columnwidth)\s*\}", panel)
                   for panel in panels]
-        options = ""
+        options = panel_size = ""
         if len(widths) == len(images) and all(widths) and not re.search(
                 r"\\end\{subfigure\}\s*(?:\\\\|\\(?:par|newline)\b)", block):
             fractions = {float(width[1]) for width in widths}
             if len(fractions) == 1 and (fraction := fractions.pop()) > 0:
                 columns = next(n for n in range(min(4, len(images)), 0, -1) if n * fraction <= 1)
+                # A blank line between subfigures starts a new TeX paragraph.
+                # Regular explicit rows may leave more space than the grid
+                # inferred solely from the maximum number of panels that fit.
+                rows = [1]
+                for left, right in zip(spans, spans[1:]):
+                    if re.search(r"\n[ \t]*\n", block[left.end():right.start()]):
+                        rows.append(0)
+                    rows[-1] += 1
+                if len(rows) > 1 and len(set(rows)) == 1 and rows[0] < columns:
+                    columns = rows[0]
+                    panel_size = f" | width={max(1, round(100 * fraction * columns))}%"
                 options = f"[columns={columns}] "
         lines = [f"@panels #{fid} {options}{cap}"]
+        used = {fid}
         for i, (im, sub) in enumerate(zip(images, captions)):
             name = f"{fid}-{i+1}.png"
             path = figs.save(im, name)
             label = re.search(r"\\label\{([^}]+)\}", panels[i]) if len(panels) == len(images) else None
-            pid = sanitize_id(label[1] if label and sanitize_id(label[1]) != fid else f"{lab}-{chr(97+i)}")
-            lines.append(f"  {path} | #{pid} {sub or ('Panel ' + chr(65+i))}")
+            pid = sanitize_id(label[1]) if label else fid
+            if pid in used:
+                pid = f"{lab}-{chr(97+i)}"
+                while pid in used:
+                    pid += "-panel"
+            used.add(pid)
+            lines.append(f"  {path} | #{pid} {sub}{panel_size}")
         return "\n".join(lines) + "\n" + after
     width = "100%"
     fixed = (fixed_grid(block, images) or relative_grid(block, images)) if len(images) > 1 else None

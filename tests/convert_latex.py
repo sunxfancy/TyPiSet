@@ -186,6 +186,16 @@ with tempfile.TemporaryDirectory() as directory:
 \begin{subfigure}\includegraphics{grid.png}\caption{B}\label{fig:right}\end{subfigure}
 \caption{Both}\label{fig:both}\end{figure}""", {}, Figures(root / "figures", root / "panels"))
     assert "#fig-left A" in panels and "#fig-right B" in panels
+    # Blank lines delimit rows, even with horizontal fill on both sides.
+    panel = (r"\begin{subfigure}[b]{.24\textwidth}\includegraphics{grid.png}"
+             r"\caption{$x_{i}^{2}$}\label{fig:repeat}\end{subfigure}")
+    row = panel + r"\hfill" + panel
+    grouped = convert_body(r"\begin{figure}" + row + "\n\n" + row +
+                           r"\caption{Both}\label{fig:grid}\end{figure}", {},
+                           Figures(root / "figures", root / "panels"))
+    assert "[columns=2]" in grouped and grouped.count("width=48%") == 4
+    assert grouped.count(r"$x_{i}^{2}$") == 4 and grouped.count("#fig-repeat ") == 1
+    assert len({line.split(" | ")[1] for line in grouped.splitlines() if " | " in line}) == 4
 
     bib = root / "input.bib"
     bib.write_text("@misc{a, year={n.d.}}", encoding="utf8")
