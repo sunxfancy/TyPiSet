@@ -138,7 +138,9 @@ Every matrix delimiter, a small matrix, a dotted row, piecewise cases, operator 
 @operatorname lim = Lim limits
   _{n \to \infty}
 @operatorname pmod n
+@operatorname det A
 @mathtext x = 0 \text{ if and only if } x \ge 0
+@mathtext a \stackrel{\mathrm{def}}{=} b
 
 ## Commutative diagrams
 A labelled square uses horizontal arrows and dashed vertical arrows.

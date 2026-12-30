@@ -49,6 +49,12 @@ Lemmas use an independent counter. Theorems keep the shared theorem counter. Num
 @proposition #prop Finite speed
   A proposition shares the theorem counter with theorems and corollaries.
 
+@assumption #bound Bounded sequence
+  The input sequence stays bounded on the interval.
+
+@definitionstar [Notation]
+  Starred definitions have no number.
+
 ## Styles
 Plain style uses an emphasised body. Definition style uses upright text. Remark style uses an italic heading and upright body.
 

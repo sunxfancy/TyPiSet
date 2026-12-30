@@ -46,10 +46,12 @@ Literal products, named macros, prefixes and a declared unit.
 @unit \kilo\gram\per\second
 @unit \square\metre
 @unit \celsius
+@unit angstrom
 @unit kohm
 @declareunit thou = 0.0254 mm
 @unit thou
 @qty 1.25 kg
+@qty 0.5(1) nm
 @complexnum 3+4i ohm
 
 ## Quantities and uncertainty

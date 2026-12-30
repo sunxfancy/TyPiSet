@@ -60,11 +60,13 @@ Algorithm 1 uses a ruled layout with horizontal rules. A boxed layout draws a fr
 
 @algorithmstyle boxed
 
-@algorithm Boxed search
+@algorithm #boxed Boxed search
   layout: boxed
-  if ready
+  #gate if ready
     go
   endif
+
+See line [#gate] in [#boxed].
 
 @algorithmstyle plain
 

@@ -34,6 +34,7 @@ A decimal angle, an arc triple, a named duration and a component duration.
 @angle 1;2;3
 @duration 90 min
 @duration 1;2;3
+@duration 2 h 30 min
 
 ## Units, macros and new units
 Literal products, named macros, prefixes and a declared unit.
@@ -42,6 +43,7 @@ Literal products, named macros, prefixes and a declared unit.
 @unit \metre
 @unit \kilo\gram\per\second
 @unit \square\metre
+@unit \celsius
 @declareunit thou = 0.0254 mm
 @unit thou
 @qty 1.25 kg
