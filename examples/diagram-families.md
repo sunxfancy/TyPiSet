@@ -557,3 +557,100 @@ Each figure places one catalogue family so the symbol can be checked on its own.
   G11.out -- MID
   G12.in -- MID
   G12.out -- OUT
+
+@circuit #diode5 Stroke diode
+  IN -- strokediode D11 -- OUT
+
+@circuit #mosd Depletion MOS
+  place nmosd M4 at 120 110 l=M4
+  place pmosd M5 at 280 110 l=M5
+  M4.g -- IN
+  M4.d -- VCC
+  M4.s -- GND
+  M5.g -- A
+  M5.d -- VCC
+  M5.s -- GND
+
+@circuit #sw5 Cute switch
+  IN -- cutesw CS1 -- OUT
+
+@circuit #rf8 DIN antenna
+  IN -- dinantenna E2 -- GND
+
+@circuit #rf9 Waves
+  IN -- waves WV1 -- OUT
+
+@circuit #gate5 Transmission gate
+  place tgate TG1 at 180 90 l=TG1
+  TG1.in -- IN
+  TG1.out -- OUT
+  TG1.ctl -- CLK
+
+@circuit #block4 Adder and allpass
+  IN -- adder AD1 -- MID -- allpass AP1 -- OUT
+
+@circuit #block5 AC to DC converter
+  IN -- sacdc CV1 -- OUT
+
+@circuit #conn3 BNC connector
+  IN -- bnc BN1 -- OUT
+
+@circuit #rf10 Wilkinson divider and resistive splitter
+  place wilkinson WK1 at 120 100 l=WK1
+  place splitter SP2 at 280 100 l=SP2
+  WK1.in -- IN
+  WK1.o1 -- A
+  WK1.o2 -- OUT
+  SP2.in -- A
+  SP2.o1 -- B
+  SP2.o2 -- GND
+
+@circuit #rf11 Coupler and Mach-Zehnder
+  place coupler2 CP3 at 110 90 l=CP3
+  place mzm MZ1 at 270 90 l=MZ1
+  CP3.w1 -- IN
+  CP3.w2 -- MID
+  CP3.e1 -- A
+  CP3.e2 -- B
+  MZ1.in -- A
+  MZ1.out -- OUT
+  MZ1.m -- CLK
+
+@circuit #tran8 GaN HEMT and ISFET
+  place ganhemt H2 at 120 110 l=H2
+  place isfet Q8 at 280 110 l=Q8
+  H2.g -- IN
+  H2.d -- VCC
+  H2.s -- GND
+  Q8.g -- A
+  Q8.d -- VCC
+  Q8.s -- GND
+
+@circuit #tran9 Logic-level IGBT and dynode
+  place lnigbt Q9 at 120 110 l=Q9
+  Q9.b -- IN
+  Q9.c -- VCC
+  Q9.e -- GND
+  IN -- dynode DY1 -- GND
+
+@circuit #rf12 Harmonics and stubs
+  IN -- harmonics HM1 -- MID -- tlinestub TS1 -- OUT
+  OUT -- mslstub MS2 -- GND
+
+@circuit #amp2 Instrumentation and differential amplifiers
+  place instamp U8 at 120 100 l=U8
+  place fdopamp U9 at 280 100 l=U9
+  U8.+ -- IN
+  U8.- -- GND
+  U8.out -- MID
+  U9.+ -- MID
+  U9.- -- GND
+  U9.outp -- OUT
+  U9.outm -- B
+
+@circuit #block6 Four-port
+  place fourport FP1 at 180 100 l=FP1
+  FP1.w -- IN
+  FP1.e -- OUT
+  FP1.n -- VCC
+  FP1.s -- GND

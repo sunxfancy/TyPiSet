@@ -92,6 +92,17 @@ CHECK(circuit("IN -- thyristor TH1 -- OUT\n  OUT -- EGND").blocks.at(1).text.fin
     CHECK(circuit("place photo Q5 at 120 110 l=Q5\n  Q5.c -- VCC\n  Q5.e -- GND").blocks.at(1).text.find("Q5") != std::string::npos);
     CHECK(circuit("place schmitt G11 at 120 80 l=G11\n  G11.in -- IN\n  G11.out -- OUT").blocks.at(1).text.find("G11") != std::string::npos);
     CHECK(circuit("IN -- mstline MS1 -- OUT\n  IN -- lowpass LP1 -- GND").blocks.at(1).text.find("MS1") != std::string::npos);
+    CHECK(circuit("IN -- adc U1 -- MID -- dac U2 -- OUT\n  OUT -- filter F1 -- GND").blocks.at(1).text.find("U1") != std::string::npos);
+    CHECK(circuit("IN -- mixer MX1 -- OUT\n  OUT -- oscillator OSC1 -- GND").blocks.at(1).text.find("MX1") != std::string::npos);
+    CHECK(circuit("IN -- strokediode D11 -- OUT\n  IN -- cutesw CS1 -- GND").blocks.at(1).text.find("D11") != std::string::npos);
+    CHECK(circuit("place nmosd M4 at 120 110 l=M4\n  M4.g -- IN\n  M4.d -- VCC\n  M4.s -- GND").blocks.at(1).text.find("M4") != std::string::npos);
+    CHECK(circuit("place tgate TG1 at 180 90 l=TG1\n  TG1.in -- IN\n  TG1.out -- OUT").blocks.at(1).text.find("TG1") != std::string::npos);
+    CHECK(circuit("IN -- adder AD1 -- MID -- allpass AP1 -- OUT\n  OUT -- sacdc CV1 -- GND").blocks.at(1).text.find("AD1") != std::string::npos);
+    CHECK(circuit("IN -- bnc BN1 -- OUT\n  IN -- dynode DY1 -- GND").blocks.at(1).text.find("BN1") != std::string::npos);
+    CHECK(circuit("IN -- harmonics HM1 -- MID -- tlinestub TS1 -- OUT\n  OUT -- mslstub MS2 -- GND").blocks.at(1).text.find("TS1") != std::string::npos);
+    CHECK(circuit("place wilkinson WK1 at 120 100 l=WK1\n  WK1.in -- IN\n  WK1.o1 -- OUT").blocks.at(1).text.find("WK1") != std::string::npos);
+    CHECK(circuit("place ganhemt H2 at 120 110 l=H2\n  H2.g -- IN\n  H2.d -- VCC\n  H2.s -- GND").blocks.at(1).text.find("H2") != std::string::npos);
+    CHECK(circuit("place fdopamp U9 at 180 100 l=U9\n  U9.+ -- IN\n  U9.outp -- OUT").blocks.at(1).text.find("U9") != std::string::npos);
     CHECK(sequence("instance Cache\n  bias Cache 8\n  Client -> Cache: ping").blocks.at(1).text.find("Cache +8") != std::string::npos);
 }
 
