@@ -171,14 +171,36 @@ function frameRule(width, kind) {
   return '+' + '-'.repeat(Math.max(2, width - 2)) + '+';
 }
 
+function displayWidth(text) {
+  let units = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    units += cp > 0x7f ? 2 : 1;
+  }
+  return units;
+}
+
 function frameLine(text, width, kind) {
   if (kind === 'lines' || kind === 'topline' || kind === 'bottomline') return text;
   if (kind === 'leftline') return '| ' + text;
   const inner = Math.max(0, width - 4);
   const clean = text.replace(/\x7f./g, '');
-  if (clean.length > inner) return '| ' + text + ' |';
-  const body = clean.length > inner ? clean : text + ' '.repeat(inner - clean.length);
+  const need = displayWidth(clean);
+  if (need > inner) return '| ' + text + ' |';
+  const body = text + ' '.repeat(inner - need);
   return '| ' + body + ' |';
+}
+
+function framedRowBody(item) {
+  const core = item.text.replace(/\x7f./g, '').trim();
+  if (item.escapeText && !core) return wrapMark('emph', item.escapeText);
+  let row = item.text;
+  if (item.escapeText) row = wrapMark('emph', item.escapeText) + (core ? ' ' + item.text : '');
+  return row;
+}
+
+function rowVisible(item) {
+  return framedRowBody(item).replace(/\x7f./g, '');
 }
 
 function renderListing({anchor, title, body, reference, locale, opts}, n) {
@@ -259,7 +281,7 @@ function renderListing({anchor, title, body, reference, locale, opts}, n) {
     });
   }
   const visible = item => item.text.replace(/\x7f./g, '');
-  const inner = Math.max(8, ...pending.filter(item => item.text).map(item => visible(item).length));
+  const inner = Math.max(8, ...pending.map(item => displayWidth(rowVisible(item))));
   const ruleWidth = frame === 'single' ? inner + 4 : inner;
   if (frame && frame !== 'bottomline' && frame !== 'leftline')
     out.push(n.code(frameRule(ruleWidth, frame === true ? 'single' : frame)));
@@ -277,7 +299,8 @@ function renderListing({anchor, title, body, reference, locale, opts}, n) {
     }
   } else {
     for (const item of pending) {
-      if (item.escaped && item.escapeText && !item.text) {
+      const framed = frame === 'single' || frame === true;
+      if (!framed && item.escaped && item.escapeText && !item.text.replace(/\x7f./g, '').trim()) {
         const escaped = n.emphasis(item.escapeText);
         if (anchor) {
           escaped.id = anchor + ':' + item.number;
@@ -287,8 +310,9 @@ function renderListing({anchor, title, body, reference, locale, opts}, n) {
         out.push(escaped);
         continue;
       }
-      if (item.escapeText) out.push(n.emphasis(item.escapeText));
-      const text = frame === 'single' || frame === true ? frameLine(item.text, ruleWidth, 'single')
+      if (!framed && item.escapeText) out.push(n.emphasis(item.escapeText));
+      const body = framed ? framedRowBody(item) : item.text;
+      const text = framed ? frameLine(body, ruleWidth, 'single')
         : frame === 'leftline' ? frameLine(item.text, ruleWidth, 'leftline') : item.text;
       const row = n.code(text);
       if (item.marked) row.highlight = true;

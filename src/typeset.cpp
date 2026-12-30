@@ -578,6 +578,15 @@ std::vector<Box>
 make_boxes(const Block& b, int width, int base, int capacity, bool last, const Fonts& fonts) {
     if (b.component.style == NodeStyle::code) {
         int inset = std::min(width / 3, b.appearance.inset);
+        const bool framed_line = b.text.size() >= 4 && b.text[0] == '|' && b.text[1] == ' ' &&
+                                 b.text[b.text.size() - 1] == '|' && b.text[b.text.size() - 2] == ' ';
+        const bool frame_rule = b.text.size() >= 2 && b.text.front() == '+' && b.text.back() == '+';
+        if (framed_line || frame_rule) {
+            int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
+            Line line{inset, 0, size, b.text, Face::mono};
+            line.color = b.appearance.color;
+            return {{line, line_height(b.appearance, size, size + 3, 0), 0, false}};
+        }
         if (non_ascii(b.text)) {
             int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
             auto rows = unicode_wrap(b, width - inset, base, size, Face::roman, false, false, fonts);
