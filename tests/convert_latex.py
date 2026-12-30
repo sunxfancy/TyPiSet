@@ -491,3 +491,47 @@ a+b\\
 assert "result[^fn1]" in wrapped_proof and "[^fn1]: See the proof." in wrapped_proof
 assert wrapped_proof.count("$$") == 4 and r"\qedhere" not in wrapped_proof, wrapped_proof
 assert "multline" not in wrapped_proof and "=c+d." in wrapped_proof
+
+from papers.tools.convert_latex import case_operator_style
+
+operator = r"\sum_i a_i+\begin{cases}\sum_i x_i & x>0 \\ \displaystyle\sum_j b_j & y \\ \prod_n z_n & z\end{cases}"
+styled = case_operator_style(operator)
+assert styled.startswith(r"\sum_i a_i+\begin{cases}\textstyle\sum_i")
+assert r"\displaystyle\sum_j" in styled and r"\textstyle\prod_n" in styled
+assert case_operator_style(styled) == styled
+assert case_operator_style(r"\begin{cases}x^{\sum_i y_i}\end{cases}") == r"\begin{cases}x^{\sum_i y_i}\end{cases}"
+
+configured = convert_body(r"""
+See Algorithm~\ref{alg:update}.
+\begin{algorithm}
+\caption{Update}
+\label{alg:update}
+\Args{$x, \text{weight}_{i}$}
+\Result{$y$}
+\annotation{Initialize}
+\For{$i=1,\ldots,n$}{
+\text{If $x$ converges}, {break}
+}
+\end{algorithm}
+""", {}, None, preamble=r"""
+% \SetKwInput{Args}{Output}
+\SetKwInput{Args}{Input}
+\SetKwInput{Result}{Output}
+\SetCommentSty{annotation}
+""")
+assert "See [#alg-update]" in configured, configured
+assert r"in: $x, \text{weight}_{i}$" in configured and "out: $y$" in configured
+assert "// Initialize" in configured and "    If $x$ converges, break" in configured
+mapping = convert_body(r"\begin{align}r \mapsto T(r).\end{align}", {}, None)
+assert r"r &\mapsto T(r)." in mapping, mapping
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / "algorithm.md"
+    source.write_text("@import algorithms\n@import align\n@article\n# Update\n\n" +
+                      configured + "\n\n" + mapping + "\n\n@align\n  x &= y\n")
+    subprocess.run([sys.argv[1], "build", source, source.with_suffix(".typs")], check=True)
+    pdf = source.with_suffix(".pdf")
+    subprocess.run([sys.argv[1], "export", source.with_suffix(".typs"), pdf,
+                    "--target", "595x842", "--format", "pdf"], check=True)
+    with pymupdf.open(pdf) as doc:
+        rendered = doc[0].get_text()
+        assert "(1)" in rendered and "(2)" in rendered, rendered

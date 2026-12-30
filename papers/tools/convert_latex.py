@@ -415,12 +415,28 @@ def extract_graphics(block: str) -> list[tuple[str, str]]:
     return [(g, "") for g in INCLUDE_RE.findall(block)]
 
 
+def case_operator_style(tex: str) -> str:
+    """Keep large operators in ordinary cases at text size, as in amsmath."""
+    if r"\begin{cases}" not in tex:
+        return tex
+    # Change only a leading operator in a cell. Explicit styles and
+    # operators nested in a script or fraction retain their own sizing.
+    def style(match):
+        cells = re.sub(r"(^|\\\\|&)(\s*)(\\(?:sum|prod|coprod|bigcap|bigcup|bigoplus|bigotimes))(?![A-Za-z])",
+                       r"\1\2\\textstyle\3", match[1])
+        return r"\begin{cases}" + cells + r"\end{cases}"
+
+    return re.sub(r"\\begin\{cases\}((?:(?!\\(?:begin|end)\{).)*)\\end\{cases\}",
+                  style, tex, flags=re.S)
+
+
 def normalize_math_commands(tex: str) -> str:
     """Map formatting aliases and numeric literals to supported math commands."""
     def number(match):
         base, exponent = match.groups()
         return base if exponent is None else base + r"\times 10^{" + exponent + "}"
 
+    tex = case_operator_style(tex)
     tex = re.sub(r"\\(?:bm|bold)\b", r"\\boldsymbol", tex)
     tex = re.sub(r"\\emph\b", r"\\mathit", tex)
     tex = re.sub(r"\\qedhere\b", r"\\square", tex)
@@ -572,6 +588,13 @@ def convert_align(body: str, starred: bool, gather: bool = False, *, single_numb
         elif token == "}" or token.startswith(r"\end{"):
             depth -= 1
     rows.append((body[start:], axes))
+    # A mapping can be the sole relation. Give the native alignment an
+    # explicit axis so its first row has a left operand and is numbered.
+    if len(rows) == 1 and not axes and not starred and not gather:
+        mapping = re.fullmatch(r"([^{}&=<>\\]+?)\s*(\\mapsto\b.+)", body.strip(), re.S)
+        if mapping and mapping[1].strip():
+            left = mapping[1].rstrip()
+            rows = [(left + " &" + mapping[2], [len(left) + 1])]
     rows = [(row, axes) for row, axes in rows if row.strip()]
     if not rows:
         return ""
@@ -1006,6 +1029,8 @@ def resolve_wide_refs(text: str, *, numbered_sections: bool = False) -> str:
     names = {}
     for kind, anchor in re.findall(r"^@(figure|table|panels) #([\w.-]+)", text, re.M):
         names[anchor] = "Table" if kind == "table" else "Figure"
+    for anchor in re.findall(r"^@algorithm #([\w.-]+)", text, re.M):
+        names[anchor] = "Algorithm"
     for group in re.finditer(r"^@panels [^\n]*(?:\n  [^\n]+)+", text, re.M):
         for panel in re.findall(r"\| #([\w.-]+)", group[0]):
             names[panel] = "Figure"
@@ -1019,7 +1044,7 @@ def resolve_wide_refs(text: str, *, numbered_sections: bool = False) -> str:
         text = re.sub(r"(?:\b(?i:Section|Appendix)[ \t~]+)?\[#([\w.-]+)\]",
                       lambda m: "[§" + m[1] + "]" if m[1] in sections else m[0], text)
 
-    return re.sub(r"\b(Figure|Fig\.|Table)[ \t~]+(\[#([\w.-]+)\])", link, text)
+    return re.sub(r"\b(Figure|Fig\.|Table|Algorithm)[ \t~]+(\[#([\w.-]+)\])", link, text)
 
 
 def extract_footnotes(text: str, macros: dict[str, str], *, prefix: str = "fn") -> tuple[str, list[tuple[str, str]]]:
@@ -1125,7 +1150,13 @@ def extract_references(text: str) -> tuple[str, list[str]]:
     return body, refs
 
 
-def braced_algorithm(block: str, macros: dict[str, str]) -> str:
+def algorithm_fields(source: str) -> dict[str, str]:
+    """Read algorithm2e field commands, including declarations before the body."""
+    return {key: name.lower() for key, name in re.findall(
+        r"\\SetKw(?:InOut|Input)\s*\{(\w+)\}\s*\{(\w+)\}", strip_comments(source))}
+
+
+def braced_algorithm(block: str, macros: dict[str, str], preamble: str = "") -> str:
     """Convert line-oriented algorithm2e input/output and braced loops."""
     header = re.search(r"\\caption\s*\{", block)
     if not header:
@@ -1135,12 +1166,13 @@ def braced_algorithm(block: str, macros: dict[str, str]) -> str:
     anchor = " #" + sanitize_id(label[1]) if label else ""
     lines = [f"@algorithm{anchor} {convert_inline(' '.join(title.split()), macros)}",
              "  comments: inline"]
-    fields = {key: name.lower() for key, name in
-              re.findall(r"\\SetKwInOut\{(\w+)\}\{(\w+)\}", block)}
+    fields = {**algorithm_fields(preamble), **algorithm_fields(block)}
+    comments = set(re.findall(r"\\SetCommentSty\s*\{(\w+)\}", strip_comments(preamble + "\n" + block)))
     stack = []
     for raw in block[pos:].splitlines():
         raw = raw.strip().rstrip("\\").strip()
-        if not raw or raw.startswith((r"\label", r"\end{algorithm", r"\SetKwInOut")):
+        if not raw or raw.startswith((r"\label", r"\end{algorithm", r"\SetKwInOut",
+                                      r"\SetKwInput", r"\SetCommentSty")):
             continue
         if raw == "}" and stack:
             raw = "end" + stack.pop()
@@ -1154,8 +1186,10 @@ def braced_algorithm(block: str, macros: dict[str, str]) -> str:
                 raw = arg
             elif name in ("For", "While", "If", "ForEach") and raw[end:].strip() == "{":
                 keyword, raw = name.lower(), arg
-            elif name in ("tcp", "tcc") or name.lower().endswith("comment"):
+            elif name in comments or name in ("tcp", "tcc") or name.lower().endswith("comment"):
                 keyword, raw = "//", arg
+            elif name == "text":
+                raw = arg + raw[end:]
         text = convert_inline(raw, macros)
         if text:
             lines.append("  " * (1 + len(stack)) + (keyword + " " + text).strip())
@@ -1164,13 +1198,13 @@ def braced_algorithm(block: str, macros: dict[str, str]) -> str:
     return "\n".join(lines) + "\n" if not stack and len(lines) > 2 else ""
 
 
-def convert_algorithmic(block: str, macros: dict[str, str]) -> str:
+def convert_algorithmic(block: str, macros: dict[str, str], *, preamble: str = "") -> str:
     """Lower a line-oriented algorithmic float to the algorithms package."""
     body = re.search(r"\\begin\{algorithmic\}(?:\[\d+\])?(.*?)\\end\{algorithmic\}",
                      block, re.S)
     if not body:
-        if r"\SetKwInOut" in block:
-            converted = braced_algorithm(block, macros)
+        if algorithm_fields(block) or algorithm_fields(preamble):
+            converted = braced_algorithm(block, macros, preamble)
             if converted:
                 return converted
         return convert_prose(block, macros)
@@ -1285,7 +1319,7 @@ def academic_block(kind, chunk, command, macros, figs):
 
 
 def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested: bool = False,
-                 *, environments: dict[str, str] | None = None) -> str:
+                 *, environments: dict[str, str] | None = None, preamble: str = "") -> str:
     text = expand_macros(text, macros)
     text = choose_if(text, "false", False)
     # A centered title between column switches starts a separate part.
@@ -1356,7 +1390,7 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
         elif kind in academic:
             out.append(academic_block(kind, chunk, academic[kind], macros, figs))
         elif kind.startswith("algorithm"):
-            out.append(convert_algorithmic(chunk, macros))
+            out.append(convert_algorithmic(chunk, macros, preamble=preamble))
         elif kind.startswith("figure") and figs is not None:
             fig_i += 1
             out.append(convert_figure(chunk, macros, figs, kind.endswith("*"), fig_i))

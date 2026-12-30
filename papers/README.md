@@ -257,7 +257,9 @@ Justified text can use this allowance during line breaking. The default is zero.
 PDF figures use the first page's CropBox. The converter accepts
 `keepaspectratio` with a relative width and preserves heading footnotes on
 section and subsection titles. For line-oriented braced algorithms with
-`SetKwInOut`, include `@import algorithms`. Basic input, output, loop and
+`SetKwInOut` or `SetKwInput`, include `@import algorithms`. Pass the LaTeX
+preamble to `convert_body(..., preamble=preamble)` to resolve field names
+and comment commands declared with `SetCommentSty`. Basic input, output, loop and
 comment lines are supported. Arbitrary package macros still require review.
 
 For paragraph comparisons, adjacent inline math expressions can share a

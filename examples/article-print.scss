@@ -7,7 +7,7 @@ abstract { font-size: 9pt; margin-left: 36pt; margin-right: 36pt; line-height: 1
 h2 { font-size: 14pt; margin-top: 17pt; margin-bottom: 6pt; }
 h3 { font-size: 12pt; }
 p { text-wrap: pretty; hyphens: auto; text-align: justify; line-height: 12pt; margin-top: 0; margin-bottom: 0; text-indent: 15pt; }
-h2 + p, h3 + p { text-indent: 0; }
+h2 + p, h3 + p, h4 + p { text-indent: 0; }
 reference { margin-top: 1pt; font-size: 9pt; line-height: 10pt; text-indent: 12pt hanging; }
 
 abstract { typiset-label-display: block; margin-top: 0; }
