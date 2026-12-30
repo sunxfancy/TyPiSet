@@ -33,7 +33,7 @@ const macros = {
   s:'s', ms:'ms', us:'us', ns:'ns', A:'A', mA:'mA', uA:'uA', mol:'mol',
   mmol:'mmol', Hz:'Hz', kHz:'kHz', MHz:'MHz', N:'N', Pa:'Pa', kPa:'kPa',
   J:'J', kJ:'kJ', W:'W', kW:'kW', V:'V', mV:'mV', F:'F', H:'H', T:'T',
-  L:'L', mL:'mL', uL:'uL'
+  L:'L', mL:'mL', uL:'uL', kohm:'kohm', Mohm:'Mohm'
 };
 const prefixMacros = {
   quetta:'Q', ronna:'R', yotta:'Y', zetta:'Z', exa:'E', peta:'P', tera:'T',
@@ -76,8 +76,8 @@ function unit(input) {
   const tex = expanded.replace(/\s*([*/])\s*/g,'$1').replace(/\s+/g,'*').replace(/\./g,'*').split(/([*/])/).map(token=>{
     if (token==='/' || token==='*') {
       sign=token==='/'?-1:1;
-      if (token === '/') return print.perMode === 'power' ? print.product : '/';
-      return print.product;
+      if (token === '/') return print.perMode === 'power' ? (print.tight ? '\\!' : print.product) : '/';
+      return print.tight ? '\\!' : print.product;
     }
     if (token === 'percent' || token === '%') {
       scale *= (0.01)**sign;
@@ -126,6 +126,28 @@ function localize(text) {
   const grouped = groupDigits(text);
   if (print.decimal === '.') return grouped;
   return grouped.replace(/(\d)\.(\d)/g, '$1' + print.decimal + '$2');
+}
+
+function splitList(text) {
+  if (text.includes(';')) return [text];
+  if (!/,/.test(text) && !/\s+and\s+/i.test(text)) return [text];
+  const parts = [];
+  let rest = text.trim();
+  while (rest) {
+    const and = /\s+and\s+/i.exec(rest);
+    const comma = rest.indexOf(',');
+    if (comma >= 0 && (and === null || comma < and.index)) {
+      parts.push(rest.slice(0, comma).trim());
+      rest = rest.slice(comma + 1).trim();
+    } else if (and) {
+      parts.push(rest.slice(0, and.index).trim());
+      rest = rest.slice(and.index + and[0].length).trim();
+    } else {
+      parts.push(rest);
+      break;
+    }
+  }
+  return parts.filter(Boolean);
 }
 
 function normalizeNumber(source) {
@@ -212,7 +234,7 @@ function measurement(source) {
   const product = trimmed.split(/\s+x\s+/i);
   if (product.length > 1 && product.every(Boolean)) {
     const last = product.at(-1);
-    const unitMatch = /^(.*\d)\s+([A-Za-z\\].*)$/.exec(last);
+    const unitMatch = /^(.*\d)\s+([A-Za-z\\]\S*)$/.exec(last);
     const shared = unitMatch ? unitMatch[2] : '';
     return product.map((item, i) => {
       const piece = shared && i < product.length - 1 && !/[A-Za-z\\]$/.test(item) ? item + ' ' + shared : item;
@@ -221,15 +243,18 @@ function measurement(source) {
   }
   const range = /^(.+?)\s+(?:to|--|–)\s+(.+)$/.exec(trimmed);
   if (range) return measurement(range[1]) + '\\text{ to }' + measurement(range[2]);
-  const list = trimmed.split(/\s*(?:,|;| and )\s*/);
-  if (list.length > 1 && list.every(Boolean) && !trimmed.includes(';')) {
+  const list = splitList(trimmed);
+  if (list.length > 1 && list.every(Boolean)) {
     const last = list.at(-1);
-    const unitMatch = /^(.*\d)\s+([A-Za-z\\].*)$/.exec(last);
+    const unitMatch = /^(.*\d)\s+([A-Za-z\\]\S*)$/.exec(last);
     const shared = unitMatch ? unitMatch[2] : '';
-    return list.map((item, i) => {
+    const pieces = list.map((item, i) => {
       const piece = shared && i < list.length - 1 && !/[A-Za-z\\]$/.test(item) ? item + ' ' + shared : item;
       return measurement(piece);
-    }).join(list.length === 2 ? '\\text{ and }' : ',\\,');
+    });
+    const hadAnd = /\s+and\s+/i.test(trimmed);
+    return pieces.join(pieces.length === 2 && hadAnd && !trimmed.includes(',')
+      ? '\\text{ and }' : ',\\,');
   }
 
   const work = trimmed.replace(/(\d),(\d)/g, '$1.$2');
@@ -244,7 +269,22 @@ function measurement(source) {
     return measurement(described[1] + ' ' + described[3]) + '\\,\\mathrm{(' + described[4] + ')}';
   }
 
-  const match = /^([+-]?(?:\d+\.?\d*|\.\d+))(?:\((\d+)\))?(?:\((\d+)\))?(?:[eEdD]([+-]?\d+))?(?:\s*\+\/-\s*((?:\d+\.?\d*|\.\d+))(?:[eEdD]([+-]?\d+))?)?\s*([A-Za-z\\].*)$/.exec(work);
+  const match = /^([+-]?(?:\d+\.?\d*|\.\d+))(?:\((\d+)\))?(?:\((\d+)\))?(?:[eEdD]([+-]?\d+))?(?:\s*\+\/-\s*((?:\d+\.?\d*|\.\d+))(?:[eEdD]([+-]?\d+))?)?\s*([A-Za-z\\]\S*)$/.exec(work);
+  if (!match && /,|\s+and\s+/i.test(trimmed)) {
+    const retry = splitList(trimmed);
+    if (retry.length > 1) {
+      const last = retry.at(-1);
+      const unitMatch = /^(.*\d)\s+([A-Za-z\\]\S*)$/.exec(last);
+      const shared = unitMatch ? unitMatch[2] : '';
+      const pieces = retry.map((item, i) => {
+        const piece = shared && i < retry.length - 1 && !/[A-Za-z\\]$/.test(item) ? item + ' ' + shared : item;
+        return measurement(piece);
+      });
+      const hadAnd = /\s+and\s+/i.test(trimmed);
+      return pieces.join(pieces.length === 2 && hadAnd && !trimmed.includes(',')
+        ? '\\text{ and }' : ',\\,');
+    }
+  }
   if (!match) {
     if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][+-]?\d+)?$/.test(work) || /^[+-]?[eEdD][+-]?\d+$/.test(work))
       return localize(normalizeNumber(work));
@@ -303,20 +343,6 @@ function scolumn(spec, cell) {
   return text;
 }
 
-function padNumeric(values) {
-  const parsed = values.map(value => {
-    const m = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(String(value).replace(',', '.'));
-    return m ? {sign:m[1], int:m[2], frac:m[3] || ''} : null;
-  });
-  if (parsed.some(item => !item)) return values;
-  const left = Math.max(...parsed.map(item => item.int.length + item.sign.length));
-  const right = Math.max(...parsed.map(item => item.frac.length));
-  return parsed.map((item, i) => {
-    const core = item.sign + item.int + (right ? '.' + item.frac.padEnd(right, '0') : '');
-    return core.padStart(left + (right ? right + 1 : 0), ' ');
-  });
-}
-
 export default {
   measure:{
     label:'Measurement', counter:'measurement', document:true,
@@ -370,13 +396,19 @@ export default {
     label:'Number', counter:false,
     parse({title}, node) {
       const source = title.trim();
+      const hasUnit = /\s+[A-Za-z\\]/.test(source.replace(/[eEdD][+-]?\d+/gi, ''));
+      if (hasUnit || (/\s+to\s+/i.test(source) && /\s+[A-Za-z\\]/.test(source))) {
+        return [node.equation(measurement(source))];
+      }
       if (/\sx\s/i.test(source)) {
         return [node.equation(source.split(/\s+x\s+/i).map(part => formatNumber(part)).join('\\times '))];
       }
-      const parts = source.split(/\s*(?:;|,\s+| and | to )\s*/);
+      if (/\s+to\s+/i.test(source)) {
+        return [node.equation(source.split(/\s+to\s+/i).map(part => formatNumber(part.trim())).join('\\text{ to }'))];
+      }
+      const parts = splitList(source);
       if (parts.length === 1) return [node.equation(formatNumber(parts[0]))];
-      return [node.equation(parts.map(part => formatNumber(part)).join(
-        / to /.test(source) ? '\\text{ to }' : ',\\,'))];
+      return [node.equation(parts.map(part => formatNumber(part)).join(',\\,'))];
     }
   },
   angle: {
@@ -447,16 +479,14 @@ export default {
         throw Error('Expected a header and S specifications for every column');
       const formattedRows = rows.map((cells, i) => cells.map((cell, c) =>
         i === 0 || columns[c] === 'l' ? cell : scolumn(columns[c], cell)));
-      for (let c = 0; c < columns.length; c++) {
-        if (columns[c] === 'l' || columns[c].startsWith('l')) continue;
-        const bodyValues = formattedRows.slice(1).map(row => row[c]);
-        const padded = padNumeric(bodyValues);
-        padded.forEach((value, i) => { formattedRows[i + 1][c] = value; });
-      }
+      const types = columns.map(c => (c.startsWith('l') ? 'l' : 'N')).join('');
+      const track = columns.map(c => (c.startsWith('l') ? '*' : 'auto')).join(',');
+      const meta = '\u200bct=' + types + '\u200b';
       const out = [node.heading(heading(locale, reference, title))];
       formattedRows.forEach((cells, i) => {
         if (cells.length !== columns.length) throw Error('S column row length mismatch');
-        out.push(node.row(cells, i === 0));
+        if (i === 0) cells[0] = meta + cells[0];
+        out.push(node.row(cells, i === 0, i === 0 ? track : ''));
       });
       return out;
     }

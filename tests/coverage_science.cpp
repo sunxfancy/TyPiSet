@@ -86,6 +86,10 @@ int main() {
         check_contains("@import units\n@sisetup output-decimal-marker=,\n@num 1.5", "1,5");
         check_contains("@import units\n@scol #meter Log\n  columns: l S[round-mode=places,round-precision=1]\n  Step | Value\n  Low | 1.2", "1.2");
         check_contains("@import units\n@measure 12.340(15) V", "12.340");
+        check_contains("@import units\n@num 1.2, 1.4 and 1.5 V", "1.5");
+        check_contains("@import units\n@num 10 to 20 mA", "20");
+        check_contains("@import units\n@unit kohm", "mathrm");
+        check_contains("@import align\n@cases dcases\n  x & x > 0", "array");
 
         check_contains("@import chemistry\n@ce Fe^{III}", "III");
         check_contains("@import chemistry\n@ce 1/2 O2", "frac{1}{2}");
