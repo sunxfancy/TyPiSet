@@ -113,6 +113,16 @@ int main() try {
     expect(contains(authorOnly, "Author-only Knuth") && !contains(authorOnly, "Author-only LP"),
            "author-only citation keeps the family name");
 
+    auto grouped_prenote = compile("@article\n@cite-style author-year\n# Coverage\n"
+                                   "See [cf. @knuth1984; @hopper1952].",
+                                   "",
+                                   {},
+                                   {},
+                                   {bib});
+    expect(contains(grouped_prenote, "cf.") && contains(grouped_prenote, "Knuth, 1984") &&
+               contains(grouped_prenote, "Hopper, 1952") && !contains(grouped_prenote, "[cf."),
+           "grouped author-year citations accept a shared prenote");
+
     auto compressed = compile("@article\n@cite-style numeric-compressed\n# Coverage\n"
                               "See [@hopper1952; @knuth1984; @knuth1997].",
                               "",

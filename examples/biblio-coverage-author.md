@@ -21,6 +21,8 @@ See [cf. @knuth1984 | p. 12] and compare [@knuth1997*].
 Prenote only [cf. @hopper1952] and note [see @knuth1984 | reprint].
 Forced bare cite [!@knuth1984] after a stop.
 Author-only [@knuth1984 author] and year-only [@knuth1984 year] citations round out the natbib command family.
+Grouped keys print as [@knuth1984; @knuth1997], with a prenote as [cf. @hopper1952; @knuth1984].
+The volume set cites [@knuthvol; @reprintfa; @knuthsupp].
 The laboratory report is cited locally as [@^labreport].
 
 @bookmark 1 Coverage outline {#outline}

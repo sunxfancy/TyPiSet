@@ -354,7 +354,7 @@ Manual: natbib 8.31b manual, sections 2–5. Counted 14, full 7, partial 5, miss
 | Parenthetical citation | Full | (Knuth, 1984) |
 | Textual citation | Full | Hopper (1952) |
 | Full author list | Full | [@pair1999*] prints Smith and Jones, 1999 |
-| Pre-notes and post-notes | Partial | Page locators |
+| Pre-notes and post-notes | Partial | Page locators and shared prenotes on semicolon groups |
 | Author only | Full | Author only Knuth |
 | Year only | Full | Year only (1984) |
 | Author-year without parentheses | Full | Knuth, 1984 |

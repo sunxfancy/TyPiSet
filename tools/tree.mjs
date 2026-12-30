@@ -341,13 +341,15 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     // first-use numbering, locale, CSS targets and one link per cited work.
     function groupedProse(source) {
       if(!source.includes('[@') && !source.includes('[+@'))return prose(source);
-      const groups=/\[\+?@[^\[\]]*\]/g;
+      const groups=/\[((?:[^\[\]@]{1,40}?\s+)?)(\+?@[^\[\]]+)\]/g;
       let out='', cursor=0, match;
       while((match=groups.exec(source))) {
         const raw=match[0];
-        if(!/[,;]/.test(raw))continue;
-        const items=raw.slice(1,-1).split(/;|,(?=\s*@)/);
-        const narrative=raw.startsWith('[+@');
+        const inner=match[2];
+        if(!/[,;]/.test(inner) || inner.includes('|'))continue;
+        const prenote=(match[1]||'').trim();
+        const items=inner.split(/;|,(?=\s*@)/);
+        const narrative=inner.startsWith('+@');
         check(items.length<=256 && (!narrative || items.length===1),
               'line '+at+': invalid citation group');
         out+=prose(source.slice(cursor,match.index));
@@ -369,7 +371,9 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
           labels.push(prose('['+key+']'));
           locator='';
         }
-        out+=groupedYear?'('+labels.join('; ')+')':labels.join(', ');
+        let group=groupedYear?'('+labels.join('; ')+')':labels.join(', ');
+        if(prenote)group=prenote+' '+group;
+        out+=group;
         groupedYear=false;
         cursor=groups.lastIndex;
       }
