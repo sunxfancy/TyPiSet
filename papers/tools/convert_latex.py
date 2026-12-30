@@ -482,7 +482,9 @@ def convert_inline(text: str, macros: dict[str, str]) -> str:
         # A space after the opening dollar prevents Markdown math recognition.
         if tex.startswith("$") and not tex.startswith("$$"):
             body = tex[1:-1].strip()
-            if body:
+            # Keep the original boundary before a leading relation until
+            # inline math can preserve spacing against the preceding prose.
+            if body and not re.match(r"\$\s+[<>=]", tex):
                 # Preserve an explicit TeX control space before the delimiter.
                 if (len(body) - len(body.rstrip("\\"))) % 2 and tex[-2].isspace():
                     body = body[:-1] + r"\space{}"
