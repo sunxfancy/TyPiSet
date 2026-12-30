@@ -9,7 +9,7 @@
 
 Die Datenverarbeitung und Informationsverarbeitung bleiben in diesem Abschnitt lesbar.
 
-@theorem #claim Claim
+@theorem #claim Aussage
   Der Satz bleibt auf der Seite.
 
 Siehe [#claim].
@@ -36,3 +36,15 @@ Die zweite Seite verwendet eine kleinere Fläche und denselben Fließtext.
 
 Second region after the mid-document page change. The later page is smaller
 than the opening A4 sheet, and the body starts at the new margin.
+
+<p lang="de">Gr"usse und "Apfel.</p>
+
+<p class="rgb">RGB green sample.</p>
+
+<p class="cmyk">CMYK cyan sample.</p>
+
+<p class="gray">Gray sample.</p>
+
+<p class="hsb">HSB blue sample.</p>
+
+<p lang="ar">مرحبا بالعالم</p>
