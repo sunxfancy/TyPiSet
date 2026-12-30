@@ -207,3 +207,23 @@ assert convert_inline(r"Name\space Value", {}) == "Name Value"
 assert convert_inline(r"$\space$ tail", {}) == r"$\space$ tail"
 assert r"\ul" not in convert_table(
     r"\begin{tabular}{cc}A & B\\X & {\ul 42}\\\end{tabular}", {}, False)
+
+appendices = convert_body(r"""
+\section{Body}\label{main}
+\appendix
+\section{Proof}\label{proof}
+\begin{equation}
+\begin{aligned}
+a &= b \\
+  &= c \\
+  &= d
+\end{aligned}
+\end{equation}
+\section{Details}
+\subsection{Setup}
+""", {}, None)
+assert "## Body {#main}" in appendices
+assert "## Proof {.appendix} {#proof}" in appendices
+assert "## Details {.appendix}" in appendices and "### Setup\n" in appendices
+assert "@align" in appendices and appendices.count(r"\nonumber") == 2
+assert r"\appendix" not in appendices and r"\begin{aligned}" not in appendices

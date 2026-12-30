@@ -1604,10 +1604,18 @@ void aligned_boxes(flow::VBox& body,
                 double w = size * (static_cast<double>(num.size()) * .5 + .666);
                 line.runs.push_back({width - w, 0, "(" + num + ")"});
             }
-            int rise = int(std::ceil(up)) + size / 4;
+            // Explicit leading replaces the default math padding, but never
+            // reduce the box below the ascent and descent of either operand.
+            const int ascent = int(std::ceil(up));
+            const int ink = ascent + int(std::ceil(down));
+            const bool explicit_height = block.appearance.lineHeight != 0;
+            const int height = explicit_height
+                                   ? std::max(ink, line_height(block.appearance, size, ink, i - begin))
+                                   : ink + 2 * (size / 4);
+            const int rise = ascent + (height - ink) / 2;
             Box row{std::move(line),
-                    rise + int(std::ceil(down)) + size / 4,
-                    j == 1 ? size / 3 : 0,
+                    height,
+                    j == 1 && (!explicit_height || i == begin) ? size / 3 : 0,
                     !last || continues,
                     rise - size};
             shift_box(row, left);

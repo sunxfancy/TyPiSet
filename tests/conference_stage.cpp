@@ -1508,3 +1508,36 @@ TEST_CASE("conference: arbitrary labels, author grid and title rules compose wit
     CHECK(page.at(2).y == page.at(4).y);
     CHECK(page.at(2).x < page.at(4).x);
 }
+
+TEST_CASE("conference: tagged appendix follows references and respects aligned leading") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(h1{typiset-appendix-position:after-references;}
+                   section.appendix > h2{typiset-numbering:appendix;}
+                   aligned{line-height:24pt;})";
+    auto doc = decode(encode(compile(R"(@import align
+@article
+# Study
+See [@a].
+
+## Proof {.appendix} {#proof}
+
+@align
+  x &= x
+  x &= x
+
+@ref a Example
+)", "", sheet)));
+    int refs = -1, proof = -1;
+    std::vector<int> equations;
+    auto result = layout(doc, {595, 842});
+    for (const auto& line : result.pages.front()) {
+        if (line.text == "References") refs = line.y;
+        if (line.text.starts_with("Appendix A") && line.text.ends_with("Proof")) proof = line.y;
+        if (!line.runs.empty() && line.runs.front().scale > 0) equations.push_back(line.y);
+    }
+    CHECK(refs > 0);
+    CHECK(proof > refs);
+    CHECK(equations.size() == 2);
+    CHECK(equations.at(1) - equations.at(0) == 24);
+}

@@ -510,7 +510,7 @@ def convert_math(tex: str) -> str:
                   lambda m: "\\" + m[1] + "{" + sanitize_id(m[2]) + "}", tex.strip())
 
 
-def convert_align(body: str, starred: bool, gather: bool = False) -> str:
+def convert_align(body: str, starred: bool, gather: bool = False, *, single_number: bool = False) -> str:
     rows = []
     start = depth = 0
     axes = []
@@ -542,7 +542,7 @@ def convert_align(body: str, starred: bool, gather: bool = False) -> str:
         or (not first_axes and not re.search(r"[=<>]", lhs))
     )
     lines = []
-    for row, points in rows:
+    for index, (row, points) in enumerate(rows):
         if separate:
             for pos in reversed(points):
                 row = row[:pos] + (r"\quad " if row[:pos].strip() else "") + row[pos + 1:]
@@ -552,7 +552,7 @@ def convert_align(body: str, starred: bool, gather: bool = False) -> str:
             tex = re.sub(r"\\(?:nonumber|notag)\b", " ", tex).strip()
             lines.append("$$\n" + tex + "\n$$")
         else:
-            if starred and not suppressed:
+            if (starred or (single_number and index != len(rows) // 2)) and not suppressed:
                 tex += r" \nonumber"
             lines.append("  " + tex)
     if lines[0].startswith("$$"):
@@ -954,9 +954,11 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
         pos = end + len("\\end{" + name + "}")
 
     out: list[str] = []
+    in_appendix = False
     for kind, chunk in parts:
         if kind == "text":
-            out.append(convert_prose(chunk, macros))
+            out.append(convert_prose(chunk, macros, in_appendix))
+            in_appendix |= bool(re.search(r"\\appendix\b", chunk))
         elif kind.startswith("algorithm"):
             out.append(convert_algorithmic(chunk, macros))
         elif kind.startswith("figure") and figs is not None:
@@ -969,7 +971,10 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
             out.append(convert_list(inner, macros, kind == "enumerate"))
         elif kind.startswith("equation") or kind in ("align", "align*", "gather", "gather*", "displaymath"):
             body = chunk.removeprefix(r"\begin{" + kind + "}").removesuffix(r"\end{" + kind + "}")
-            if kind.startswith(("align", "gather")):
+            aligned = re.fullmatch(r"\s*\\begin\{aligned\}(.*?)\\end\{aligned\}\s*", body, re.S)
+            if aligned and kind in ("equation", "equation*", "displaymath"):
+                out.append(convert_align(aligned[1], kind != "equation", single_number=True))
+            elif kind.startswith(("align", "gather")):
                 out.append(convert_align(body, kind.endswith("*"), kind.startswith("gather")))
             else:
                 out.append("$$\n" + convert_math(body) + "\n$$\n")
@@ -1001,7 +1006,7 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
     return result if nested else resolve_wide_refs(result)
 
 
-def convert_prose(text: str, macros: dict[str, str]) -> str:
+def convert_prose(text: str, macros: dict[str, str], in_appendix: bool = False) -> str:
     text = expand_macros(text, macros)
     # Acknowledgment environments supply their own unnumbered heading.
     ack = r"ack|acks|acknowledgments|acknowledgements"
@@ -1009,11 +1014,15 @@ def convert_prose(text: str, macros: dict[str, str]) -> str:
                   lambda _: "\n\n" + macros.get("acksection", r"\section*{Acknowledgments}")
                   + r"\label{acknowledgments}" + "\n\n", text)
     text = re.sub(r"\\end\{(?:" + ack + r")\}", "\n\n", text)
-    # sectioning
+    # Preserve the appendix boundary without manufacturing a numbered heading.
+    appendix = re.search(r"\\appendix\b", text)
+    text = re.sub(r"\\appendix\b", "", text)
     def heading(match: re.Match) -> str:
         level = {"section": "##", "subsection": "###", "subsubsection": "####", "paragraph": "####"}[match.group(1)]
         title = convert_inline(match.group(3), macros)
         anchor = " {#" + sanitize_id(match[4]) + "}" if match[4] else ""
+        if (in_appendix or (appendix and match.start() >= appendix.start())) and level == "##" and not match[2]:
+            anchor = " {.appendix}" + anchor
         notes = " ".join(re.findall(r"\[\^fn\d+\]", title))
         title = re.sub(r"\[\^fn\d+\]", "", title)
         return f"\n\n{level} {title}{anchor}\n\n" + (notes + "\n\n" if notes else "")

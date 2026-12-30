@@ -9,7 +9,7 @@ affiliation { font-style: normal; line-height: 11pt; margin-bottom: 0; margin-to
 abstract { line-height: 11pt; font-size: 10pt; text-align: justify; margin-left: 36pt; margin-right: 36pt; }
 section > p, subsection > p { text-wrap: pretty; hyphens: auto; text-align: justify; line-height: 11pt; margin-top: 3pt; margin-bottom: 3pt; }
 figure > heading, panels > heading, table > heading { font-size: 9pt; }
-reference { margin-top: 1pt; line-height: 10pt; font-size: 9pt; text-indent: 14pt hanging; }
+reference { margin-top: 7pt; line-height: 10pt; font-size: 9pt; text-indent: 14pt hanging; }
 
 abstract { typiset-label-display: block; margin-top: 0; }
 abstract > field-label { font-size: 12pt; font-weight: bold; text-align: center; margin-top: 26pt; margin-bottom: 11pt; }
@@ -47,3 +47,7 @@ algorithm > heading, algorithm > p, algorithm > step {
 }
 algorithm > heading { font-size: 10pt; line-height: 11pt; }
 algorithm > p, algorithm > step { font-size: 8pt; line-height: 9pt; }
+
+h1 { typiset-appendix-position: after-references; }
+section.appendix > h2 { typiset-numbering: appendix; }
+aligned { line-height: 15pt; }

@@ -240,6 +240,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       const level=h[1].length;
       let title=h[2], a={};
       title=title.replace(/\s+\{#([\w:.-]+)\}$/,(_,id)=>{a.id=id;return '';});
+      title=title.replace(/\s+\{\.([a-zA-Z_][\w-]*)\}$/,(_,name)=>{a.class=name;return '';});
       identify(a,title);
       if(a.id){
         literalTitles.add(a.id);

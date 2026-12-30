@@ -110,3 +110,18 @@ to the package syntax. It emits `comments: inline` so a trailing comment
 stays on the same step and a comment-only statement retains a step number.
 The option is local to that algorithm. Other algorithms still use separate
 remarks by default. Review custom macros and unnumbered steps manually.
+
+### Appendix sections and multi-line equations
+
+Pass the original `\appendix` command through to `convert_body`. It marks
+subsequent numbered sections as `## Title {.appendix} {#original-id}`,
+including sections separated by floats or equations. A heading may carry
+a single CSS class before its optional ID. The class belongs to the section,
+so `section.appendix > h2 { typiset-numbering: appendix; }` enables letter
+numbering. For bibliographies preceding the appendix, use
+`h1 { typiset-appendix-position: after-references; }`.
+
+Import `align` when converting an equation containing an `aligned` environment.
+For a single alignment axis the converter numbers only the middle row of a
+numbered equation. Set `line-height` on `aligned` to control row spacing.
+Tall formulas expand the row to fit both operands.
