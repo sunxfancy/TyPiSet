@@ -1,0 +1,12 @@
+[
+  {"id": "2303.02770", "latex_pages": 6, "typiset_pages": 5, "word_jaccard": 0.544},
+  {"id": "2211.11058", "latex_pages": 7, "typiset_pages": 7, "word_jaccard": 0.541},
+  {"id": "2303.05313", "latex_pages": 9, "typiset_pages": 7, "word_jaccard": 0.519},
+  {"id": "2311.01588", "latex_pages": 9, "typiset_pages": 7, "word_jaccard": 0.454},
+  {"id": "2307.11091", "latex_pages": 12, "typiset_pages": 12, "word_jaccard": 0.557},
+  {"id": "2407.06645", "latex_pages": 15, "typiset_pages": 16, "word_jaccard": 0.580},
+  {"id": "2207.04749", "latex_pages": 16, "typiset_pages": 14, "word_jaccard": 0.596},
+  {"id": "2411.05282", "latex_pages": 17, "typiset_pages": 13, "word_jaccard": 0.444},
+  {"id": "2407.06481", "latex_pages": 17, "typiset_pages": 14, "word_jaccard": 0.615},
+  {"id": "2503.17355", "latex_pages": 26, "typiset_pages": 28, "word_jaccard": 0.570}
+]

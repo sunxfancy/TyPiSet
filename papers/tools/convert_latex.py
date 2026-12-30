@@ -148,7 +148,7 @@ def flatten_inputs(text: str, base: Path, root: Path | None = None) -> str:
         for folder in (base, root):
             for name in names:
                 path = folder / name
-                if path.exists():
+                if path.is_file():
                     return path
         return None
 
