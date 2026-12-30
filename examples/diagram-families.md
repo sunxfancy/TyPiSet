@@ -990,3 +990,119 @@ Each figure places one catalogue family so the symbol can be checked on its own.
 
 @circuit #misc10 Electromechanical block
   IN -- elmech EM1 -- OUT
+
+@circuit #sense1 Sine generic and sensors
+  IN -- singeneric SG1 -- MID -- sresistor SR1 -- OUT
+  A -- scapacitor SC1 -- B
+
+@circuit #coil2 Inductive sensor and choke
+  IN -- sinductor SL1 -- OUT
+  A -- choke CH1 -- B
+
+@circuit #diode7 ZZ, Shockley and bidirectional diodes
+  IN -- zzener DZ1 -- MID -- shockley DS1 -- OUT
+  A -- bidiode DB1 -- B
+
+@circuit #thy2 Bar GTO and IGCT
+  IN -- gtobar GB1 -- MID -- agtobar GA1 -- OUT
+  A -- igct IG1 -- B
+
+@circuit #source9 Baertty and American sources
+  IN -- baertty BT1 -- MID -- vsourceam VA1 -- OUT
+  A -- isourceam IA1 -- B
+
+@circuit #source10 DC current source and round meter
+  IN -- dcisource DI1 -- MID -- rmeterwa RM1 -- OUT
+  A -- iloop2 IL2 -- B
+
+@circuit #misc11 Neon anode lamp, reversed buzzer and multiwire
+  IN -- neonlampac NL2 -- MID -- rbuzzer RB1 -- OUT
+  A -- multiwire MW1 -- B
+
+@circuit #block17 Boxed VCO, ideal lowpass and bare line
+  IN -- vcobox VB1 -- MID -- lowpassi LI1 -- OUT
+  A -- baretline BL1 -- B
+
+@circuit #sw10 Push buttons and closing normally closed
+  IN -- ncpb PB1 -- MID -- nopbc PB2 -- OUT
+  A -- cncs CN1 -- B
+
+@circuit #term3 Square and open diamond terminals
+  IN -- squarepole SQ1 -- MID -- odiamondpole OD1 -- OUT
+  A -- osquarepole OS1 -- B
+
+@circuit #conn5 Left plug and right socket
+  IN -- iecplugl PL1 -- OUT
+  A -- iecsocketr SK1 -- B
+
+@circuit #source11 Wikipedia nullator and norator
+  IN -- nullatorw NW1 -- OUT
+  A -- noratorw NR1 -- B
+
+@circuit #fet10 P-channel enhancement IGFET
+  place pigfete M25 at 200 110 l=M25
+  M25.g -- IN
+  M25.d -- VCC
+  M25.s -- GND
+
+@circuit #tran16 Circled NPN
+  place circnpn Q25 at 200 110 l=Q25
+  Q25.b -- IN
+  Q25.c -- VCC
+  Q25.e -- GND
+
+@circuit #tube7 Diode tube with filament
+  place filamenttube V4 at 200 120 l=V4
+  V4.a -- IN
+  V4.k -- GND
+  V4.f1 -- A
+  V4.f2 -- B
+
+@circuit #amp5 Differential instrumentation and mono amplifier
+  place fdinstamp U30 at 120 110 l=U30
+  place plainmono U31 at 280 110 l=U31
+  U30.+ -- IN
+  U30.- -- GND
+  U30.outp -- OUT
+  U31.in -- A
+  U31.out -- B
+
+@circuit #amp6 Instrumentation amplifier with gain terminals
+  place instampra U32 at 200 110 l=U32
+  U32.+ -- IN
+  U32.- -- GND
+  U32.out -- OUT
+  U32.ra1 -- A
+  U32.ra2 -- B
+
+@circuit #gate10 IEEE not, buffer and xnor
+  place ieeenot G30 at 90 100 l=G30
+  place ieeebuffer G31 at 200 100 l=G31
+  place ieeexnor G32 at 310 100 l=G32
+  G30.in -- IN
+  G30.out -- A
+  G31.in -- MID
+  G31.out -- B
+  G32.a -- IN
+  G32.b -- GND
+  G32.y -- OUT
+
+@circuit #gate11 IEEE Schmitt and transmission gate
+  place ieeeschmitt G33 at 120 100 l=G33
+  place ieeetgate G34 at 280 100 l=G34
+  G33.in -- IN
+  G33.out -- OUT
+  G34.in -- A
+  G34.out -- B
+  G34.ctl -- SEL
+
+@circuit #mux3 Arithmetic logic unit
+  place alu AL1 at 200 110 l=AL1
+  AL1.a -- IN
+  AL1.b -- A
+  AL1.s -- SEL
+  AL1.y -- OUT
+
+@circuit #surge2 European and American surge arresters
+  IN -- eusurge EU1 -- OUT
+  A -- amsurge AM1 -- B

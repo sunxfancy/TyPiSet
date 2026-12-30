@@ -119,6 +119,11 @@ CHECK(circuit("IN -- thyristor TH1 -- OUT\n  OUT -- EGND").blocks.at(1).text.fin
     CHECK(circuit("IN -- twoport TP1 -- OUT\n  OUT -- lowpassp LP3 -- GND").blocks.at(1).text.find("TP1") != std::string::npos);
     CHECK(circuit("place nigfete M21 at 120 110 l=M21\n  M21.g -- IN\n  M21.d -- VCC\n  M21.s -- GND").blocks.at(1).text.find("M21") != std::string::npos);
     CHECK(circuit("place bjtnpn Q22 at 120 110 l=Q22\n  Q22.b -- IN\n  Q22.c -- VCC\n  Q22.e -- GND").blocks.at(1).text.find("Q22") != std::string::npos);
+    CHECK(circuit("IN -- singeneric SG1 -- OUT\n  OUT -- zzener DZ1 -- GND").blocks.at(1).text.find("SG1") != std::string::npos);
+    CHECK(circuit("IN -- gtobar GB1 -- MID -- choke CH1 -- OUT\n  OUT -- multiwire MW1 -- GND").blocks.at(1).text.find("GB1") != std::string::npos);
+    CHECK(circuit("place pigfete M25 at 120 110 l=M25\n  M25.g -- IN\n  M25.d -- VCC\n  M25.s -- GND").blocks.at(1).text.find("M25") != std::string::npos);
+    CHECK(circuit("place alu AL1 at 160 100 l=AL1\n  AL1.a -- IN\n  AL1.y -- OUT").blocks.at(1).text.find("AL1") != std::string::npos);
+    CHECK(circuit("place ieeenot G30 at 140 90 l=G30\n  G30.in -- IN\n  G30.out -- OUT").blocks.at(1).text.find("G30") != std::string::npos);
     CHECK(sequence("instance Cache\n  bias Cache 8\n  Client -> Cache: ping").blocks.at(1).text.find("Cache +8") != std::string::npos);
     CHECK(sequence("Client -> Cache: ping\n  note Cache: hit\n  Cache --> Client: pong").blocks.at(1).text.find("hit") != std::string::npos);
 }
