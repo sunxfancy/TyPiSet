@@ -50,3 +50,17 @@ than the opening A4 sheet, and the body starts at the new margin.
 <p class="mask">Masked blue sample.</p>
 
 <p lang="ar">مرحبا بالعالم</p>
+
+<p class="ink3">Series ink-3.</p>
+
+<p class="ink7">Series ink-7.</p>
+
+<p class="forest">Predefined forestgreen.</p>
+
+<p class="orange">Predefined orange.</p>
+
+<p lang="en">English remains available.</p>
+
+<p lang="zh-CN">中文仍然可读。</p>
+
+<date lang="fr">2026-04-03</date>

@@ -441,8 +441,14 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
             }
             engine::apply_shorthands(line, active);
             if (node.tag == "date") {
-                const int dated = engine::extra(look, engine::locale, active);
-                line = localize_date_tag(line, dated > 1 ? dated : active);
+                int dated = active;
+                if (lang.empty()) {
+                    const int inherited = engine::extra(look, engine::locale, active);
+                    if (inherited > 0) {
+                        dated = inherited;
+                    }
+                }
+                line = localize_date_tag(line, dated > 0 ? dated : active);
             }
             if (node.tag == "geometry" || node.tag == "newgeometry") {
                 Block marker{0, "geometry"};

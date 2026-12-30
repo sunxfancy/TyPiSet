@@ -136,6 +136,8 @@ void embed_fonts(Document& doc,
                 "/usr/share/fonts/truetype/noto/NotoSansSC-Regular.ttf",
                 "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+                "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
 #endif
             };
             for (auto p : candidates) {
