@@ -1,37 +1,7 @@
-import {joinList, pluralize} from './i18n.mjs';
+import {joinList} from './i18n.mjs';
+import {groupRefs} from 'typiset:native';
 
 // A group is an inline list of existing anchors, not a second counter system.
-
-function compare(a, b) {
-  for (let i = 0; i < Math.min(a.parts.length, b.parts.length); i++) {
-    const delta = a.parts[i] - b.parts[i];
-    if (delta) return delta;
-  }
-  return a.parts.length - b.parts.length;
-}
-
-function formatGroup(group, render, locale) {
-  const {name, items} = group;
-  if (items.length === 1) return render(items[0].id, items[0].label);
-  items.sort(compare);
-  const fragments = [];
-  for (let i = 0; i < items.length;) {
-    const start = items[i];
-    let last = i;
-    while (last + 1 < items.length && items[last + 1].prefix === start.prefix &&
-           items[last + 1].ordinal === items[last].ordinal + 1) last++;
-    const prefix = i === 0 ? pluralize(locale, name) + ' ' : '';
-    let fragment = render(start.id, prefix + start.number);
-    // Each visible endpoint has its own target. Two numbers stay explicit.
-    if (last - i >= 2) {
-      fragment += '-' + render(items[last].id, items[last].number);
-      i = last;
-    }
-    fragments.push(fragment);
-    i++;
-  }
-  return joinList(locale, fragments);
-}
 
 export function expandInline(source, {labels, render, locale, literalTitles}) {
   return source.replace(
@@ -44,24 +14,16 @@ export function expandInline(source, {labels, render, locale, literalTitles}) {
 }
 
 export function smartRefs(text, labels, render, locale='en', literalTitles) {
-  if (!/^\[#[\w:.-]+(?:\s*,\s*#[\w:.-]+)+\]$/.test(text))
-    throw Error('Invalid reference group ' + text);
-  const ids = new Set(text.slice(2, -1).split(/\s*,\s*#/));
-  const groups = new Map();
-  for (const id of ids) {
-    if (!labels.has(id)) throw Error('unknown anchor ' + id);
-    const label = labels.get(id);
-    const match = /^(.+?) (\d{1,9}(?:\.\d{1,9})*)$/.exec(label);
-    if (!match || literalTitles?.has(id)) {
-      // Unnumbered titles must remain independent, even when text repeats.
-      groups.set(Symbol(), {items:[{id, label}]});
-      continue;
-    }
-    const [,name,number] = match;
-    if (!groups.has(name)) groups.set(name, {name, items:[]});
-    const parts = number.split('.').map(Number);
-    const prefix = number.slice(0, number.lastIndexOf('.') + 1);
-    groups.get(name).items.push({id,label,number,parts,prefix,ordinal:parts.at(-1)});
-  }
-  return joinList(locale, Array.from(groups.values(), group => formatGroup(group, render, locale)));
+  const table = labels instanceof Map ? Object.fromEntries(labels) : labels;
+  const literal = literalTitles ? [...literalTitles] : [];
+  const groups = groupRefs(text, table, locale, literal);
+  return joinList(locale, groups.map(group => {
+    if (group.length === 1 && !group[0].rangeId && group[0].shown === table[group[0].id])
+      return render(group[0].id, group[0].shown);
+    return joinList(locale, group.map(mark => {
+      let fragment = render(mark.id, mark.shown);
+      if (mark.rangeId) fragment += '-' + render(mark.rangeId, mark.rangeShown);
+      return fragment;
+    }));
+  }));
 }

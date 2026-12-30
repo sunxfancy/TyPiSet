@@ -1,16 +1,9 @@
 import {heading} from './i18n.mjs';
+import {expandSpans as expandNative} from 'typiset:native';
 
 // A '^' cell repeats the value above it. Charts read the expanded table.
 export function expandSpans(rows) {
-  const out = rows.map(row => [...row]);
-  for (let r = 1; r < out.length; r++) {
-    const prev = out[r - 1];
-    for (let c = 0; c < out[r].length; c++) {
-      if (out[r][c] === '^') out[r][c] = prev[c];
-      else if (out[r][c] === '>') out[r][c] = out[r][c-1];
-    }
-  }
-  return Object.freeze(out.map(row => Object.freeze(row)));
+  return Object.freeze(expandNative(rows).map(row => Object.freeze(row)));
 }
 
 // Paste spreadsheet cells, pipe-separated rows, or simple comma-separated values.

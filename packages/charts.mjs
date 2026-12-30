@@ -1,52 +1,27 @@
 import {heading} from './i18n.mjs';
+import {categoryScale, linearAxis, logAxis as nativeLogAxis} from 'typiset:native';
 
 // Bound the tick count even when the data are nearly constant at a large offset.
 function numericAxis(values, start, end) {
-  let min = Math.min(...values), max = Math.max(...values);
-  if (min === max) {
-    const radius = Math.abs(min) * .1 || 1;
-    min -= radius;
-    max += radius;
-  }
-  const rough = (max - min) / 4;
-  const unit = 10 ** Math.floor(Math.log10(rough));
-  const step = unit * [1, 2, 2.5, 5, 10].find(factor => factor * unit >= rough);
-  const low = Math.floor(min / step), high = Math.ceil(max / step);
-  if (!Number.isSafeInteger(low) || !Number.isSafeInteger(high) || high <= low || high-low > 6)
-    throw Error('Scatter range requires rescaling');
-  const ticks = Array.from({length:high-low+1}, (_,i) => (low+i)*step);
-  const names = ticks.map(value => String(Number(value.toPrecision(10))));
+  const axis = linearAxis(values, start, end);
+  const names = axis.ticks.map(tick => String(Number(tick.value.toPrecision(10))));
   if (new Set(names).size !== names.length) throw Error('Scatter ticks require rescaling');
-  const project = value => Math.round(start + (end-start)*(value/step-low)/(high-low));
-  return {project, ticks:ticks.map((v,i) => [project(v), names[i]])};
+  const project = value => Math.round(start + (end-start)*(value/axis.step-axis.low)/(axis.high-axis.low));
+  return {project, ticks:axis.ticks.map((tick,i) => [tick.position, names[i]])};
 }
 
 function logAxis(values, start, end) {
-  if (values.some(value => !(value > 0)))
-    throw Error('Logarithmic scatter coordinates must be positive');
-  const logs = values.map(value => Math.log10(value));
-  let low = Math.min(...logs), high = Math.max(...logs);
-  if (low === high) {
-    if (Math.min(...values) !== Math.max(...values)) throw Error('Scatter range requires rescaling');
-    low -= 1;
-    high += 1;
-  }
-  const narrow = high-low < 1;
-  if (!narrow) {
-    low = Math.floor(low);
-    high = Math.ceil(high);
-  }
-  const count = narrow ? 4 : Math.min(5, high-low);
-  const position = exponent => Math.round(start + (end-start)*(exponent-low)/(high-low));
-  const ticks = Array.from({length:count+1}, (_,i) => {
-    const exponent = low + (narrow ? i*(high-low)/count : Math.round(i*(high-low)/count));
-    const label = !narrow && Math.abs(exponent)>3 ? '1e'+exponent
+  const axis = nativeLogAxis(values, start, end);
+  const ticks = axis.ticks.map(tick => {
+    const exponent = tick.value;
+    const label = !axis.narrow && Math.abs(exponent)>3 ? '1e'+exponent
       : String(Number((10 ** exponent).toPrecision(4)));
-    return [position(exponent), label];
+    return [tick.position, label];
   });
   if (new Set(ticks.map(t => t[1])).size !== ticks.length)
     throw Error('Scatter ticks require rescaling');
-  return {project:value => position(Math.log10(value)), ticks};
+  const project = value => Math.round(start + (end-start)*(Math.log10(value)-axis.low)/(axis.high-axis.low));
+  return {project, ticks};
 }
 
 function scatter(points, comparison, n, scale) {
@@ -138,11 +113,8 @@ function series(kind){
       if(points.length<(kind==='line'?2:1)||points.length>12)throw Error('Expected up to 12 categories and at least two points for a line');
       const values=points.map(p=>p[1]);
       const extent=comparison?values.concat(comparison.values):values;
-      const min=Math.min(0,...extent), max=Math.max(0,...extent);
-      const rough=(max-min||1)/4, unit=10**Math.floor(Math.log10(rough));
-      if(!unit)throw Error('Values too small to plot');
-      const step=unit*[1,2,2.5,5,10].find(x=>x*unit>=rough);
-      const low=Math.floor(min/step), high=Math.ceil((max||(!min?1:0))/step);
+      const scaleInfo=categoryScale(extent);
+      const {step, low, high}=scaleInfo;
       const y=v=>Math.round(134-106*(v/step-low)/(high-low));
       const pitch=348/points.length, x=i=>Math.round(46+(i+.5)*pitch);
       const draw=[];

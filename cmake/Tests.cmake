@@ -39,7 +39,9 @@ add_executable(typiset_tests
   tests/session_stage.cpp
   tests/native_syntax.cpp
   tests/convert.cpp
+  tests/package_natives.cpp
 )
+target_include_directories(typiset_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(typiset_tests PRIVATE typiset_compiler zeroerr harfbuzz)
 target_compile_definitions(typiset_tests PRIVATE
   TYPISET_EXAMPLES="${sample}"
