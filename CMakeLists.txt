@@ -64,6 +64,11 @@ add_library(typiset_compiler STATIC
   src/markdown.cpp
   src/script_runtime.cpp
   src/native_syntax.cpp
+  src/package_natives.cpp
+  src/i18n.cpp
+  src/numeric.cpp
+  src/units.cpp
+  src/bibliography.cpp
   src/syntax.cpp
   src/math.cpp
   src/math_render.cpp

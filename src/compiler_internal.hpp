@@ -1,8 +1,11 @@
 #pragma once
+#include <quickjs.h>
 #include <typiset/typiset.hpp>
 
 namespace typiset {
 using FontPaths = std::vector<std::filesystem::path>;
+
+int package_exports(JSContext* context, JSModuleDef* module, bool declare);
 
 DocumentIR transform(const std::string& input,
                      const std::string& css,

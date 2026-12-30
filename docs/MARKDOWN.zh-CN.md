@@ -144,7 +144,7 @@ CommonMark 的列表、引用块、缩进代码、Setext 标题和分隔线都�
 | `node.image(path, caption, options?)` | 插图 |
 | `node.panel(path, caption, options)` | 组合图中的子图 |
 
-包可以 `export const styles`，导出同步回调表。样式表用 `typiset-js: name` 指定回调。回调接收 `tag`、`attrs`、`index`、`ordinal` 和 `text`，返回属性对象。文档用语集中在 [i18n.mjs](../packages/i18n.mjs)。包可以 `import {heading, t} from 'typiset:/packages/i18n.mjs'`。
+包可以 `export const styles`，导出同步回调表。样式表用 `typiset-js: name` 指定回调。回调接收 `tag`、`attrs`、`index`、`ordinal` 和 `text`，返回属性对象。文档用语集中在 [i18n.mjs](../packages/i18n.mjs)。包可以 `import {heading, t} from 'typiset:/packages/i18n.mjs'`。数值、单位、刻度、表格展开、统计和文献内核在 C++ 中实现，并通过 `typiset:native` 导出。
 
 ```js
 export default {

@@ -1,30 +1,14 @@
-import {authorList} from './i18n.mjs';
+import {cite as citeNative, readCiteStyle} from 'typiset:native';
 
 // Citation syntax belongs to this package: @cite-style, [@key] and [+@key].
-export function readCiteStyle(args) {
-  const style = args.trim();
-  if (style !== 'numeric' && style !== 'author-year')
-    throw Error('Expected numeric or author-year');
-  return style;
-}
+export {readCiteStyle};
 
 // The caller owns citation links and bibliography ordering. Numeric citations
 // still use the article compiler's first-use numbering.
 export function cite(records, style, key, narrative = false, locale = 'en') {
-  if (style !== 'author-year') throw Error('Unsupported citation style ' + style);
   const record = records.find(item => item.key === key);
   if (!record) throw Error('Undefined citation ' + key);
-  if (!record.author || !record.year) throw Error('Missing author or year for ' + key);
-
-  const names = record.familyNames || record.author.split(/\s+and\s+/i).map(name => {
-    const parts = name.trim().split(',');
-    return parts.length > 1 ? parts[0].trim() : parts[0].split(/\s+/).pop();
-  });
-  if (!names.length || names.some(name => !name)) throw Error('Missing family name for ' + key);
-
-  const label = authorList(locale, names);
-  return narrative ? label + ' (' + record.year + ')' :
-    '(' + label + ', ' + record.year + ')';
+  return citeNative(record, style, key, narrative, locale);
 }
 
 export function expandInline(source, {citationStyle, bibliography, locale, render, check}) {

@@ -188,6 +188,9 @@ static int native_init(JSContext* ctx, JSModuleDef* module) {
     if (grammar_exports(ctx, module, false) < 0) {
         return -1;
     }
+    if (package_exports(ctx, module, false) < 0) {
+        return -1;
+    }
     if (JS_SetModuleExport(
             ctx, module, "renderMath", JS_NewCFunction(ctx, js_render, "renderMath", 2)) < 0) {
         return -1;
@@ -434,6 +437,9 @@ DocumentIR transform(const std::string& input,
         throw std::bad_alloc();
     }
     if (grammar_exports(c, native, true) < 0) {
+        throw std::bad_alloc();
+    }
+    if (package_exports(c, native, true) < 0) {
         throw std::bad_alloc();
     }
     JS_AddModuleExport(c, native, "pinyinKey");
