@@ -1227,6 +1227,23 @@ TEST_CASE("mapped citations and sentence references") {
     CHECK(text.find("Method") != std::string::npos);
 }
 
+TEST_CASE("bracket listing line uses code environment") {
+    auto doc = compile(R"(@import listings
+@article
+# T
+[language=python] print(add)
+)");
+    bool found = false;
+    for (const auto& block : doc.blocks) {
+        if (block.text.find("print") != std::string::npos) {
+            CHECK(block.component.style == NodeStyle::code);
+            CHECK(block.text.find("print(add)") != std::string::npos);
+            found = true;
+        }
+    }
+    CHECK(found);
+}
+
 TEST_CASE("prose bracket listings highlight inline") {
     auto doc = compile(R"(@import listings
 @article
@@ -1249,6 +1266,48 @@ See [language=python] print(add) in text.
         }
     }
     CHECK(keyword);
+}
+
+TEST_CASE("graphicx width in points") {
+    const std::filesystem::path root =
+        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto pages = layout(
+        compile(R"(@import figures
+@article
+# T
+@figure S
+  profile.png | width=120pt
+)",
+                "",
+                {},
+                root),
+        {700, 900});
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (line.drawWidth) {
+                CHECK(std::abs(line.drawWidth - 120) < 3);
+                return;
+            }
+        }
+    }
+    CHECK(false);
+}
+
+TEST_CASE("cleveref French page label") {
+    const std::string src = R"(@article
+@locale fr
+# T
+@theorem #t Un résultat
+  Corps.
+
+Voir [#t page].
+)";
+    auto doc = compile(src);
+    std::string text;
+    for (const auto& block : doc.blocks) {
+        text += block.text;
+    }
+    CHECK(text.find("p.") != std::string::npos);
 }
 
 TEST_CASE("graphicx scale and width percent differ") {

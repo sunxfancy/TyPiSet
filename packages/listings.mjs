@@ -451,6 +451,14 @@ const inline = {
   }
 };
 
+export function bracketListingLine(line) {
+  const match = /^\[language=([A-Za-z][A-Za-z0-9+]{0,31})\]\s+(.+)$/.exec(String(line).trim());
+  if (!match) return null;
+  const language = languageOf(match[1], '');
+  const shown = highlightLine(match[2].trim(), language, new Set(), false);
+  return shown.text;
+}
+
 export function expandInline(source) {
   return source.replace(
     /\[language=([A-Za-z][A-Za-z0-9+]{0,31})\]\s+([^\[\n]{1,200})/g,

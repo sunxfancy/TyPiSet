@@ -5,7 +5,7 @@ import {readImage, readTag, scanInline, pinyinKey} from 'typiset:native';
 import {readRef} from '../packages/bibliography.mjs';
 import {expandInline as expandCitations} from '../packages/citations.mjs';
 import {expandInline as expandRefs} from '../packages/refs.mjs';
-import {expandInline as expandListings} from '../packages/listings.mjs';
+import {expandInline as expandListings, bracketListingLine} from '../packages/listings.mjs';
 import {resolveLocale} from '../packages/i18n.mjs';
 
 function safeHttps(href) {
@@ -242,6 +242,18 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       if(id)destinations.add(id);
       n=add(parent,'equation',id?{id,ref:id}:{},text);
     }else{
+      const bracket = bracketListingLine(text);
+      if (bracket) {
+        para = null;
+        const n = add(parent, 'code', {}, bracket);
+        rows.push({
+          n,
+          at,
+          prefix: '\x1ecode\tlistings.bracket\t\t0\t',
+          packageNode: true,
+        });
+        continue;
+      }
       if(para){
         const cjk=/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/;
         const join=cjk.test(para.text.at(-1))&&cjk.test(text[0])?'':' ';

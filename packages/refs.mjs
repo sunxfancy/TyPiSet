@@ -102,8 +102,9 @@ function parseLabel(labelText, literal) {
 
 export function pageReference(id, labels, render, locale, {plural = false} = {}) {
   if (!labels.has(id)) throw Error('unknown anchor ' + id);
-  const word = locale === 'zh-CN' ? '' : pageWord(locale, plural);
-  const tail = locale === 'zh-CN' ? ' 页' : '';
+  const lang = resolveLocale(locale);
+  const word = lang === 'zh-CN' ? '' : pageWord(locale, plural);
+  const tail = lang === 'zh-CN' ? ' 页' : '';
   return render(id, word + '\u2039' + id + '\u203a' + tail);
 }
 
