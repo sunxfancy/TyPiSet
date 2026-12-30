@@ -339,7 +339,7 @@ export default {
         if (i === 0) takeNumber(equationStart);
         const mark = tagged.tag || (String(equationSeq - 1) + String.fromCharCode(97 + i));
         const last = i === rows.length - 1;
-        const label = last ? (row.id || ('subeq' + equationStart)) : '';
+        const label = row.id || (last ? ('subeq' + equationStart) : '');
         const tex = tagged.suppress && !tagged.tag
           ? tagged.tex
           : withTag(tagged.tex, mark, tagged.tag ? tagged.starred : false, tagged.side, label);

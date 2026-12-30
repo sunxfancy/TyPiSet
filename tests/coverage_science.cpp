@@ -85,6 +85,9 @@ int main() {
         check_contains("@import align\n@operatorname lim = Lim limits\n  _{n \\to \\infty}",
                        "\\mathrm{Lim}");
         check_contains("@import chemistry\n@ce H\\bond{1}C\\bond{2}C", "\\text{-}");
+        check_contains("@import units\n@duration 2 h 30 min", "\\mathrm{min}");
+        check_contains("@proposition\n  A claim.", "Proposition");
+        check_contains("@import chemistry\n@ce ^{235}U", "235");
         check_contains("@import units\n@measure\n  4.2 V (rms)", "rms");
         check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");
         check_contains("@import units\n@sisetup locale=de\n@measure\n  12.5 V", "12,5");

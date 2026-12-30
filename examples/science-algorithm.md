@@ -55,8 +55,8 @@ Inline comments print on a Remark line under the step. Conditionals, switches, l
 
 See [#start].
 
-## Boxed and plain layouts
-The boxed layout draws a frame. The plain layout keeps the caption without rules.
+## Ruled, boxed and plain layouts
+Algorithm 1 uses a ruled layout with horizontal rules. A boxed layout draws a frame. A plain layout omits float rules.
 
 @algorithmstyle boxed
 

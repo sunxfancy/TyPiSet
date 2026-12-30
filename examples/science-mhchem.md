@@ -12,6 +12,8 @@ A balanced ionic equation, a formula, a charge, a mass number and aggregation st
 
 @ce H2O
 @ce CrO4^2-
+@ce MnO4^-
+@ce ^{235}U
 @reaction #decay Labelled methane
   ^14CH4 + 2O2 -> ^14CO2 + 2H2O
 @ce H2(aq)
@@ -20,6 +22,7 @@ A balanced ionic equation, a formula, a charge, a mass number and aggregation st
 ## Oxidation, stoichiometry and brackets
 Roman oxidation states, a fractional coefficient, a decimal coefficient, parentheses, brackets and braces.
 
+@ce Fe^{II}
 @ce Fe^{III}
 @ce Fe(III)
 @ce Fe III

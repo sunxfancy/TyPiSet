@@ -46,6 +46,9 @@ Lemmas use an independent counter. Theorems keep the shared theorem counter. Num
 @corollary #flow Flow preservation
   A corollary shares the theorem counter.
 
+@proposition #prop Finite speed
+  A proposition shares the theorem counter with theorems and corollaries.
+
 ## Styles
 Plain style uses an emphasised body. Definition style uses upright text. Remark style uses an italic heading and upright body.
 

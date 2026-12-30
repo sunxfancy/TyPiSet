@@ -92,6 +92,8 @@ Left tags, a custom tag, a starred tag and subordinate numbers are all visible.
   #parta u = 1
   v = 2
 
+The first subnumber is \ref{parta}.
+
 ## Matrices, cases, operators and text
 Every matrix delimiter, a small matrix, a dotted row, piecewise cases, operator names with limits, and text inside a formula.
 

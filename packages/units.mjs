@@ -97,6 +97,12 @@ function unit(input) {
       sign=1;
       return item.tex+(power===1?'':'^{'+power+'}');
     }
+    if (name === 'degC') {
+      scale *= 1;
+      dims[5] += sign;
+      sign = 1;
+      return '^{\\circ}\\mathrm{C}';
+    }
     if (!Object.hasOwn(units,name)) {
       if (name.startsWith('da') && Object.hasOwn(units, name.slice(2))) {
         prefix=prefixes.da; prefixName='da'; name=name.slice(2);
@@ -207,6 +213,11 @@ function durationTex(source) {
     const labels = ['\\mathrm{h}', '\\mathrm{min}', '\\mathrm{s}'];
     return parts.map((part, i) => part.trim() ? localize(normalizeNumber(part)) + '\\,' + labels[i] : '')
       .filter(Boolean).join('\\,');
+  }
+  const compound = /^([+-]?\d+(?:[.,]\d+)?)\s*h\s+([+-]?\d+(?:[.,]\d+)?)\s*min$/i.exec(source.trim());
+  if (compound) {
+    return localize(normalizeNumber(compound[1])) + '\\,\\mathrm{h}\\,' +
+      localize(normalizeNumber(compound[2])) + '\\,\\mathrm{min}';
   }
   const named = /^([+-]?\d+(?:[.,]\d+)?)\s*(h|min|s|hour|minute|second)s?$/.exec(source.trim());
   if (named) {
