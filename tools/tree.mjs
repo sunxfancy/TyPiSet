@@ -207,6 +207,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         else if(!single){
           check(stack.length<64,'line '+at+': XML nesting too deep');
           n.line=at;stack.push(n);parent=n;
+        }else if(tag==='geometry'||tag==='newgeometry'||tag==='restoregeometry'){
+          rows.push({n,at});
         }
         rows.push({raw:''});para=null;continue;
       }
