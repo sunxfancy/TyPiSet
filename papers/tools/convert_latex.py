@@ -559,6 +559,16 @@ def convert_inline(text: str, macros: dict[str, str]) -> str:
 
     def cite(opt, args):
         keys = [k.strip() for k in args[0].split(",") if k.strip()]
+        # A locator on a single reference maps directly to the citation
+        # group's page syntax. Never assign a shared note to just one key.
+        if len(keys) == 1 and opt:
+            page = re.fullmatch(r"\s*(p{1,2})\.\s*([1-9]\d{0,6})(?:\s*[-–]\s*([1-9]\d{0,6}))?\s*", opt)
+            if page:
+                unit, first, last = page.groups()
+                if unit == "p" and not last:
+                    return f"[@{keys[0]}, p. {first}]"
+                if unit == "pp" and last and int(last) > int(first):
+                    return f"[@{keys[0]}, pp. {first}-{last}]"
         return "[" + "; ".join("@" + k for k in keys) + "]"
 
     for cmd in ("cite", "citep", "citet", "Citep", "Citet"):

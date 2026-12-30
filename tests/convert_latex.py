@@ -85,6 +85,10 @@ assert aligned_limits(r"\textstyle \min_{i} a_i & = \max_{j} b_j") == (
     r"\textstyle \min_{i} a_i & = \max\limits_{j} b_j")
 assert aligned_limits(bounds) == bounds
 assert convert_inline(r"Choose $\min_{i} x_i$.", {}) == r"Choose $\min_{i} x_i$."
+assert convert_inline(r"\cite[p.~52]{key}", {}) == "[@key, p. 52]"
+assert convert_inline(r"\citep[pp. 80--83]{book}", {}) == "[@book, pp. 80-83]"
+assert convert_inline(r"\cite[pp. 8-2]{key}", {}) == "[@key]"
+assert convert_inline(r"\cite[p. 9]{a,b}", {}) == "[@a; @b]"
 assert convert_inline(r"Let $(x = f(a, b), y = g_{i,j})$.", {}) == (
     r"Let $(x = f(a, b),$ $y = g_{i,j})$.")
 for inline in (r"$(a, b)$", r"$(x=1,y=2)$", r"$(x = 1, y)$", r"$(x = f(a=1, b=2))$",
