@@ -1,8 +1,12 @@
 # TyPiSet host grammar
 
-[简体中文](PARSER.zh-CN.md)
+[简体中文](PARSER.zh-CN.md) · [Markdown](MARKDOWN.md) · [Documentation](README.md)
 
-This excerpt describes directive headers. Letters and digits in names are ASCII. Leading indentation and trailing horizontal space are omitted below. A Word ends at horizontal space or an equals sign. Quoted values use matching single or double quotes. Each package defines its own Arguments.
+This excerpt describes generic directive headers. The author-facing language, including JS package extension, is specified in [Markdown](MARKDOWN.md). Letters and digits in names are ASCII. Leading indentation and trailing horizontal space are omitted below. A Word ends at horizontal space or an equals sign. Quoted values use matching single or double quotes. Each package defines its own Arguments, body language and inline forms.
+
+The [C++ host parser](../src/host_grammar.hpp) handles directives, options, tags and math delimiters. Packages own their semantics and configuration.
+
+Expressions use [dynamic recursive descent](NATIVE_SYNTAX.md).
 
 ~~~ebnf
 H       = " " | TAB
@@ -35,4 +39,4 @@ Block tags must balance. Inline tags can be siblings on one line. Nested inline 
 
 Input is UTF-8 with optional BOM. LF, CRLF and CR normalize to LF. C0 controls other than line endings and tabs are rejected. Source limits are 16 MiB and 200,000 lines. XML nesting and TeX group depth are capped at 64. A table has at most 16 columns.
 
-Header diagnostics count lines and columns from one. JavaScript columns count UTF-16 code units. An expanded line number refers to the stream after package expansion. These checks do not guarantee safe execution of arbitrary package code. See [parser tests](tests/parser.cpp).
+Header diagnostics count lines and columns from one. JavaScript columns count UTF-16 code units. An expanded line number refers to the stream after package expansion. These checks do not guarantee safe execution of arbitrary package code. See [parser tests](../tests/parser.cpp).

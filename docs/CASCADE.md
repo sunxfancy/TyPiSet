@@ -42,7 +42,7 @@ Evaluate anew for every target. Conditions use integer page width and height in 
 
 ## TYPS v14 physical representation
 
-Build the [sample text](examples/cascade.md) with its [stylesheet](examples/cascade.scss). Repeat only export to change the size.
+Build the [sample text](../examples/cascade.md) with its [stylesheet](../examples/cascade.scss). Repeat only export to change the size.
 
 ~~~sh
 typiset build examples/cascade.md cascade.typs --style examples/cascade.scss
@@ -50,7 +50,7 @@ typiset export cascade.typs narrow.pdf --target 360x600 --format pdf
 typiset export cascade.typs wide.pdf --target 361x600 --format pdf
 ~~~
 
-XML is an ordered build-time element tree within the [source grammar](PARSER.md). v14 persists layout blocks, base appearance and ordered conditional declarations. Original XML and selectors cannot be reconstructed. An unconditional assignment folds into the base and removes weaker candidates for its property. With no remaining conditions the writer uses the existing v1–v13 selection.
+XML is an ordered build-time element tree within [TyPiSet Markdown](MARKDOWN.md) and the [source grammar](PARSER.md). v14 persists layout blocks, base appearance and ordered conditional declarations. Original XML and selectors cannot be reconstructed. An unconditional assignment folds into the base and removes weaker candidates for its property. With no remaining conditions the writer uses the existing v1–v13 selection.
 
 v14 extends each v13 block after first-line indent and before image or formula payloads. All fields below are little-endian unsigned 32-bit integers. The count is present even when zero.
 

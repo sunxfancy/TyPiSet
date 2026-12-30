@@ -1,6 +1,6 @@
 # Tyπ · TyPiSet
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [逐包移植路线图](ROADMAP.zh-CN.md) · [27 篇示例](examples/README.zh-CN.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [文档](docs/README.zh-CN.md) · [Markdown](docs/MARKDOWN.zh-CN.md) · [逐包移植路线图](docs/ROADMAP.zh-CN.md) · [27 篇示例](examples/README.zh-CN.md)
 
 **论文只编译一次。打印时沿用作者指定的版式，在小屏幕上按可用宽度重新排版。**
 
@@ -8,7 +8,7 @@ TyPiSet 是用 C++20 编写的文档编译器与排版引擎。`.typs` 文件保
 
 **0.1.0 原型**已在 Windows 上用 MSVC 构建并导出示例。[CI 配置](.github/workflows/ci.yml)覆盖 Windows、macOS 和 Linux，后两个平台尚待验证。二进制格式仍可能调整。
 
-构建入口见 [CMakeLists.txt](CMakeLists.txt)，[模块说明](cmake/README.zh-CN.md) 列出各项配置的维护位置。
+构建入口见 [CMakeLists.txt](CMakeLists.txt)，[模块说明](cmake/README.zh-CN.md) 列出各项配置的维护位置。写作语法见 [TyPiSet Markdown](docs/MARKDOWN.zh-CN.md)，其余手册集中在 [docs](docs/README.zh-CN.md)。
 
 ## CFF 字体与整簇回退
 
@@ -360,7 +360,7 @@ typiset build examples/series.md series.typs
 - [units](packages/units.mjs) 对支持的单位按从左到右的乘除顺序换算，幂可写 m3 或 m^3。前缀支持 G、M、k、c、m、u、n。暂不支持有偏移量的单位，最多显示 12 位有效数字。
 - [statistics](packages/statistics.mjs) 接受 2 至 100000 个逗号或空白分隔的数字，输出均值、样本标准差（分母 n−1）、中位数和范围，保留至多六位有效数字。反应式和单位换算在块内每行一条。
 
-要添加自己的语言，将以下可信 ES 模块保存为 notes.mjs，构建时传入 `--package notes.mjs`。文档开头写 `@import notes`，即可使用 `@note Hello`。包名取自文件名。导入只查找已注册的名称，不从 Markdown 指定的路径读取或执行代码。`--package` 只登记名称，模块在 `@import` 之后才执行。包还可以导出 `styles` 对象来注册样式回调。`--script` 仍是普通脚本，可以继续调用 `typiset.package` 直接注册命令。
+要添加自己的语言，将以下可信 ES 模块保存为 notes.mjs，构建时传入 `--package notes.mjs`。文档开头写 `@import notes`，即可使用 `@note Hello`。包名取自文件名。导入只查找已注册的名称，不从 Markdown 指定的路径读取或执行代码。`--package` 只登记名称，模块在 `@import` 之后才执行。包还可以导出 `styles` 对象来注册样式回调。文档用语集中在 [i18n.mjs](packages/i18n.mjs)；自定义包可以 `import {heading, t} from 'typiset:/packages/i18n.mjs'`，并从解析器输入读取 `locale`。`--script` 仍是普通脚本，可以继续调用 `typiset.package` 直接注册命令。
 
 ```js
 export default {
@@ -514,6 +514,6 @@ v1、v2、v3 分别支持基础文本、论文语义和公式轮廓。存在公�
 
 ## 能力范围
 
-- **已实现**　单文件 Markdown 子集（井号标题与段落）、UTF-8、嵌入式 TrueType 子集、Courier 和 Times 字体、1 至 4 栏、宽高各 120 至 20,000 磅。过长单词按字符切分，其余行内 Markdown 标记按原文显示。
+- **已实现**　单文件 [TyPiSet Markdown](docs/MARKDOWN.zh-CN.md)：宿主标题、段落、公式、表格、插图和 XML，以及 JS 包命令。UTF-8、嵌入式 TrueType 子集、Courier 和 Times 字体、1 至 4 栏、宽高各 120 至 20,000 磅。过长单词按字符切分。CommonMark 的强调、列表和链接按原文显示。
 - **下一阶段**　多文件工程、资源压缩、彩色字体和更多阅读器验证。
 - **论文出版**　浮动插图、可配置分页约束、交互式阅读器以及 HTML 和 EPUB 输出。

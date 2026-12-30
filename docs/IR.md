@@ -1,6 +1,6 @@
 # C++ in-memory document IR
 
-[简体中文](IR.zh-CN.md) · [Cascade](CASCADE.md) · [Document format](FORMAT.md) · [Public API](../include/typiset/typiset.hpp)
+[简体中文](IR.zh-CN.md) · [Documentation](README.md) · [Cascade](CASCADE.md) · [Document format](FORMAT.md) · [Public API](../include/typiset/typiset.hpp)
 
 `DocumentIR` is a build snapshot after selector matching. It owns the nodes, text, attributes, matched rules and SCSS profiles. The QuickJS context has already been released on return. The existing `compile()` entry point follows the same two steps.
 

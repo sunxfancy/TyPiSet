@@ -1,6 +1,6 @@
 # C++ 内存中间结构
 
-[English](IR.md) · [级联规则](CASCADE.zh-CN.md) · [文档格式](FORMAT.zh-CN.md) · [公开接口](../include/typiset/typiset.hpp)
+[English](IR.md) · [文档目录](README.zh-CN.md) · [级联规则](CASCADE.zh-CN.md) · [文档格式](FORMAT.zh-CN.md) · [公开接口](../include/typiset/typiset.hpp)
 
 `DocumentIR` 是选择器匹配完成后的构建快照。它拥有节点、文本、属性、已匹配的规则和 SCSS 页面配置。返回时 QuickJS 上下文已经释放。使用现有 `compile()` 时也经过相同的两步。
 

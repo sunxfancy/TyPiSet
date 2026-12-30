@@ -42,7 +42,7 @@ p { font-size: 12pt; }
 
 ## TYPS v14 的物理表示
 
-[示例正文](examples/cascade.md)和[样式](examples/cascade.scss)可用下面的命令构建。换尺寸时只需重新执行 export。
+[示例正文](../examples/cascade.md)和[样式](../examples/cascade.scss)可用下面的命令构建。换尺寸时只需重新执行 export。
 
 ~~~sh
 typiset build examples/cascade.md cascade.typs --style examples/cascade.scss
@@ -50,7 +50,7 @@ typiset export cascade.typs narrow.pdf --target 360x600 --format pdf
 typiset export cascade.typs wide.pdf --target 361x600 --format pdf
 ~~~
 
-XML 是构建期的有序元素树，支持范围见[源文法](PARSER.zh-CN.md)。v14 只保存排版所需的语义块、基础外观和有序条件声明，无法还原完整 XML 或选择器。无条件赋值可折叠进基础外观并删除同属性较弱的候选。没有剩余条件时沿用 v1–v13 的版本选择。
+XML 是构建期的有序元素树，支持范围见 [TyPiSet Markdown](MARKDOWN.zh-CN.md) 和[源文法](PARSER.zh-CN.md)。v14 只保存排版所需的语义块、基础外观和有序条件声明，无法还原完整 XML 或选择器。无条件赋值可折叠进基础外观并删除同属性较弱的候选。没有剩余条件时沿用 v1–v13 的版本选择。
 
 v14 沿用 v13 的块布局。在每个块的首行缩进之后、图像与公式之前，增加下列小端无符号 32 位字段。零条记录也写入计数。
 

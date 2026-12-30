@@ -1,10 +1,10 @@
 # TyPiSet 逐包移植路线图
 
-[English](ROADMAP.md) · [工程样例](examples/engineering.md) · [文档格式规范](FORMAT.zh-CN.md)
+[English](ROADMAP.md) · [工程样例](../examples/engineering.md) · [Markdown](MARKDOWN.zh-CN.md) · [文档格式规范](FORMAT.zh-CN.md)
 
 包名链接指向 CTAN。优先级按论文写作中的复用价值和实现依赖安排，不代表下载量排名。数学公式延续已支持的 TeX 语法，其余能力采用 TyPiSet 的 DSL 和 Sass。规划中的模块名可调整。
 
-[第六阶段多语种样例](examples/scripts.md)
+[第六阶段多语种样例](../examples/scripts.md)
 
 每行作为一个独立工作项。交付时提供最小文稿、错误输入、序列化往返测试、宽窄两版 PDF、独立阅读器一致性验证和中英文文档。旧版 TYPS 应保持可读，JS 只在编译期运行。跨平台完成状态按 Windows、macOS 和 Linux 实测分别记录。
 
@@ -65,4 +65,4 @@
 
 ## 7 · 字体轮廓与文本提取
 
-[字体样张](examples/outlines.md) 覆盖 CFF1 和整簇回退。测试覆盖可变 CFF2 字重和双向 PDF 全文提取。
+[字体样张](../examples/outlines.md) 覆盖 CFF1 和整簇回退。测试覆盖可变 CFF2 字重和双向 PDF 全文提取。

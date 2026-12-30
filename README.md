@@ -1,6 +1,6 @@
 # Tyπ · TyPiSet
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [Package roadmap](ROADMAP.md) · [27 examples](examples/README.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [Documentation](docs/README.md) · [Markdown](docs/MARKDOWN.md) · [Package roadmap](docs/ROADMAP.md) · [27 examples](examples/README.md)
 
 **Compile a paper once. Keep its print layout and reflow it for smaller screens.**
 
@@ -8,7 +8,7 @@ TyPiSet is a C++20 document compiler and layout engine. A `.typs` file carries r
 
 **Prototype · 0.1.0** — The sample builds and exports on Windows with MSVC. [CI](.github/workflows/ci.yml) targets Windows, macOS and Linux. The macOS and Linux jobs have yet to be verified. The binary format is experimental.
 
-See [CMakeLists.txt](CMakeLists.txt) for build targets and the [module guide](cmake/README.md) for configuration and maintenance.
+See [CMakeLists.txt](CMakeLists.txt) for build targets and the [module guide](cmake/README.md) for configuration and maintenance. Authoring syntax is specified in [TyPiSet Markdown](docs/MARKDOWN.md). The rest of the manuals live in [docs](docs/README.md).
 
 ## CFF outlines and grapheme fallback
 
@@ -360,7 +360,7 @@ Bodies are passed as text without recursive command expansion. Output nodes stil
 - [units](packages/units.mjs) converts products and quotients of supported units, evaluated left to right. Use m3 or m^3. Prefixes are G, M, k, c, m, u and n. No offset units. Output uses up to 12 significant digits.
 - [statistics](packages/statistics.mjs) accepts 2–100000 comma or whitespace separated numbers. Reports mean, sample standard deviation (n−1), median and range to six significant digits. Each reaction or conversion occupies one line in a block.
 
-To add a language, save the following trusted ES module as notes.mjs and supply `--package notes.mjs`. The document can then use `@import notes` followed by `@note Hello`. The package name comes from the file name. Imports resolve registered names only. They never fetch files or execute a path specified in Markdown. `--package` records the name; the module runs after `@import`. A package may also export a `styles` object of callbacks. `--script` files remain classic scripts and can still call `typiset.package` to register commands eagerly.
+To add a language, save the following trusted ES module as notes.mjs and supply `--package notes.mjs`. The document can then use `@import notes` followed by `@note Hello`. The package name comes from the file name. Imports resolve registered names only. They never fetch files or execute a path specified in Markdown. `--package` records the name; the module runs after `@import`. A package may also export a `styles` object of callbacks. Document strings come from [i18n.mjs](packages/i18n.mjs); a custom package can `import {heading, t} from 'typiset:/packages/i18n.mjs'` and read `locale` from the parser input. `--script` files remain classic scripts and can still call `typiset.package` to register commands eagerly.
 
 ```js
 export default {
@@ -514,6 +514,6 @@ The current implementation performs a full layout per call. Real-time resizing i
 
 ## Scope
 
-- **Today** — Single-file Markdown subset (ATX headings and paragraphs), UTF-8, embedded TrueType subsets, Courier and Times, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. Other inline Markdown is literal text.
+- **Today** — Single-file [TyPiSet Markdown](docs/MARKDOWN.md): host headings, paragraphs, math, tables, figures and XML, plus JS package commands. UTF-8, embedded TrueType subsets, Courier and Times, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. CommonMark emphasis, lists and links stay literal.
 - **Next** — Multi-file projects, compressed resources, color fonts and broader viewer testing.
 - **Publication workflow** — Floating figures and configurable pagination, an interactive reader and HTML/EPUB backends.

@@ -1,10 +1,10 @@
 # TyPiSet package roadmap
 
-[中文版](ROADMAP.zh-CN.md) · [Examples](examples/engineering.md) · [Document format](FORMAT.md)
+[中文版](ROADMAP.zh-CN.md) · [Examples](../examples/engineering.md) · [Markdown](MARKDOWN.md) · [Document format](FORMAT.md)
 
 The reference links lead to CTAN. The order reflects reuse in papers and implementation dependencies, not a download ranking. Preserve TeX math syntax within the supported subset. Other features use TyPiSet DSLs and Sass. Names in planned rows are proposals.
 
-[Phase 6 multilingual sample](examples/scripts.md)
+[Phase 6 multilingual sample](../examples/scripts.md)
 
 Each row is one work item. Ship a minimal manuscript, negative parser cases, round-trip tests, both paper and narrow PDFs, reader equality and synchronized documentation. Verify Windows, macOS and Linux separately before marking portability complete. Keep old TYPS inputs readable. JS only runs at build time.
 
@@ -65,4 +65,4 @@ Implemented style matching, cluster shaping, line-level bidi ordering and PDF lo
 
 ## 7 · Outlines and text extraction
 
-The [specimen](examples/outlines.md) exercises CFF1 and grapheme fallback. Tests cover CFF2 variable weights and full-page bidi extraction.
+The [specimen](../examples/outlines.md) exercises CFF1 and grapheme fallback. Tests cover CFF2 variable weights and full-page bidi extraction.
