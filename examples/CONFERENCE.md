@@ -213,7 +213,9 @@ The manuscript keeps the original spelling. The PDF marks automatic hyphens with
 
 Set `typiset-running-head` on `h1`. The default is `none`. The ACM example uses `title` at widths of 540 pt and above. Use `section` for the first level-two heading on the page, falling back to the most recent section or the paper title. The first page has no running head. The engine centers a single line in the top margin and reduces its font to 6 pt if needed. It omits a head that still cannot fit. Heads do not change pagination or add outline entries.
 
-```scss
+```
+
+A forced page break closes the current column group. The engine balances the remaining text above the break, then starts the appendix on the next page. A column break alone still advances to the next column.scss
 @media (min-width: 540pt) {
   h1 { typiset-running-head: section; }
 }

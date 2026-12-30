@@ -83,3 +83,36 @@ with tempfile.TemporaryDirectory() as tmp:
             assert doc[1].search_for("Gamma")[0].x0==72
     for size in ("a4 wide", "100% 22cm", "letter 2in", "10em 20em", "5in 8in 2in"):
         build("margin: 12pt;", False, size)
+
+    # A forced page boundary closes the current column group, even when
+    # the page itself also starts with a forced break.
+    md.write_text("@article\n# Paper\n" + "\n\n".join(f"Row{i}" for i in range(1, 14)),
+                  encoding="utf8")
+    scss.write_text("@page paper {size:420pt 360pt; margin:24pt; column-count:2; font-size:10pt;}"
+                    "p:nth-of-type(7),p:nth-of-type(13){break-before:page;}", encoding="utf8")
+    subprocess.run([cli, "build", md, book, "--style", scss], check=True)
+    with export("groups.pdf") as doc:
+        assert len(doc) == 3
+        for index, page in enumerate(doc):
+            words = [(w[4], w[0] > 210) for w in page.get_text("words") if w[4].startswith("Row")]
+            expected = [(f"Row{index*6+i}", i > 3) for i in range(1, 7 if index < 2 else 2)]
+            assert words == expected, words
+            with export("group.pdf", "--page", str(index+1)) as single:
+                assert single[0].get_pixmap().digest == page.get_pixmap().digest
+
+    # A short appendix heading must stay with its text after balancing.
+    md.write_text("@article\n# Study\n" + "\n\n".join(f"Trial{i}" for i in range(6)) +
+                  "\n\n## Appendix {#appendix}\nDetails [@one].\n@ref one Source material.",
+                  encoding="utf8")
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    (root / "_conference.scss").write_bytes((examples / "_conference.scss").read_bytes())
+    for venue in ("ieee", "acm"):
+        style = examples / (venue + ".scss")
+        scss.write_text(style.read_text(encoding="utf8") +
+                        "\n#appendix > h2 {break-before:page;}", encoding="utf8")
+        subprocess.run([cli, "build", md, book, "--style", scss], check=True)
+        with export("appendix.pdf", target="612x792") as doc:
+            assert len(doc) == 2
+            assert doc[0].search_for("Trial3")[0].x0 > 306
+            assert doc[1].search_for("Appendix") and doc[1].search_for("Details")
+            assert doc[1].search_for("Source material")

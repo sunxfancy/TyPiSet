@@ -884,12 +884,14 @@ int balanced_height(const flow::VBox& body, size_t at, int capacity, int columns
         for (int c = 0; c < columns && pos < body.size(); ++c) {
             pos = body.fit(pos, height, false);
             if (body.page_start(pos)) {
-                return false;
+                // A forced page break ends this column group. A group that
+                // itself starts with a break must still fit at least one row.
+                return pos > at;
             }
         }
         return pos == body.size();
     };
-    // Minimize the height of the last page's columns without relaxing keeps.
+    // Minimize the height of the closing columns without relaxing keeps.
     if (columns > 1 && fits(capacity)) {
         int low = 0;
         while (low < capacity) {

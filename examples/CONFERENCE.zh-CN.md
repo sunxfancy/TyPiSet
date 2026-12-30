@@ -213,7 +213,9 @@ auto updated = preview.reflow({612, 792});
 
 在 `h1` 上设置 `typiset-running-head`，默认值为 `none`。ACM 示例在页面宽度达到 540 pt 时使用 `title` 显示论文标题。选择 `section` 时，页眉使用该页首个二级标题。没有新章节时沿用最近的章节名，首章之前使用论文标题。首页不显示页眉。页眉在上边距内单行居中，必要时将字号缩小至 6 pt，仍放不下则省略。页眉不影响分页，也不会添加书签。
 
-```scss
+```
+
+强制分页会结束当前栏组。排版引擎会先平衡分页前的各栏，再让附录从下一页开始。单独设置分栏仍会让内容进入下一栏。scss
 @media (min-width: 540pt) {
   h1 { typiset-running-head: section; }
 }
