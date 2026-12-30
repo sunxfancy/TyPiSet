@@ -317,11 +317,15 @@ function drawAxes(draw, labels, values, meta, heightBase) {
       continue;
     }
     const yy = Math.max(24, Math.min(134, y(v)));
-    push(draw, ['grid', 44, yy, 396, yy], ['text', 21, yy, 38, fmt(v)]);
+    push(draw, ['grid', 44, yy, 396, yy]);
+    push(draw, ['text', 21, yy, 38, fmt(v)]);
   }
   push(draw, ['line', 44, y(0), 396, y(0)]);
-  if (meta.axis === 'box') push(draw, ['line', 44, 24, 44, 134], ['line', 396, 24, 396, 134], ['line', 44, 24, 396, 24]);
-  else push(draw, ['line', 44, 24, 44, 134]);
+  push(draw, ['line', 44, 24, 44, 134]);
+  if (meta.axis === 'box') {
+    push(draw, ['line', 396, 24, 396, 134]);
+    push(draw, ['line', 44, 24, 396, 24]);
+  }
   if (meta.ylabel) push(draw, ['text', 18, 14, 70, meta.ylabel]);
   if (meta.xlabel) push(draw, ['text', 220, heightBase - 8, 140, meta.xlabel]);
   return y;
@@ -583,7 +587,10 @@ function extendedChart(kind, input, n) {
   meta.notes.forEach((note, i) => push(draw, ['text', 200, 24 + i * 12, 160, note]));
   const legend = meta.legend.length ? meta.legend : (series.length > 1 ? keys.filter(name => name !== meta.ylabel) : []);
   legend.forEach((name, j) => {
-    push(draw, [j ? 'box' : 'fill', 50 + j * 80, height - 22, 60 + j * 80, height - 12]);
+    const x0 = 50 + j * 80, y0 = height - 22, x1 = 60 + j * 80, y1 = height - 12;
+    const rgb = (j === 0 && meta.colour && chartFillRgb[meta.colour]) ? chartFillRgb[meta.colour] : null;
+    if (rgb) push(draw, ['rgbfill', x0, y0, x1, y1, rgb]);
+    else push(draw, [j ? 'box' : 'fill', x0, y0, x1, y1]);
     push(draw, ['text', 100 + j * 80, height - 17, 70, name]);
   });
   if (!draw.length) throw Error('Empty chart drawing');
