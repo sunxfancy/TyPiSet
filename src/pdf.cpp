@@ -100,6 +100,54 @@ std::string pdf(const Layout& incoming) {
             line.runs.swap(rewritten);
         }
     }
+    bool roman_labels = false;
+    for (const auto& page : resolved.pages) {
+        for (const auto& line : page) {
+            roman_labels = roman_labels || line.anchor == "pl:roman" || line.anchor == "pl:alpha";
+        }
+    }
+    if (roman_labels) {
+        auto roman = [](int value) {
+            static constexpr const char* tens[] = {"", "x", "xx", "xxx", "xl", "l", "lx", "lxx", "lxxx", "xc"};
+            static constexpr const char* ones[] = {"", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"};
+            if (value < 1 || value > 3999) {
+                return std::to_string(value);
+            }
+            std::string out;
+            out += std::string(value / 1000, 'm');
+            value %= 1000;
+            static constexpr const char* hundreds[] = {"", "c", "cc", "ccc", "cd", "d", "dc", "dcc", "dccc", "cm"};
+            out += hundreds[value / 100];
+            value %= 100;
+            out += tens[value / 10];
+            out += ones[value % 10];
+            return out;
+        };
+        for (auto& page : resolved.pages) {
+            if (page.empty()) {
+                continue;
+            }
+            auto& folio = page.back();
+            if (folio.text.empty() || folio.text.find_first_not_of("0123456789") != std::string::npos) {
+                continue;
+            }
+            const int number = std::stoi(folio.text);
+            std::string label = roman(number);
+            for (const auto& marker_page : resolved.pages) {
+                for (const auto& marker : marker_page) {
+                    if (marker.anchor == "pl:alpha" && number >= 1 && number <= 26) {
+                        label = std::string(1, char('a' + number - 1));
+                    }
+                }
+            }
+            folio.text = label;
+            if (folio.runs.size() == 1) {
+                folio.runs.front().content = label;
+            } else {
+                folio.runs.clear();
+            }
+        }
+    }
     const Layout& doc = resolved;
     if (!page_units::valid(doc.target.width, doc.media.width) ||
         !page_units::valid(doc.target.height, doc.media.height)) {
@@ -344,6 +392,9 @@ std::string pdf(const Layout& incoming) {
         size_t image_index = 0;
         bool citation_continues = false;
         for (auto& line : page) {
+            if (line.anchor.starts_with("pl:")) {
+                continue;
+            }
             if (line.drawWidth) {
                 stream += "q " + to_string(line.drawWidth) + " 0 0 " + to_string(line.drawHeight) +
                           " " + to_string(line.x) + " " +
@@ -837,7 +888,9 @@ std::string pdf(const Layout& incoming) {
             if (line.color != -1) {
                 stream += "Q\n";
             }
-            if (line.anchor.starts_with("tf:") && line.anchor.size() > 3) {
+            if ((line.anchor.starts_with("tf:") || line.anchor.starts_with("cb:") ||
+                 line.anchor.starts_with("ch:") || line.anchor.starts_with("bt:")) &&
+                line.anchor.size() > 3) {
                 double label_width = 0;
                 if (!line.runs.empty()) {
                     for (const auto& run : line.runs) {
@@ -849,8 +902,10 @@ std::string pdf(const Layout& incoming) {
                 const int x1 = int(std::lround(line.x + label_width + 8));
                 const int y1 = doc.target.height - line.y - 2;
                 const int box_h = std::max(12, line.size + 2);
-                stream += "q 1 1 1 rg 0 0 0 RG 1 w " + to_string(x1) + " " + to_string(y1) +
-                          " 140 " + to_string(box_h) + " re B Q\n";
+                const int box_w = line.anchor.starts_with("cb:") ? 14 : 140;
+                const char* fill = line.anchor.starts_with("bt:") ? "0.9 0.9 0.9" : "1 1 1";
+                stream += std::string("q ") + fill + " rg 0 0 0 RG 1 w " + to_string(x1) + " " +
+                          to_string(y1) + " " + to_string(box_w) + " " + to_string(box_h) + " re B Q\n";
             }
         }
         objects.push_back("<< /Length " + to_string(stream.size()) + " >>\nstream\n" + stream +
@@ -876,8 +931,20 @@ std::string pdf(const Layout& incoming) {
     }
     outlines.emit(objects);
     if (!doc.pages.empty()) {
+        std::string label_style = "D";
+        for (const auto& page : doc.pages) {
+            for (const auto& line : page) {
+                if (line.anchor == "pl:roman") {
+                    label_style = "r";
+                } else if (line.anchor == "pl:alpha") {
+                    label_style = "a";
+                } else if (line.anchor == "pl:decimal") {
+                    label_style = "D";
+                }
+            }
+        }
         objects.front().insert(objects.front().rfind(">>"),
-                               " /PageLabels << /Nums [0 << /S /D /St 1 >>] >> ");
+                               " /PageLabels << /Nums [0 << /S /" + label_style + " /St 1 >>] >> ");
     }
     std::string fields;
     std::vector<size_t> page_objects;
@@ -893,7 +960,11 @@ std::string pdf(const Layout& incoming) {
     for (size_t page_index = 0; page_index < doc.pages.size(); ++page_index) {
         std::string page_fields;
         for (const auto& line : doc.pages[page_index]) {
-            if (!line.anchor.starts_with("tf:") || line.anchor.size() <= 3) {
+            const bool text_field = line.anchor.starts_with("tf:") && line.anchor.size() > 3;
+            const bool check_box = line.anchor.starts_with("cb:") && line.anchor.size() > 3;
+            const bool choice = line.anchor.starts_with("ch:") && line.anchor.size() > 3;
+            const bool button = line.anchor.starts_with("bt:") && line.anchor.size() > 3;
+            if (!text_field && !check_box && !choice && !button) {
                 continue;
             }
             const auto name = line.anchor.substr(3);
@@ -906,25 +977,49 @@ std::string pdf(const Layout& incoming) {
                 label_width = line.size * 0.55 * double(line.text.size());
             }
             const int x1 = int(std::lround(line.x + label_width + 8));
-            const int x2 = x1 + 140;
+            const int box_w = check_box ? 14 : 140;
+            const int x2 = x1 + box_w;
             const int y2 = doc.target.height - line.y + line.size;
             const int y1 = doc.target.height - line.y - 2;
-            const int box_w = x2 - x1;
             const int box_h = y2 - y1;
-            const std::string appearance =
+            std::string appearance =
                 "q 1 1 1 rg 0 0 0 RG 1 w 0.5 0.5 " + to_string(box_w - 1) + " " +
-                to_string(box_h - 1) + " re B Q\n";
+                to_string(std::max(1, box_h - 1)) + " re B Q\n";
+            if (button) {
+                appearance = "q 0.9 0.9 0.9 rg 0 0 0 RG 1 w 0.5 0.5 " + to_string(box_w - 1) + " " +
+                             to_string(std::max(1, box_h - 1)) + " re B Q\n";
+            }
             objects.push_back("<< /Type /XObject /Subtype /Form /BBox [0 0 " + to_string(box_w) +
                               " " + to_string(box_h) + "] /Resources << >> /Length " +
                               to_string(appearance.size()) + " >>\nstream\n" + appearance +
                               "endstream");
             const auto appearance_ref = to_string(objects.size()) + " 0 R";
-            objects.push_back("<< /Type /Annot /Subtype /Widget /FT /Tx /T (" + name +
-                              ") /Ff 0 /Rect [" + to_string(x1) + " " + to_string(y1) + " " +
-                              to_string(x2) + " " + to_string(y2) +
-                              "] /F 4 /BS << /W 1 /S /S >> /MK << /BG [1 1 1] /BC [0 0 0] >> /AP << /N " +
-                              appearance_ref + " >> /P " +
-                              to_string(page_objects.at(page_index) + 1) + " 0 R >>");
+            std::string widget = "<< /Type /Annot /Subtype /Widget /T (" + name + ") /Rect [" +
+                                 to_string(x1) + " " + to_string(y1) + " " + to_string(x2) + " " +
+                                 to_string(y2) + "] /F 4 /BS << /W 1 /S /S >> /MK << /BG [1 1 1] /BC [0 0 0] >> /AP << /N " +
+                                 appearance_ref + " >> /P " +
+                                 to_string(page_objects.at(page_index) + 1) + " 0 R";
+            if (text_field) {
+                widget += " /FT /Tx /Ff 0";
+            } else if (check_box) {
+                widget += " /FT /Btn /Ff 0 /V /Off /AS /Off";
+            } else if (choice) {
+                widget += " /FT /Ch /Ff 131072 /V (" + line.text.substr(0, line.text.find(" / ")) + ")";
+                widget += " /Opt [";
+                for (size_t at = 0; at < line.text.size();) {
+                    const auto split = line.text.find(" / ", at);
+                    const auto option = line.text.substr(at, split == std::string::npos ? std::string::npos : split - at);
+                    widget += " (" + option + ")";
+                    if (split == std::string::npos) {
+                        break;
+                    }
+                    at = split + 3;
+                }
+                widget += "]";
+            } else {
+                widget += " /FT /Btn /Ff 65536";
+            }
+            objects.push_back(widget + " >>");
             const auto ref = to_string(objects.size()) + " 0 R";
             if (!fields.empty()) {
                 fields += ' ';

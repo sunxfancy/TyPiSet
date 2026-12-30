@@ -146,9 +146,17 @@ int main() try {
            }),
            "credential URLs are rejected");
 
-    auto form = compile("@article\n# Coverage\n@textfield email Address\nText.", "", {}, {}, {});
-    expect(contains(form, "Address"), "minimal text field label");
-    expect(pdf(layout(form, {595, 842})).find("/AcroForm") != std::string::npos, "PDF form field");
+    auto form = compile("@article\n# Coverage\n@textfield email Address\n"
+                        "@checkbox agree Subscribe\n@choice color Red / Green / Blue\n"
+                        "@button send Submit\n@pagenumbering roman\nText.",
+                        "", {}, {}, {});
+    expect(contains(form, "Address") && contains(form, "Subscribe") && contains(form, "Submit"),
+           "form controls keep their labels");
+    auto form_pdf = pdf(layout(form, {595, 842}));
+    expect(form_pdf.find("/AcroForm") != std::string::npos, "PDF form field");
+    expect(form_pdf.find("/FT /Btn") != std::string::npos, "PDF button and checkbox");
+    expect(form_pdf.find("/FT /Ch") != std::string::npos, "PDF choice field");
+    expect(form_pdf.find("/S /r") != std::string::npos, "roman PDF page labels");
 
     auto marks = compile("@article\n# Coverage\n@bookmark 2 Extra notes {#extra}\nText.",
                          "",

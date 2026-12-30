@@ -199,7 +199,8 @@ export function expandDocument(markdown,css) {
       continue;
     }
     if(['locale','bibstyle','cite-options','crefname','crefabbr','cite-alias','bibset',
-        'printbibliography','bookmark','backref','textfield'].includes(header.name)){
+        'printbibliography','bookmark','backref','textfield','checkbox','choice','button',
+        'pagenumbering','page-style','pagestyle'].includes(header.name)){
       check(article,'line '+at+': @'+header.name+' requires @article');
       try{
         if(header.name==='locale'){
@@ -253,6 +254,25 @@ export function expandDocument(markdown,css) {
           const m=/^([A-Za-z][\w-]{0,31})(?:\s+(.+))?$/.exec(header.args.trim());
           check(m,'Expected text field name');
           parts.push({at,text:(m[2]||m[1]),bookmark:'tf:'+m[1]});
+        }else if(header.name==='checkbox'){
+          const m=/^([A-Za-z][\w-]{0,31})(?:\s+(.+))?$/.exec(header.args.trim());
+          check(m,'Expected checkbox name');
+          parts.push({at,text:(m[2]||m[1]),bookmark:'cb:'+m[1]});
+        }else if(header.name==='choice'){
+          const m=/^([A-Za-z][\w-]{0,31})\s+(.+)$/.exec(header.args.trim());
+          check(m,'Expected choice name and options');
+          const options=m[2].split(/\s*\/\s*/).map(item=>item.trim()).filter(Boolean);
+          check(options.length>=2&&options.length<=8,'Expected two to eight choice options');
+          parts.push({at,text:options.join(' / '),bookmark:'ch:'+m[1]});
+        }else if(header.name==='button'){
+          const m=/^([A-Za-z][\w-]{0,31})(?:\s+(.+))?$/.exec(header.args.trim());
+          check(m,'Expected button name');
+          parts.push({at,text:(m[2]||m[1]),bookmark:'bt:'+m[1]});
+        }else if(header.name==='pagenumbering'||header.name==='page-style'||header.name==='pagestyle'){
+          const style=header.args.trim().toLowerCase();
+          check(['roman','decimal','arabic','alpha'].includes(style),'Expected decimal, roman or alpha page labels');
+          const stored=style==='arabic'?'decimal':style;
+          parts.push({at,text:stored,bookmark:'pl:'+stored});
         }
       }catch(e){throw Error('line '+at+': '+e.message);}
       continue;
