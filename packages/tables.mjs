@@ -24,7 +24,7 @@ export default {
       if (!sep || lines.length < 2)
         throw Error('Expected a header and at least one data row');
       const out = [n.heading(reference + (title ? '. ' + title : ''))];
-      let cols = 0, rule = false;
+      let cols = 0, rule = false, joined = [];
       for (let [i, line] of lines.entries()) {
         if (line.trim() === '---') {
           if (out.length < 3 || rule) throw Error('Group rule must separate two data rows');
@@ -45,7 +45,17 @@ export default {
         if (i === 1 && cells.every(c => /^-{3,}$/.test(c))) continue;
         if (out.length < 3 && cells.includes('^'))
           throw Error('A row span requires a preceding data row');
-        out.push(n.row(cells, i === 0, i === 0 ? widths.join(',') : rule ? 'rule' : ''));
+        const spans = cells.includes('>');
+        if (spans && (!i || cells[0] === '>')) throw Error('Expected a data cell before >');
+        for (let c = 1; c < cols; c++) {
+          if (cells[c] === '>' && (!cells[c-1] || cells[c-1] === '^'))
+            throw Error('A horizontal span requires a nonempty cell');
+          if (joined[c] && (cells[c] === '^') !== (cells[c-1] === '^'))
+            throw Error('Continue every column of a merged cell with ^');
+        }
+        joined = cells.map((cell,c) => cell === '>' || (cell === '^' && joined[c]));
+        const grid = spans ? (rule ? 'span-rule' : 'span') : (rule ? 'rule' : '');
+        out.push(n.row(cells, i === 0, i === 0 ? widths.join(',') : grid));
         rule = false;
       }
       if (rule) throw Error('Missing data row after group rule');

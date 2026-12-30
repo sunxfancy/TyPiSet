@@ -876,3 +876,19 @@ markdown;
                 for i, page in enumerate(doc):
                     with export(target, "continued-page.pdf", "--page", str(i+1)) as one:
                         assert page.get_pixmap().digest == one[0].get_pixmap().digest
+
+    for venue in ("ieee", "acm"):
+        subprocess.run([cli, "build", mixed.with_name("merged-cells.md"), book,
+                        "--style", mixed.with_name(venue + ".scss")], check=True)
+        for target in ("612x792", "280x540"):
+            with export(target, "merged.pdf") as doc:
+                words = [w[4] for page in doc for w in page.get_text("words")]
+                assert words.count("Default") == 1 and ">" not in words and "^" not in words
+                bars = [op["rect"].height for page in doc for op in page.get_drawings()
+                        if op["type"] in ("f", "fs") and op["rect"].height > 2 * op["rect"].width]
+                assert len(bars) == 12, bars
+                assert [i for i in range(6) if abs(bars[i]-bars[i+6]) < .01] == [0, 3]
+                assert len(destinations(doc[0])) == 1
+                for i, page in enumerate(doc):
+                    with export(target, "merged-page.pdf", "--page", str(i+1)) as one:
+                        assert page.get_pixmap().digest == one[0].get_pixmap().digest

@@ -460,3 +460,7 @@ Write `[#third, #first, #second]` to link to headings such as `## Trial 3 {#thir
 ### Continuation captions
 
 Start the body of `@table` with `continued: More trials` before `widths:` or `groups:`. The plain text (up to 256 UTF-8 bytes) wraps above the repeated header at each column or page break. Omit it to retain `(continued)`. The original caption keeps its anchor. Older readers can open existing files but need an update to read tables that use this field. See [paired measurements](continued-table.md).
+
+### Merged data cells
+
+In the body of `@table`, each standalone `>` extends the previous cell one column to the right. Write `Default | > | A` followed by `^ | ^ | B` for a rectangle spanning two columns and two rows. Repeat `^` across the full width when extending downward. The rectangle stays together at column and page breaks. Charts read the shared value in each covered position. Use `groups:` to span header cells. See [matched runs](merged-cells.md).

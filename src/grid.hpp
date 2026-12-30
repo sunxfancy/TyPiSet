@@ -4,7 +4,8 @@
 namespace grid {
 struct Cell {
     std::vector<Box> lines;
-    size_t span = 1; // zero denotes a continuation owned by an earlier row
+    bool covered = false; // owned by the cell to the left
+    size_t span = 1;      // zero denotes a continuation owned by an earlier row
     int height = 0;
 };
 
@@ -245,7 +246,10 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
             }
             auto value = b.text.substr(start, stop - start);
             auto lo = value.find_first_not_of(' ');
-            if (column.automatic) {
+            const bool merged =
+                (b.component.grid == "span" || b.component.grid == "span-rule") &&
+                (value == ">" || std::string_view(b.text).substr(stop + 1).starts_with(">|"));
+            if (column.automatic && !merged) {
                 column.observe_words(value,
                                      i == labels ? Face::bold : Face::roman,
                                      size,
@@ -257,7 +261,7 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
             if (automatic && !b.formulas.empty()) {
                 formula += std::count(value.begin(), value.end(), char(1));
             }
-            if (i != labels && lo != value.npos) {
+            if (!merged && i != labels && lo != value.npos) {
                 column.observe(value.substr(lo, value.find_last_not_of(' ') - lo + 1),
                                size,
                                std::max(2, size / 3),
@@ -389,7 +393,9 @@ Row measure(const Block& b,
     Row row;
     bool populated = false;
     row.height = 2 * vertical + size + (size + 3) / 4;
-    row.rule = b.component.grid == "rule" || b.component.grid == "labels";
+    const bool spans = b.component.grid == "span" || b.component.grid == "span-rule";
+    row.rule = b.component.grid == "span-rule" || b.component.grid == "rule" ||
+               b.component.grid == "labels";
     size_t cursor = 1;
     size_t linkIndex = 0;
     size_t formula = 0;
@@ -404,12 +410,12 @@ Row measure(const Block& b,
         }
         auto content = table_cell(b, cursor, end, linkIndex);
         size_t stop = col + 1;
-        if (groups) {
+        if (groups || spans) {
             if (content.text == ">") {
                 if (!col) {
                     throw std::runtime_error("missing table group title");
                 }
-                row.cells.emplace_back();
+                row.cells.emplace_back().covered = true;
                 cursor = end + 1;
                 continue;
             }
@@ -419,7 +425,11 @@ Row measure(const Block& b,
                 rest.remove_prefix(2);
             }
         }
-        if (groups || b.component.grid == "labels") {
+        const bool wide = stop > col + 1;
+        if (wide && (content.text.empty() || content.text == "^")) {
+            throw std::runtime_error("missing horizontal span owner");
+        }
+        if (wide || groups || b.component.grid == "labels") {
             content.appearance.alignment = 2;
         }
         const int room = edges[stop] - edges[col] - 2 * pad;
@@ -447,11 +457,11 @@ Row measure(const Block& b,
         for (auto& line : cell.lines) {
             int shift = 0;
             auto& num = numbers[col];
-            if (!header && num.eligible && num.hasSuffix && num.before + num.after <= pitch &&
-                cell.lines.size() == 1) {
+            if (!wide && !header && num.eligible && num.hasSuffix &&
+                num.before + num.after <= pitch && cell.lines.size() == 1) {
                 const auto number = reading(content.text, size, fonts);
                 shift = pitch - pad - num.after - (number.left + 500) / 1000;
-            } else if (!groups && b.component.grid != "labels" && col > 0 &&
+            } else if (!wide && !groups && b.component.grid != "labels" && col > 0 &&
                        line.line.runs.empty()) {
                 int measure = 0;
                 for (char c : line.line.text) {
@@ -500,12 +510,16 @@ Box group(std::vector<Row>& rows,
         auto& row = rows[i];
         int bottom = offsets[i] + row.height;
         for (size_t c = 0; c < cols; ++c) {
+            if (c && i && rows[owners[c]].cells[c].covered &&
+                bool(row.cells[c].span) != bool(row.cells[c - 1].span)) {
+                throw std::runtime_error("partial continuation of merged cell");
+            }
             if (row.cells[c].span) {
                 owners[c] = i;
             }
             auto& cell = rows[owners[c]].cells[c];
             if (!row.cells[c].span) {
-                if (!i || cell.lines.empty()) {
+                if (!i || (cell.lines.empty() && !cell.covered)) {
                     throw std::runtime_error("no body cell above ^");
                 }
                 ++cell.span;

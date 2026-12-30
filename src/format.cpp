@@ -381,13 +381,14 @@ void validate(const Document& d) {
             c.tracks().size() > 97 || c.continuation().size() > 256 ||
             (c.grid.ends_with(';') && c.continuation().empty()) ||
             (!c.grid.empty() &&
-             (c.command.empty()
-                  ? (!pipeTable || c.grid.size() > 16 ||
-                     c.grid.find_first_not_of("dlcr") != c.grid.npos ||
-                     pipe_count(b.text) != c.grid.size() + 1)
-                  : !(b.role == Role::tableHead ? (c.tracks().empty() || valid_tracks(c.tracks()))
-                                                : b.role == Role::tableRow &&
-                                                      (c.grid == "rule" || c.grid == "labels"))))) {
+             (c.command.empty() ? (!pipeTable || c.grid.size() > 16 ||
+                                   c.grid.find_first_not_of("dlcr") != c.grid.npos ||
+                                   pipe_count(b.text) != c.grid.size() + 1)
+                                : !(b.role == Role::tableHead
+                                        ? (c.tracks().empty() || valid_tracks(c.tracks()))
+                                        : b.role == Role::tableRow &&
+                                              (c.grid == "rule" || c.grid == "labels" ||
+                                               c.grid == "span" || c.grid == "span-rule"))))) {
             throw std::runtime_error("invalid layout constraints");
         }
         if (c.panelCount || pending) {

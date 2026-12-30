@@ -305,7 +305,8 @@ export function expandDocument(markdown,css) {
           fields.push(item.number,item.left);
         }
         if(item.type==='thead'||item.type==='tr'){
-          check(!item.grid || item.grid==='rule' || (item.type==='thead'&&item.grid==='labels') ||
+          check(!item.grid || item.grid==='rule' ||
+            (item.type==='tr' && ['span','span-rule'].includes(item.grid)) || (item.type==='thead'&&item.grid==='labels') ||
             item.grid.split(',').every(track=>/^(?:auto|\*|[1-9]\d{0,3}\*?)$/.test(track)),'Invalid grid');
           let grid=item.grid||'';
           if(item.continued!==undefined){

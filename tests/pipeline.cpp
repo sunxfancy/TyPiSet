@@ -450,6 +450,31 @@ TEST_CASE("algorithm indentation and branching flow") {
     CHECK(rejects([] { compile("@import flow\n@flow\n  A -> "); }));
 }
 
+TEST_CASE("merged data cells form rectangles and feed charts") {
+    auto table = [](const std::string& rows) {
+        return compile("@import tables\n@import charts\n@table #t Results\n"
+                       "  widths: auto,*,*\n  Name|A|B\n  " + rows);
+    };
+    auto d = table("Shared|>|10\n  ---\n  ^|^|20\n  Last|3|>\n@bars\n  from #t: Name -> B");
+    CHECK(d.blocks.at(2).component.grid == "span");
+    auto bytes = encode(d);
+    CHECK(encode(decode(bytes)) == bytes);
+    auto pages = layout(decode(bytes), {280, 540});
+    int names = 0;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            names += line.text == "Shared";
+            CHECK(line.text != ">");
+        }
+    }
+    CHECK(names >= 1);
+    CHECK(rejects([&] { table(">|A|B"); }));
+    CHECK(rejects([&] { table("A|>|B\n  ^|X|2"); }));
+    CHECK(rejects([&] { table("A|>|B\n  ^|^|2\n  X|^|3"); }));
+    CHECK(rejects([&] { table("A|B|C\n  ^|>|2"); }));
+    CHECK(rejects([&] { table("A||>"); }));
+}
+
 TEST_CASE("custom continuation labels survive grouped table pagination") {
     std::string src = "@import tables\n@table #runs Runs\n  continued: More trials\n"
                       "  widths: auto,*\n  groups: Results|>\n  Run|Score\n";
