@@ -116,3 +116,12 @@ with tempfile.TemporaryDirectory() as directory:
     with pymupdf.open(pdf) as doc:
         links = [link for page in doc for link in page.get_links()]
         assert len(links) == 3 and len({link["to"].y for link in links}) == 3, links
+
+from papers.tools.bylines import bylines
+
+assert bylines(r"\author{Alice\\East\And Bob\\West}", "neurips") == [
+    "@author Alice", "@affiliation East", "@author Bob", "@affiliation West"]
+assert bylines(r"\author{A}\affiliation{Shared}\author{B}\affiliation{Shared}", "revtex") == [
+    "@author A$^{1}$, B$^{1}$", "@affiliation $^{1}$ Shared"]
+assert bylines(r"\name{A}\address{East\\West}", "spconf") == [
+    "@author A", "@affiliation East", "@affiliation West"]

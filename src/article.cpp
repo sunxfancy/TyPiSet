@@ -235,7 +235,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                                     : paper == 3 ? ""
                                     : paper == 4 ? "ABSTRACT. "
                                     : paper == 5 ? ""
-                                    : paper == 6 || paper == 7 ? "Abstract. "
+                                    : paper == 6 || paper == 7 || paper == 8 ? ""
                                                  : "Abstract.  ";
                 b.text = std::string(label) + b.text;
             }
@@ -357,14 +357,18 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         if (cursor) {
             b.text = resolved + b.text.substr(cursor);
         }
-        if (paper == 5 && b.role == Role::abstract) {
-            Block heading{2, chinese ? "摘要" : "Abstract"};
-            heading.appearance = b.appearance;
+        if (paper >= 5 && paper <= 8 && b.role == Role::abstract) {
+            Block heading{2, chinese ? "摘要" : paper == 8 ? "ABSTRACT" : "Abstract"};
+            heading.appearance.size = paper == 5 ? 12 : paper == 7 ? 9 : 10;
+            heading.appearance.face = int(Face::bold);
+            heading.appearance.alignment = paper == 7 ? 1 : 2;
+            heading.appearance.marginTop = 0;
+            heading.appearance.marginBottom = 4;
             result.push_back(std::move(heading));
         }
         result.push_back(std::move(b));
     }
-    if (paper == 2 || paper == 3) {
+    if (paper == 2) {
         std::vector<Block> collapsed;
         collapsed.reserve(result.size());
         for (size_t i = 0; i < result.size();) {
@@ -574,7 +578,7 @@ void run_in_paper_headings(Document& doc) {
         return;
     }
     const int paper = doc.blocks.front().appearance.paper;
-    if (paper < 1 || paper > 7) {
+    if (paper < 1 || paper > 8) {
         return;
     }
     auto& blocks = doc.blocks;

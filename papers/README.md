@@ -41,3 +41,15 @@ typiset export /tmp/ieee.typs /tmp/ieee.pdf --target 612x792 --format pdf
 ```
 
 本次对照结果：ACM 原文 20 页，TyPiSet 为 25 页；IEEE 原文 12 页，TyPiSet 为 12 页。逐项得分见 [TRACKING.md](TRACKING.md)。
+
+## 其他论文的印刷版式
+
+从已有的 LaTeX 源文件提取作者和单位时，可运行以下命令。把输出放在 TyPiSet 稿件的一级标题与摘要之间。提取器处理常见的字面命令，遇到自定义宏、条件分支或跨文件定义时请先展开，再核对署名顺序、单位标记和作者脚注。
+
+```sh
+python papers/tools/bylines.py neurips main.tex
+```
+
+参数名对应 `examples/` 下同名的 SCSS 文件。双栏模板有 `aaai`、`sigconf`、`revtex`、`spconf`，单栏模板有 `neurips`、`amsart`、`elsarticle`、`article-print`。对照稿采用 Letter（612 × 792 pt），其中 `elsarticle` 使用 A4（595 × 842 pt）。这些样式用于对照具体稿件，会议和期刊的不同年份可能有不同要求。
+
+比较分页时要指定同一套字体。含 Unicode 字符的稿件可能自动选用无衬线字体，改变行宽和换行位置。此处印刷版对照使用 Liberation Serif 的 Regular、Bold、Italic、BoldItalic 四个字面，分别传给构建命令的 `--font`、`--font-bold`、`--font-italic`、`--font-bold-italic`。

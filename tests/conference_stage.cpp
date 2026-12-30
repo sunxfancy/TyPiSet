@@ -1419,3 +1419,23 @@ TEST_CASE("conference: custom internal link labels resolve to sections, tables a
         CHECK(rejected);
     }
 }
+
+TEST_CASE("conference: NeurIPS byline grid spans a single body column") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 72, 1, 10});
+    sheet.css = "h1{typiset-paper:neurips;margin-top:24pt;font-size:17pt;}";
+    auto doc = decode(encode(compile("@article\n# Paper\n@author Alice\n@affiliation East\n"
+                                     "@author Bob\n@affiliation West\n@abstract Summary\n## Start\nText",
+                                     "", sheet)));
+    auto page = layout(doc, {612, 792}).pages.front();
+    int alice = 0, bob = 0, baseline = 0;
+    for (const auto& line : page) {
+        if (line.text == "Paper") baseline = line.y;
+        if (line.text == "Alice" && line.x < 306) alice = line.y;
+        if (line.text == "Bob" && line.x > 306) bob = line.y;
+    }
+    CHECK(baseline == 113);
+    CHECK(alice > baseline);
+    CHECK(alice == bob);
+}

@@ -2087,10 +2087,11 @@ static size_t author_row(const Document& doc,
                          std::map<std::string, const Block*>& notes) {
     const auto& blocks = doc.blocks;
     const int gap = page.column_gap;
-    const int count =
-        std::max(1,
-                 std::min(page.profile.columns,
-                          (page.content_width + gap) / (18 * page.profile.size + gap)));
+    // The byline grid is independent of the number of body columns.
+    const int venue = blocks.front().appearance.paper;
+    const int requested = venue == 5 ? 2 : venue == 1 ? 3 : venue == 3 ? 1 : page.profile.columns;
+    const int measure = (venue == 1 ? 16 : 18) * page.profile.size;
+    const int count = std::clamp((page.content_width + gap) / (measure + gap), 1, requested);
     size_t end = first;
     std::vector<size_t> starts;
     while (end < blocks.size() && blocks[end].role == Role::author &&
@@ -3043,7 +3044,28 @@ static Layout compose_article(const Document& doc,
             }
             continue;
         }
+        // At a page boundary ordinary paragraph glue is discarded. An explicit
+        // title offset is part of the first-page design and must still fit.
+        const bool title_start = block.level == 1 && result.pages.size() == 1 &&
+                                 top == profile.margin && !rows.empty();
+        if (title_start && style.marginTop > 0 &&
+            style.marginTop <= page.bottom - top - rows.front().height) {
+            top += style.marginTop;
+            rows.front().gap = 0;
+        }
+        const bool title_rules = title_start && title.paper == 5 && page.content_width >= 300;
+        auto rule = [&](int y, int thickness) {
+            Line bar{page.left(result.pages.size()), y, 1, "", Face::roman};
+            bar.runs.push_back({0, 1, "0 0 " + std::to_string(page.content_width) + " " +
+                                      std::to_string(thickness) + " re f"});
+            result.pages.back().push_back(std::move(bar));
+        };
+        if (title_rules && top >= 12) rule(top - 10, 3);
         place_front_matter(rows, page, result, top, after, footer);
+        if (title_rules && result.pages.size() == 1 && top + 5 < page.bottom) {
+            rule(top + 4, 1);
+            after = std::max(12, after);
+        }
     }
     if (!prepared)
         flush();

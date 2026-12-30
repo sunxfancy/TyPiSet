@@ -653,7 +653,7 @@ function declaration(k,v) {
     if (value >= 0) return {key:'folio',value};
   }
   if (k === 'typiset-paper') {
-    const value = ['default', 'acm', 'ieee', 'revtex', 'amsart', 'neurips', 'aaai', 'elsarticle'].indexOf(v);
+    const value = ['default', 'acm', 'ieee', 'revtex', 'amsart', 'neurips', 'aaai', 'elsarticle', 'spconf'].indexOf(v);
     if (value >= 0) return {key:'paper',value};
   }
   if (k === 'panel-weight' && /^(?:[1-9]\d?|100)$/.test(v))
