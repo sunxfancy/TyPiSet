@@ -83,6 +83,8 @@ same page and horizontal half (a column proxy for these one- and two-column
 papers), with both the first non-space glyph’s x and baseline y within 12 PDF points.
 The CSV records page, right-half flag, x and y for each match. Review the
 source boundaries and ambiguous lines before using this diagnostic for signoff.
+Invisible spans such as TeX copy text are excluded from prefix matching.
+A leading formula still contributes its origin to the measured position.
 For run-in headings, a font change immediately after an exact normalized
 source heading marks the start of the prose. A heading printed separately
 requires no special handling. Macros, mathematical text and fragmented spans can

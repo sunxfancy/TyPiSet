@@ -58,13 +58,18 @@ def index(path, headings=()):
                     # word. Only split at a font change after an exact source
                     # heading, then measure the first non-space glyph.
                     offset = 0
-                    for prev, span in zip(spans, spans[1:]):
+                    for i, (prev, span) in enumerate(zip(spans, spans[1:]), 1):
                         offset += len(prev['chars'])
                         if (headings and prev['font'] != span['font'] and
                                 letters(''.join(c['c'] for c in chars[:offset])) in headings):
                             chars = chars[offset:]
+                            spans = spans[i:]
                             break
-                    text = letters(''.join(c['c'] for c in chars))
+                    # Math outlines carry invisible TeX for copy/paste.
+                    # Exclude it from prose matching, retaining the original
+                    # origin even when a formula starts the paragraph.
+                    text = letters(''.join(c['c'] for span in spans if span.get('alpha') != 0
+                                           for c in span['chars']))
                     if text:
                         x, y = next(c['origin'] for c in chars if not c['c'].isspace())
                         lines.append((text, (page.number + 1, x >= page.rect.width / 2, x, y)))

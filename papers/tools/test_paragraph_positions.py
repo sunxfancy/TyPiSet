@@ -40,6 +40,19 @@ Additional prose."""
             self.assertAlmostEqual(found[2], x + pymupdf.get_text_length("  ", fontsize=10), places=3)
             self.assertEqual(found[3], 100)
 
+    def test_invisible_formula_source(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "formula.pdf"
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                formula = r"\mathcal{X}"
+                page.insert_text((40, 100), formula, render_mode=3)
+                x = 40 + pymupdf.get_text_length(formula)
+                page.insert_text((x, 100), " denotes the underlying space.")
+                doc.save(path)
+            self.assertEqual(locate(index(path), "denotes the underlying space"),
+                             (1, False, 40, 100))
+
     def test_tolerance(self):
         a = (1, False, 100, 100)
         self.assertTrue(agrees(a, (1, False, 112, 88)))
