@@ -378,29 +378,30 @@ function extendedChart(kind, input, n) {
   } else if (kind === 'scatter') {
     const xs = labels.map(token => parseNumber(String(token)));
     const ys = series[0];
-    const xmin = Math.min(...xs), xmax = Math.max(...xs);
-    let ymin = Math.min(...ys), ymax = Math.max(...ys);
-    if (ymin === ymax) {
-      ymin -= 1;
-      ymax += 1;
+    const horizontal = meta.scale === 'log-x' || meta.scale === 'log-log' ? logAxis : numericAxis;
+    const vertical = meta.scale === 'log-y' || meta.scale === 'log-log' ? logAxis : numericAxis;
+    const xAx = horizontal(xs, 64, 368);
+    const yAx = vertical(ys, 158, 16);
+    for (const [pos, label] of xAx.ticks) {
+      push(draw, ['grid', pos, 16, pos, 158], ['text', pos, 174, 48, label]);
     }
-    const X = x => Math.round(64 + 304 * (x - xmin) / ((xmax - xmin) || 1));
-    const Y = y => Math.round(158 - 142 * (y - ymin) / ((ymax - ymin) || 1));
+    for (const [pos, label] of yAx.ticks) {
+      push(draw, ['grid', 64, pos, 368, pos], ['text', 29, pos, 54, label]);
+    }
     push(draw, ['line', 64, 16, 64, 158], ['line', 64, 158, 368, 158]);
-    const fmt = v => String(Number(v.toPrecision(4)));
-    [xmin, (xmin + xmax) / 2, xmax].forEach(v => push(draw, ['text', X(v), 174, 40, fmt(v)]));
-    [ymin, (ymin + ymax) / 2, ymax].forEach(v => push(draw, ['text', 28, Y(v), 40, fmt(v)]));
     if (meta.xlabel) push(draw, ['text', 216, height - 8, 80, meta.xlabel]);
     if (meta.ylabel) push(draw, ['text', 18, 14, 70, meta.ylabel]);
-    ys.forEach((v, i) => markAt(draw, X(xs[i]), Y(v), meta.mark));
+    ys.forEach((v, i) => markAt(draw, xAx.project(xs[i]), yAx.project(v), meta.mark));
     if (meta.fit) {
+      const xmin = Math.min(...xs), xmax = Math.max(...xs);
       const npts = xs.length;
       const sx = xs.reduce((s, x) => s + x, 0), sy = ys.reduce((s, y) => s + y, 0);
       const sxx = xs.reduce((s, x) => s + x * x, 0), sxy = xs.reduce((s, x, i) => s + x * ys[i], 0);
       const den = npts * sxx - sx * sx;
       if (!den) throw Error('Regression needs varying x');
       const slope = (npts * sxy - sx * sy) / den, intercept = (sy - slope * sx) / npts;
-      dash(draw, X(xmin), Y(slope * xmin + intercept), X(xmax), Y(slope * xmax + intercept), 'dashed');
+      dash(draw, xAx.project(xmin), yAx.project(slope * xmin + intercept),
+           xAx.project(xmax), yAx.project(slope * xmax + intercept), 'dashed');
     }
   } else {
     const stacked = kind === 'stacked';

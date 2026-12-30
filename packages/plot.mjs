@@ -507,9 +507,7 @@ function hatchClosedRegion(draw, points, clipL = -Infinity, clipR = Infinity, cl
       top = Math.max(clipT, top);
       bot = Math.min(clipB, bot);
       if (bot > top) {
-        const dx = Math.min(18, bot - top);
-        const endX = Math.min(maxX, Math.round(x) + dx);
-        push(draw, ['line', Math.round(x), bot, endX, top]);
+        push(draw, ['line', Math.round(x), bot, Math.round(x), top]);
       }
     }
   }
