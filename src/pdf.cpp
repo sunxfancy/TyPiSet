@@ -276,6 +276,10 @@ std::string pdf(const Layout& incoming) {
                                              position(line.x + int(std::floor(area.left))));
                 }
             }
+            if (line.anchor == "showframe" || line.anchor == "pagecolor" ||
+                line.anchor == "pagesize" || line.anchor == "blend") {
+                continue;
+            }
             if (line.anchor.empty() && !line.headingLevel) {
                 continue;
             }

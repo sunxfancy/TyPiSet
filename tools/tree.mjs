@@ -94,7 +94,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       if(!table) {
         table=add(parent,'table');
       }
-      rows.push({n:table,rowText:text,at});para=null;continue;
+      const row=add(table, table.children.length ? 'tr' : 'thead');
+      rows.push({n:row,rowText:text,at});para=null;continue;
     }
     if(text.startsWith('![')){
       const attrs={};
@@ -477,6 +478,16 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
   const nodes=[];
   function apply(n) {
     compute(n,list);
+    if((n.tag==='tr'||n.tag==='thead') && n.parent?.tag==='table'){
+      for(const key of ['size','color','background','columnSpan','floating','tableRowPadding','tableRuleGap']){
+        if(n.style[key]===undefined && n.parent.style[key]!==undefined)
+          n.style[key]=n.parent.style[key];
+      }
+      const allowed=new Set(['size','color','background','columnSpan','floating','tableRowPadding','tableRuleGap']);
+      n.pending=[...n.parent.pending.filter(rule=>allowed.has(rule.key) &&
+                   !n.pending.some(own=>own.key===rule.key && own.axis===rule.axis)),
+                 ...n.pending];
+    }
     if(n.tag==='reference' && bibliography.has(n.attrs.ref)){
       const record=bibliography.get(n.attrs.ref);
       const year=record.year+(works.get(record.key)?.suffix || '');

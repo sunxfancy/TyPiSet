@@ -1851,8 +1851,14 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         if (block.role == Role::tableHead && block.component.command.empty()) {
             const int base = style.size ? style.size + 1 : page.profile.size;
             std::vector<Box> table;
-            table.push_back(
-                grid_row(block, track_width, base, false, doc.fonts, block.component.grid, &style));
+            table.push_back(grid_row(block,
+                                    track_width,
+                                    base,
+                                    false,
+                                    doc.fonts,
+                                    block.component.grid,
+                                    extra_of(block.appearance, 40, -1) >= 0 ? &block.appearance
+                                                                            : &style));
             size_t end = index + 1;
             while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
                    doc.blocks[end].component.command.empty()) {

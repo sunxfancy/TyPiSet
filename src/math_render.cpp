@@ -184,8 +184,10 @@ struct Canvas final : Graphics2D {
     }
 
     void fill() {
-        if (ink != 0) {
-            const int rgb = int(ink & 0xffffff);
+        const int rgb = int(ink & 0xffffff);
+        // Default TeX black is 0xff000000. Leave the current fill so a
+        // paragraph colour or a leading \color prefix stays visible.
+        if (rgb != 0) {
             std::ostringstream tint;
             tint.setf(std::ios::fixed);
             tint.precision(6);

@@ -4,6 +4,7 @@
   textwidth: 420pt;
   centering: true;
   includemp: true;
+  marginparwidth: 48pt;
   includehead: true;
   twoside: true;
   gutter: 12pt;
@@ -28,3 +29,4 @@ document {
 p { color: ink-5; background-color: red!20; }
 h1 { color: -navyblue; }
 tr { typiset-row-color: #3366cc; }
+drawing { color: #cc0000; }

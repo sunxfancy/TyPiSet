@@ -1,3 +1,4 @@
+@import flow
 @article de
 @locale de
 @page 595 842 54 1 12
@@ -6,7 +7,7 @@
 
 <date>2026-04-03</date>
 
-Die Datenverarbeitung und Informationsverarbeitung bleiben lesbar.
+Die Datenverarbeitung und Informationsverarbeitung bleiben in diesem Abschnitt lesbar.
 
 @theorem #claim Claim
   Der Satz bleibt auf der Seite.
@@ -17,4 +18,21 @@ Siehe [#claim].
 
 Efficient office WAVE To
 
-$E=mc^2$
+A tinted paragraph with $\color{red}{E=mc^2}$ inline math.
+
+| Shared | Other |
+| --- | --- |
+| 1 | 2 |
+
+@flow #route Coverage path
+  Start -> Colour -> End
+
+[margin] Margin note beside the coverage sample.
+
+Mehr Text füllt die erste Seite, damit der folgende Seitenwechsel sichtbar bleibt.
+Die zweite Seite verwendet eine kleinere Fläche und denselben Fließtext.
+
+@page 420 595 30 1 11
+
+Second region after the mid-document page change. The later page is smaller
+than the opening A4 sheet, and the body starts at the new margin.
