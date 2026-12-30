@@ -30,6 +30,8 @@ A balanced ionic equation, a formula, a charge, a mass number and aggregation st
 @ce CaCO3(s)
 @ce Ca(OH)2
 @ce CH3COOH
+@ce SO2
+@ce NO2
 
 ## Oxidation, stoichiometry and brackets
 Roman oxidation states, a fractional coefficient, a decimal coefficient, parentheses, brackets and braces.

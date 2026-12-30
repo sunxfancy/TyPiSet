@@ -81,6 +81,12 @@ A numeric column aligns on the decimal. An S column rounds and lines up the mark
   Low  | 1.2   | 2
   High | 12    | 12.50
 
+@scol #format Table format
+  columns: l S[table-format=2.1] N
+  Step | Value | Count
+  Low  | 1.23  | 2.0
+  High | 12    | 12.5
+
 ## Localization and printing options
 A German decimal, a centred product dot, grouped digits and reciprocal powers.
 

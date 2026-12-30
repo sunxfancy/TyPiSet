@@ -135,6 +135,7 @@ Algorithm 8 dispatches each item in a foreach loop.
 
 @algorithm #quiet Quiet scan
   keywords: off
+  /* wait until ready */
   #step if ready
     go
   endif

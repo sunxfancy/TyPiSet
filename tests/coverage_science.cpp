@@ -149,6 +149,11 @@ int main() {
         check_contains("@import units\n@scol #meter Log\n  columns: l S[round-mode=places,round-precision=1]\n  Step | Value\n  Low | 1.2", "1.2");
         check_contains("@import units\n@scol #sig Log\n  columns: l S[round-mode=figures,round-precision=2]\n  Row | 12345\n  A | 12345", "1.2");
         check_contains("@import units\n@qty 10 x 30 m", "times");
+        check_contains("@import units\n@scol #fmt\n  columns: l S[table-format=2.1]\n  Row | Value\n  A | 12\n  B | 1.2", "12.0");
+        check_contains("@import align\n@gather\n  #t a = b \\tag{Sum}", "Sum");
+        check_contains("@import align\nSee \\eqref{e}.\n@gather Pair\n  #e E = m c^2\n  p = m v", "eqref");
+        check_contains("@import chemistry\n@ce SO2", "mathrm");
+        check_contains("@algorithm Quiet\n  /* note */\n  #s if x\n    y\n  endif", "Remark. note");
         check_contains("@import units\n@measure 12.340(15) V", "12.340");
         check_contains("@import units\n@num 1.2, 1.4 and 1.5 V", "1.5");
         check_contains("@import units\n@num 10 to 20 mA", "20");

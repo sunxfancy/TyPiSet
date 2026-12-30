@@ -66,6 +66,8 @@ Gathered rows stay centred. Aligned rows share one relation axis. An interjectio
   \intertext{and}
   F = m a \notag
 
+Energy is \eqref{energy}.
+
 @align #motion Equations of motion
   v(t) &= v_0 + at
   x(t) &= x_0 + v_0 t + \frac{1}{2}at^2
@@ -100,7 +102,9 @@ Left tags, a custom tag, a starred tag and subordinate numbers are all visible.
 @tags left
 
 @gather Named relation
-  a + b = c \tag{Sum}
+  #sumtag a + b = c \tag{Sum}
+
+The custom tag reads \ref{sumtag}.
 
 @gather Starred tag
   p + q = r \tag*{QED}

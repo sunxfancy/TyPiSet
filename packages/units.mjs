@@ -374,9 +374,9 @@ function scolumn(spec, cell) {
         const mantissa = Number(parts[0]).toString();
         text = mantissa + 'e' + parts[1].replace('+', '');
       }
-    } else if (m[1] === 'S' && /^-?\d+$/.test(text) && options['table-format']) {
+    } else if (m[1] === 'S' && options['table-format']) {
       const fmt = /^(\d+)\.(\d+)$/.exec(options['table-format']);
-      if (fmt) text = Number(text).toFixed(Number(fmt[2]));
+      if (fmt) text = Number(normalizeNumber(text)).toFixed(Number(fmt[2]));
     }
     if (options['output-decimal-marker']) text = text.replace('.', options['output-decimal-marker']);
     else text = localize(text);
