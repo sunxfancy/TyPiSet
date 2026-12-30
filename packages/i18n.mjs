@@ -51,7 +51,7 @@ const fr = {
   Timing: 'Chronogramme', Sequence: 'Séquence', Circuit: 'Circuit', Sample: 'Échantillon',
   Input: 'Entrée : ', Output: 'Sortie : ', Equation: 'Équation ',
   Mean: 'Moyenne', SampleSD: 'Écart-type', Median: 'Médiane', Range: 'Étendue', to: ' à ',
-  and: ' et ', etAl: ' et al.', listAnd: ' et ', page: 'page ', pages: 'pages ',
+  and: ' et ', etAl: ' et al.', listAnd: ' et ', page: 'p. ', pages: 'pp. ',
   cited: 'cité p. ', References: 'Références'
 };
 
