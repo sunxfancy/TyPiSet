@@ -315,7 +315,8 @@ Stylesheet parse(std::string css) {
                     name != "typiset-blend" && name != "mix-blend-mode" &&
                     name != "typiset-mask" && name != "mask-color" &&
                     name != "typiset-reversemp" && name != "typiset-showcrop" &&
-                    name != "typiset-nomarginpar") {
+                    name != "typiset-nomarginpar" && name != "typiset-spacing" &&
+                    name != "word-spacing") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();
@@ -497,7 +498,8 @@ Stylesheet parse(std::string css) {
         int marginpar = length_or("marginparwidth", 0);
         const int marginsep = length_or("marginparsep", 8);
         const bool include_notes =
-            (flag("includemp") || flag("includeall") || flag("reversemp")) && !flag("ignoremp");
+            (flag("includemp") || flag("includeall") || flag("reversemp")) && !flag("ignoremp") &&
+            !flag("ignoreall");
         if (include_notes && marginpar <= 0) {
             marginpar = std::max(36, page_w / 12);
         }
@@ -543,7 +545,7 @@ Stylesheet parse(std::string css) {
         const int head = length_or("headheight", 12) + length_or("headsep", 8);
         const int foot = length_or("footskip", std::max(12, font * 2));
         if (!flag("nohead") && !flag("noheadfoot") && !flag("ignorehead") &&
-            !flag("ignoreheadfoot") &&
+            !flag("ignoreheadfoot") && !flag("ignoreall") &&
             (flag("includehead") || flag("includeheadfoot") || flag("includeall"))) {
             if (margins.edges[0] < 0) {
                 throw std::runtime_error("unable to complete omitted page dimensions");
@@ -551,7 +553,7 @@ Stylesheet parse(std::string css) {
             margins.edges[0] += head;
         }
         if (!flag("nofoot") && !flag("noheadfoot") && !flag("ignorefoot") &&
-            !flag("ignoreheadfoot") &&
+            !flag("ignoreheadfoot") && !flag("ignoreall") &&
             (flag("includefoot") || flag("includeheadfoot") || flag("includeall"))) {
             if (margins.edges[2] < 0) {
                 throw std::runtime_error("unable to complete omitted page dimensions");
@@ -696,6 +698,12 @@ Stylesheet parse(std::string css) {
                 page_length(values.contains("gutter") ? values.at("gutter")
                                                       : values.at("bindingoffset"));
         }
+        if (flag("oneside") && profiles.back().gutter > 0) {
+            auto& sheet = profiles.back();
+            const int left = sheet.left < 0 ? sheet.margin : sheet.left;
+            sheet.left = left + sheet.gutter;
+            sheet.gutter = 0;
+        }
         if (values.contains("mag") && !flag("truedimen")) {
             const int mag = std::stoi(values.at("mag"));
             if (mag < 100 || mag > 10000) {
@@ -739,7 +747,7 @@ Stylesheet parse(std::string css) {
         if (flag("showcrop")) {
             add("typiset-showcrop: true");
         }
-        if (flag("twoside")) {
+        if (flag("twoside") && !flag("oneside")) {
             add("typiset-twoside: true");
         }
         if (values.contains("pagecolor") || values.contains("background")) {

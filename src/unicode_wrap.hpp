@@ -421,6 +421,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         const int kern = cjk::extra_rule(b.appearance, 45, 0);
         const int protrude = cjk::extra_rule(b.appearance, 42, 0);
         const int expand = cjk::extra_rule(b.appearance, 43, 0);
+        const int spacing = cjk::extra_rule(b.appearance, 67, 0);
         const double bound = expand > 0 ? expand / 1000.0 : 0;
         double glyph_scale = 1;
         auto tracking = [&](size_t i) {
@@ -441,6 +442,9 @@ std::vector<Box> unicode_wrap(const Block& b,
         auto measure = [&](size_t i) {
             const auto& u = units[i];
             double w = u.advance * (size / 1000.) * glyph_scale;
+            if (u.cp == ' ') {
+                w += spacing / 10.0;
+            }
             return u.font < 0 ? std::min(limit, w) : w;
         };
         size_t scan = start;

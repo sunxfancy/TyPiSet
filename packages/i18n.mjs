@@ -153,8 +153,40 @@ const he = {
   ...en, Theorem: 'משפט', Lemma: 'למה', Figure: 'איור', Table: 'טבלה',
   References: 'מקורות', Proof: 'הוכחה'
 };
+const sk = {
+  ...en, Theorem: 'Veta', Lemma: 'Lema', Figure: 'Obrázok', Table: 'Tabuľka',
+  References: 'Literatúra', Proof: 'Dôkaz'
+};
+const hr = {
+  ...en, Theorem: 'Teorem', Lemma: 'Lema', Figure: 'Slika', Table: 'Tablica',
+  References: 'Literatura', Proof: 'Dokaz'
+};
+const bg = {
+  ...en, Theorem: 'Теорема', Lemma: 'Лема', Figure: 'Фигура', Table: 'Таблица',
+  References: 'Литература', Proof: 'Доказателство'
+};
+const sl = {
+  ...en, Theorem: 'Izrek', Lemma: 'Lema', Figure: 'Slika', Table: 'Preglednica',
+  References: 'Literatura', Proof: 'Dokaz'
+};
+const lt = {
+  ...en, Theorem: 'Teorema', Lemma: 'Lema', Figure: 'Paveikslas', Table: 'Lentelė',
+  References: 'Literatūra', Proof: 'Įrodymas'
+};
+const lv = {
+  ...en, Theorem: 'Teorēma', Lemma: 'Lemma', Figure: 'Attēls', Table: 'Tabula',
+  References: 'Literatūra', Proof: 'Pierādījums'
+};
+const et = {
+  ...en, Theorem: 'Teoreem', Lemma: 'Lemma', Figure: 'Joonis', Table: 'Tabel',
+  References: 'Kirjandus', Proof: 'Tõestus'
+};
+const is = {
+  ...en, Theorem: 'Setning', Lemma: 'Lemma', Figure: 'Mynd', Table: 'Tafla',
+  References: 'Heimildir', Proof: 'Sönnun'
+};
 
-const catalogs = {en, 'en-GB': en, 'zh-CN': zh, 'zh-TW': zhTW, de, fr, es, ja, it, pt, nl, ru, ar, pl, sv, ca, cs, da, fi, hu, tr, ro, nb, uk, el, he};
+const catalogs = {en, 'en-GB': en, 'zh-CN': zh, 'zh-TW': zhTW, de, fr, es, ja, it, pt, nl, ru, ar, pl, sv, ca, cs, da, fi, hu, tr, ro, nb, uk, el, he, sk, hr, bg, sl, lt, lv, et, is};
 
 export function resolveLocale(locale) {
   const raw = String(locale || 'en').trim();
@@ -186,7 +218,15 @@ export function resolveLocale(locale) {
     nb: 'nb', no: 'nb', 'nb-no': 'nb', norwegian: 'nb', norsk: 'nb',
     uk: 'uk', 'uk-ua': 'uk', ukrainian: 'uk',
     el: 'el', 'el-gr': 'el', greek: 'el',
-    he: 'he', 'he-il': 'he', hebrew: 'he'
+    he: 'he', 'he-il': 'he', hebrew: 'he',
+    sk: 'sk', 'sk-sk': 'sk', slovak: 'sk',
+    hr: 'hr', 'hr-hr': 'hr', croatian: 'hr',
+    bg: 'bg', 'bg-bg': 'bg', bulgarian: 'bg',
+    sl: 'sl', 'sl-si': 'sl', slovenian: 'sl',
+    lt: 'lt', 'lt-lt': 'lt', lithuanian: 'lt',
+    lv: 'lv', 'lv-lv': 'lv', latvian: 'lv',
+    et: 'et', 'et-ee': 'et', estonian: 'et',
+    is: 'is', 'is-is': 'is', icelandic: 'is'
   };
   return aliases[lower] || (Object.hasOwn(catalogs, tag) ? tag : 'en');
 }
@@ -297,7 +337,15 @@ export function formatDate(locale, iso) {
     nb: ['januar','februar','mars','april','mai','juni','juli','august','september','oktober','november','desember'],
     uk: ['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'],
     el: ['Ιανουαρίου','Φεβρουαρίου','Μαρτίου','Απριλίου','Μαΐου','Ιουνίου','Ιουλίου','Αυγούστου','Σεπτεμβρίου','Οκτωβρίου','Νοεμβρίου','Δεκεμβρίου'],
-    he: ['בינואר','בפברואר','במרץ','באפריל','במאי','ביוני','ביולי','באוגוסט','בספטמבר','באוקטובר','בנובמבר','בדצמבר']
+    he: ['בינואר','בפברואר','במרץ','באפריל','במאי','ביוני','ביולי','באוגוסט','בספטמבר','באוקטובר','בנובמבר','בדצמבר'],
+    sk: ['januára','februára','marca','apríla','mája','júna','júla','augusta','septembra','októbra','novembra','decembra'],
+    hr: ['siječnja','veljače','ožujka','travnja','svibnja','lipnja','srpnja','kolovoza','rujna','listopada','studenoga','prosinca'],
+    bg: ['януари','февруари','март','април','май','юни','юли','август','септември','октомври','ноември','декември'],
+    sl: ['januar','februar','marec','april','maj','junij','julij','avgust','september','oktober','november','december'],
+    lt: ['sausio','vasario','kovo','balandžio','gegužės','birželio','liepos','rugpjūčio','rugsėjo','spalio','lapkričio','gruodžio'],
+    lv: ['janvāris','februāris','marts','aprīlis','maijs','jūnijs','jūlijs','augusts','septembris','oktobris','novembris','decembris'],
+    et: ['jaanuar','veebruar','märts','aprill','mai','juuni','juuli','august','september','oktoober','november','detsember'],
+    is: ['janúar','febrúar','mars','apríl','maí','júní','júlí','ágúst','september','október','nóvember','desember']
   };
   const month = Number(mo), day = Number(d);
   if (lang === 'zh-CN' || lang === 'zh-TW' || lang === 'ja') return y + '年' + month + '月' + day + '日';
@@ -322,6 +370,14 @@ export function formatDate(locale, iso) {
   if (lang === 'uk') return day + ' ' + months.uk[month - 1] + ' ' + y;
   if (lang === 'el') return day + ' ' + months.el[month - 1] + ' ' + y;
   if (lang === 'he') return day + ' ' + months.he[month - 1] + ' ' + y;
+  if (lang === 'sk') return day + '. ' + months.sk[month - 1] + ' ' + y;
+  if (lang === 'hr') return day + '. ' + months.hr[month - 1] + ' ' + y;
+  if (lang === 'bg') return day + ' ' + months.bg[month - 1] + ' ' + y;
+  if (lang === 'sl') return day + '. ' + months.sl[month - 1] + ' ' + y;
+  if (lang === 'lt') return y + ' m. ' + months.lt[month - 1] + ' ' + day + ' d.';
+  if (lang === 'lv') return y + '. gada ' + day + '. ' + months.lv[month - 1];
+  if (lang === 'et') return day + '. ' + months.et[month - 1] + ' ' + y;
+  if (lang === 'is') return day + '. ' + months.is[month - 1] + ' ' + y;
   if (lang === 'en-GB') return day + ' ' + months.en[month - 1] + ' ' + y;
   return months.en[month - 1] + ' ' + day + ', ' + y;
 }

@@ -91,6 +91,7 @@ std::vector<Box> wrap(
     const int protrude = extra_of(b.appearance, 42, 0);
     const int expand = extra_of(b.appearance, 43, 0);
     const int kern = extra_of(b.appearance, 45, 0);
+    const int spacing = extra_of(b.appearance, 67, 0);
     const bool liga = ligatures == 2;
     const bool loose = ligatures == 1;
     const int fontset = extra_of(b.appearance, 61, 0);
@@ -206,7 +207,8 @@ std::vector<Box> wrap(
         }
         int limit = (width - inset) * 1000;
         HBox h{limit};
-        const Glue glue{advance(face, ' ') * size, size * 350, size * 60};
+        const int space_extra = size * spacing / 10;
+        const Glue glue{advance(face, ' ') * size + space_extra, size * 350, size * 60};
         size_t end = start;
         size_t preferred = start;
         size_t separator = start;
@@ -361,7 +363,7 @@ std::vector<Box> wrap(
                 x += s[i] == 1
                          ? std::min(limit, size * b.formulas.at(formula++).width) / 1000.
                          : advance(at(offset + i), s[i]) * size / 1000. * scale +
-                               (s[i] == ' ' ? extra : 0) +
+                               (s[i] == ' ' ? extra + spacing / 10.0 : 0) +
                                (track && s[i] != ' ' && i + 1 < s.size() ? size * track / 1000. : 0);
                 if (offset + i >= size_t(link.start)) {
                     areas.back().right = x;
@@ -373,7 +375,7 @@ std::vector<Box> wrap(
         }
         const int height = line_height(b.appearance, size, size + (size + 3) / 4, rows.size());
         if (insert || !faces.empty() || probe != formula_index || track || scale != 1 ||
-            expand > 0 || protrude > 0 || kern || liga || loose) {
+            expand > 0 || protrude > 0 || kern || liga || loose || spacing > 0) {
             Line line{inset, 0, size, s, face, extra};
             line.links = std::move(areas);
             double x = 0;
@@ -402,7 +404,8 @@ std::vector<Box> wrap(
                                                                             : 0);
                         ++i;
                     }
-                    if (track || scale != 1 || expand > 0 || protrude > 0 || kern || liga || loose) {
+                    if (track || scale != 1 || expand > 0 || protrude > 0 || kern || liga || loose ||
+                        spacing > 0) {
                         double pen = origin;
                         for (size_t k = first; k < i; ++k) {
                             line.runs.push_back({pen, 0, std::string(1, s[k]), int(current)});
@@ -428,7 +431,7 @@ std::vector<Box> wrap(
                                     adv -= size * 0.04;
                                 }
                             }
-                            pen += adv + (s[k] == ' ' ? extra : 0) +
+                            pen += adv + (s[k] == ' ' ? extra + spacing / 10.0 : 0) +
                                    (track && s[k] != ' ' && k + 1 < i ? size * track / 1000. : 0);
                         }
                         if (protrude > 0) {
@@ -1664,6 +1667,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     const Target origin = profile.target;
     std::vector<Target> page_sizes{origin};
     std::vector<Profile> page_profiles{profile};
+    std::vector<Profile> saved_profiles;
     auto sync_pages = [&] {
         while (page_sizes.size() < result.pages.size()) {
             page_sizes.push_back(profile.target);
@@ -1763,8 +1767,30 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
         if (block.role == Role::footnote) {
             continue;
         }
+        if (block.component.command == "restoregeometry") {
+            flush();
+            if (!saved_profiles.empty()) {
+                profile = saved_profiles.back();
+                saved_profiles.pop_back();
+            }
+            page = PageGeometry(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
+            wide_profile = profile;
+            wide_profile.columns = 1;
+            wide = PageGeometry(wide_profile, 0);
+            if (!result.pages.back().empty()) {
+                result.pages.emplace_back();
+            }
+            sync_pages();
+            if (result.pages.back().empty()) {
+                page_profiles.back() = profile;
+                page_sizes.back() = profile.target;
+            }
+            top = profile.margin;
+            continue;
+        }
         if (block.component.command == "geometry") {
             flush();
+            saved_profiles.push_back(profile);
             int uniform = -1, top_m = -1, right_m = -1, bottom_m = -1, left_m = -1, cols = 0,
                 size = 0, page_w = -1, page_h = -1;
             std::istringstream spec(block.text);
@@ -1805,6 +1831,10 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                 result.pages.emplace_back();
             }
             sync_pages();
+            if (result.pages.back().empty()) {
+                page_profiles.back() = profile;
+                page_sizes.back() = profile.target;
+            }
             top = profile.margin;
             continue;
         }

@@ -450,6 +450,13 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 }
                 line = localize_date_tag(line, dated > 0 ? dated : active);
             }
+            if (node.tag == "restoregeometry") {
+                Block marker{0, "restoregeometry"};
+                marker.component.command = "restoregeometry";
+                marker.appearance = look;
+                doc.blocks.push_back(std::move(marker));
+                continue;
+            }
             if (node.tag == "geometry" || node.tag == "newgeometry") {
                 Block marker{0, "geometry"};
                 marker.component.command = "geometry";

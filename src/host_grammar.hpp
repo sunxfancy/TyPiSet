@@ -185,6 +185,11 @@ inline Header header(Cursor c) {
                          h.args != "danish" && h.args != "finnish" && h.args != "hungarian" &&
                          h.args != "turkish" && h.args != "romanian" && h.args != "norwegian" &&
                          h.args != "ukrainian" && h.args != "greek" && h.args != "hebrew" &&
+                         h.args != "sk" && h.args != "hr" && h.args != "bg" && h.args != "sl" &&
+                         h.args != "lt" && h.args != "lv" && h.args != "et" && h.args != "is" &&
+                         h.args != "slovak" && h.args != "croatian" && h.args != "bulgarian" &&
+                         h.args != "slovenian" && h.args != "lithuanian" && h.args != "latvian" &&
+                         h.args != "estonian" && h.args != "icelandic" &&
                          h.args != "de-DE" && h.args != "fr-FR" &&
                          h.args != "es-ES" && h.args != "it-IT" && h.args != "pt-BR" &&
                          h.args != "nl-NL" && h.args != "ru-RU" && h.args != "pl-PL" &&
@@ -192,6 +197,9 @@ inline Header header(Cursor c) {
                          h.args != "da-DK" && h.args != "fi-FI" && h.args != "hu-HU" &&
                          h.args != "tr-TR" && h.args != "ro-RO" && h.args != "nb-NO" &&
                          h.args != "uk-UA" && h.args != "el-GR" && h.args != "he-IL" &&
+                         h.args != "sk-SK" && h.args != "hr-HR" && h.args != "bg-BG" &&
+                         h.args != "sl-SI" && h.args != "lt-LT" && h.args != "lv-LV" &&
+                         h.args != "et-EE" && h.args != "is-IS" &&
                          h.args != "en-GB" &&
                          h.args != "en-US" && h.args != "zh-TW" && h.args != "ja")) {
                 c.fail("expected @article [zh-CN]");

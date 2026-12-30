@@ -251,7 +251,8 @@ enum Extra : int {
     mask = 63,
     reverseNotes = 64,
     showCrop = 65,
-    noMarginPar = 66
+    noMarginPar = 66,
+    wordSpacing = 67
 };
 
 inline int extra(const Appearance& style, int property, int fallback) {
@@ -368,6 +369,30 @@ inline int locale_id(std::string_view tag) {
     if (lower == "he" || lower == "he-il" || lower == "hebrew") {
         return 26;
     }
+    if (lower == "sk" || lower == "sk-sk" || lower == "slovak") {
+        return 27;
+    }
+    if (lower == "hr" || lower == "hr-hr" || lower == "croatian") {
+        return 28;
+    }
+    if (lower == "bg" || lower == "bg-bg" || lower == "bulgarian") {
+        return 29;
+    }
+    if (lower == "sl" || lower == "sl-si" || lower == "slovenian") {
+        return 30;
+    }
+    if (lower == "lt" || lower == "lt-lt" || lower == "lithuanian") {
+        return 31;
+    }
+    if (lower == "lv" || lower == "lv-lv" || lower == "latvian") {
+        return 32;
+    }
+    if (lower == "et" || lower == "et-ee" || lower == "estonian") {
+        return 33;
+    }
+    if (lower == "is" || lower == "is-is" || lower == "icelandic") {
+        return 34;
+    }
     return 0;
 }
 
@@ -423,6 +448,22 @@ inline const char* locale_tag(int id) {
         return "el";
     case 26:
         return "he";
+    case 27:
+        return "sk";
+    case 28:
+        return "hr";
+    case 29:
+        return "bg";
+    case 30:
+        return "sl";
+    case 31:
+        return "lt";
+    case 32:
+        return "lv";
+    case 33:
+        return "et";
+    case 34:
+        return "is";
     default:
         return "en";
     }
@@ -470,8 +511,17 @@ inline const char* caption_word(int id, std::string_view kind) {
         {"Σχήμα", "Πίνακας", "Περίληψη.  ", "Λέξεις κλειδιά: ", "Βιβλιογραφία", "Παράρτημα",
          "Θεώρημα"},
         {"איור", "טבלה", "תקציר.  ", "מילות מפתח: ", "מקורות", "נספח", "משפט"},
+        {"Obrázok", "Tabuľka", "Abstrakt.  ", "Kľúčové slová: ", "Literatúra", "Dodatok", "Veta"},
+        {"Slika", "Tablica", "Sažetak.  ", "Ključne riječi: ", "Literatura", "Dodatak", "Teorem"},
+        {"Фигура", "Таблица", "Резюме.  ", "Ключови думи: ", "Литература", "Приложение", "Теорема"},
+        {"Slika", "Preglednica", "Povzetek.  ", "Ključne besede: ", "Literatura", "Dodatek", "Izrek"},
+        {"Paveikslas", "Lentelė", "Santrauka.  ", "Reikšminiai žodžiai: ", "Literatūra", "Priedas",
+         "Teorema"},
+        {"Attēls", "Tabula", "Kopsavilkums.  ", "Atslēgvārdi: ", "Literatūra", "Pielikums", "Teorēma"},
+        {"Joonis", "Tabel", "Kokkuvõte.  ", "Märksõnad: ", "Kirjandus", "Lisa", "Teoreem"},
+        {"Mynd", "Tafla", "Útdráttur.  ", "Lykilorð: ", "Heimildir", "Viðauki", "Setning"},
     };
-    const auto& row = rows[id >= 0 && id <= 26 ? id : 1];
+    const auto& row = rows[id >= 0 && id <= 34 ? id : 1];
     if (kind == "figure") {
         return row.figure;
     }
@@ -629,6 +679,54 @@ inline std::string format_date(int locale, int year, int month, int day) {
                                              "במאי",   "ביוני",   "ביולי",    "באוגוסט",
                                              "בספטמבר", "באוקטובר", "בנובמבר", "בדצמבר"};
         return n(day) + " " + he[month - 1] + " " + n(year);
+    }
+    if (locale == 27) {
+        static constexpr const char* sk[] = {"januára", "februára", "marca",     "apríla",
+                                             "mája",    "júna",     "júla",      "augusta",
+                                             "septembra", "októbra", "novembra", "decembra"};
+        return n(day) + ". " + sk[month - 1] + " " + n(year);
+    }
+    if (locale == 28) {
+        static constexpr const char* hr[] = {"siječnja", "veljače", "ožujka",    "travnja",
+                                             "svibnja",  "lipnja",  "srpnja",    "kolovoza",
+                                             "rujna",    "listopada", "studenoga", "prosinca"};
+        return n(day) + ". " + hr[month - 1] + " " + n(year);
+    }
+    if (locale == 29) {
+        static constexpr const char* bg[] = {"януари", "февруари", "март",      "април",
+                                             "май",    "юни",      "юли",       "август",
+                                             "септември", "октомври", "ноември", "декември"};
+        return n(day) + " " + bg[month - 1] + " " + n(year);
+    }
+    if (locale == 30) {
+        static constexpr const char* sl[] = {"januar", "februar", "marec",     "april",
+                                             "maj",    "junij",   "julij",     "avgust",
+                                             "september", "oktober", "november", "december"};
+        return n(day) + ". " + sl[month - 1] + " " + n(year);
+    }
+    if (locale == 31) {
+        static constexpr const char* lt[] = {"sausio", "vasario", "kovo",      "balandžio",
+                                             "gegužės", "birželio", "liepos",   "rugpjūčio",
+                                             "rugsėjo", "spalio",  "lapkričio", "gruodžio"};
+        return n(year) + " m. " + lt[month - 1] + " " + n(day) + " d.";
+    }
+    if (locale == 32) {
+        static constexpr const char* lv[] = {"janvāris", "februāris", "marts",    "aprīlis",
+                                             "maijs",   "jūnijs",    "jūlijs",   "augusts",
+                                             "septembris", "oktobris", "novembris", "decembris"};
+        return n(year) + ". gada " + n(day) + ". " + lv[month - 1];
+    }
+    if (locale == 33) {
+        static constexpr const char* et[] = {"jaanuar", "veebruar", "märts",    "aprill",
+                                             "mai",     "juuni",    "juuli",    "august",
+                                             "september", "oktoober", "november", "detsember"};
+        return n(day) + ". " + et[month - 1] + " " + n(year);
+    }
+    if (locale == 34) {
+        static constexpr const char* is[] = {"janúar", "febrúar", "mars",     "apríl",
+                                             "maí",    "júní",    "júlí",     "ágúst",
+                                             "september", "október", "nóvember", "desember"};
+        return n(day) + ". " + is[month - 1] + " " + n(year);
     }
     if (locale == 2) {
         return n(day) + " " + en[month - 1] + " " + n(year);
