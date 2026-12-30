@@ -104,3 +104,30 @@ TEST_CASE("composite table carries its conditional trailing break to the next pa
         CHECK(following);
     }
 }
+
+TEST_CASE("floats: a spanning top figure lets following prose fill the current columns") {
+    using namespace typiset;
+    Stylesheet style;
+    style.pages.push_back({{612, 792}, 54, 2, 10});
+    style.css = "figure{float:top;column-span:all;}";
+    auto doc = decode(encode(compile("@import figures\n@article\n# Example\nBefore.\n\n"
+                                     "@figure #plot Chart\n  profile.png\n\nAfter [#plot].",
+                                     "", style, TYPISET_EXAMPLES)));
+    auto result = layout(doc, {612, 792});
+    REQUIRE(result.pages.size() == 2);
+    bool after = false;
+    int images = 0, anchors = 0;
+    for (const auto& line : result.pages.front())
+        after |= line.text.starts_with("After");
+    for (const auto& line : result.pages.back()) {
+        anchors += line.anchor == "plot";
+        if (line.drawWidth) {
+            ++images;
+            CHECK(line.y == 54);
+            CHECK(line.drawWidth > 450);
+        }
+    }
+    CHECK(after);
+    CHECK(images == 1);
+    CHECK(anchors == 1);
+}

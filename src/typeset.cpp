@@ -1846,16 +1846,37 @@ void place_front_matter(const std::vector<Box>& rows,
     }
 }
 
+struct WideFloat {
+    size_t after_row;
+    Box box;
+};
+
 int paginate(flow::VBox& body,
              const PageGeometry& page,
              Layout& result,
              int top,
              flow::PageFooter& footer,
-             flow::PaginationMemo* memo) {
+             flow::PaginationMemo* memo,
+             std::deque<WideFloat>& pending) {
     const int count = static_cast<int>(page.regions.size());
     flow::PaginationPass pass(memo, body, count);
     size_t at = 0;
-    while (at < body.size()) {
+    // A spanning top float is eligible once both columns have passed its
+    // source position. Reserve its full height before balancing the next sheet.
+    while (at < body.size() || !pending.empty()) {
+        while (!pending.empty() && pending.front().after_row <= at) {
+            const auto& box = pending.front().box;
+            if (top + box.height > footer.top) {
+                result.pages.emplace_back();
+                top = page.profile.margin;
+                footer = {page.bottom, {}};
+            }
+            box.place(result.pages.back(), page.left(result.pages.size()), top);
+            top += box.height + std::max(box.gap, box.after);
+            pending.pop_front();
+        }
+        if (at == body.size())
+            return top;
         const int limit = footer.top;
         const auto previous_notes = footer.lines.size();
         int capacity = limit - top;
@@ -1911,7 +1932,7 @@ int paginate(flow::VBox& body,
             plan.inspected = body.read_end() - start;
         }
         pass.save(start, plan, saved != nullptr, body.stable_page());
-        if (at == body.size()) {
+        if (at == body.size() && pending.empty()) {
             return bottom;
         }
         result.pages.emplace_back();
@@ -2598,6 +2619,7 @@ static Layout compose_article(const Document& doc,
     wide_profile.columns = 1;
     auto wide = prepared ? page : PageGeometry(wide_profile, 0);
     bool spanning = false;
+    std::deque<WideFloat> pending;
     // Spanning transitions can reuse the gap above an existing footer.
     flow::PageFooter footer{page.bottom, {}};
     // Close and balance the preceding columns before changing the available
@@ -2619,7 +2641,7 @@ static Layout compose_article(const Document& doc,
             gap = 0;
         }
         top = paginate(
-            body, geometry, result, top + gap, footer, cache ? &cache->pagination : nullptr);
+            body, geometry, result, top + gap, footer, cache ? &cache->pagination : nullptr, pending);
         sync_pages();
         body = flow::VBox{};
         after = 0;
@@ -2775,6 +2797,22 @@ static Layout compose_article(const Document& doc,
             const auto& next = doc.blocks[index + 1].appearance;
             full_width = (next.rules.empty() ? next.columnSpan
                                              : next.resolved(profile.target).columnSpan) == 2;
+        }
+        if (full_width && !spanning && !prepared && body.size() && !boundary &&
+            !after_policy && style.floating == 1 && block.role == Role::figure &&
+            !block.component.panelCount && !style.groupKeep && caption_command.empty()) {
+            auto rows = block_boxes(block, page.content_width, page.profile.size,
+                                    page.available_height, true, doc.fonts);
+            if (rows.size() == 1 && rows.front().height <= page.available_height &&
+                !rows.front().noteHeight) {
+                auto& box = rows.front();
+                if (!block.component.anchor.empty()) {
+                    auto& first = box.children.empty() ? box.line : box.children.front();
+                    first.anchor = block.component.anchor;
+                }
+                pending.push_back({body.size(), std::move(box)});
+                continue;
+            }
         }
         if (full_width != spanning) {
             flush();
