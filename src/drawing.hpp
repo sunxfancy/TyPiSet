@@ -13,6 +13,8 @@ struct Drawing {
     };
 
     int width = 0, height = 0;
+    int frameL = 0, frameT = 0, frameR = 0, frameB = 0;
+    bool hasFrame = false;
     std::vector<Item> items;
 
     explicit Drawing(const std::string& data) {
@@ -26,13 +28,34 @@ struct Drawing {
         std::string token;
         std::getline(stream, token, '|');
         std::istringstream header(token);
-        std::string extra;
-        if (!(header >> width >> height) || header >> extra || width < 1 || height < 1 ||
-            width > 2000 || height > 2000) {
+        std::vector<int> dims;
+        for (int value = 0; header >> value;) {
+            dims.push_back(value);
+        }
+        if (dims.size() == 2) {
+            width = dims[0];
+            height = dims[1];
+        } else if (dims.size() == 6) {
+            width = dims[0];
+            height = dims[1];
+            frameL = dims[2];
+            frameT = dims[3];
+            frameR = dims[4];
+            frameB = dims[5];
+            hasFrame = true;
+        } else {
+            bad();
+        }
+        if (width < 1 || height < 1 || width > 2000 || height > 2000) {
+            bad();
+        }
+        if (hasFrame && (frameL < 0 || frameT < 0 || frameR <= frameL || frameB <= frameT ||
+                         frameR > width || frameB > height)) {
             bad();
         }
         while (std::getline(stream, token, '|')) {
             std::istringstream line(token);
+            std::string extra;
             Item item{};
             auto& [op, x, y, u, v, label] = item;
             if (items.size() >= 512 || !(line >> op >> x >> y >> u) || x < 0 || x > width ||

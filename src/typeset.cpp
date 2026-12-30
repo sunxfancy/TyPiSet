@@ -554,9 +554,18 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
             }
         }
     }
+    if (!b.image.rgb.empty() && drawing.hasFrame) {
+        Line backdrop{};
+        backdrop.image = b.image;
+        backdrop.x = left + int(drawing.frameL * scale);
+        backdrop.y = int(drawing.frameT * scale);
+        backdrop.drawWidth = std::max(1, int((drawing.frameR - drawing.frameL) * scale));
+        backdrop.drawHeight = std::max(1, int((drawing.frameB - drawing.frameT) * scale));
+        result.children.insert(result.children.begin(), std::move(backdrop));
+    }
     Line layer{left, 0, base, "", Face::roman};
     layer.runs.push_back({0, scale, path.str()});
-    result.children.insert(result.children.begin(), std::move(layer));
+    result.children.insert(result.children.begin() + (b.image.rgb.empty() ? 0 : 1), std::move(layer));
     return result;
 }
 

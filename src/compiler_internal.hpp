@@ -7,7 +7,8 @@ using FontPaths = std::vector<std::filesystem::path>;
 DocumentIR transform(const std::string& input,
                      const std::string& css,
                      const std::string& script,
-                     const std::vector<PackageSource>& packages);
+                     const std::vector<PackageSource>& packages,
+                     const std::filesystem::path& root = {});
 Document parse_markdown(const DocumentIR& source, const std::filesystem::path& root);
 void embed_fonts(Document& doc,
                  FontPaths paths,
@@ -16,5 +17,6 @@ void embed_fonts(Document& doc,
                  const FontPaths& bold_italic_fonts);
 void prepare_math(Document&);
 void prepare_article(Document&, bool chinese, const Appearance& bibliography_heading);
+std::string read_manuscript_file(const std::filesystem::path&, const std::string&);
 Raster read_figure(const std::filesystem::path&, const std::string&, size_t&);
 } // namespace typiset

@@ -534,6 +534,16 @@ void validate(const Document& d) {
                 (pixels += im.rgb.size()) > 192 * 1024 * 1024) {
                 throw std::runtime_error("invalid image dimensions");
             }
+        } else if (c.style == NodeStyle::drawing) {
+            if (!im.rgb.empty()) {
+                if (im.width <= 0 || im.height <= 0 || im.width > 8192 || im.height > 8192 ||
+                    im.rgb.size() != 3ULL * im.width * im.height || im.rgb.size() > 8388608 ||
+                    (pixels += im.rgb.size()) > 192 * 1024 * 1024) {
+                    throw std::runtime_error("invalid image dimensions");
+                }
+            } else if (im.width || im.height) {
+                throw std::runtime_error("unexpected image");
+            }
         } else if (im.width || im.height || !im.rgb.empty()) {
             throw std::runtime_error("unexpected image");
         }

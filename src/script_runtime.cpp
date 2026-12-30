@@ -10,6 +10,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <filesystem>
 #include <typiset/typiset.hpp>
 
 #if defined(TYPISET_WINDOWS_ICU)
@@ -22,7 +23,32 @@
 namespace typiset {
 struct ModuleHost {
     const std::vector<PackageSource>* packages;
+    std::filesystem::path root;
 };
+
+static JSValue js_typiset_read(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+    if (argc < 1) {
+        return JS_EXCEPTION;
+    }
+    const char* path = JS_ToCString(ctx, argv[0]);
+    if (!path) {
+        return JS_EXCEPTION;
+    }
+    const auto* host = static_cast<const ModuleHost*>(JS_GetContextOpaque(ctx));
+    std::string text;
+    try {
+        text = host && !host->root.empty() ? read_manuscript_file(host->root, path)
+                                           : std::string{};
+        if (text.empty()) {
+            throw std::runtime_error("manuscript file unavailable");
+        }
+    } catch (const std::exception& e) {
+        JS_FreeCString(ctx, path);
+        return JS_ThrowTypeError(ctx, "%s", e.what());
+    }
+    JS_FreeCString(ctx, path);
+    return JS_NewString(ctx, text.c_str());
+}
 
 static const char* embedded_source(std::string_view name) {
     for (const auto& module : embedded_scripts) {
@@ -406,7 +432,8 @@ DocumentIR read_ir(const Field& result) {
 DocumentIR transform(const std::string& input,
                      const std::string& css,
                      const std::string& script,
-                     const std::vector<PackageSource>& packages) {
+                     const std::vector<PackageSource>& packages,
+                     const std::filesystem::path& root) {
     std::unique_ptr<JSRuntime, decltype(&JS_FreeRuntime)> rt(JS_NewRuntime(), JS_FreeRuntime);
     if (!rt) {
         throw std::bad_alloc();
@@ -425,8 +452,11 @@ DocumentIR transform(const std::string& input,
     }
     auto global = JS_GetGlobalObject(c);
     JS_SetPropertyStr(c, global, "markdown", JS_NewStringLen(c, input.data(), input.size()));
+    if (!root.empty()) {
+        JS_SetPropertyStr(c, global, "typisetRead", JS_NewCFunction(c, js_typiset_read, "typisetRead", 1));
+    }
     JS_FreeValue(c, global);
-    ModuleHost host{&packages};
+    ModuleHost host{&packages, root};
     JS_SetContextOpaque(c, &host);
     JS_SetModuleLoaderFunc(rt.get(), nullptr, load_module, &host);
     auto* native = JS_NewCModule(c, "typiset:native", native_init);

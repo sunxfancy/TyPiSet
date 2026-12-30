@@ -755,19 +755,31 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       extra.forEach(item => series.push({...item, axis: 2}));
       continue;
     }
+    if (kind === 'quiver' && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?\s+[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?\s+[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?\s+[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/.test(line)) {
+      const nums = line.split(/\s+/).map(numeric);
+      if (nums.length === 4) {
+        quiver.push(nums);
+        continue;
+      }
+    }
     const source = line.replace(/^(?:y|f\(x\))\s*=\s*/, '');
     series.push({name: source, source, fn: expression(source), breaks: null});
   }
   if (graphic && !series.length && !matrix && !quiver && !patches.length) {
+    const width = 400, height = 180;
+    const inset = [40, 36, 360, 150];
     const frame = [];
-    push(frame, ['box', 24, 18, 376, 150]);
-    push(frame, ['line', 40, 36, 40, 136], ['line', 40, 136, 360, 136]);
+    push(frame, ['box', inset[0], inset[1], inset[2], inset[3]]);
+    push(frame, ['line', inset[0], inset[3], inset[2], inset[3]],
+           ['line', inset[0], inset[1], inset[0], inset[3]]);
     if (labels.xlabel) push(frame, ['text', 200, 168, 160, labels.xlabel]);
     if (labels.ylabel) push(frame, ['text', 18, 28, 80, labels.ylabel]);
-    push(frame, ['text', 200, 28, 200, graphic]);
     return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
-            n.image(graphic, title || 'Plot source', {width: 80}),
-            n.drawing(400, 180, fitCanvas(frame, 400, 180))];
+            n.drawing(width, height, fitCanvas(frame, width, height), {
+              graphic,
+              crop: [210, 0, 420, 248],
+              plotInset: inset
+            })];
   }
   const [a0, b0] = ranges.x || (series.some(s => s.points) ?
     [Math.min(...series.flatMap(s => s.points.map(p => p[0]))),
@@ -988,6 +1000,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   if (kind === 'quiver' && quiver) {
     for (const [x, y, u, v] of quiver) {
       const x0 = X(x), y0 = Y(y), x1 = X(x + u), y1 = Y(y + v);
+      marker(draw, x0, y0, 'circle', 2);
       dashLine(draw, x0, y0, x1, y1, 'solid');
       const ang = Math.atan2(y0 - y1, x1 - x0);
       push(draw, ['line', Math.round(x1), Math.round(y1),
@@ -1027,6 +1040,8 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       dashLine(draw, pts.at(-1)[0], pts.at(-1)[1], pts[0][0], pts[0][1], lineStyle);
       for (const p of pts) marker(draw, p[0], p[1], 'square', 3);
     }
+  } else if (kind === 'quiver') {
+    // Vector field geometry is drawn above the coordinate frame.
   } else {
     const styles = ['solid', 'dashed', 'dotted'];
     const marks = ['circle', 'square', 'diamond'];
@@ -1036,9 +1051,10 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
         curves.slice(0, j + 1).reduce((s, item) => s + (item.points[i]?.[1] || 0), 0)));
     }
     for (const [j, curve] of curves.entries()) {
-      const style = cycle ? styles[j % 3] : lineStyle;
-      const mk = cycle ? marks[j % 3] : mark;
-      const ink = cycle ? cycleInks[j % cycleInks.length] : (colourInk[colour] || 'line');
+      const axis2 = curve.axis === 2;
+      const style = axis2 ? 'dashed' : (cycle ? styles[j % 3] : lineStyle);
+      const mk = axis2 ? 'diamond' : (cycle ? marks[j % 3] : mark);
+      const ink = axis2 ? 'box' : (cycle ? cycleInks[j % cycleInks.length] : (colourInk[colour] || 'line'));
       const pts = curve.points.map((p, i) => [p[0], kind === 'stacked' ? stacked[j][i] : p[1]]);
       if (kind === 'smooth' && pts.length >= 3) {
         const dense = catmullRom(pts.filter(p => p.every(Number.isFinite)), 5);
@@ -1127,9 +1143,12 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   const legends = legendNames.length ? legendNames : curves.map(curve => curve.name)
     .filter(name => name && name.toLowerCase() !== String(labels.ylabel || '').toLowerCase() && name !== 'data');
   legends.forEach((name, j) => {
-    const ink = cycle ? cycleInks[j % cycleInks.length] : (colourInk[colour] || 'line');
-    dashLine(draw, 58 + j * 90, 14, 74 + j * 90, 14, cycle ? ['solid', 'dashed', 'dotted'][j % 3] : lineStyle, ink);
-    marker(draw, 66 + j * 90, 14, cycle ? ['circle', 'square', 'diamond'][j % 3] : mark, 3);
+    const axis2 = curves[j]?.axis === 2;
+    const ink = axis2 ? 'box' : (cycle ? cycleInks[j % cycleInks.length] : (colourInk[colour] || 'line'));
+    const style = axis2 ? 'dashed' : (cycle ? ['solid', 'dashed', 'dotted'][j % 3] : lineStyle);
+    const mk = axis2 ? 'diamond' : (cycle ? ['circle', 'square', 'diamond'][j % 3] : mark);
+    dashLine(draw, 58 + j * 90, 14, 74 + j * 90, 14, style, ink);
+    marker(draw, 66 + j * 90, 14, mk, 3);
     push(draw, ['text', 112 + j * 90, 14, 70, name]);
   });
   if (colourBar || colourMap) {
@@ -1172,9 +1191,8 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   }
 
   if (!draw.length) throw Error('Empty plot drawing');
-  const nodes = [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(width, height, fitCanvas(draw, width, height))];
-  if (graphic) nodes.unshift(n.image(graphic, 'Plot background', {width: 80}));
-  return nodes;
+  return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
+          n.drawing(width, height, fitCanvas(draw, width, height))];
 }
 
 function smithGamma(r, x) {
@@ -1331,7 +1349,7 @@ function parse3d(input, n) {
     }
   }
   if (labels.xlabel) push(draw, ['text', 200, 198, 80, labels.xlabel]);
-  if (labels.ylabel) push(draw, ['text', 168, 128, 40, labels.ylabel]);
+  if (labels.ylabel) push(draw, ['text', 46, 108, 36, labels.ylabel]);
   if (labels.zlabel) push(draw, ['text', 40, 90, 50, labels.zlabel]);
   return [n.heading(heading(input.locale, input.reference, input.form !== 'line' ? input.title : '')),
           n.drawing(400, 210, fitCanvas(draw, 400, 210))];

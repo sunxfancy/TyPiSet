@@ -217,9 +217,14 @@ int main(int argc, char** args) try {
         if (!numbering.empty()) {
             sheet.css += "\nh1 { typiset-line-numbers: " + numbering + "; }";
         }
-        auto ir = compile_ir(std::move(markdown), script ? read(*script) : "", sheet, packages);
+        const auto manuscript_root = fs::absolute(argv[2]).parent_path();
+        auto ir = compile_ir(std::move(markdown),
+                             script ? read(*script) : "",
+                             sheet,
+                             packages,
+                             manuscript_root);
         auto doc = lower_ir(ir,
-                            fs::absolute(argv[2]).parent_path(),
+                            manuscript_root,
                             fonts,
                             bold_fonts,
                             italic_fonts,

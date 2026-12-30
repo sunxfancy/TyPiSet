@@ -9,7 +9,7 @@
 
 ## Axis environment, coordinates and files
 
-[#axis] is an axis environment with a coordinate list. [#file] reads the named sample table. [#expr] evaluates `y^2` on those rows. The sidecar `pts.txt` holds the same samples for `file: pts.txt` once a manuscript file reader is present.
+[#axis] is an axis environment with a coordinate list. [#file] reads the named sample table. [#expr] evaluates `y^2` on those rows. [#pts] reads the manuscript sidecar `pts.txt` beside this page.
 
 @table #samples Oscillator samples
   Time | Amplitude | Current
@@ -41,6 +41,14 @@
   from #samples: Time -> Amplitude
   expression: y^2
   legend: squared
+
+@plot #pts Sidecar file rows
+  file: pts.txt
+  expression: y
+  xlabel: time
+  ylabel: amplitude
+  legend: file
+  mark: circle
 
 ## Dual ordinates, colours and named styles
 
@@ -101,7 +109,7 @@
   coordinates: (0,1) (1,2) (2,1.4) (3,2.2)
 
 @plot #quiver Local field
-  quiver: 0 0 1 0.4; 1 0.4 1 -0.1; 2 0.3 1 0.2
+  quiver: 0 0 1 0.4; 1 0 1 -0.1; 2 0.5 1 0.2
 
 @plot #stack Stacked series
   stacked

@@ -369,7 +369,8 @@ struct DocumentIR {
 DocumentIR compile_ir(std::string markdown,
                       const std::string& script = {},
                       const Stylesheet& styles = {},
-                      const std::vector<PackageSource>& packages = {});
+                      const std::vector<PackageSource>& packages = {},
+                      const std::filesystem::path& root = {});
 Document lower_ir(const DocumentIR& ir,
                   const std::filesystem::path& root = {},
                   const std::vector<std::filesystem::path>& fonts = {},

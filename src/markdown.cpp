@@ -202,6 +202,28 @@ Block parse_component(const std::string& line,
         meta.style = NodeStyle::code;
     } else if (type == "drawing") {
         meta.style = NodeStyle::drawing;
+        const auto pipe = b.text.find('|');
+        const auto tab = b.text.find('\t');
+        if (tab != std::string::npos && (pipe == std::string::npos || tab < pipe)) {
+            std::istringstream extra(b.text);
+            std::string path;
+            std::string crop;
+            std::string inset;
+            std::string body;
+            std::getline(extra, path, '\t');
+            std::getline(extra, crop, '\t');
+            std::getline(extra, inset, '\t');
+            std::getline(extra, body);
+            if (path.empty() || body.empty()) {
+                throw std::runtime_error("invalid plot graphic drawing");
+            }
+            std::string figure = path;
+            if (!crop.empty() && crop != "0,0,0,0") {
+                figure += "#crop=" + crop;
+            }
+            b.image = read_figure(root, figure, remaining);
+            b.text = body;
+        }
     } else if (type == "thead" || type == "tr") {
         const auto sep = b.text.find('\t');
         if (sep == b.text.npos) {

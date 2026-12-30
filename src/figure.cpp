@@ -520,6 +520,25 @@ Raster decode_pdf(const std::filesystem::path& path, int page, size_t& remaining
 
 } // namespace
 
+std::string read_manuscript_file(const std::filesystem::path& root, const std::string& name) {
+    namespace fs = std::filesystem;
+    if (root.empty() || name.empty() || fs::path(name).has_root_path() ||
+        name.find(':') != std::string::npos || name.find("..") != std::string::npos) {
+        throw std::runtime_error("manuscript file requires a relative path and document root");
+    }
+    auto base = fs::canonical(root);
+    auto path = fs::canonical(base / name);
+    auto relative = path.lexically_relative(base);
+    if (relative.empty() || *relative.begin() == ".." || !fs::is_regular_file(path)) {
+        throw std::runtime_error("invalid manuscript file path");
+    }
+    const auto size = fs::file_size(path);
+    if (size > 1024 * 1024) {
+        throw std::runtime_error("manuscript file exceeds 1 MiB");
+    }
+    return slurp(path);
+}
+
 Raster read_figure(const std::filesystem::path& root, const std::string& name, size_t& remaining) {
     namespace fs = std::filesystem;
     if (root.empty() || name.empty() || fs::path(name).has_root_path() ||
