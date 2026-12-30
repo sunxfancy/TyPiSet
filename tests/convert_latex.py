@@ -12,7 +12,7 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from papers.tools.convert_latex import (
-    Figures, fixed_grid, convert_body, convert_inline, expand_macros, flatten_inputs, sanitize_id, sanitize_bib, take_optional,
+    Figures, fixed_grid, convert_body, convert_inline, expand_macros, flatten_inputs, sanitize_id, sanitize_bib, take_optional, strip_comments,
 )
 
 
@@ -83,6 +83,11 @@ c &= 3 \label{eq:last}
 Before \[d=4\label{eq:display}\] after \emph{math}.
 """, macros, None)
 assert r"\frac{a}{b}" in body and "<i>math</i>" in body
+assert strip_comments("One\n % ignored\nTwo\n\nThree") == "One\nTwo\n\nThree"
+assert strip_comments(r"cost 10\% % ignored") == r"cost 10\%"
+assert "## Acknowledgments {#acknowledgments}" in convert_body(
+    r"\begin{acks}Thanks.\end{acks}", {}, None)
+
 panel = Image.new("RGB", (100, 50))
 row = r"\subfloat{\includegraphics[width=1in]{a}} \subfloat{\includegraphics[width=36bp]{b}}"
 grid, width = fixed_grid(row + "\n\n" + row, [panel] * 4)
@@ -109,6 +114,11 @@ with tempfile.TemporaryDirectory() as directory:
                               Figures(root / "figures", root / "plots"))
         assert f"@figure #{prefix}plot " in inline and f"[#{prefix}plot]" in inline
 
+    noted = convert_body(r"\begin{figure}\includegraphics{grid.png}"
+                         r"\caption{Chart\footnotemark}\label{plot}\end{figure}"
+                         r"\footnotetext{Source data.}", {},
+                         Figures(root / "figures", root / "plots"))
+    assert "@figure #plot Chart[^fn1]" in noted and "[^fn1]: Source data." in noted
     panels = convert_body(r"""\begin{figure}
 \begin{subfigure}\includegraphics{grid.png}\caption{A}\label{fig:left}\end{subfigure}
 \begin{subfigure}\includegraphics{grid.png}\caption{B}\label{fig:right}\end{subfigure}

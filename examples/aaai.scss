@@ -1,4 +1,4 @@
-@use "conference" with ($body: 10pt, $gap: 18pt, $inset: 54pt, $title: 14pt, $indent: 10pt);
+@use "conference" with ($body: 10pt, $gap: 27pt, $inset: 54pt, $title: 14pt, $indent: 10pt);
 @include conference.paper(54pt 54pt 89pt);
 reference { margin-top: 1pt; typiset-bib-style: default; typiset-bib-names: full; }
 
@@ -20,3 +20,4 @@ reference { margin-top: 1pt; font-size: 9pt; line-height: 10pt; }
 abstract { typiset-label-display: block; margin-top: 0; }
 abstract > field-label { font-size: 10pt; font-weight: bold; text-align: center; margin-top: 0pt; margin-bottom: 6pt; }
 h4, h5, h6 { typiset-run-in: auto; font-style: italic; }
+ol > li, ul > li { line-height: 11pt; margin-top: 0; margin-bottom: 1pt; }

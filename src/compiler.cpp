@@ -76,7 +76,7 @@ void lower_footnotes(Document& doc) {
     }
     int count = 0;
     for (auto& b : doc.blocks) {
-        if (!eligible(b)) {
+        if (!eligible(b) && !(b.role == Role::figure && !b.component.panelCount)) {
             continue;
         }
         auto start = b.text.find("[^");

@@ -511,12 +511,14 @@ static void validate_impl(const Document& d, bool detached) {
         } else if (!detached && c.panelIndex) {
             throw std::runtime_error("unexpected panel index");
         }
+        constexpr auto anchor_chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-";
+        constexpr auto bib_chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:+-";
+        const bool bib_anchor = b.role == Role::reference && c.anchor.starts_with("bib:");
         if (c.command.size() > 97 ||
             c.command.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") !=
                 c.command.npos ||
             c.anchor.size() > 96 ||
-            c.anchor.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
-                                       "RSTUVWXYZ0123456789_.:-") != c.anchor.npos ||
+            c.anchor.find_first_not_of(bib_anchor ? bib_chars : anchor_chars) != c.anchor.npos ||
             (!c.anchor.empty() && !anchors.insert(c.anchor).second) || c.indent < 0 ||
             c.indent > 8 || unsigned(c.style) > 7 ||
             (c.command.empty()
@@ -650,8 +652,9 @@ static void validate_impl(const Document& d, bool detached) {
     // Resolve forward references only after collecting the complete anchor set.
     for (const auto& b : d.blocks) {
         for (const auto& link : b.links) {
-            if ((b.role == Role::normal || b.role == Role::author) && !b.level &&
-                b.component.command.empty()) {
+            if (((b.role == Role::normal || b.role == Role::author) && !b.level &&
+                 b.component.command.empty()) ||
+                (b.role == Role::figure && !b.component.panelCount)) {
                 footnotes.erase(link.target);
             }
             if (!anchors.contains(link.target) && !reference_url(link.target)) {

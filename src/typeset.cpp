@@ -2798,7 +2798,11 @@ static Layout compose_article(const Document& doc,
             full_width = (next.rules.empty() ? next.columnSpan
                                              : next.resolved(profile.target).columnSpan) == 2;
         }
-        if (full_width && !spanning && !prepared && body.size() && !boundary &&
+        const bool caption_notes = block.role == Role::figure && !block.component.panelCount &&
+            std::ranges::any_of(block.links, [&](const auto& link) {
+                return notes.contains(link.target);
+            });
+        if (!caption_notes && full_width && !spanning && !prepared && body.size() && !boundary &&
             !after_policy && style.floating == 1 && block.role == Role::figure &&
             !block.component.panelCount && !style.groupKeep && caption_command.empty()) {
             auto rows = block_boxes(block, page.content_width, page.profile.size,
@@ -3025,13 +3029,33 @@ static Layout compose_article(const Document& doc,
                                       : (front ? page.content_width : track_width);
             const int box_size =
                 block.component.anchor == "marginpar" ? 7 : page.profile.size;
+            // Reserve the caption's notes before scaling the image. As with body
+            // text, only the first callout owns the note and any continuation.
+            std::vector<Box> note_rows;
+            if (caption_notes) {
+                note_rows.emplace_back();
+                for (const auto& link : block.links)
+                    note_rows.front().line.links.push_back({0, 0, link.target});
+                attach_footnotes(note_rows, notes, doc, page, box_width);
+            }
+            const int reserved = caption_notes ? note_rows.front().noteHeight : 0;
             auto rows = block_boxes(block,
                                     box_width,
                                     box_size,
-                                    page.available_height,
+                                    page.available_height - reserved,
                                     index + 1 == doc.blocks.size() ||
                                         doc.blocks[index + 1].role != Role::tableRow,
                                     doc.fonts);
+            if (caption_notes) {
+                auto& figure = rows.front();
+                figure.noteHeight = reserved;
+                figure.notes = std::move(note_rows.front().notes);
+                if (note_rows.size() > 1) {
+                    note_rows.back().after = std::exchange(figure.after, 0);
+                    figure.avoidAfter = note_rows.front().avoidAfter;
+                    std::move(note_rows.begin() + 1, note_rows.end(), std::back_inserter(rows));
+                }
+            }
             if (memoize) {
                 cache->remember(index, rows);
             }

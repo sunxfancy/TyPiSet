@@ -32,6 +32,9 @@ def read(path: Path) -> str:
 def strip_comments(text: str) -> str:
     out = []
     for line in text.splitlines():
+        # Comment-only lines disappear in TeX. A real blank line ends a paragraph.
+        if line.lstrip().startswith("%"):
+            continue
         buf = []
         i = 0
         while i < len(line):
@@ -723,10 +726,6 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
     for m in re.finditer(r"\\caption\{", block):
         cap, _ = take_group(block, m.end() - 1)
     cap = convert_inline(cap.replace("\n", " "), macros)
-    # Caption nodes cannot host footnotes. Place their markers below the float.
-    markers = re.findall(r"\[\^fn\d+\]", cap)
-    cap = re.sub(r"\[\^fn\d+\]", "", cap)
-    after = "\n" + " ".join(markers) + "\n" if markers else ""
     lab = ""
     labels = re.findall(r"\\label\{([^}]+)\}", block)
     # Prefer the figure-level label, which is usually the last one.
@@ -748,6 +747,10 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
         prefix = "here-"
     fid = prefix + lab
     if 2 <= len(images) <= 4 and all(captions):
+        # Panel group headings cannot host footnotes. Place their markers below the float.
+        markers = re.findall(r"\[\^fn\d+\]", cap)
+        cap = re.sub(r"\[\^fn\d+\]", "", cap)
+        after = "\n" + " ".join(markers) + "\n" if markers else ""
         lines = [f"@panels #{fid} {cap}"]
         panels = re.findall(r"\\begin\{subfigure\}(.*?)\\end\{subfigure\}", block, re.S)
         for i, (im, sub) in enumerate(zip(images, captions)):
@@ -770,7 +773,7 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
             cols = 4
         path = figs.save(compose_grid(images, cols), f"{fid}.png")
         figs.notes.append(f"{fid}: composed {len(images)} source images into one figure")
-    return f"@figure #{fid} {cap}\n  {path} | width={width} | caption=bottom\n" + after
+    return f"@figure #{fid} {cap}\n  {path} | width={width} | caption=bottom\n"
 
 
 def convert_list(block: str, macros: dict[str, str], ordered: bool) -> str:
@@ -952,6 +955,12 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
 
 def convert_prose(text: str, macros: dict[str, str]) -> str:
     text = expand_macros(text, macros)
+    # Acknowledgment environments supply their own unnumbered heading.
+    ack = r"ack|acks|acknowledgments|acknowledgements"
+    text = re.sub(r"\\begin\{(?:" + ack + r")\}",
+                  lambda _: "\n\n" + macros.get("acksection", r"\section*{Acknowledgments}")
+                  + r"\label{acknowledgments}" + "\n\n", text)
+    text = re.sub(r"\\end\{(?:" + ack + r")\}", "\n\n", text)
     # sectioning
     def heading(match: re.Match) -> str:
         level = {"section": "##", "subsection": "###", "subsubsection": "####", "paragraph": "####"}[match.group(1)]

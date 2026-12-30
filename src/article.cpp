@@ -420,7 +420,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         result.back().appearance = appearances.at(key);
         if (key.size() <= 92 &&
             key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV"
-                                  "WXYZ0123456789_.:-") == key.npos) {
+                                  "WXYZ0123456789_.:+-") == key.npos) {
             result.back().component.anchor = "bib:" + key;
         }
     }

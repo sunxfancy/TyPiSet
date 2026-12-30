@@ -134,7 +134,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         // the heading and its entries belong in the final reading order.
         bibliographyTitle=add(root,'h2',{class:'bibliography'},chinese?'\u53c2\u8003\u6587\u732e':'References');
       }
-      if(article&&/^[\w:.-]{1,92}$/.test(bib.key))destinations.add('bib:'+bib.key);
+      if(article&&/^[\w:.+-]{1,92}$/.test(bib.key))destinations.add('bib:'+bib.key);
       const n=add(root,'reference',{ref:bib.key,id:bib.key},bib.entry);
       rows.push({n,at,prefix:'@ref '+bib.key+' '});para=null;continue;
     }
@@ -404,7 +404,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         groupedYear=citationStyle==='author-year' && !narrative;
         for(const item of items) {
           const trimmed=item.trim();
-          const entry=/^(\+?@[\w:.-]{1,92})(?:\s*,\s*(p{1,2})\.\s*([1-9]\d{0,6})(?:\s*[-\u2013]\s*([1-9]\d{0,6}))?)?$/.exec(trimmed);
+          const entry=/^(\+?@[\w:.+-]{1,92})(?:\s*,\s*(p{1,2})\.\s*([1-9]\d{0,6})(?:\s*[-\u2013]\s*([1-9]\d{0,6}))?)?$/.exec(trimmed);
           check(entry && (entry[1][0]==='+')===narrative, 'line '+at+': invalid citation group');
           const [,key,unit,first,last]=entry;
           if(unit) {

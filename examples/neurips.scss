@@ -22,3 +22,4 @@ author { typiset-author-columns: 2; }
        typiset-rule-below: 1pt; typiset-rule-below-gap: 15pt; }
 }
 h4, h5, h6 { typiset-run-in: auto; font-style: italic; }
+section > p + p, subsection > p + p { margin-top: 5.5pt; }

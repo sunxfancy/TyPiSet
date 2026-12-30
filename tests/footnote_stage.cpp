@@ -232,3 +232,38 @@ TEST_CASE("footnotes: fixed leading and indent distinguish inherited and direct 
         CHECK(count >= 3);
     }
 }
+
+TEST_CASE("footnotes: a figure caption keeps the first callout and its note together") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{420, 240}, 18, 1, 10});
+    sheet.css = "figure { float: top; }";
+    auto doc = decode(encode(compile("@import figures\n@article\n# Test\nBefore.\n\n"
+                                     "@figure #plot Chart[^detail]\n  profile.png\n\n"
+                                     "Again[^detail].\n\n[^detail]: Source data.",
+                                     "", sheet, TYPISET_EXAMPLES)));
+    auto out = layout(doc, {420, 240});
+    int calls = 0, notes = 0;
+    for (const auto& page : out.pages) {
+        int caption = 0, note = 0;
+        for (const auto& line : page) {
+            if (line.anchor == "fn:detail") {
+                ++notes;
+                note = line.y;
+            }
+            for (const auto& link : line.links) {
+                if (link.target == "fn:detail") {
+                    ++calls;
+                    if (line.text.find("Chart") != std::string::npos)
+                        caption = line.y;
+                }
+            }
+        }
+        if (note) {
+            CHECK(caption > 0);
+            CHECK(note > caption);
+        }
+    }
+    CHECK(calls == 2);
+    CHECK(notes == 1);
+}

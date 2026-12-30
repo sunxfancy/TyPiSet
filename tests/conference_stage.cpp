@@ -486,6 +486,20 @@ TEST_CASE("paper citations: groups preserve numbering, links and per-key emphasi
     CHECK(pdf(layout(doc, {240, 400})).find("/Dest [") != std::string::npos);
 }
 
+TEST_CASE("paper citations: plus signs in BibTeX keys survive grouped links and archiving") {
+    using namespace typiset;
+    PackageSource bib{"work.bib",
+                      "@book{a+,author={Knuth, Donald E.},title={Alpha},year=1984}\n"
+                      "@book{b,author={Hopper, Grace},title={Beta},year=1952}",
+                      true};
+    auto doc = decode(encode(compile(
+        "@article\n@cite-style author-year\n# Test\nSee [@a+; @b] and [@a+].", "", {}, {}, {bib})));
+    const auto& line = doc.blocks.at(1);
+    CHECK(line.text == "See (Knuth, 1984; Hopper, 1952) and (Knuth, 1984).");
+    CHECK(line.links.at(0).target == "bib:a+");
+    CHECK(line.links.at(2).target == "bib:a+");
+}
+
 TEST_CASE("paper citations: grouped author-year labels have independent link spans") {
     using namespace typiset;
     PackageSource bib{"work.bib",
