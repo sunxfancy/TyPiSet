@@ -1,3 +1,4 @@
+#include "outline_cache.hpp"
 #include "objects.hpp"
 #include "pipe_row.hpp"
 #include "page_units.hpp"
@@ -19,11 +20,11 @@ bool has_math(const Document& d) {
 
 // Accept only a bounded sequence of numeric outline operations.
 static void validate_formula(const Formula& f) {
+    auto* cache = OutlineScope::current();
     if (f.display < 0 || f.display > 1 || f.number < 0 || f.number > 100000 ||
         (!f.display && f.number) || f.width <= 0 || f.width > 1000000 || f.ascent < 0 ||
         f.descent < 0 || f.ascent > 100000 || f.descent > 100000 || f.tex.empty() ||
-        f.tex.size() > 8192 || f.paths.empty() || f.paths.size() > 8388608 ||
-        f.paths.find_first_not_of("0123456789-. mlchfrg") != std::string::npos) {
+        f.tex.size() > 8192 || f.paths.empty() || f.paths.size() > 8388608) {
         throw std::runtime_error("invalid formula metrics or outline");
     }
     if (f.breaks.size() > 8192 || (!f.display && !f.breaks.empty())) {
@@ -39,6 +40,12 @@ static void validate_formula(const Formula& f) {
         }
         last_x = cut.x;
         last_offset = cut.offset;
+    }
+    if (cache && cache->contains(f.paths)) {
+        return;
+    }
+    if (f.paths.find_first_not_of("0123456789-. mlchfrg") != std::string::npos) {
+        throw std::runtime_error("invalid formula metrics or outline");
     }
     std::istringstream path(f.paths);
     std::string token;
@@ -79,6 +86,9 @@ static void validate_formula(const Formula& f) {
     }
     if (open || args || f.paths.back() != 'f') {
         throw std::runtime_error("unfinished outline");
+    }
+    if (cache) {
+        cache->remember(f.paths);
     }
 }
 

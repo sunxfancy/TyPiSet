@@ -89,6 +89,8 @@ Views specify content, groups, relationships and required order without coordina
 
 `LogicalView::compose` interleaves blocks from original views and shares their snapshots. Continuous fragments identify the source, block, occurrence and byte range. Pagination uses the profile of the first input. Repeat `--source` to add inputs. CLI references use one-based `source:block` with source 1 as the default. Each input is fully decoded.
 
+On either `LogicalView` or `ResolvedView`, `select_occurrences({2, 0, 2})` takes the third, first and third entries of the current view. Each selection restarts occurrence numbering at zero and preserves source indices, original block numbers and the first document’s pagination profile. `ResolvedView::reference` retains the original document, revision and node identity. Single-source `select` always addresses original block numbers.
+
 ```sh
 typiset preview plain.typs --viewport 320x200 --top 0
 typiset preview plain.typs --viewport 320x200 --top 0 --blocks 3 1 3
@@ -156,6 +158,33 @@ For an instruction manual, textbook and benchmark report, build a view in the fo
 
 A comparison view pairs metrics. A graph view connects nodes. Both preserve a linear traversal for accessibility. Narrow layouts may stack pairs or present adjacency lists. If a target cannot preserve mandatory relationships, report the missing capability and request an alternative.
 
+### Explicit plans and pinned results
+
+[ViewPlan](../include/typiset/view_plan.hpp) runs against an in-memory catalog. The example assumes two registered reports with importer-supplied node keys.
+
+```cpp
+using namespace typiset;
+ViewPlan plan;
+for (std::string id : {"A", "B"}) {
+    PlanItem metric{id, {{id, "", "elapsed"}}, "elapsed"};
+    for (std::string key : {"precision", "unit", "timing-scope"})
+        metric.required.push_back({key, {id, "", key}});
+    plan.items.push_back(metric);
+}
+auto pinned = plan.execute(catalog, {{"A", "v1"}, {"B", "v1"}});
+auto updated = plan.execute(catalog, {{"A", "v2"}, {"B", "v1"}});
+auto changed = updated.changes_since(pinned);
+QueryView reading(updated);
+auto scroll = continuous(reading, ReadingMode::compare, {800});
+auto pages = paginate(reading, ReadingMode::evidence, {320, 600});
+```
+
+1. Each unique item ID selects a block or subtree. `contains` filters the root by case-sensitive substring. Explicit revisions stay pinned. Empty revisions use caller-supplied bindings. Missing bindings, revisions and nodes appear in `gaps()` without positional fallback.
+2. Ancestors supply headings and table headers by default. Declare domain context such as precision, units and timing scope explicitly, including across documents. Missing requirements mark the item and its dependents `Unconfirmed`. Inspect gaps before rendering since absent selections have no lines. Confirmation covers declared dependencies only. It does not validate unit compatibility.
+3. Topological ordering uses first appearance of each revision, original block position and plan order to break ties. Errors identify an actual cycle. Context precedes each selection. Results share immutable snapshots and allow up to 100,000 expanded blocks and 8 MiB of text. Use `reference(i)` for provenance and `resolve()` for a plain-text ResolvedView.
+4. `QueryView` aligns roots with matching nonempty groups. Repeated entries from a source occupy separate rows. Comparison rejects pairings that violate context or prerequisite order. Topic and evidence remain available. Each line's passage index addresses the planned occurrence.
+5. Retain a result to pin it. Re-execute with updated bindings and call `changes_since` for IDs added, removed or changed in position, reference, context, grouping or gaps. There is no automatic watcher or persistence. Source numbering in text survives. The plan does not infer numbering or semantic relationships.
+
 ### 4.1 Query-driven reading in C++
 
 [QueryView](../include/typiset/reading.hpp) consumes positional hits from one book or a merged library. It fetches matched blocks and fonts for participating revisions, verifies the source bytes and groups repeated hits within each block. The view retains its data after the reader closes. Calling `rows` changes the grouping without repeating search.
@@ -167,6 +196,8 @@ A comparison view pairs metrics. A graph view connects nodes. Both preserve a li
 | Evidence | Keep the entire matching block with the document, revision, node, all half-open UTF-8 byte ranges and outgoing link targets |
 
 `continuous` and `paginate` reuse the typesetter’s wrapping, embedded fonts and inline formulas. Wide comparisons synchronize line bands across sources. Narrow layouts stack the same groups. Each line maps to a row and passage through `origins`. The returned passage retains the original block. Reading layouts use captions and table row text, omit images and source styling, and leave linked material at its source. Continuous layout currently materializes every line before viewport filtering. Views reject more than 100,000 hits, 8 MiB of selected text or 128 MiB of accounted assets.
+
+Call `capture` on a body line in `origins` to record a revision (`TraceDepth::revision`), block (`block`) or line start (default `line`, a UTF-8 byte offset within the block). Generated labels return no position. The caller keeps the resulting `ReadingPosition` and calls `restore` on a new layout after changing width or mode. Revision and block positions select the first matching body line in display order. Line positions select the line containing the saved offset. Page and line indexes start at zero, continuous flow uses page zero, and `top` gives the band top. Missing targets and revision mismatches return no location.
 
 ## 5. Free placement and automatic flow
 
@@ -204,7 +235,7 @@ Variable-width frames accept simple text and headings, including embedded fonts 
 
 ### 5.2 Multiple flows, anchors and contours
 
-`flow::compose` processes each `Story` in declaration order. Stories have independent views, type sizes, frame sequences and cursors. A sidenote can start at the page and top of the first line of an earlier story occurrence. If space runs out, it continues on the next page. Templates allocate nonconflicting regions to separate stories. Forward and cyclic dependencies fail.
+`flow::compose` schedules independent stories in anchor dependency order. Each story supplies a view, type size and ordered regions. Templates allocate nonoverlapping regions between stories.
 
 Floats are ordered by occurrence. After the anchor’s first line the engine tries the requested left or right edge, including padding. A float that cannot fit moves with subsequent text to the next region. A placed float excludes space from following lines in that region. A whole page without progress reports overflow. Each entry in `Composition::fragments` corresponds to a page drawing record and identifies its story, frame, occurrence, source block, byte range and vertical extent. Image entries also identify their float.
 
@@ -212,13 +243,13 @@ Simple polygons can clip the available area or exclude obstacles. Ellipses and b
 
 ### 5.3 Rich content across variable-width frames
 
-`flow::paginate` and `flow::MeasuredFlow` use a whole-view `LayoutObject` for rich content. The template orders unobstructed rectangles of independent widths, heights and positions. Titles and authors flow with the body. The template controls geometry without automatic running heads, page numbers or column balancing.
+`flow::paginate` and `flow::MeasuredFlow` use a whole-view `LayoutObject` for rich content. The template orders regions of independent widths, heights and positions. Titles and authors flow with the body. The template controls geometry without automatic running heads, page numbers or column balancing.
 
 Start with `split(0, region)`. Its `end` is an opaque checkpoint local to this flow. Probing preserves the previous checkpoint. `no_fit` retries elsewhere, `next_region` follows template order, `next_page` skips the remaining frames and `complete` ends the flow. A full page without progress reports overflow. Pagination finalizes return links after placement.
 
 The engine caches measurements by object and width and uses the tallest frame for fresh-frame constraints. A paragraph can resume at its source byte, adjusting spans, links, inline formulas and footnote calls. A simple nonfloating pipe table resumes by data row and repeats its header at the new width. Figures are sized for the selected width. Inside a composite object or a split footnote without a portable breakpoint, continuation waits for the original width.
 
-A width rejection applies to one group. Earlier content can occupy the frame up to a legal break. Contours and multi-story composition currently require simple text.
+A width rejection applies to one group. Earlier content can occupy the frame up to a legal break.
 
 ### 5.4 Object layout protocol (C++)
 
@@ -241,9 +272,39 @@ flowchart LR
 
 `LayoutObject::tree()` describes the original source in half-open block ranges. The root contains independently measured groups. Tables, aligned equations, panel groups and explicit keep chains can span multiple source blocks. Compound groups expose those blocks as leaves. Footnote definitions are assigned to the first citing group.
 
-Tree construction scans structure and links. Fitting starts at the group containing the token, measures successive groups on demand and includes overflow material for legal break selection. A new width can remeasure a paragraph suffix without measuring the whole article. Each group retains up to four widths, including rejected measurements. One separate entry holds the latest resumed suffix. `stats()` reports measurements, cache hits and geometry rejections. The cache belongs to one immutable view and profile. Editing the source requires a new object.
+Tree construction scans structure and links. Fitting starts at the group containing the token, measures successive groups on demand and includes overflow material for legal break selection. A new width can remeasure a paragraph suffix without measuring the whole article. Each group retains up to four widths, including rejected measurements. One separate entry holds the latest resumed suffix. `stats()` reports measurements, cache hits and geometry rejections. Each revision owns an immutable view and its break tokens.
 
 `RegionProvider` supplies a maximum fresh height and a callback receiving the zero-based page number and next source position. It returns an ordered sequence of frames for that page. Fixed templates repeat the same sequence. Single-story text and rich content share scheduling and progress checks. Multi-story anchors and query views retain their own adapters. `MeasuredFlow::split` remains available for numeric checkpoints.
+
+### 5.6 Nested containers and rich content around obstacles
+
+A `Container` wraps an ordered, half-open block range. Its left and right insets accumulate down the tree and apply to every continuation, repeated table header, figure and note. Siblings must be disjoint and ordered. The constructor rejects ranges that split a measurement group, empty containers and nesting beyond 64 levels. In the following example the source has at least five independent blocks. Blocks 2 and 3 have a combined left inset of 30 points.
+
+```cpp
+using namespace typiset::flow;
+const Container sections[] = {{1, 5, 12, 8, {{2, 4, 18, 16}}}};
+LayoutObject root(view, {420, 560}, {}, 12, 500, sections);
+Region area{{24, 30, 372, 500}, {}};
+area.exclude_ellipse({24, 90, 120, 140});
+auto fragment = root.layout({area.bounds, true, area.exclusions});
+auto resume = fragment.result.next;
+```
+
+`BreakToken::path()` records child indices from the root to the active measurement group. The group restores the source byte or internal row. The next sibling uses its own inherited insets. Tokens are local to one immutable layout object. Containers do not introduce an additional document or font namespace.
+
+`Constraints::exclusions` borrows absolute rectangles for one call. Polygon clipping, ellipses and masks feed the same geometry. Rich layout coalesces dense edges into vertical bands and uses one widest free interval across each band's full height. A tall object can retry across several bands. Forced frame and page breaks end the current frame. `LayoutFragment::bands` maps each occupied rectangle to a half-open drawing-line range. This conservative policy may leave space unused. It does not split a line between both sides of an obstacle or split a table cell internally.
+
+### 5.7 Story coordination and synchronization
+
+An `Anchor` identifies a story and a zero-based occurrence. Its lower bound is the first line top or last line bottom plus a nonnegative offset. Forward references work. Cycles and missing anchors fail. Rich stories use native figure blocks. The separate `Story::floats` list applies to simple text. Line origins distinguish auxiliary material such as footnotes from anchor targets. Local link identifiers are scoped by story.
+
+An ordered sequence of `SyncPoint` values aligns the actual page and top of participating occurrences. Each story advances strictly between its synchronization points. Rich content can pause at group boundaries. If one member spills, the solver raises the others’ lower bounds and retries with cached measurements. Repeated incompatible placements or a conflict with an earlier alignment fail. This solver assumes repeating region templates.
+
+### 5.8 Incremental layout across revisions
+
+Call `reflow(provider)` on a whole-view `LayoutObject`, then `revise(view)` and `reflow(provider)` after an edit. Old tokens expire. Matching groups at the same indices can transfer width measurements when structure, content, style and referenced notes agree. Global font or resolved profile changes invalidate the cache.
+
+Frame reuse requires matching input cursor, frame ordinal, bounds and exclusions. Dependencies include lookahead used to choose a break. Reuse resumes when the cursor and geometry converge. `stats()` reports transferred groups and reused and computed frames. Retaining drawing commands costs memory. Use `paginate` to avoid recording frame plans. The cache covers one layout object. Separate `compose` calls rebuild story coordination.
 
 ## 6. Reader runtime, rendering and incremental updates
 
@@ -331,12 +392,12 @@ Copy whole chunks only when all objects may ship, codecs and dictionaries are co
 
 ### 8.2 Implemented storage and search
 
-[PublicationReader](../include/typiset/publication.hpp) opens single v17 books and merged `TYPSNAP2` libraries. Both use the same publication directory, compressed objects and positional index. A v17 book also retains its compiler tree and indexed pages. Merging copies the reading objects and search segments only. Keep the original book for compiler-tree access or precomputed page export. The earlier `TYPSNAP1` prototype supports reading and key lookup only.
+[PublicationReader](../include/typiset/publication.hpp) opens single v17 books and `TYPSNAP2`, `TYPSNAP3`, `TYPSNAP4` and `TYPSNAP5` libraries. New large libraries [page the bitmap by six-byte gram hash bucket](BOOK.md) for on-demand reads. A v17 book also retains its compiler tree and indexed pages. Merging copies the reading objects and search segments only. Keep the original book for compiler-tree access or precomputed page export. The earlier `TYPSNAP1` prototype supports reading and key lookup only.
 
 - Each revision maps stable keys to local blocks. A block lookup fetches the key table, object manifest, requested block and its attachments. Fonts, blocks, equations and raster data have independently compressed frames up to 256 KiB each. Byte-identical compressed objects can share storage. Full loading validates the reassembled document and rebuilds semantic relationships.
-- Shelves are stored children first. The last shelf is the root. Merge adds a parent over the input roots and preserves their order. Multiple memberships point to one revision entry. Conflicting representations of the same revision fail closed, including different compressed encodings. The current limits include 4096 revisions, 65536 shelves, an 8 MiB root and one million physical frames. Writers assemble output in memory.
-- Merge reads input directories and checks compressed frame bounds, checksums and Zstd framing. It relocates local frame references without parsing text or rebuilding postings. Payload validation happens on access. A missing or damaged required segment raises an error when accessed.
-- Each revision has a 256-byte trigram filter and a delta-coded positional index over UTF-8 bytes of block text. The filter skips impossible matches. Candidate segments are decompressed individually. Short queries intersect positions. Queries longer than 64 bytes reconstruct a folded stream from the index for linear matching. Common queries may touch every segment. Results include overlapping matches in revision and source order, with half-open byte ranges. The CLI streams all hits. The C++ convenience method `search` defaults to 1000 hits and `visit_hits` streams them.
+- Shelves are stored children first. The last shelf is the root. Merge adds a parent over the input roots and preserves their order. Multiple memberships point to one revision entry. Conflicting source representations of the same revision fail closed, including different compressed encodings. The current limits include 16384 revisions, 65536 shelves, an 8 MiB root and one million physical frames. Writers assemble output in memory.
+- Merge reads input directories and checks compressed frame bounds, checksums and Zstd framing. It relocates local frame references and remaps six-byte gram bitmaps without parsing text or rebuilding positional postings. Payload validation happens on access. A missing or damaged required segment raises an error when accessed.
+- Each revision has a 256-byte trigram filter. Long Chinese revisions can store complete postings for selected frequent Han singles and pairs. Other queries filter groups of blocks and verify candidate text directly. Older positional segments remain searchable. Common queries may touch every segment. Results include overlapping matches in revision and source order, with half-open byte ranges. The CLI streams all hits. The C++ convenience method `search` defaults to 1000 hits and `visit_hits` streams them.
 
 See the [book guide](BOOK.md) for commands and migration.
 

@@ -278,7 +278,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         const join=cjk.test(para.text.at(-1))&&cjk.test(text[0])?'':' ';
         para.text+=join+text;continue;
       }
-      para=add(parent,'p',{},text);para.target=destination(parent);rows.push({n:para,at});continue;
+      para=add(parent,'p',{},text);para.target=destination(parent);
+      rows.push({n:para,at,proseLine:at});continue;
     }
     para=null;rows.push({n,prefix,at});
   }
@@ -629,7 +630,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         row.prefix='@ref-skip-order '+row.prefix.slice(5);
     }
   }
-  let flow=rows.map((row,i)=>({row,line:emit[i]()}));
+  let flow=rows.map((row,i)=>({row,line:[...emit[i](), row.at || 0]}));
   if(works.size){
     flow=flow.filter(({row})=>{
       const key=row.n?.attrs?.ref;
@@ -662,14 +663,17 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     const n=row.n;
     if ((row.prefix === '@abstract ' || row.prefix === '@keywords ') &&
         (n.style.fieldLabel != null || n.style.blockLabel)) {
-      if (n.caption) outLines.push([n.caption.nodeId,'@field-label ',n.caption.text]);
+      if (n.caption) outLines.push([n.caption.nodeId,'@field-label ',n.caption.text,0]);
       line[1]='@'+n.tag+'-text ';
       if (!n.style.blockLabel) line[2]=n.style.fieldLabel+line[2];
     }
+    // Source position is build-only metadata. Joined and transformed text
+    // is checked against the original line by the incremental compiler.
+    if(row.proseLine && !row.n.style?.transform)line[4]=row.proseLine;
     outLines.push(line);
   }
   // A blank flow record binds the generated heading to its exact node.
   // User XML can have the same tag and class without becoming this title.
-  if(bibliographyTitle)outLines.push([bibliographyTitle.nodeId,'','']);
+  if(bibliographyTitle)outLines.push([bibliographyTitle.nodeId,'','',0]);
   return [nodes,outLines];
 }

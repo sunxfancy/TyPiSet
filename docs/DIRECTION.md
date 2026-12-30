@@ -22,7 +22,7 @@ The repository compared two real papers: AgentStop for ACM and VIS30K for IEEE. 
 
 The [v15 book container](BOOK.md) stores a compiled snapshot, reflow data and page indexes for multiple sizes. The standalone reader can fetch an indexed page without running the author's JS or Sass. Other sizes require the full reflow data and fresh pagination. Building each indexed size also takes a full layout pass. Fast page access tells us little about local reflow at arbitrary sizes.
 
-[ArticleSession](../include/typiset/article_session.hpp) can reuse paragraph measurements and pagination plans after replacement of a compiled paragraph. Changes to the tree, resources or numbering require a new session. Stable identity across sizes remains a goal of the [format draft](FORMAT.md). Block offsets alone cannot identify content across revisions.
+[ArticleSession](../include/typiset/article_session.hpp) can reuse paragraph measurements and pagination plans after replacement of a compiled paragraph. Submit a recompiled article with `update_document` after structural or numbering changes. Measurements survive for unchanged blocks at the same index or in a shifted suffix, subject to geometry checks during reflow. Font changes clear the cache. Call `clear_cache` to discard measurements and page plans while keeping the article and budget. Stable identity across sizes remains a goal of the [format draft](FORMAT.md). Block offsets alone cannot identify content across revisions.
 
 ## 2. Why replacing LaTeX is not the near-term goal
 

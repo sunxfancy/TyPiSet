@@ -394,6 +394,35 @@ TEST_CASE("package strings follow the document locale") {
 }
 #endif
 
+TEST_CASE("translation packages are scoped to imports and inherit missing strings") {
+    std::vector<PackageSource> packs = {
+        {"locale-pack.mjs", R"(export const locales = {
+          ko: {Theorem: "Base", Lemma: "Inherited"},
+          "ko-KR": {Theorem: "Regional"}
+        })"}};
+    auto doc = compile("@import locale-pack\n@locale ko-KR\n@theorem #a\n  Body\n"
+                       "@lemma\n  Body\nSee [#a].", "", {}, {}, packs);
+    CHECK(doc.blocks.at(0).text.find("Regional") != std::string::npos);
+    CHECK(doc.blocks.at(2).text.find("Inherited") != std::string::npos);
+    CHECK(doc.blocks.back().text.find("See regional 1.") != std::string::npos);
+    CHECK(rejects([&] { compile("@locale ko-KR\nText", "", {}, {}, packs); }));
+    packs = {{"bad.mjs", "export const locales = {ko: {Lemma: 1}}"}};
+    CHECK(rejects([&] { compile("@import bad\nText", "", {}, {}, packs); }));
+}
+
+TEST_CASE("regional packs inherit built-in strings and override formatting") {
+    std::vector<PackageSource> packs = {
+        {"regional.mjs", R"(export const locales = {'de-AT': {Lemma: 'Regional'}};
+export const localeOptions = {'de-AT': {
+  aliases: ['austrian'],
+  academicHeading: ref => '[' + ref + ']'
+}};)"}};
+    auto doc = compile("@import regional\n@article austrian\n# Title\n"
+                       "@theorem\n  Body\n@lemma\n  Body", "", {}, {}, packs);
+    CHECK(doc.blocks.at(1).text == "[Satz 1]");
+    CHECK(doc.blocks.at(3).text == "[Regional 2]");
+}
+
 TEST_CASE("packages load on import") {
     std::vector<PackageSource> broken = {{"broken.mjs", "throw Error('unused')"}};
     CHECK(compile("Text", "", {}, {}, broken).blocks.at(0).text == "Text");

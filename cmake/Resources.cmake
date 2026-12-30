@@ -1,6 +1,8 @@
 # Keep the large intermediate strings local to each generator.
 function(typiset_embed_scripts)
   # Each file is a separate ES module. The compiler loads them by name.
+  file(GLOB translations CONFIGURE_DEPENDS RELATIVE "${PROJECT_SOURCE_DIR}"
+    "${PROJECT_SOURCE_DIR}/packages/locales/*.mjs")
   set(modules
     tools/math-api.mjs
     tools/syntax-api.mjs
@@ -9,6 +11,8 @@ function(typiset_embed_scripts)
     tools/dsl.mjs
     packages/index.mjs
     packages/i18n.mjs
+    packages/format.mjs
+    ${translations}
     packages/academic.mjs
     packages/algorithms.mjs
     packages/chemistry.mjs

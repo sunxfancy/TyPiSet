@@ -7,5 +7,7 @@ namespace typiset::search {
 // occurrences and use half-open UTF-8 byte ranges within a single block.
 std::string build(const Document& doc);
 using Visitor = std::function<bool(unsigned, unsigned, unsigned)>;
-void query(const std::string& index, std::string_view text, const Visitor& visit);
+using ReadText = std::function<std::string(unsigned, size_t)>;
+void query(const std::string& index, std::string_view text, const Visitor& visit,
+           const ReadText& read);
 } // namespace typiset::search

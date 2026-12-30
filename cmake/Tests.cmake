@@ -29,6 +29,7 @@ add_executable(typiset_tests
   tests/book.cpp
   tests/css_stage.cpp
   tests/layout_stage.cpp
+  tests/view_plan.cpp
   tests/media_stage.cpp
   tests/line_break_stage.cpp
   tests/conference_stage.cpp
@@ -183,6 +184,8 @@ foreach(paper IN ITEMS ieee acm)
 endforeach()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME check_watch COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/watch.py" "$<TARGET_FILE:typiset>")
   add_test(NAME check_reference_flow COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/reference_flow.py" "$<TARGET_FILE:typiset>")
   typiset_optional_python_test(check_reference_flow)

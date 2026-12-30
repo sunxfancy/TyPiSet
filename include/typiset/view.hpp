@@ -19,6 +19,9 @@ class LogicalView {
     // Select by source block, including repeated occurrences. Plain text only.
     LogicalView select(std::vector<size_t> blocks) const;
 
+    // Index the current view, retaining source numbers and the pagination profile.
+    LogicalView select_occurrences(const std::vector<size_t>& positions) const;
+
     // Sources are original snapshots. Source zero supplies the pagination profile.
     static LogicalView compose(const std::vector<LogicalView>& inputs,
                                std::vector<BlockRef> blocks);

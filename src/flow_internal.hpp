@@ -24,7 +24,7 @@ void schedule(Layout& out,
             const auto r = frame.bounds;
             if (r.width <= 0 || r.height <= 0 || r.height > provider.maxHeight || r.x < 0 ||
                 r.y < 0 || r.x > out.target.width - r.width || r.y > out.target.height - r.height ||
-                (rich && (!frame.exclusions.empty() || r.width < size * 3)))
+                (rich && r.width < size * 3))
                 throw std::invalid_argument("invalid region for flow");
             if (!frame.exclusions.empty())
                 (void)RegionCursor(frame);
@@ -44,6 +44,7 @@ void schedule(Layout& out,
     }
 }
 
+void finish_story(Layout&);
 using FragmentSink = std::function<bool(TextFragment)>;
 bool fill_shaped(const Block& block,
                  const std::vector<FontResource>& fonts,

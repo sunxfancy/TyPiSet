@@ -181,6 +181,9 @@ TEST_CASE("view: reject invalid selection and geometry without losing rich pagin
     const LogicalView view(doc);
     CHECK(rejected([&] { view.select({}); }));
     CHECK(rejected([&] { view.select({1}); }));
+    CHECK(rejected([&] { view.select_occurrences({}); }));
+    CHECK(rejected([&] { view.select_occurrences({1}); }));
+    CHECK(rejected([&] { view.select_occurrences(std::vector<size_t>(100001)); }));
     CHECK(rejected([&] { view.source_block(1); }));
     CHECK(rejected([&] { continuous(view, {119}); }));
     CHECK(rejected([&] { continuous(view, {120, 55}); }));
@@ -266,6 +269,17 @@ TEST_CASE("structure: pinned selections survive catalog lifetime and distinguish
                                 {{"T", "1", "ch"}},
                                 {{"M", "1", "body"}}});
     }();
+    const auto subset = result.select_occurrences({3, 2, 4}).select_occurrences({1, 0, 1});
+    CHECK(subset.reference(0) == result.reference(2));
+    CHECK(subset.reference(1) == result.reference(3));
+    CHECK(subset.reference(2) == subset.reference(0));
+    CHECK(&subset.view().document(0) == &result.view().document(0));
+    const auto selected = continuous(subset.view(), {320});
+    CHECK(selected.fragments.size() == 3);
+    CHECK(selected.fragments.at(2).occurrence == 2);
+    CHECK(selected.fragments.at(2).source == result.view().origin(2).source);
+    CHECK(paginate(subset.view(), {320, 600}).pages.at(0).at(0).text == "New");
+
     const auto lines = continuous(result.view(), {320});
     CHECK(lines.fragments.size() == 5);
     CHECK(lines.fragments.at(1).line.text == "Old");
@@ -621,7 +635,7 @@ TEST_CASE("flow: measured table retries, repeats headers and preserves rows") {
             frames[0].bounds.width = 1;
         else {
             frames[0].bounds.width = 40;
-            frames[0].exclusions.push_back({5, 0, 10, 4});
+            frames[0].exclusions.push_back({5, 0, 0, 4});
         }
         bool rejected = false;
         try {
@@ -983,4 +997,451 @@ TEST_CASE("flow: dynamic providers stop after a full page without progress") {
     }
     CHECK(failed);
     CHECK(calls == 1);
+}
+
+TEST_CASE("flow: nested containers resume inside a paragraph and return to outer siblings") {
+    using namespace typiset;
+    using namespace typiset::flow;
+    Document doc;
+    std::string text;
+    for (int i = 0; i < 40; ++i)
+        text += "word" + std::to_string(i) + " ";
+    text.pop_back();
+    doc.blocks = {{0, "Before"}, {0, "Outer"}, {0, text}, {0, "After"}, {0, "End"}};
+    const Container boxes[] = {{1, 4, 12, 8, {{2, 3, 18, 16}}}};
+    LayoutObject root(LogicalView(doc), {320, 200}, {}, 12, 100, boxes);
+    CHECK(root.tree().children.size() == 3);
+    auto& outer = root.tree().children.at(1);
+    CHECK(outer.kind == NodeKind::container);
+    CHECK(outer.children.at(1).kind == NodeKind::container);
+    auto first = root.layout({{10, 0, 150, 100}});
+    CHECK(first.lines.at(0).x == 10);
+    CHECK(first.lines.at(1).x == 22);
+    CHECK(first.lines.at(2).x == 40);
+    auto cursor = first.result.next;
+    CHECK(cursor.position().occurrence == 2);
+    CHECK(cursor.position().byte > 0);
+    CHECK(cursor.path().size() == 3);
+    CHECK(cursor.path()[0] == 1);
+    CHECK(cursor.path()[1] == 1);
+    CHECK(cursor.path()[2] == 0);
+    auto miss = root.layout({{0, 0, 80, 100}}, cursor);
+    CHECK(miss.result.status == SplitStatus::no_fit);
+    CHECK(miss.result.next == cursor);
+    std::string joined;
+    auto add = [&](const auto& part) {
+        for (auto& line : part.lines) {
+            if (line.text == "After")
+                CHECK(line.x == 17);
+            if (line.text == "End")
+                CHECK(line.x == 5);
+            if (!joined.empty())
+                joined += ' ';
+            joined += line.text;
+        }
+    };
+    add(first);
+    for (int i = 0; i < 20 && cursor.position().occurrence < 5; ++i) {
+        auto next = root.layout({{5, 0, 240, 100}}, cursor);
+        CHECK(next.result.next != cursor);
+        add(next);
+        cursor = next.result.next;
+    }
+    CHECK(cursor.path().empty());
+    CHECK(joined == "Before Outer " + text + " After End");
+}
+
+TEST_CASE("flow: container ranges reject overlap and split tables") {
+    using namespace typiset;
+    Document doc;
+    doc.blocks = {
+        {0, "Before"}, {0, "|X|Y|", Role::tableHead}, {0, "|A|B|", Role::tableRow}, {0, "End"}};
+    LogicalView view(doc);
+    auto bad = [&](std::vector<flow::Container> ranges) {
+        try {
+            flow::LayoutObject root(view, {320, 160}, {}, 12, 120, ranges);
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    CHECK(bad({{0, 2}}));
+    CHECK(bad({{0, 3}, {1, 4}}));
+    CHECK(bad({{0, 3, 0, 0, {{1, 4}}}}));
+    CHECK(bad({{0, 4, 200, 0, {{1, 3, 100, 20}}}}));
+}
+
+TEST_CASE("flow: rich paragraphs wrap around an ellipse and preserve links across bands") {
+    using namespace typiset;
+    using namespace typiset::flow;
+    Document doc;
+    std::string text;
+    for (int i = 0; i < 70; ++i)
+        text += "word" + std::to_string(i) + " ";
+    text.pop_back();
+    doc.blocks = {{0, text}};
+    doc.blocks[0].links = {{0, int(text.size()), "intro"}};
+    doc.blocks[0].component.anchor = "intro";
+    const LogicalView view(doc);
+    Region frame{{10, 10, 260, 260}, {}};
+    frame.exclude_ellipse({10, 46, 126, 130});
+    LayoutObject object(view, {280, 280}, {}, 12, 260);
+    Constraints area{frame.bounds, true, frame.exclusions};
+    auto probe = object.measure(area);
+    auto part = object.layout(area);
+    CHECK(probe.next == part.result.next);
+    CHECK(probe.height == part.result.height);
+    CHECK(part.bands.size() >= 3);
+    size_t at = 0;
+    bool shifted = false;
+    for (auto& band : part.bands) {
+        auto r = band.bounds;
+        CHECK(at == band.firstLine);
+        shifted |= r.x > 10;
+        for (auto obstacle : frame.exclusions) {
+            if (obstacle.y >= r.y + r.height || obstacle.y + obstacle.height <= r.y)
+                continue;
+            CHECK(r.x >= obstacle.x + obstacle.width);
+        }
+        for (; at < band.limit; ++at) {
+            CHECK(part.lines.at(at).x >= r.x);
+            CHECK(!part.lines.at(at).links.empty());
+        }
+    }
+    CHECK(shifted);
+    CHECK(at == part.lines.size());
+    auto pages = flow::paginate(view, {280, 280}, std::span(&frame, 1));
+    MeasuredFlow legacy(view, {280, 280}, std::span(&frame, 1));
+    CHECK(pdf(pages) == pdf(legacy.paginate()));
+    std::string joined;
+    for (auto& page : pages.pages)
+        for (auto& line : page) {
+            if (!joined.empty())
+                joined += ' ';
+            joined += line.text;
+        }
+    CHECK(joined == text);
+}
+
+TEST_CASE("flow: rich bands retry tables below obstructions and honor explicit frame breaks") {
+    using namespace typiset;
+    using namespace typiset::flow;
+    Document doc;
+    doc.blocks = {{0, "Intro"},
+                  {0, "|A|B|C|D|", Role::tableHead},
+                  {0, "|a|b|c|d|", Role::tableRow},
+                  {0, "End"}};
+    const Rect cuts[] = {{0, 0, 240, 10}, {0, 10, 180, 60}};
+    Constraints area{{0, 0, 240, 220}, true, cuts};
+    LayoutObject root(LogicalView(doc), {260, 240});
+    auto part = root.layout(area);
+    CHECK(part.result.status == SplitStatus::complete);
+    CHECK(part.bands.size() == 2);
+    CHECK(part.lines.at(0).x == 180);
+    CHECK(part.bands.at(0).bounds.y == 10);
+    CHECK(part.bands.at(1).bounds.y == 70);
+    CHECK(part.lines.back().text == "End");
+    doc.blocks[1].appearance.breakBefore = 1;
+    LayoutObject forced(LogicalView(doc), {260, 240});
+    auto first = forced.layout(area);
+    CHECK(first.result.status == SplitStatus::next_region);
+    CHECK(first.result.forced);
+    CHECK(first.lines.size() == 1);
+    CHECK(first.result.next.position().occurrence == 1);
+    const Rect blocked[] = {{0, 0, 240, 220}};
+    auto retry = forced.layout({area.available, true, blocked}, first.result.next);
+    CHECK(retry.result.status == SplitStatus::no_fit);
+    CHECK(retry.result.next == first.result.next);
+    CHECK(retry.bands.empty());
+}
+
+TEST_CASE("flow: nested table resumes inside a contour and repeats an inset header") {
+    using namespace typiset;
+    using namespace typiset::flow;
+    Document doc;
+    doc.blocks = {{0, "|Item|Value|", Role::tableHead}};
+    for (int i = 0; i < 12; ++i)
+        doc.blocks.push_back({0, "|row" + std::to_string(i) + "|data|", Role::tableRow});
+    const Container ranges[] = {{0, 13, 10, 10, {{0, 13, 15, 15}}}};
+    LayoutObject root(LogicalView(doc), {320, 180}, {}, 12, 140, ranges);
+    const Rect cuts[] = {{0, 0, 80, 70}};
+    auto first = root.layout({{0, 0, 300, 140}, true, cuts});
+    CHECK(first.bands.size() == 2);
+    CHECK(first.result.next.subrow() > 1);
+    CHECK(first.result.next.path().size() == 3);
+    int headers = 0;
+    for (const auto& band : first.bands)
+        for (auto i = band.firstLine; i < band.limit; ++i) {
+            auto& line = first.lines[i];
+            CHECK(line.x >= band.bounds.x + 25);
+            headers += line.text == "Item";
+        }
+    CHECK(headers == 2);
+    auto next = root.layout({{0, 0, 220, 140}}, first.result.next);
+    CHECK(next.result.next != first.result.next);
+    CHECK(!next.lines.empty());
+}
+
+TEST_CASE("flow: tall figures reserve the union of exclusions over several bands") {
+    using namespace typiset;
+    using namespace typiset::flow;
+    Document doc;
+    doc.blocks = {{0, "Figure", Role::figure}};
+    doc.blocks.front().image = {2, 1, "abcdef"};
+    LayoutObject object(LogicalView(doc), {300, 240});
+    const Rect obstacles[] = {
+        {0, 0, 40, 54}, {250, 54, 50, 54}, {0, 108, 70, 54}, {0, 162, 300, 78}};
+    auto part = object.layout({{0, 0, 300, 240}, true, obstacles});
+    CHECK(part.result.status == SplitStatus::complete);
+    CHECK(part.bands.size() == 1);
+    const auto& image = part.lines.at(0);
+    CHECK(image.x == 70);
+    CHECK(image.drawWidth == 180);
+    CHECK(image.drawHeight == 90);
+    CHECK(part.result.height <= 162);
+}
+
+TEST_CASE("flow: nested notes and their divider follow the inset inside a clipped region") {
+    using namespace typiset;
+    using namespace typiset::flow;
+    auto doc = compile("@article\n# Notes\nExample $x$[^a].\n\n[^a]: A note.");
+    const Container range[] = {{1, 2, 10, 5, {{1, 2, 20, 5}}}};
+    LayoutObject root(LogicalView(doc), {300, 220}, 1, 12, 200, range);
+    Region region{{0, 0, 300, 200}, {}};
+    const Point polygon[] = {{60, 0}, {300, 0}, {300, 200}, {60, 200}};
+    region.clip_polygon(polygon);
+    auto part = root.layout({region.bounds, true, region.exclusions});
+    CHECK(part.result.status == SplitStatus::complete);
+    int notes = 0, dividers = 0, math = 0;
+    for (const auto& line : part.lines) {
+        CHECK(line.x >= 90);
+        notes += line.anchor.starts_with("fn:");
+        dividers += line.size == 1;
+        for (auto& run : line.runs)
+            math += !run.mathSource.empty();
+    }
+    CHECK(notes == 1);
+    CHECK(dividers == 1);
+    CHECK(math == 1);
+}
+
+TEST_CASE("flow: rich stories resolve forward anchors at the end of a source block") {
+    using namespace typiset;
+    using namespace typiset::flow;
+    Document main, margin;
+    main.blocks = {{0, "Intro"},
+                   {0, "|A|B|", Role::tableHead},
+                   {0, "|x|y|", Role::tableRow},
+                   {0, "Continued text that occupies several lines in the main story."}};
+    margin.blocks = {{0, "Aside"}};
+    Story stories[] = {{LogicalView(margin),
+                        {{{200, 5, 90, 140}, {}}},
+                        12,
+                        Anchor{1, 2, AnchorEdge::lastBottom, 5}},
+                       {LogicalView(main), {{{5, 5, 165, 140}, {}}}}};
+    auto out = compose({300, 160}, stories);
+    int end = 0, start = 0;
+    for (size_t p = 0; p < out.fragments.size(); ++p) {
+        CHECK(out.fragments[p].size() == out.layout.pages[p].size());
+        for (auto& f : out.fragments[p]) {
+            if (f.story == 1 && f.occurrence == 2)
+                end = f.bottom;
+            if (f.story == 0)
+                start = f.top;
+        }
+    }
+    CHECK(end > 0);
+    CHECK(start == end + 5);
+    stories[1].start = Anchor{0, 0};
+    bool failed = false;
+    try {
+        compose({300, 160}, stories);
+    } catch (const std::invalid_argument&) {
+        failed = true;
+    }
+    CHECK(failed);
+}
+
+TEST_CASE("flow: two articles retain separate math, note destinations and source maps") {
+    using namespace typiset;
+    auto doc = compile("@article\n# Title\nSee $x$[^a].\n\n[^a]: Note.");
+    flow::Story stories[] = {{LogicalView(doc), {{{5, 5, 170, 160}, {}}}},
+                             {LogicalView(doc), {{{190, 5, 170, 160}, {}}}}};
+    auto out = flow::compose({370, 180}, stories);
+    std::vector<std::string> anchors;
+    int math = 0, calls = 0;
+    for (size_t p = 0; p < out.layout.pages.size(); ++p) {
+        CHECK(out.fragments[p].size() == out.layout.pages[p].size());
+        for (size_t i = 0; i < out.layout.pages[p].size(); ++i) {
+            auto& line = out.layout.pages[p][i];
+            auto& origin = out.fragments[p][i];
+            if (line.anchor.starts_with("fn:")) {
+                anchors.push_back(line.anchor);
+                CHECK(origin.auxiliary);
+            }
+            for (auto& run : line.runs)
+                math += !run.mathSource.empty();
+            for (auto& link : line.links)
+                calls += link.target.starts_with("fn:");
+        }
+    }
+    CHECK(anchors.size() == 2);
+    CHECK(anchors.at(0) != anchors.at(1));
+    CHECK(calls == 2);
+    CHECK(math == 2);
+    CHECK(pdf(out.layout).find("/Subtype /Link") != std::string::npos);
+}
+
+TEST_CASE("flow: sync barriers align unequal stories and carry both starts across a page") {
+    using namespace typiset;
+    using namespace typiset::flow;
+    Document a, b;
+    a.blocks = {{0, "a"}, {0, "b"}, {0, "c"}};
+    b.blocks = {{0, "one two three four five six seven eight nine ten"}, {0, "two"}, {0, "three"}};
+    b.blocks[1].appearance.color = 0x112233;
+    Story stories[] = {{LogicalView(a), {{{5, 5, 90, 56}, {}}}},
+                       {LogicalView(b), {{{110, 12, 100, 96}, {}}}}};
+    const SyncPoint points[] = {{{{0, 1}, {1, 1}}}, {{{0, 2}, {1, 2}}}};
+    auto out = compose({220, 140}, stories, points);
+    size_t matched = 0;
+    for (size_t p = 0; p < out.fragments.size(); ++p) {
+        for (const auto& left : out.fragments[p]) {
+            if (left.story || left.occurrence == 0)
+                continue;
+            CHECK(p >= 1);
+            for (const auto& right : out.fragments[p])
+                if (right.story && right.occurrence == left.occurrence && right.top == left.top)
+                    ++matched;
+        }
+    }
+    CHECK(matched == 2);
+    stories[0].regions[0].bounds = {0, 0, 90, 20};
+    stories[1].regions[0].bounds = {110, 40, 100, 96};
+    bool failed = false;
+    try {
+        compose({220, 140}, stories, points);
+    } catch (const std::runtime_error&) {
+        failed = true;
+    }
+    CHECK(failed);
+}
+
+TEST_CASE("flow: revise reuses clean frames and invalidates overflow dependencies") {
+    using namespace typiset;
+    using namespace typiset::flow;
+    Document doc;
+    for (int i = 0; i < 30; ++i) {
+        doc.blocks.push_back({0, "Line " + std::to_string(i)});
+        doc.blocks.back().appearance.breakBefore = i ? 2 : 0;
+    }
+    const Target target{260, 180};
+    const RegionProvider pages{
+        120, [](size_t, Position) { return std::vector<Region>{{{10, 10, 230, 120}, {}}}; }};
+    LayoutObject root(LogicalView(doc), target, {}, 12, 120);
+    auto stale = root.start();
+    CHECK(root.reflow(pages).pages.size() == 30);
+    CHECK(root.stats().computedFrames == 30);
+    doc.blocks[10].text = "Changed";
+    root.revise(LogicalView(doc));
+    CHECK(root.stats().transferredGroups == 29);
+    auto updated = root.reflow(pages);
+    CHECK(updated.pages.at(10).at(0).text == "Changed");
+    CHECK(root.stats().measurements == 1);
+    CHECK(root.stats().computedFrames == 2);
+    CHECK(root.stats().reusedFrames == 28);
+    CHECK(pdf(updated) == pdf(flow::paginate(LogicalView(doc), target, pages)));
+    bool invalid = false;
+    try {
+        root.measure({{0, 0, 200, 100}}, stale);
+    } catch (const std::invalid_argument&) {
+        invalid = true;
+    }
+    CHECK(invalid);
+    doc.blocks[10].appearance.breakBefore = 0;
+    root.revise(LogicalView(doc));
+    auto combined = root.reflow(pages);
+    CHECK(combined.pages.size() == 29);
+    CHECK(combined.pages.at(9).size() == 2);
+    CHECK(pdf(combined) == pdf(flow::paginate(LogicalView(doc), target, pages)));
+    doc.blocks.insert(doc.blocks.begin() + 4, Block{0, "Inserted"});
+    root.revise(LogicalView(doc));
+    CHECK(pdf(root.reflow(pages)) == pdf(flow::paginate(LogicalView(doc), target, pages)));
+    doc.blocks.resize(3);
+    root.revise(LogicalView(doc));
+    CHECK(pdf(root.reflow(pages)) == pdf(flow::paginate(LogicalView(doc), target, pages)));
+}
+
+TEST_CASE("flow: reflow follows changed note definitions and region geometry") {
+    using namespace typiset;
+    using namespace typiset::flow;
+    const Target target{300, 200};
+    int offset = 10;
+    RegionProvider frames{
+        150, [&](size_t, Position) { return std::vector<Region>{{{offset, 10, 240, 150}, {}}}; }};
+    auto doc = compile("@article\n# Test\nFirst[^a].\n\nSecond.\n\n[^a]: Before.");
+    LayoutObject root(LogicalView(doc), target, {}, 12, 150);
+    auto before = root.reflow(frames);
+    auto old = pdf(before);
+    auto revised = compile("@article\n# Test\nFirst[^a].\n\nSecond.\n\n[^a]: Changed note.");
+    root.revise(LogicalView(revised));
+    auto changed = pdf(root.reflow(frames));
+    CHECK(changed != old);
+    CHECK(changed == pdf(flow::paginate(LogicalView(revised), target, frames)));
+    CHECK(root.stats().transferredGroups > 0);
+    CHECK(root.stats().measurements == 1);
+    CHECK(pdf(root.reflow(frames)) == changed);
+    CHECK(root.stats().computedFrames == 0);
+    offset = 30;
+    CHECK(pdf(root.reflow(frames)) == pdf(flow::paginate(LogicalView(revised), target, frames)));
+    CHECK(root.stats().computedFrames > 0);
+}
+
+TEST_CASE("flow: incremental variable-width pagination agrees with a cold layout") {
+    using namespace typiset;
+    using namespace typiset::flow;
+    Document doc;
+    for (int i = 0; i < 35; ++i)
+        doc.blocks.push_back({0,
+                              "Paragraph number " + std::to_string(i) +
+                                  " with enough text to wrap into multiple lines."});
+    const Target target{340, 200};
+    const RegionProvider pages{155, [](size_t, Position) {
+                                   return std::vector<Region>{
+                                       {{10, 5, 120, 135}, {}},
+                                       {{150, 10, 170, 155}, {{150, 10, 30, 50}}}};
+                               }};
+    LayoutObject root(LogicalView(doc), target, {}, 12, 155);
+    root.reflow(pages);
+    for (size_t i : {20, 2, 33, 0, 10}) {
+        doc.blocks[i].text += " A longer sentence added in a revision.";
+        doc.blocks[i].appearance.color = 0x114477;
+        root.revise(LogicalView(doc));
+        auto result = root.reflow(pages);
+        CHECK(root.stats().transferredGroups > 0);
+        CHECK(pdf(result) ==
+              pdf(LayoutObject(LogicalView(doc), target, {}, 12, 155).paginate(pages)));
+    }
+}
+
+TEST_CASE("flow: invalid story constraints fail before layout") {
+    using namespace typiset;
+    using namespace typiset::flow;
+    Document doc;
+    doc.blocks = {{0, "a"}, {0, "b"}};
+    Story stories[] = {{LogicalView(doc), {{{5, 5, 90, 90}, {}}}},
+                       {LogicalView(doc), {{{110, 5, 90, 90}, {}}}}};
+    auto rejects = [&](std::span<const SyncPoint> points) {
+        try {
+            compose({220, 140}, stories, points);
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    const SyncPoint crossed[] = {{{{0, 0}, {1, 1}}}, {{{0, 1}, {1, 0}}}};
+    const SyncPoint repeated[] = {{{{0, 0}, {0, 1}}}};
+    CHECK(rejects(crossed));
+    CHECK(rejects(repeated));
+    stories[0].start = Anchor{1, 0, AnchorEdge::firstTop, -1};
+    CHECK(rejects({}));
 }

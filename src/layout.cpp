@@ -1,4 +1,8 @@
 #include "flow_internal.hpp"
+#include "doi.hpp"
+#include <set>
+#include <queue>
+#include <type_traits>
 #include <algorithm>
 #include <map>
 #include <stdexcept>
@@ -59,6 +63,18 @@ LogicalView LogicalView::select(std::vector<size_t> blocks) const {
     return reorder(std::move(refs));
 }
 
+LogicalView LogicalView::select_occurrences(const std::vector<size_t>& positions) const {
+    if (positions.size() > 100000) {
+        throw std::invalid_argument("invalid view block count");
+    }
+    std::vector<BlockRef> refs;
+    refs.reserve(positions.size());
+    for (auto position : positions) {
+        refs.push_back(origin(position));
+    }
+    return reorder(std::move(refs));
+}
+
 LogicalView LogicalView::compose(const std::vector<LogicalView>& inputs,
                                  std::vector<BlockRef> blocks) {
     if (inputs.empty()) {
@@ -108,17 +124,22 @@ static bool flow_text(const Document& doc) {
 }
 
 // Read from one source cursor and commit only lines that fit the current region.
-template <class Emit>
+template <class Emit, class Before = std::nullptr_t>
 static void fill_text(const Document& doc,
                       const LogicalView* view,
                       flow::Position& cursor,
                       flow::RegionCursor& area,
                       int base,
                       std::shared_ptr<const flow::ShapedParagraph>& cache,
-                      Emit emit) {
+                      Emit emit,
+                      Before before = nullptr) {
     const size_t count = view ? view->size() : doc.blocks.size();
     while (cursor.occurrence < count) {
         const auto i = cursor.occurrence;
+        if constexpr (!std::is_same_v<Before, std::nullptr_t>) {
+            if (!cursor.byte && !before(i))
+                return;
+        }
         const auto ref = view ? view->origin(i) : BlockRef{0, i};
         const auto& b = (view ? view->document(ref.source) : doc).blocks[ref.block];
         if (!doc.fonts.empty()) {
@@ -176,12 +197,29 @@ using namespace flow;
 struct Start {
     size_t page = 0;
     int top = 0;
+    auto operator<=>(const Start&) const = default;
 };
+
+using Floors = std::map<size_t, Start>;
+using Key = std::pair<size_t, size_t>;
 
 struct Composer {
     Composition result;
     bool map_lines;
-    std::map<std::pair<size_t, size_t>, Start> anchors;
+    std::map<Key, Start> anchors, ends;
+
+    void ensure(size_t page) {
+        if (page >= result.layout.pages.size()) {
+            result.layout.pages.resize(page + 1);
+            if (map_lines)
+                result.fragments.resize(page + 1);
+        }
+    }
+
+    void record(Key key, size_t page, int top, int bottom) {
+        anchors.try_emplace(key, Start{page, top});
+        ends[key] = Start{page, bottom};
+    }
 
     Composer(Target target, bool record) : result{{target, {}}}, map_lines(record) {}
 
@@ -191,7 +229,8 @@ struct Composer {
                 int size,
                 size_t story = 0,
                 Start start = {},
-                std::span<const Float> floats = {}) {
+                std::span<const Float> floats = {},
+                const Floors& floors = {}) {
         if (frames.empty() || size < 6 || size > 48)
             throw std::invalid_argument("invalid flow template");
         auto& out = result.layout;
@@ -222,11 +261,8 @@ struct Composer {
             const auto before = cursor;
             const auto placed = pending;
             const int floor = page == start.page ? start.top : 0;
-            if (page == out.pages.size()) {
-                out.pages.emplace_back();
-                if (map_lines)
-                    result.fragments.emplace_back();
-            }
+            ensure(page);
+            bool waiting = false;
             auto& lines = out.pages[page];
             for (size_t region = 0; region < areas.size(); ++region) {
                 auto area = areas[region];
@@ -263,55 +299,287 @@ struct Composer {
                 };
                 if (!place_floats())
                     continue;
-                fill_text(doc, view, cursor, area, size, cache, [&](TextFragment f) {
-                    if (map_lines) {
-                        anchors.try_emplace({story, f.occurrence}, Start{page, f.top});
-                        result.fragments[page].push_back({story,
-                                                          region,
-                                                          f.occurrence,
-                                                          {f.source, f.block},
-                                                          f.begin,
-                                                          f.end,
-                                                          f.top,
-                                                          f.bottom,
-                                                          {}});
-                    }
-                    if (font_base)
-                        for (auto& run : f.line.runs)
-                            if (run.font >= 0)
-                                run.font += font_base;
-                    lines.push_back(std::move(f.line));
-                    while (ready < floats.size() && floats[ready].occurrence == f.occurrence)
-                        ++ready;
-                    return place_floats();
-                });
+                fill_text(
+                    doc,
+                    view,
+                    cursor,
+                    area,
+                    size,
+                    cache,
+                    [&](TextFragment f) {
+                        if (map_lines) {
+                            record({story, f.occurrence}, page, f.top, f.bottom);
+                            result.fragments[page].push_back({story,
+                                                              region,
+                                                              f.occurrence,
+                                                              {f.source, f.block},
+                                                              f.begin,
+                                                              f.end,
+                                                              f.top,
+                                                              f.bottom,
+                                                              {}});
+                        }
+                        if (font_base)
+                            for (auto& run : f.line.runs)
+                                if (run.font >= 0)
+                                    run.font += font_base;
+                        lines.push_back(std::move(f.line));
+                        while (ready < floats.size() && floats[ready].occurrence == f.occurrence)
+                            ++ready;
+                        return place_floats();
+                    },
+                    [&](size_t occurrence) {
+                        auto it = floors.find(occurrence);
+                        if (it == floors.end() || it->second.page < page)
+                            return true;
+                        if (page < it->second.page) {
+                            waiting = true;
+                            return false;
+                        }
+                        if (it->second.top > bounds.y) {
+                            area.exclude(
+                                {bounds.x, bounds.y, bounds.width, it->second.top - bounds.y});
+                            waiting = true;
+                        }
+                        return true;
+                    });
                 if (cursor.occurrence == count && pending == floats.size())
                     break;
             }
-            if (cursor == before && pending == placed && !floor)
+            if (cursor == before && pending == placed && !floor && !waiting)
                 throw std::runtime_error("no region can fit the next flow item");
         }
     }
+
+    // Each story has its own document-local link and font namespace.
+    void append_rich(
+        const Story& story, size_t id, Start start, const Floors& floors, LayoutObject& object) {
+        const auto target = result.layout.target;
+        Layout local{target, {}, story.view.document().fonts};
+        auto cursor = object.start();
+        bool done = false;
+        for (size_t page = start.page; !done; ++page) {
+            ensure(page);
+            local.pages.resize(page + 1);
+            auto before = cursor;
+            bool delayed = false, nextPage = false;
+            for (size_t i = 0; i < story.regions.size() && !done && !nextPage; ++i) {
+                const auto& region = story.regions[i];
+                const auto r = region.bounds;
+                int y = r.y;
+                if (page == start.page && start.top > y) {
+                    delayed = true;
+                    y = start.top;
+                }
+                while (y < r.y + r.height) {
+                    auto index = cursor.position().occurrence;
+                    auto limit = floors.lower_bound(index);
+                    if (limit != floors.end() && limit->first == index) {
+                        const auto minimum = limit->second;
+                        ++limit;
+                        if (page < minimum.page) {
+                            delayed = true;
+                            break;
+                        }
+                        if (page == minimum.page && minimum.top > y) {
+                            delayed = true;
+                            y = minimum.top;
+                            if (y >= r.y + r.height)
+                                break;
+                        }
+                    }
+                    Constraints area{
+                        {r.x, y, r.width, r.y + r.height - y}, true, region.exclusions};
+                    if (limit != floors.end())
+                        area.stopBefore = limit->first;
+                    auto part = object.layout(area, cursor);
+                    for (const auto& mark : part.origins) {
+                        if (!mark.auxiliary)
+                            record({id, mark.occurrence}, page, mark.top, mark.bottom);
+                        result.fragments[page].push_back({id,
+                                                          i,
+                                                          mark.occurrence,
+                                                          story.view.origin(mark.occurrence),
+                                                          mark.begin,
+                                                          mark.end,
+                                                          mark.top,
+                                                          mark.bottom,
+                                                          {},
+                                                          mark.auxiliary});
+                    }
+                    std::move(part.lines.begin(),
+                              part.lines.end(),
+                              std::back_inserter(local.pages[page]));
+                    cursor = part.result.next;
+                    done = part.result.status == SplitStatus::complete;
+                    nextPage = part.result.status == SplitStatus::next_page;
+                    if (!part.result.paused)
+                        break;
+                    y += part.result.height;
+                }
+            }
+            if (!done && cursor == before && !delayed)
+                throw std::runtime_error("no region fits rich story");
+        }
+        finish_story(local);
+        auto& out = result.layout;
+        const auto base = static_cast<int>(out.fonts.size());
+        std::move(local.fonts.begin(), local.fonts.end(), std::back_inserter(out.fonts));
+        auto qualify = [prefix = "story" + std::to_string(id) + "."](std::string& key) {
+            if (key.empty() || reference_url(key))
+                return;
+            size_t pos = 0;
+            while (pos < key.size() && key[pos] == '@')
+                ++pos;
+            auto rest = std::string_view(key).substr(pos);
+            if (rest.starts_with("fn:"))
+                pos += 3;
+            else if (rest.starts_with("bib:"))
+                pos += 4;
+            key.insert(pos, prefix);
+        };
+        for (size_t page = start.page; page < local.pages.size(); ++page) {
+            for (auto& line : local.pages[page]) {
+                for (auto& run : line.runs)
+                    if (run.font >= 0)
+                        run.font += base;
+                qualify(line.anchor);
+                for (auto& link : line.links)
+                    qualify(link.target);
+                out.pages[page].push_back(std::move(line));
+            }
+        }
+    }
 };
+
+std::vector<size_t> dependency_order(std::span<const Story> stories) {
+    std::vector<std::vector<size_t>> children(stories.size());
+    std::priority_queue<size_t, std::vector<size_t>, std::greater<>> ready;
+    for (size_t id = 0; id < stories.size(); ++id) {
+        const auto& a = stories[id].start;
+        if (!a)
+            ready.push(id);
+        else {
+            if (a->story >= stories.size() || a->occurrence >= stories[a->story].view.size() ||
+                a->offset < 0 || a->offset > 20000)
+                throw std::invalid_argument("invalid story anchor");
+            children[a->story].push_back(id);
+        }
+    }
+    std::vector<size_t> order;
+    while (!ready.empty()) {
+        auto id = ready.top();
+        ready.pop();
+        order.push_back(id);
+        for (auto next : children[id])
+            ready.push(next);
+    }
+    if (order.size() != stories.size())
+        throw std::invalid_argument("cyclic story anchors");
+    return order;
+}
 } // namespace
 
-flow::Composition flow::compose(Target target, std::span<const Story> stories) {
+flow::Composition
+flow::compose(Target target, std::span<const Story> stories, std::span<const SyncPoint> sync) {
     if (stories.empty())
         throw std::invalid_argument("no stories");
-    Composer composer(target, true);
-    composer.result.layout.media = resolve(stories.front().view.document(), target).media;
-    for (size_t i = 0; i < stories.size(); ++i) {
-        const auto& s = stories[i];
-        if (!flow_text(s.view.document()))
-            throw std::invalid_argument("region flow requires simple text");
-        Start start;
-        if (s.start) {
-            auto it = composer.anchors.find({s.start->story, s.start->occurrence});
-            if (it == composer.anchors.end())
-                throw std::invalid_argument("unresolved story anchor");
-            start = it->second;
+    const auto media = resolve(stories.front().view.document(), target).media;
+    const auto order = dependency_order(stories);
+    std::vector<Floors> floors(stories.size());
+    std::vector<std::unique_ptr<LayoutObject>> objects(stories.size());
+    for (const auto& point : sync) {
+        if (point.members.size() < 2)
+            throw std::invalid_argument("incomplete sync point");
+        std::set<size_t> participants;
+        for (auto [id, occurrence] : point.members) {
+            if (id >= stories.size() || occurrence >= stories[id].view.size() ||
+                !participants.insert(id).second ||
+                (!floors[id].empty() && occurrence <= floors[id].rbegin()->first))
+                throw std::invalid_argument("invalid or unordered sync point");
+            floors[id].emplace(occurrence, Start{});
         }
-        composer.append(s.view.document(), &s.view, s.regions, s.size, i, start, s.floats);
+    }
+    for (auto id : order) {
+        const auto& s = stories[id];
+        if (s.regions.empty())
+            throw std::invalid_argument("empty story template");
+        if (flow_text(s.view.document()))
+            continue;
+        if (!s.floats.empty())
+            throw std::invalid_argument("use figure blocks in rich stories");
+        int height = 0;
+        for (auto& region : s.regions) {
+            (void)RegionCursor(region);
+            auto r = region.bounds;
+            if (r.x + r.width > target.width || r.y + r.height > target.height)
+                throw std::invalid_argument("region outside target");
+            height = std::max(height, r.height);
+        }
+        objects[id] = std::make_unique<LayoutObject>(s.view, target, std::nullopt, s.size, height);
+        const auto& groups = objects[id]->tree().children;
+        for (auto [index, floor] : floors[id])
+            if (!std::ranges::binary_search(groups, index, {}, &LayoutNode::first))
+                throw std::invalid_argument("sync point splits a layout group");
+    }
+    auto render = [&] {
+        Composer composer(target, true);
+        composer.result.layout.media = media;
+        for (auto id : order) {
+            const auto& s = stories[id];
+            Start start;
+            if (s.start) {
+                auto a = *s.start;
+                const auto& positions =
+                    a.edge == AnchorEdge::lastBottom ? composer.ends : composer.anchors;
+                auto it = positions.find({a.story, a.occurrence});
+                if (it == positions.end())
+                    throw std::invalid_argument("unresolved story anchor");
+                start = it->second;
+                start.top += a.offset;
+                start.page += start.top / target.height;
+                start.top %= target.height;
+            }
+            if (objects[id])
+                composer.append_rich(s, id, start, floors[id], *objects[id]);
+            else
+                composer.append(
+                    s.view.document(), &s.view, s.regions, s.size, id, start, s.floats, floors[id]);
+        }
+        return composer;
+    };
+    auto composer = render();
+    for (const auto& point : sync) {
+        // Align the first occupied bands. A floor can move a member onto the
+        // next page, so retry until all actual tops agree or a template repeats.
+        std::set<std::vector<Start>> seen;
+        for (;;) {
+            std::vector<Start> actual;
+            for (auto [id, index] : point.members) {
+                auto it = composer.anchors.find({id, index});
+                if (it == composer.anchors.end())
+                    throw std::invalid_argument("unresolved sync point");
+                actual.push_back(it->second);
+            }
+            auto [low, high] = std::ranges::minmax(actual);
+            if (low == high)
+                break;
+            for (auto& pos : actual)
+                pos.page -= low.page;
+            if (!seen.insert(actual).second)
+                throw std::runtime_error("no common position for synchronized stories");
+            for (auto [id, index] : point.members)
+                floors[id][index] = high;
+            composer = render();
+        }
+    }
+    // Moving an anchor in a later barrier can shift an earlier dependent story.
+    for (const auto& point : sync) {
+        const auto first = point.members.front();
+        const auto expected = composer.anchors.at({first.story, first.occurrence});
+        for (auto [id, index] : point.members)
+            if (composer.anchors.at({id, index}) != expected)
+                throw std::runtime_error("conflicting anchor and sync constraints");
     }
     return std::move(composer.result);
 }
@@ -373,10 +641,13 @@ static Layout pages(const Document& d, const LogicalView* view, Target t) {
     if (rich(d)) {
         return typeset(d, p);
     }
-    const auto frames =
-        flow::columns({{p.left_margin(), p.margin, t.width - p.left_margin() - p.right_margin() - p.gutter, t.height - p.margin - p.bottom_margin()}, {}},
-                      p.columns,
-                      p.columnGap);
+    const auto frames = flow::columns({{p.left_margin(),
+                                        p.margin,
+                                        t.width - p.left_margin() - p.right_margin() - p.gutter,
+                                        t.height - p.margin - p.bottom_margin()},
+                                       {}},
+                                      p.columns,
+                                      p.columnGap);
     auto out = repeat_frames(d, view, t, frames, p.size);
     out.media = p.media;
     return out;

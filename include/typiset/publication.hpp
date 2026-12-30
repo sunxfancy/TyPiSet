@@ -21,7 +21,8 @@ struct PublicationEntry {
 
 std::string encode_publication(std::span<const DocumentSnapshot> snapshots);
 
-// Nested shelves with a unique revision table in first-seen order. Equal identities require identical stored frames.
+// Nested shelves with a unique revision table in first-seen order. Equal identities require identical
+// source frames. Keep the first derived search segment for a repeated revision.
 // Optional counters include directory decoding and compressed frame reads.
 std::string merge_publications(std::span<const std::filesystem::path> paths, BookIO* io = nullptr);
 
@@ -38,8 +39,11 @@ class PublicationReader {
     std::span<const Shelf> shelves() const&;
     std::span<const Shelf> shelves() const&& = delete;
     // Visit every hit in revision and source order until the callback returns false.
-    void visit_hits(std::string_view query, const std::function<bool(const SearchHit&)>& visit);
-    std::vector<SearchHit> search(std::string_view query, size_t limit = 1000);
+    // Empty scope searches all entries. Otherwise search the union of shelf subtrees.
+    void visit_hits(std::string_view query, const std::function<bool(const SearchHit&)>& visit,
+                    std::span<const unsigned> scope = {});
+    std::vector<SearchHit> search(std::string_view query, size_t limit = 1000,
+                                  std::span<const unsigned> scope = {});
     std::vector<FontResource> fonts(const PublicationEntry& entry);
     Block block(const ContentRef& ref);
     // Reads the key table only. The block position is local to this revision.
