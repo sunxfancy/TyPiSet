@@ -517,3 +517,11 @@ The current implementation performs a full layout per call. Real-time resizing i
 - **Today** — Single-file [TyPiSet Markdown](docs/MARKDOWN.md): host headings, paragraphs, math, tables, figures and XML, plus JS package commands. UTF-8, embedded TrueType subsets, Courier and Times, 1–4 columns, 120–20,000 pt page dimensions. Long words split at character boundaries. CommonMark emphasis, lists and links stay literal.
 - **Next** — Multi-file projects, compressed resources, color fonts and broader viewer testing.
 - **Publication workflow** — Floating figures and configurable pagination, an interactive reader and HTML/EPUB backends.
+
+## Licensing
+
+Original project code and documentation are licensed under [MPL-2.0](LICENSE). See the [source notice](NOTICE). Commercial use and integration into proprietary applications are welcome. When distributing executables, make the corresponding MPL-covered source, including modifications, available to recipients and explain how to obtain it. Separate files containing no MPL-covered code may use other terms.
+
+Original [examples and templates](examples/LICENSE) use MIT. Keep the MIT notice when redistributing copies or substantial portions. The starter command includes `LICENSE.template`. Writing a paper with TyPiSet does not impose a license on your original work or require a logo. Check separate permissions for fonts and other assets.
+
+See [brand policy](TRADEMARKS.md) and [third-party notices](THIRD_PARTY_NOTICES.md).

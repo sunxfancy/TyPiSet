@@ -25,6 +25,7 @@ void init_paper(std::string_view name, const std::filesystem::path& directory) {
     save("paper.scss", name == "ieee" ? ieee_scss : acm_scss);
     save("_conference.scss", _conference_scss);
     save("review.js", review_js);
+    save("LICENSE.template", paper_source::LICENSE);
     save(".gitignore", "*.pdf\n*.typs\n");
 }
 } // namespace typiset

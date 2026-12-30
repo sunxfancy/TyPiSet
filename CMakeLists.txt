@@ -19,6 +19,7 @@ FetchContent_Declare(zstd SOURCE_SUBDIR build/cmake
   URL https://codeload.github.com/facebook/zstd/zip/refs/tags/v1.5.7
   URL_HASH SHA256=7897BC5D620580D9B7CD3539C44B59D78F3657D33663FE97A145E07B4EBD69A4)
 FetchContent_MakeAvailable(zstd)
+include(cmake/Licenses.cmake)
 
 # Both build modes share the layout engine and the same CLI entry point.
 add_library(typiset_engine STATIC

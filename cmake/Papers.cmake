@@ -2,7 +2,7 @@
 function(typiset_embed_papers target)
   set(header "#pragma once\nnamespace paper_source {\n")
   foreach(asset IN ITEMS ieee.scss acm.scss _conference.scss review.js
-      starters/ieee.md starters/acm.md)
+      starters/ieee.md starters/acm.md LICENSE)
     set(path "${PROJECT_SOURCE_DIR}/examples/${asset}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
     file(READ "${path}" body)

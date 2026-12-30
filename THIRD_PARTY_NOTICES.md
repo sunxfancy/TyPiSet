@@ -1,0 +1,20 @@
+# Third-party notices
+
+[简体中文](THIRD_PARTY_NOTICES.zh-CN.md)
+
+Third-party code and fonts retain their original terms. This inventory identifies upstream notice files for the versions pinned in [CMake](CMakeLists.txt) and [dependencies](cmake/Dependencies.cmake). Preserve applicable upstream notices when shipping binaries, including embedded fonts. Check individual file notices and any optional system libraries such as ICU. ZeroErr is used for testing. This inventory does not replace the upstream terms.
+
+| Component | Terms | Upstream notice |
+|---|---|---|
+| MicroTeX | MIT | [LICENSE](third_party/microtex/LICENSE) |
+| MicroTeX fonts | [Knuth](third_party/microtex/res/fonts/licences/Knuth_License.txt), [dsrom](third_party/microtex/res/fonts/licences/License_for_dsrom.txt), [OFL](third_party/microtex/res/fonts/licences/OFL.txt) | third_party/microtex/res/fonts/licences |
+| HarfBuzz / subset | Old MIT | COPYING |
+| SheenBidi | Apache-2.0 | LICENSE |
+| Zstandard | BSD-3-Clause option | LICENSE |
+| QuickJS-NG | MIT | LICENSE |
+| stb | MIT option | LICENSE |
+| TinyXML-2 | Zlib | LICENSE.txt |
+| LibSass | MIT | COPYING, LICENSE |
+| ZeroErr | MIT | LICENSE |
+
+CMake stages notice files under `licenses/` in the build directory. When distributing binaries, include the applicable notices and provide recipients with the location of the corresponding MPL source for that build.

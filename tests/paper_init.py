@@ -10,6 +10,9 @@ with tempfile.TemporaryDirectory() as temp:
         project = root / ("paper with spaces " + name)
         subprocess.run([cli, "init", name, project], check=True)
         assert (project / 'review.js').read_text(encoding='utf8')
+        license_text = Path(__file__).resolve().parents[1] / "examples" / "LICENSE"
+        assert (project / "LICENSE.template").read_text(encoding="utf8") == license_text.read_text(encoding="utf8")
+        assert not (project / "LICENSE").exists()
         for variant in ("author", "review"):
             options = ["--script", "review.js", "--line-numbers", "page"] if variant == "review" else []
             subprocess.run([cli, "build", "paper.md", "paper.typs", "--style", "paper.scss",

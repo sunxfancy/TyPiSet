@@ -1,0 +1,16 @@
+Tyπ / TyPiSet
+Copyright (c) 2026 TyPiSet contributors
+
+This Source Code Form is subject to the terms of the Mozilla Public
+  License, v. 2.0. If a copy of the MPL was not distributed with this
+  file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+SPDX-License-Identifier: MPL-2.0
+
+This notice applies to original project source, including the public headers,
+compiler, reader, engine, JavaScript packages, tools, tests, build files and
+documentation, except where separate terms are identified.
+
+Original examples and templates under examples/ use the MIT license in
+examples/LICENSE. Third-party works retain their own terms. See
+THIRD_PARTY_NOTICES.md and TRADEMARKS.md for attribution and branding.
