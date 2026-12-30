@@ -287,7 +287,8 @@ Stylesheet parse(std::string css) {
                     name != "typiset-caption-margin" && name != "caption-margin" &&
                     name != "typiset-caption-align" && name != "caption-align" &&
                     name != "typiset-fontset" && name != "font-family" &&
-                    name != "typiset-blend" && name != "mix-blend-mode") {
+                    name != "typiset-blend" && name != "mix-blend-mode" &&
+                    name != "typiset-mask" && name != "mask-color") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();

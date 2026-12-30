@@ -47,4 +47,6 @@ than the opening A4 sheet, and the body starts at the new margin.
 
 <p class="hsb">HSB blue sample.</p>
 
+<p class="mask">Masked blue sample.</p>
+
 <p lang="ar">مرحبا بالعالم</p>

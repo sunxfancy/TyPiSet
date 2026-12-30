@@ -372,7 +372,8 @@ const properties = [
   {key:'captionMargin', inherit:true},
   {key:'captionAlign', inherit:true},
   {key:'fontset', inherit:true},
-  {key:'blend', inherit:true}
+  {key:'blend', inherit:true},
+  {key:'mask', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -542,6 +543,9 @@ function declaration(k,v) {
   if (k === 'typiset-fontset' || k === 'font-family') {
     const value = ['roman','bold','italic','mono','times','courier','sans','helvetica','arial'].indexOf(v.toLowerCase());
     if (value >= 0) return {key:'fontset',value: value === 4 ? 1 : value === 5 ? 4 : value >= 6 ? 5 : value + 1};
+  }
+  if (k === 'typiset-mask' || k === 'mask-color') {
+    return {key:'mask', value:textColor(v)};
   }
   if (k === 'typiset-blend' || k === 'mix-blend-mode') {
     const value = ['normal','multiply'].indexOf(v);

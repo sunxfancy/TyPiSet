@@ -842,8 +842,9 @@ block_boxes(const Block& b, int width, int base, int capacity, bool last, const 
         for (auto& child : row.children) {
             child.color = b.appearance.color;
         }
-        const int fill = extra_of(b.appearance, 40, -1);
-        if (fill >= 0 && row.height > 0) {
+            const int fill = extra_of(b.appearance, 40, -1);
+        const int mask = extra_of(b.appearance, 63, -1);
+        if (fill >= 0 && fill != mask && row.height > 0) {
             Line box{0, 0, b.appearance.size ? b.appearance.size : 10, "", Face::roman};
             box.color = fill;
             std::ostringstream paint;
@@ -1750,6 +1751,7 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                 prepared.text = "note";
             }
             prepared.component.anchor = "marginpar";
+            prepared.appearance.size = 7;
         }
         const Block& block = prepared;
         if (block.role == Role::footnote) {
@@ -1971,9 +1973,11 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             const int box_width = block.component.anchor == "marginpar" && note_width > 0
                                       ? std::min(front ? page.content_width : track_width, note_width)
                                       : (front ? page.content_width : track_width);
+            const int box_size =
+                block.component.anchor == "marginpar" ? 7 : page.profile.size;
             auto rows = block_boxes(block,
                                     box_width,
-                                    page.profile.size,
+                                    box_size,
                                     page.available_height,
                                     index + 1 == doc.blocks.size() ||
                                         doc.blocks[index + 1].role != Role::tableRow,
@@ -2098,7 +2102,6 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             if (line.anchor != "marginpar") {
                 continue;
             }
-            line.size = std::min(line.size, 7);
             line.face = Face::italic;
             int note_x = body_right + 8;
             if (sided && n % 2 == 1) {
