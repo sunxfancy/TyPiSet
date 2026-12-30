@@ -67,7 +67,7 @@ struct Drawing {
                     label.size() > 128) {
                     bad();
                 }
-            } else if (op == "rgbfill") {
+            } else if (op == "rgbfill" || op == "rgbline") {
                 if (!(line >> v) || v < 0 || v > height || !std::getline(line >> std::ws, label)) {
                     bad();
                 }

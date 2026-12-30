@@ -534,15 +534,20 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
                 {left + dx, int(y * scale) + size / 3, size, label, Face::roman});
             continue;
         }
-        if (op == "rgbfill") {
+        if (op == "rgbfill" || op == "rgbline") {
             const auto& spec = label;
             const auto comma = spec.find(',');
             const auto comma2 = spec.find(',', comma + 1);
             const double r = std::stoi(spec.substr(0, comma)) / 255.;
             const double g = std::stoi(spec.substr(comma + 1, comma2 - comma - 1)) / 255.;
             const double bch = std::stoi(spec.substr(comma2 + 1)) / 255.;
-            path << r << ' ' << g << ' ' << bch << " rg " << x << " " << -v << " " << u - x << " "
-                 << v - y << " re f ";
+            if (op == "rgbfill") {
+                path << r << ' ' << g << ' ' << bch << " rg " << x << " " << -v << " " << u - x << " "
+                     << v - y << " re f ";
+            } else {
+                path << r << ' ' << g << ' ' << bch << " RG 1.45 w " << x << " " << -y << " m " << u << " "
+                     << -v << " l S ";
+            }
             continue;
         }
         path << (op == "grid" ? "0.82 G 0.6 w "

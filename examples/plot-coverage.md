@@ -64,6 +64,7 @@
   from #samples: Time -> Amplitude
   y2 from #samples: Time -> Current
   y2: 0..0.24
+  ticks y2: 0, 0.06, 0.12, 0.18, 0.24
   legend: amplitude, current
   axis: box
 
@@ -183,8 +184,12 @@
   legend: patch
 
 @plot #matrix Matrix map
+  colormap
   matrix: 1 2 3; 2 4 1; 3 1 2
   colorbar
+  xlabel: column
+  ylabel: row
+  legend: heat
 
 @plot #polar Polar cardioid
   polar

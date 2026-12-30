@@ -195,7 +195,7 @@ function push(draw, item) {
     item[2] = clampInt(item[2], 0, 2000);
     item[3] = clampInt(item[3], 1, 2000);
     if (item[1] === null || item[2] === null || item[3] === null) return;
-  } else if (item[0] === 'rgbfill') {
+  } else if (item[0] === 'rgbfill' || item[0] === 'rgbline') {
     for (let i = 1; i <= 4; i++) {
       item[i] = clampInt(item[i], 0, 2000);
       if (item[i] === null) return;
@@ -276,7 +276,7 @@ const namedStyles = {
   scientific: {mark: 'circle', lineStyle: 'solid', axis: 'box', cycle: false},
   marks: {mark: 'square', lineStyle: 'solid', axis: 'box'},
   dense: {mark: 'none', lineStyle: 'solid', axis: 'box'},
-  report: {mark: 'diamond', lineStyle: 'dashed', axis: 'left', cycle: true},
+  report: {mark: 'diamond', lineStyle: 'dashed', axis: 'left', cycle: false},
   solid: {lineStyle: 'solid'},
   dashed: {lineStyle: 'dashed'},
   dotted: {lineStyle: 'dotted'}
@@ -287,6 +287,11 @@ const colourInk = {
   gray: 'grid', grey: 'grid', black: 'grid',
   cyan: 'fill', green: 'fill',
   gold: 'diamond', orange: 'diamond', red: 'box', crimson: 'box'
+};
+
+const colourStroke = {
+  teal: '18,107,135', blue: '29,78,216', navy: '29,78,216',
+  cyan: '8,145,178', green: '22,163,74', crimson: '185,28,28', red: '220,38,38'
 };
 
 function parseCoordList(text) {
@@ -348,11 +353,15 @@ function niceTicks(min, max, count = 4) {
   return {low, high, ticks, step};
 }
 
-function dashLine(draw, x0, y0, x1, y1, style, ink = 'line') {
+function dashLine(draw, x0, y0, x1, y1, style, ink = 'line', strokeRgb = null) {
   x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
   const op = ink === 'grid' ? 'grid' : 'line';
+  const seg = (ax, ay, bx, by) => {
+    if (strokeRgb) push(draw, ['rgbline', ax, ay, bx, by, strokeRgb]);
+    else push(draw, [op, ax, ay, bx, by]);
+  };
   if (style === 'solid' || !style) {
-    push(draw, [op, x0, y0, x1, y1]);
+    seg(x0, y0, x1, y1);
     if (ink === 'fill' || ink === 'box' || ink === 'diamond') {
       const mx = Math.round((x0 + x1) / 2), my = Math.round((y0 + y1) / 2);
       if (ink === 'diamond') push(draw, ['diamond', mx - 3, my - 3, mx + 3, my + 3]);
@@ -369,8 +378,8 @@ function dashLine(draw, x0, y0, x1, y1, style, ink = 'line') {
     const next = Math.min(len, dist + span);
     if (drawing) {
       const a = dist / len, b = next / len;
-      push(draw, [op, Math.round(x0 + dx * a), Math.round(y0 + dy * a),
-                  Math.round(x0 + dx * b), Math.round(y0 + dy * b)]);
+      seg(Math.round(x0 + dx * a), Math.round(y0 + dy * a),
+          Math.round(x0 + dx * b), Math.round(y0 + dy * b));
     }
     dist = next;
     drawing = !drawing;
@@ -946,7 +955,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       shadeCell(draw, 378, 40 + i * 24, 396, 60 + i * 24, dens);
       push(draw, ['text', 368, 50 + i * 24, 24, fmt(lo + (hi - lo) * dens)]);
     }
-    push(draw, ['text', 388, 170, 36, 'map']);
+    push(draw, ['text', 378, 170, 56, 'colormap']);
     return [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(420, 188, fitCanvas(draw, 420, 188))];
   }
 
@@ -1136,6 +1145,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   } else {
     const styles = ['solid', 'dashed', 'dotted'];
     const marks = ['circle', 'square', 'diamond'];
+    const strokeRgb = (!cycle && colourStroke[colour]) ? colourStroke[colour] : null;
     let stacked = curves.map(c => c.points.map(p => p[1]));
     if (kind === 'stacked') {
       stacked = curves.map((c, j) => c.points.map((p, i) =>
@@ -1143,11 +1153,14 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     }
     for (const [j, curve] of curves.entries()) {
       const axis2 = curve.axis === 2;
-      const style = axis2 ? 'dashed' : (cycle ? styles[j % 3] : lineStyle);
+      const style = axis2 ? 'dashed'
+        : (namedStyle === 'report' ? (j === 0 ? 'solid' : 'dashed') : (cycle ? styles[j % 3] : lineStyle));
       const mk = axis2 ? 'diamond'
-        : (kind === 'tieline' && curves.length > 1 ? (j === 0 ? 'circle' : 'square')
-          : (cycle ? marks[j % marks.length] : mark));
+        : (namedStyle === 'report' ? 'diamond'
+          : (kind === 'tieline' && curves.length > 1 ? (j === 0 ? 'circle' : 'square')
+            : (cycle ? marks[j % marks.length] : mark)));
       const ink = axis2 ? 'box' : (cycle ? cycleInks[j % cycleInks.length] : (colourInk[colour] || 'line'));
+      const rgb = (axis2 || cycle) ? null : strokeRgb;
       const pts = curve.points.map((p, i) => [p[0], kind === 'stacked' ? stacked[j][i] : p[1]]);
       if (kind === 'smooth' && pts.length >= 3) {
         const dense = catmullRom(pts.filter(p => p.every(Number.isFinite)), 5);
@@ -1203,7 +1216,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       }
       if (kind === 'comb') {
         for (const p of mapped) if (p) {
-          dashLine(draw, p[0], bottom, p[0], p[1], style, ink);
+          dashLine(draw, p[0], bottom, p[0], p[1], style, ink, rgb);
           marker(draw, p[0], p[1], mk === 'none' ? 'circle' : mk);
         }
       } else if (kind === 'mesh') {
@@ -1217,7 +1230,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       } else if (kind === 'tieline') {
         for (let i = 1; i < mapped.length; i++) {
           const p = mapped[i - 1], q = mapped[i];
-          if (p && q) dashLine(draw, p[0], p[1], q[0], q[1], style, ink);
+          if (p && q) dashLine(draw, p[0], p[1], q[0], q[1], style, ink, rgb);
         }
         mapped.forEach(p => { if (p) marker(draw, p[0], p[1], mk, 3); });
         if (j === 0 && curves[1]) {
@@ -1235,13 +1248,13 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
           const p = mapped[i - 1], q = mapped[i];
           if (!p || !q) continue;
           if (kind === 'const' || kind === 'constant') {
-            dashLine(draw, p[0], p[1], q[0], p[1], style, ink);
-            dashLine(draw, q[0], p[1], q[0], q[1], style, ink);
+            dashLine(draw, p[0], p[1], q[0], p[1], style, ink, rgb);
+            dashLine(draw, q[0], p[1], q[0], q[1], style, ink, rgb);
           } else if (kind === 'jump') {
-            dashLine(draw, p[0], p[1], p[0], q[1], style, ink);
-            dashLine(draw, p[0], q[1], q[0], q[1], style, ink);
+            dashLine(draw, p[0], p[1], p[0], q[1], style, ink, rgb);
+            dashLine(draw, p[0], q[1], q[0], q[1], style, ink, rgb);
           } else if (!domainBreaks.some(([lo, hi]) => Math.min(p[2], q[2]) < hi && Math.max(p[2], q[2]) > lo))
-            dashLine(draw, p[0], p[1], q[0], q[1], style, ink);
+            dashLine(draw, p[0], p[1], q[0], q[1], style, ink, rgb);
         }
         if (mk !== 'none' && (kind === 'linear' || kind === 'smooth' || kind === 'const' || kind === 'constant' ||
             kind === 'jump')) {
@@ -1260,14 +1273,17 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
 
   const legends = legendNames.length ? legendNames : curves.map(curve => curve.name)
     .filter(name => name && name.toLowerCase() !== String(labels.ylabel || '').toLowerCase() && name !== 'data');
+  const legendStroke = (!cycle && colourStroke[colour]) ? colourStroke[colour] : null;
   legends.forEach((name, j) => {
     const axis2 = curves[j]?.axis === 2;
     const ink = axis2 ? 'box' : (cycle ? cycleInks[j % cycleInks.length] : (colourInk[colour] || 'line'));
-    const style = axis2 ? 'dashed' : (cycle ? ['solid', 'dashed', 'dotted'][j % 3] : lineStyle);
+    const style = axis2 ? 'dashed'
+      : (namedStyle === 'report' ? (j === 0 ? 'solid' : 'dashed') : (cycle ? ['solid', 'dashed', 'dotted'][j % 3] : lineStyle));
     const mk = axis2 ? 'diamond'
-      : (kind === 'tieline' && curves.length > 1 ? (j === 0 ? 'circle' : 'square')
-        : (cycle ? ['circle', 'square', 'diamond'][j % 3] : mark));
-    dashLine(draw, 58 + j * 90, 14, 74 + j * 90, 14, style, ink);
+      : (namedStyle === 'report' ? 'diamond'
+        : (kind === 'tieline' && curves.length > 1 ? (j === 0 ? 'circle' : 'square')
+          : (cycle ? ['circle', 'square', 'diamond'][j % 3] : mark)));
+    dashLine(draw, 58 + j * 90, 14, 74 + j * 90, 14, style, ink, (axis2 || cycle) ? null : legendStroke);
     marker(draw, 66 + j * 90, 14, mk, 3);
     push(draw, ['text', 112 + j * 90, 14, 70, name]);
   });

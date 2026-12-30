@@ -1056,6 +1056,25 @@ TEST_CASE("matrix plot emits rgbfill heat cells") {
     CHECK(found);
 }
 
+TEST_CASE("plot colour key emits rgbline strokes") {
+    const char* md = R"(@import plot
+@article
+# Title
+@plot #crimson C
+  color: crimson
+  coordinates: (0,0.2) (1,0.8))";
+    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    bool found = false;
+    for (const auto& block : doc.blocks) {
+        if (block.component.style == NodeStyle::drawing &&
+            block.text.find("rgbline") != std::string::npos &&
+            block.text.find("185,28,28") != std::string::npos) {
+            found = true;
+        }
+    }
+    CHECK(found);
+}
+
 TEST_CASE("plot graphic backdrop survives TYPS round trip") {
     const char* md = R"(@import plot
 @article
