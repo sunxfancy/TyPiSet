@@ -481,3 +481,79 @@ Each figure places one catalogue family so the symbol can be checked on its own.
   Q4.b -- IN
   Q4.c -- GND
   Q4.e -- VEE
+
+@circuit #photo Phototransistor
+  place photo Q5 at 180 110 l=Q5
+  Q5.b -- IN
+  Q5.c -- VCC
+  Q5.e -- GND
+
+@circuit #ujt N-type and P-type UJT
+  place nujt U6 at 120 110 l=U6
+  place pujt U7 at 280 110 l=U7
+  U6.e -- IN
+  U6.b1 -- VCC
+  U6.b2 -- GND
+  U7.e -- A
+  U7.b1 -- VCC
+  U7.b2 -- GND
+
+@circuit #hemt HEMT and bulk MOS
+  place hemt H1 at 110 110 l=H1
+  place nigfetebulk M3 at 270 110 l=M3
+  H1.g -- IN
+  H1.d -- VCC
+  H1.s -- GND
+  M3.g -- A
+  M3.d -- VCC
+  M3.s -- GND
+  M3.bulk -- VEE
+
+@circuit #tube3 Vacuum diode and nixie
+  place vacdiode V4 at 120 110 l=V4
+  place nixie NX1 at 280 120 l=NX1
+  V4.a -- VCC
+  V4.k -- GND
+  NX1.a -- VCC
+  NX1.k1 -- GND
+  NX1.k4 -- TAP
+  TAP -- OUT
+
+@circuit #rf5 Circulator and coupler
+  place circulator CR1 at 90 90 l=CR1
+  place coupler CP2 at 230 90 l=CP2
+  CR1.w -- IN
+  CR1.e -- MID
+  CR1.s -- GND
+  CP2.w1 -- MID
+  CP2.w2 -- A
+  CP2.e1 -- OUT
+  CP2.e2 -- B
+
+@circuit #rf7 Microstrip line
+  IN -- mstline MS1 -- OUT
+
+@circuit #rf6 Magnetron and gyrator
+  place magnetron MG1 at 110 100 l=MG1
+  place gyrator GY1 at 270 100 l=GY1
+  MG1.a -- VCC
+  MG1.k -- GND
+  GY1.p1 -- IN
+  GY1.p2 -- GND
+  GY1.s1 -- OUT
+  GY1.s2 -- GND
+
+@circuit #sw4 Rotary switch
+  place rotary SW1 at 180 100 l=SW1
+  SW1.in -- IN
+  SW1.o1 -- A
+  SW1.o2 -- OUT
+  SW1.o3 -- GND
+
+@circuit #gate4 Schmitt triggers
+  place schmitt G11 at 120 80 l=G11
+  place invschmitt G12 at 270 80 l=G12
+  G11.in -- IN
+  G11.out -- MID
+  G12.in -- MID
+  G12.out -- OUT

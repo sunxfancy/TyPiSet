@@ -10,7 +10,7 @@ The schedule in [#slots] uses hour slots, ISO and dotted dates, title rows and a
 @gantt #slots Bench day
   start 2026-03-04
   unit hour
-  titles day hour
+  titles hour
   vrules day
   style box
   labels progress
@@ -47,6 +47,13 @@ Longer plans can count weeks or months. The week chart starts on 04.03.2026, Kic
   Design: 2m progress 40 label Draft
   Build: 3m after Design
   Review: milestone after Build
+
+@gantt #slash Slash date
+  start 2026/03/04
+  unit week
+  titles month week
+  Kickoff: milestone at 2026/03/04
+  Probe: 2w
 
 @gantt #days Day canvas
   start 2026-03-04

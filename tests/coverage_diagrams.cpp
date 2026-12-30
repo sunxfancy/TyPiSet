@@ -89,6 +89,10 @@ CHECK(circuit("IN -- thyristor TH1 -- OUT\n  OUT -- EGND").blocks.at(1).text.fin
     CHECK(circuit("IN -- short SH1 -- OUT\n  OUT -- open OP1 -- GND").blocks.at(1).text.find("SH1") != std::string::npos);
     CHECK(circuit("IN -- generic G1 -- OUT\n  OUT -- oscope OS1 -- GND").blocks.at(1).text.find("OS1") != std::string::npos);
     CHECK(circuit("place nigbt Q3 at 120 110 l=Q3\n  Q3.b -- IN\n  Q3.c -- VCC\n  Q3.e -- GND").blocks.at(1).text.find("Q3") != std::string::npos);
+    CHECK(circuit("place photo Q5 at 120 110 l=Q5\n  Q5.c -- VCC\n  Q5.e -- GND").blocks.at(1).text.find("Q5") != std::string::npos);
+    CHECK(circuit("place schmitt G11 at 120 80 l=G11\n  G11.in -- IN\n  G11.out -- OUT").blocks.at(1).text.find("G11") != std::string::npos);
+    CHECK(circuit("IN -- mstline MS1 -- OUT\n  IN -- lowpass LP1 -- GND").blocks.at(1).text.find("MS1") != std::string::npos);
+    CHECK(sequence("instance Cache\n  bias Cache 8\n  Client -> Cache: ping").blocks.at(1).text.find("Cache +8") != std::string::npos);
 }
 
 TEST_CASE("circuit rejects unknown parts, bad switches and stray subcircuit ends") {

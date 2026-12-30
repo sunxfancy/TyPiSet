@@ -93,7 +93,7 @@ Spacing 90 keeps the pair close. Spacing 120 sets them farther apart.
 
 ## Six participants
 
-The chart below uses spacing 56 and bias C 8 so A through F stay apart.
+The chart below uses spacing 56 and bias C 8. The C header prints C +8 and sits to the right of the unbiased step.
 
 @sequence #six Six parties
   instance A
@@ -118,6 +118,8 @@ The chart below uses spacing 56 and bias C 8 so A through F stay apart.
   end
 
 ## Timing symbols
+
+U is the unknown data cell, with crossing ends and the letter U. T is a toggle tick.
 
 @timing #cells Distinct cells
   DAT: D U T M

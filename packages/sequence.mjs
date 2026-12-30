@@ -199,21 +199,22 @@ function drawSequence(rows,d){
   }
   names.forEach((name,i)=>{
     const kind=kinds[i]||'instance';
+    const mark=bias[i] ? name+' '+(bias[i]>0?'+':'')+bias[i] : name;
     d.push(['grid',x(i),31,x(i),height-2]);
     if(styleSet && style==='plain'){
-      d.push(['text',x(i),16,2*w-4,name],
+      d.push(['text',x(i),16,2*w-4,mark],
              ['line',x(i)-w+4,26,x(i)+w-4,26]);
     }else if(styleSet && style==='open'){
-      d.push(['text',x(i),16,2*w-4,name]);
+      d.push(['text',x(i),16,2*w-4,mark]);
     }else if(styleSet && style==='boxed'){
-      d.push(['box',x(i)-w,3,x(i)+w,31],['text',x(i),17,2*w-6,name]);
+      d.push(['box',x(i)-w,3,x(i)+w,31],['text',x(i),17,2*w-6,mark]);
     }else if(!declared.size){
-      d.push(['box',x(i)-w,3,x(i)+w,31],['text',x(i),17,2*w-6,name]);
+      d.push(['box',x(i)-w,3,x(i)+w,31],['text',x(i),17,2*w-6,mark]);
     }else if(kind==='thread'){
       d.push(['box',x(i)-w,3,x(i)+w,31],['box',x(i)-w+3,6,x(i)+w-3,28],
-             ['text',x(i),17,2*w-10,name]);
+             ['text',x(i),17,2*w-10,mark]);
     }else{
-      d.push(['text',x(i),16,2*w-6,name],
+      d.push(['text',x(i),16,2*w-6,mark],
              ['line',x(i)-w+6,26,x(i)+w-6,26]);
     }
   });
@@ -461,18 +462,21 @@ function drawTiming(rows,d){
         continue;
       }
       if(bit.kind==='U'){
-        d.push(['line',left,high,right,high],['line',left,low,right,low],
-               ['line',left,high,left,low],['line',right,high,right,low]);
-        for(let hx=left+4; hx<right-2; hx+=6)
-          d.push(['line',hx,low-1,Math.min(right-1,hx+5),high+1]);
+        d.push(['line',left,high,right,high],['line',left,low,right,low]);
+        d.push(['line',left,high,left+Math.min(6,right-left),low],
+               ['line',left,low,left+Math.min(6,right-left),high]);
+        for(let hx=left+8; hx<right-2; hx+=6)
+          d.push(['line',hx,low-1,Math.min(right-1,hx+4),high+1]);
         d.push(['text',Math.round((left+right)/2),y+10,Math.max(12,right-left-4),'U']);
         continue;
       }
       if(bit.kind==='T'){
         const from=prev?level(prev.kind):low;
         const to=from===high?low:high;
+        const mid=Math.round((left+right)/2);
         d.push(['line',left,from,right,to]);
-        d.push(['text',Math.round((left+right)/2), from===high?low+2:high-2, 12, 'T']);
+        d.push(['line',mid,high-3,mid,low+3]);
+        d.push(['text',mid, Math.max(12, high-8), 12, 'T']);
         continue;
       }
       if(bit.kind==='M'){
