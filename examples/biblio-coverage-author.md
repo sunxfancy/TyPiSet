@@ -53,7 +53,7 @@ Jump to the \href{#claims}{claims section} or read [#claims name].
 
 ## Types
 [@datedvol] shows data annotation and related-update lines in the bibliography.
-[@aprilday] prints an ISO calendar date beside the year in the bibliography.
+[@aprilday] prints April 3, 2011 (2011-04-03) in the bibliography.
 Each catalogue type is cited so the bibliography prints identifying fields:
 [@knuthmv; @knuthvol; @reprintfa; @knuthsupp; @workshopbk; @essays; @essaymv; @essayone; @essayextra; @signals; @texbookman; @oddnote; @typohelp; @clockpat; @quarterly; @qinsert; @acmproc; @acmseries; @handbook; @handseries; @handentry; @labreport; @coreset; @sampler; @clockthesis; @draftnote; @datedvol; @aprilday; @hopper1952; @knuth1997].
 
@@ -70,9 +70,9 @@ Chaînes biblatex en français pour manuel, thèse et logiciel : [@texbookman; @
 @printbibliography frbib
 
 @locale de
-Deutsche Biblatex-Bezeichnungen für Software und Bericht: [@sampler; @labreport].
+Deutsche Biblatex-Bezeichnungen für Software, Bericht und Datum: [@sampler; @labreport; @aprilday].
 
-@bibset debib sampler labreport
+@bibset debib sampler labreport aprilday
 @printbibliography debib
 
 @locale en

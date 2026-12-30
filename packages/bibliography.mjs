@@ -501,11 +501,18 @@ function bibWords(locale, chinese) {
 function dateText(r, locale = 'en') {
   if (r.season && r.year) return r.season + ' ' + r.year;
   if (r.enddate && r.year) return r.year + '/' + String(r.enddate).slice(0, 4);
-  if (r.date && /^\d{4}-\d{2}-\d{2}/.test(r.date)) return formatDate(locale, r.date.slice(0, 10));
+  if (r.date && /^\d{4}-\d{2}-\d{2}/.test(r.date)) {
+    const iso = r.date.slice(0, 10);
+    const formatted = formatDate(locale, iso);
+    return r.datedisplay ? formatted + ' (' + iso + ')' : formatted;
+  }
   if (r.date && /^\d{4}-\d{2}$/.test(r.date)) {
     const month = Number(r.date.slice(5, 7));
     const names = monthNames[locale] || monthNames.en;
-    if (month >= 1 && month <= 12) return names[month - 1] + ' ' + r.date.slice(0, 4);
+    if (month >= 1 && month <= 12) {
+      const formatted = names[month - 1] + ' ' + r.date.slice(0, 4);
+      return r.datedisplay ? formatted + ' (' + r.date + ')' : formatted;
+    }
   }
   if (r.month && r.year && !r.season) {
     const key = String(r.month).toLowerCase();
@@ -514,7 +521,6 @@ function dateText(r, locale = 'en') {
     if (index >= 0 && index < 12) return names[index] + ' ' + r.year;
     return r.month + ' ' + r.year;
   }
-  if (r.datedisplay && r.date) return r.date;
   return r.year;
 }
 

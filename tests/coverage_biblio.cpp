@@ -65,6 +65,7 @@ int main() try {
           @unpublished{un,author={Ng, Bo},title={Draft},year=2012,note={Manuscript}}
           @book{dated,author={Ng, Bo},title={Seasons},year=2011,month={spring},isbn={123},
             annotation={Read first},related={knuth1984},relatedtype={updates}}
+          @book{april,author={Ng, Bo},title={Dated Volume},publisher={Press},date={2011-04-03}}
         )",
         true};
 
@@ -163,6 +164,10 @@ int main() try {
                contains(types, "Read first") && contains(types, "author annotation: primary") &&
                contains(types, "Spring"),
            "biblatex entry types, fields, dates and annotations");
+
+    auto iso_date = article("See [@april].");
+    expect(contains(iso_date, "2011-04-03"),
+           "ISO calendar dates print beside the localized publication date");
 
     auto refs = compile("@article\n@crefname Theorem Claim\n# Coverage\n"
                         "## Start {#sec}\n"
