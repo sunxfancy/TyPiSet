@@ -45,6 +45,7 @@
   ylabel: amplitude squared
   from #samples: Time -> Amplitude
   expression: y^2
+  mark: circle
   legend: squared
 
 @plot #pts Sidecar file rows
@@ -123,6 +124,8 @@
   smooth
   coordinates: (0,0) (1,1) (2,0.2) (3,0.8)
   mark: circle
+  xlabel: x
+  ylabel: y
   legend: smooth
 
 @plot #stairs Constant stairs
@@ -287,6 +290,14 @@
   ylabel: y
   legend: clip off
 
+@plot #slice Domain exclusion
+  x: 0..6.28
+  sin(x)
+  exclude: 3.14
+  xlabel: x
+  ylabel: sin(x)
+  legend: segment
+
 @plot #sym Symbolic categories
   coordinates: (Mon,1) (Tue,3) (Wed,2)
   symbolic x: Mon, Tue, Wed
@@ -309,6 +320,8 @@
   xlabel: runtime
   ylabel: count
   legend: samples
+  axis: box
+  style: scientific
   1
   2
   2
@@ -324,6 +337,15 @@
   A: 1
   B: 3
   C: 2
+
+@bars #chartCrimson Crimson chart bars
+  color: crimson
+  xlabel: batch
+  ylabel: ms
+  legend: crimson
+  A: 2
+  B: 4
+  C: 3
 
 @scatter #scatter Scatter marks
   xlabel: index

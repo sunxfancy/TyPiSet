@@ -1,5 +1,9 @@
 import {heading} from './i18n.mjs';
 
+const chartFillRgb = {
+  crimson: '185,28,28', navy: '29,78,216', teal: '18,107,135', green: '22,163,74'
+};
+
 // Bound the tick count even when the data are nearly constant at a large offset.
 function numericAxis(values, start, end) {
   let min = Math.min(...values), max = Math.max(...values);
@@ -112,6 +116,12 @@ function push(draw, item) {
     item[2] = clampInt(item[2], 0, 2000);
     item[3] = clampInt(item[3], 1, 2000);
     if (item[1] === null || item[2] === null || item[3] === null) return;
+  } else if (item[0] === 'rgbfill') {
+    for (let i = 1; i <= 4; i++) {
+      item[i] = clampInt(item[i], 0, 2000);
+      if (item[i] === null) return;
+    }
+    if (typeof item[5] !== 'string' || !item[5]) return;
   } else {
     for (let i = 1; i < item.length; i++) {
       item[i] = clampInt(item[i], 0, 2000);
@@ -507,7 +517,12 @@ function extendedChart(kind, input, n) {
             const w = Math.min(18, Math.round(pitch * 0.28 / Math.max(1, series.length)));
             const left = mid + (j - (series.length - 1) / 2) * (w * 2 + 1) - w;
             const op = meta.treatment === 'outline' || j ? 'box' : 'fill';
-            if (value) push(draw, [op, Math.round(left), Math.min(top, y(0)), Math.round(left + w * 2), Math.max(top, y(0))]);
+            if (value) {
+              const x0 = Math.round(left), y0 = Math.min(top, y(0)), x1 = Math.round(left + w * 2), y1 = Math.max(top, y(0));
+              const rgb = (!j && meta.colour && chartFillRgb[meta.colour]) ? chartFillRgb[meta.colour] : null;
+              if (rgb && op === 'fill') push(draw, ['rgbfill', x0, y0, x1, y1, rgb]);
+              else push(draw, [op, x0, y0, x1, y1]);
+            }
           } else markAt(draw, mid, top, mk);
           if (!j) push(draw, ['text', mid, 158, Math.floor(pitch) - 3, labels[i]]);
         });
