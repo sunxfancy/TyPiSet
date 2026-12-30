@@ -6,7 +6,7 @@
 
 See [#limit].
 >>>
-<document>
+<document lang="en">
   <theorem id="limit" ref="limit">
     <heading>Theorem 1 (Mean bound).</heading>
     <p>The mean is at most $M$.</p>
@@ -28,7 +28,7 @@ document
 print("[#limit]")
 :::
 >>>
-<document>
+<document lang="en">
   <code>
     <heading>Listing 1. Sample</heading>
     <code>1  print("[#limit]")</code>
@@ -43,7 +43,7 @@ document
 @import chemistry
 @reaction 2H2 + O2 -> 2H2O
 >>>
-<document>
+<document lang="en">
   <reaction>
     <heading>Reaction 1</heading>
     <equation>$$2\mathrm{H}_{2}+\mathrm{O}_{2}\rightarrow 2\mathrm{H}_{2}\mathrm{O}$$</equation>

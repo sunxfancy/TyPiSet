@@ -8,7 +8,7 @@ See <ref target="intro"/> and <a href="https://example.com">site</a>.
 ## Introduction {#intro}
 Body.
 >>>
-<document>
+<document lang="en">
   <p>Compare x &lt; y and keep $x&lt;y$ as math.</p>
   <p>
     See &lt;ref target="intro"/&gt; and &lt;a href="https://example.com"&gt;site&lt;/a&gt;.
@@ -34,7 +34,7 @@ document
 Quoted attribute.
 </note>
 >>>
-<document>
+<document lang="en">
   <note title="a &gt; b">
     <p>Quoted attribute.</p>
   </note>
@@ -49,7 +49,7 @@ document
 <<<
 A <term class="gl">cascade</term> and a <term>second</term> on one line.
 >>>
-<document>
+<document lang="en">
   <p>
     A &lt;term class="gl"&gt;cascade&lt;/term&gt; and a &lt;term&gt;second&lt;/term&gt; on one line.
     <term class="gl">cascade</term>
@@ -63,7 +63,7 @@ document
 <<<
 **bold** and *italic* stay literal.
 >>>
-<document>
+<document lang="en">
   <p>**bold** and *italic* stay literal.</p>
 </document>
 ---

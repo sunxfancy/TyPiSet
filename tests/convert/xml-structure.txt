@@ -14,7 +14,7 @@ Nested body.
 ## Next
 Done.
 >>>
-<document>
+<document lang="en">
   <h1>Title</h1>
   <p>First line continues here.</p>
   <section id="sec" ref="sec">
@@ -52,7 +52,7 @@ document
    1. Nested
 2. Second
 >>>
-<document>
+<document lang="en">
   <ul>
     <li>
       - Outer
@@ -97,7 +97,7 @@ Inner paragraph.
 </aside>
 </note>
 >>>
-<document>
+<document lang="en">
   <note>
     <p>Outer paragraph.</p>
     <aside>

@@ -33,4 +33,4 @@ void example() {
 
 `dump_xml()` pretty-prints the element tree for inspection and for the [`<<<` / `>>>` conversion fixtures](CONVERT.md).
 
-`DocumentIR` belongs to compilation. `decode()` loads the layout-ready `Document` with available conditional declarations. It cannot recover source XML, selectors or scripts. TYPS v1–v14 wire layouts are unchanged. The current implementation materializes the full tree and blocks. [On-demand reads and checkpoints](PAGING.md) remain separate work.
+`DocumentIR` belongs to compilation. `decode()` loads the layout-ready `Document` with available conditional declarations. It cannot recover source XML, selectors or scripts. TYPS v1–v14 wire layouts are unchanged. Inline span color and underline use v16. The current implementation materializes the full tree and blocks. [On-demand reads and checkpoints](PAGING.md) remain separate work.

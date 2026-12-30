@@ -32,7 +32,7 @@ Text
 | --- | --- |
 | 1 |
 >>>
-<document>
+<document lang="en">
   <table/>
 </document>
 ---

@@ -13,7 +13,7 @@ Done.
 
 [^n]: Footnote text.
 >>>
-<document>
+<document lang="en">
   <h1>Paper</h1>
   <author>Ada</author>
   <section id="results" ref="results">
@@ -55,7 +55,7 @@ See [@knuth1984] and [@hopper1952].
 @ref knuth1984 Knuth 1984.
 @ref hopper1952 Hopper 1952.
 >>>
-<document>
+<document lang="en">
   <h1>Paper</h1>
   <section>
     <h2>Related</h2>
@@ -88,7 +88,7 @@ h2
 ## 结果 {#width}
 按[#width]阅读。
 >>>
-<document>
+<document lang="zh-CN">
   <h1>纸面</h1>
   <section id="width" ref="width">
     <h2>结果</h2>

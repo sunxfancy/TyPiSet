@@ -5,7 +5,7 @@
 
 Hello world.
 >>>
-<document>
+<document lang="en">
   <h1>Title</h1>
   <p>Hello world.</p>
 </document>
@@ -22,7 +22,7 @@ First paragraph.
 
 Second paragraph.
 >>>
-<document>
+<document lang="en">
   <section id="intro" ref="intro">
     <h2>Introduction</h2>
     <p>First paragraph.</p>
@@ -43,7 +43,7 @@ See <term class="gl">cascade</term> and [#intro].
 ## Introduction {#intro}
 Body.
 >>>
-<document>
+<document lang="en">
   <p>
     See &lt;term class="gl"&gt;cascade&lt;/term&gt; and [#intro].
     <term class="gl">cascade</term>
@@ -68,7 +68,7 @@ document
 1. First
 2. Second
 >>>
-<document>
+<document lang="en">
   <ul>
     <li>- Alpha</li>
     <li>- Beta</li>
@@ -95,7 +95,7 @@ document
 | --- | --- |
 | A | 1 |
 >>>
-<document>
+<document lang="en">
   <table/>
 </document>
 ---
@@ -109,7 +109,7 @@ $$
 E = mc^2
 $$
 >>>
-<document>
+<document lang="en">
   <equation>$$</equation>
 </document>
 ---
@@ -123,7 +123,7 @@ document
 Inside the note.
 </note>
 >>>
-<document>
+<document lang="en">
   <note>
     <p>Inside the note.</p>
   </note>

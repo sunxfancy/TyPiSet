@@ -9,7 +9,7 @@ $$
 
 See \eqref{eq:energy}.
 >>>
-<document>
+<document lang="en">
   <p>The bound is $M$ and \(x+y\). Price is \$5. Lone $ stays.</p>
   <equation id="eq:energy" ref="eq:energy">$$</equation>
   <p>See \eqref{eq:energy}.</p>
@@ -29,7 +29,7 @@ document
 a^2 + b^2 = c^2
 \]
 >>>
-<document>
+<document lang="en">
   <equation>\[</equation>
 </document>
 ---

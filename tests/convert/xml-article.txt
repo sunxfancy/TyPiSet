@@ -14,7 +14,7 @@ See [#results] and the next section.
 ## Next
 Done.
 >>>
-<document>
+<document lang="en">
   <h1>Paper</h1>
   <author>Ada</author>
   <affiliation>Lab</affiliation>
