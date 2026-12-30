@@ -468,3 +468,7 @@ In the body of `@table`, each standalone `>` extends the previous cell one colum
 ### Space around group rules
 
 In `@table`, `table { table-rule-gap: 4pt; }` adds 4 pt on each side of each `---` separator and the rule below a grouped header. It leaves ordinary rows and the outer rules unchanged. The gap defaults to zero and accepts absolute lengths from 0 to 72 pt. Target `table > tr` for body separators alone. A rule stops at a vertically merged cell. See [grouped measurements](rule-spacing.md) with [IEEE](ieee-rules.scss) or [ACM](acm-rules.scss). Update the reader before using this property.
+
+### Different widths in one panel row
+
+Use `panels > image#full { panel-weight: 2; }` to give the overview twice the space of each unstyled sibling. Weights are integers from 1 to 100 and default to 1. After reserving gutters, each row divides its available width by weight. The image's `width=80%` then applies inside that space. A single-column panel uses the whole slot. See [sampling windows](panel-grid.md) with [IEEE](ieee-weighted.scss) or [ACM](acm-weighted.scss). Use an updated reader for weighted panels.

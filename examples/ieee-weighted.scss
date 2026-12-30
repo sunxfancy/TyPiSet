@@ -1,0 +1,5 @@
+@use "ieee-panels";
+
+@media (min-width: 595pt) {
+  panels > image#full { panel-weight: 2; }
+}

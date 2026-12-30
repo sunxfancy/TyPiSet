@@ -259,7 +259,8 @@ const properties = [
   {key:'panelColumns', inherit:false},
   {key:'panelAlign', inherit:false},
   {key:'tableRowPadding', name:'table-row-padding', min:0, max:72, inherit:true},
-  {key:'tableRuleGap', name:'table-rule-gap', min:0, max:72, inherit:true}
+  {key:'tableRuleGap', name:'table-rule-gap', min:0, max:72, inherit:true},
+  {key:'panelWeight', inherit:false}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -333,6 +334,8 @@ function declaration(k,v) {
     const value = ['auto', 'none'].indexOf(v);
     if (value >= 0) return {key:'folio',value};
   }
+  if (k === 'panel-weight' && /^(?:[1-9]\d?|100)$/.test(v))
+    return {key:'panelWeight',value:Number(v)};
   if (k === 'panel-columns' && /^(auto|[1-4])$/.test(v))
     return {key:'panelColumns',value:v==='auto'?0:Number(v)};
   if (k === 'panel-align') {

@@ -753,6 +753,25 @@ std::vector<Box> panel_rows(const Document& doc,
             throw std::runtime_error("panel columns too narrow");
         }
 
+        // Divide only the available content width. Keep the original gutters
+        // and the centered footprint of a partially occupied final row.
+        int total = 0;
+        std::vector<int> edges{0};
+        for (int col = 0; col < n; ++col) {
+            const int weight =
+                i + col == 0
+                    ? style.panelWeight
+                    : doc.blocks.at(start + i + col).appearance.resolved(target).panelWeight;
+            if (weight < 1 || weight > 100) {
+                throw std::runtime_error("invalid panel weight");
+            }
+            total += weight;
+            edges.push_back(total);
+        }
+        for (auto& edge : edges) {
+            edge = edge * (pitch - base) * n / total;
+        }
+
         struct Cell {
             Box box;
             int captionY;
@@ -768,7 +787,11 @@ std::vector<Box> panel_rows(const Document& doc,
             const auto& panel =
                 i + col == 0 ? first
                              : resolve_style(doc.blocks.at(start + i + col), target, scratch);
-            auto items = block_boxes(panel, pitch - base, base, capacity, true, doc.fonts);
+            const int cellWidth = edges[col + 1] - edges[col];
+            if (cellWidth < 1) {
+                throw std::runtime_error("panel weight leaves no room for image");
+            }
+            auto items = block_boxes(panel, cellWidth, base, capacity, true, doc.fonts);
             auto& box = items.front();
             box.children.front().anchor = panel.component.anchor;
             row.height = std::max(row.height, box.height);
@@ -798,7 +821,7 @@ std::vector<Box> panel_rows(const Document& doc,
             }
             for (auto& child : box.children) {
                 child.y += offset;
-                child.x += col * pitch + (columns - n) * pitch / 2;
+                child.x += edges[col] + col * base + (columns - n) * pitch / 2;
                 row.children.push_back(std::move(child));
             }
         }

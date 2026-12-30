@@ -468,3 +468,7 @@ JavaScript 解析器可调用 `readTableGroups(id)` 获取与数据列一一对�
 ### 分组线留白
 
 在 `@table` 中，`table { table-rule-gap: 4pt; }` 会在每条 `---` 分组线及分组表头下方的分隔线上下各加 4 pt 留白。普通行与外框线的间距不变。默认值为零，接受 0 至 72 pt 的绝对长度。只调整数据行时可用 `table > tr`。分组线会避开纵向合并的单元格。参见[分组测量示例](rule-spacing.md)和 [IEEE](ieee-rules.scss)、[ACM](acm-rules.scss) 样式。使用该属性前请更新阅读器。
+
+### 同行子图使用不同宽度
+
+用 `panels > image#full { panel-weight: 2; }` 给总览图分配两倍于普通子图的空间。权重取 1 至 100 的整数，默认为 1。每行先扣除图间距，再按权重分配空间。图像的 `width=80%` 在分配后的位置内生效。单列时每张图独占一行。参见[采样窗口](panel-grid.md)与 [IEEE](ieee-weighted.scss)、[ACM](acm-weighted.scss) 样式。请使用新版阅读器打开带权重的子图。

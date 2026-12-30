@@ -916,3 +916,27 @@ markdown;
         style.write_text("table { table-rule-gap: " + value + "; }", encoding="utf8")
         assert subprocess.run([cli, "build", source, book, "--style", style],
                               capture_output=True).returncode != 0
+
+    for venue in ("ieee", "acm"):
+        subprocess.run([cli, "build", grid, book, "--style", grid.with_name(venue+"-weighted.scss")],
+                       check=True)
+        for target in ("612x792", "280x540"):
+            with export(target, "weighted.pdf") as doc:
+                images = [fitz.Rect(img["bbox"]) for p in doc for img in p.get_image_info()]
+                assert len(images) == 3
+                a, b, c = images
+                assert abs(b.width-c.width) <= 1
+                if target == "612x792":
+                    assert abs(a.width-2*b.width) <= 2, images
+                    assert a.x1 < b.x0 < b.x1 < c.x0
+                else:
+                    assert abs(a.width-b.width) <= 1
+                assert len({(l["page"], l["to"].x, l["to"].y)
+                            for p in doc for l in p.get_links()}) == 3
+                for i, page in enumerate(doc):
+                    with export(target, "weighted-page.pdf", "--page", str(i+1)) as one:
+                        assert page.get_pixmap().digest == one[0].get_pixmap().digest
+    for value in ("0", "101", "1.5", "2pt"):
+        style.write_text("panels > image#full {panel-weight:" + value + ";}", encoding="utf8")
+        assert subprocess.run([cli, "build", grid, book, "--style", style],
+                              capture_output=True).returncode != 0
