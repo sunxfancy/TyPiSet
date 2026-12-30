@@ -107,6 +107,13 @@ function clampInt(value, lo, hi) {
   return Math.max(lo, Math.min(hi, n));
 }
 
+function hatchRect(draw, x0, y0, x1, y1) {
+  const left = Math.min(x0, x1), right = Math.max(x0, x1);
+  const top = Math.min(y0, y1), bottom = Math.max(y0, y1);
+  for (let x = left; x <= right && draw.length < 500; x += 5)
+    push(draw, ['line', x, bottom, x, top]);
+}
+
 function push(draw, item) {
   if (draw.length >= 512) return;
   if (item[0] === 'text') {
@@ -479,7 +486,11 @@ function extendedChart(kind, input, n) {
             const t = (s + 0.5) / steps;
             const px = Math.round(x0 + (x1 - x0) * t);
             const py = Math.round(y0 + (y1 - y0) * t);
-            push(draw, ['fill', px, Math.min(py, base), px + 1, Math.max(py, base)]);
+            const yTop = Math.min(py, base), yBot = Math.max(py, base);
+            push(draw, ['fill', px, yTop, px + 1, yBot]);
+            if (meta.treatment === 'hatch' && yBot > yTop)
+              for (let hx = px; hx <= px + 1 && draw.length < 500; hx += 1)
+                push(draw, ['line', hx, yBot, hx, yTop]);
           }
           dash(draw, x0, y0, x1, y1, meta.cycle ? styles[j % 3] : meta.style);
         }
@@ -531,6 +542,7 @@ function extendedChart(kind, input, n) {
               const rgb = (!j && meta.colour && chartFillRgb[meta.colour]) ? chartFillRgb[meta.colour] : null;
               if (rgb && op === 'fill') push(draw, ['rgbfill', x0, y0, x1, y1, rgb]);
               else push(draw, [op, x0, y0, x1, y1]);
+              if (meta.treatment === 'hatch' && op === 'fill' && y1 > y0) hatchRect(draw, x0, y0, x1, y1);
             }
           } else markAt(draw, mid, top, mk);
           if (!j) push(draw, ['text', mid, 158, Math.floor(pitch) - 3, labels[i]]);

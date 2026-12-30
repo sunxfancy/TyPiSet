@@ -1109,9 +1109,14 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       push(draw, ['text', 24, Math.round(y), 42, label]);
     }
   }
-  if (axisMode !== 'open')
-    push(draw, ['line', left, top, left, bottom], ['line', left, bottom, right, bottom]);
-  if (axisMode === 'box') push(draw, ['line', right, top, right, bottom], ['line', left, top, right, top]);
+  if (axisMode !== 'open') {
+    push(draw, ['line', left, top, left, bottom]);
+    push(draw, ['line', left, bottom, right, bottom]);
+  }
+  if (axisMode === 'box') {
+    push(draw, ['line', right, top, right, bottom]);
+    push(draw, ['line', left, top, right, top]);
+  }
   if (ysRight.length) {
     push(draw, ['line', right, top, right, bottom]);
     const y2lo = y2range ? y2range[0] : Math.min(...ysRight);
@@ -1131,8 +1136,10 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   for (const [lo] of domainBreaks) {
     const xa = Math.round(X(lo));
     if (!Number.isFinite(xa)) continue;
-    push(draw, ['line', xa - 4, bottom - 6, xa + 1, bottom + 6], ['line', xa + 2, bottom - 6, xa + 7, bottom + 6]);
-    push(draw, ['line', xa - 4, top - 6, xa + 1, top + 6], ['line', xa + 2, top - 6, xa + 7, top + 6]);
+    push(draw, ['line', xa - 4, bottom - 6, xa + 1, bottom + 6]);
+    push(draw, ['line', xa + 2, bottom - 6, xa + 7, bottom + 6]);
+    push(draw, ['line', xa - 4, top - 6, xa + 1, top + 6]);
+    push(draw, ['line', xa + 2, top - 6, xa + 7, top + 6]);
   }
   if (labels.xlabel) push(draw, ['text', Math.round((left + right) / 2), 210, 160, labels.xlabel]);
   if (labels.ylabel) push(draw, ['text', 18, 28, 70, labels.ylabel]);
@@ -1231,6 +1238,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
         if (vis.length) {
           const band = vis.map(p => [p[0], p[1]]);
           polyFill(draw, band, bottom, left, right);
+          if (treatment === 'hatch') hatchFillBand(draw, band, bottom, left, right);
         }
       } else if (kind === 'stacked') {
         const bandTop = [], bandBot = [];

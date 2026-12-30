@@ -64,6 +64,14 @@
   legend: pts file
   mark: circle
 
+@plot #ptsExpr File with expression
+  file: pts.txt
+  expression: y^2
+  xlabel: time
+  ylabel: amplitude squared
+  legend: y squared
+  mark: circle
+
 ## Dual ordinates, colours and named styles
 
 [#dual] puts amplitude on the left axis and current on the right. [#crimson] and [#navy] paint different stroke colours. [#styles], [#marks] and [#dense] use named style sets. [#cycle] cycles marks, dashes and inks.
@@ -183,6 +191,7 @@
 
 @plot #area Area under the samples
   area
+  treatment: hatch
   coordinates: (0,0.4) (1,1.1) (2,0.7) (3,1.3)
   xlabel: x
   ylabel: y
@@ -437,10 +446,20 @@
   legend: stairs
 
 @area #chartArea Chart area
+  treatment: hatch
   from #samples: Time -> Amplitude
   xlabel: time
   ylabel: amplitude
   legend: area
+
+@bars #chartHatch Hatched chart bars
+  treatment: hatch
+  xlabel: batch
+  ylabel: ms
+  legend: hatch
+  A: 2
+  B: 4
+  C: 2.5
 
 @scatter #chartLog Log-y scatter
   scale: log-y
@@ -468,3 +487,13 @@
   1 1
   10 2
   100 3
+
+@scatter #chartLogLog Log-log scatter
+  scale: log-log
+  xlabel: frequency
+  ylabel: response
+  legend: decades
+  mark: circle
+  1 1
+  10 10
+  100 100
