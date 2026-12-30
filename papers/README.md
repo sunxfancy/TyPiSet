@@ -80,10 +80,12 @@ The denominator comes from the source, including unresolved starts. The tool
 compares normalized English prefixes against PDF lines without using position
 to choose a match. It rejects ambiguous or reused starts. A pass requires the
 same page and horizontal half (a column proxy for these one- and two-column
-papers), with both the first span's x and baseline y within 12 PDF points.
+papers), with both the first non-space glyph’s x and baseline y within 12 PDF points.
 The CSV records page, right-half flag, x and y for each match. Review the
 source boundaries and ambiguous lines before using this diagnostic for signoff.
-Macros, run-in headings, mathematical text and fragmented PDF spans can
+For run-in headings, a font change immediately after an exact normalized
+source heading marks the start of the prose. A heading printed separately
+requires no special handling. Macros, mathematical text and fragmented spans can
 prevent matches or produce false starts.
 
 ### Author and abstract notes
@@ -147,3 +149,14 @@ Use `h1 { typiset-top-float-limit: 2; }` to limit the number of top floats
 per column. The property accepts 1 through 32 or `auto` (the default,
 limited only by space). It applies to in-column top floats. Spanning
 figures have a separate queue. Media queries can change the limit.
+
+
+### Wide tables and year citations
+
+Before splitting tables wider than the 16-column limit, the converter
+removes columns containing only blanks and span continuations. It keeps
+the first column and every column containing data. To preserve a year-only
+citation in a table, call `expand_year_citations(body, definitions, bbl)`
+before conversion. Supply the source macro definitions and compiled natbib
+bibliography. The function follows direct aliases of `\citeyearpar` and
+keeps suffixes such as `2021a`. Unknown keys remain in the source.

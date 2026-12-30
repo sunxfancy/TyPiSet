@@ -44,16 +44,29 @@ def paragraphs(body):
             yield ' '.join(part.split())
 
 
-def index(path):
+def index(path, headings=()):
     lines = []
     with pymupdf.open(path) as doc:
         for page in doc:
-            for block in page.get_text('dict', flags=0)['blocks']:
+            for block in page.get_text('rawdict', flags=0)['blocks']:
                 for line in block.get('lines', []):
+                    if line['dir'] != (1, 0):
+                        continue
                     spans = line['spans']
-                    text = letters(''.join(s['text'] for s in spans))
-                    if text and line['dir'] == (1, 0):
-                        x, y = spans[0]['origin']
+                    chars = [c for span in spans for c in span['chars']]
+                    # A run-in heading may share a line with the first body
+                    # word. Only split at a font change after an exact source
+                    # heading, then measure the first non-space glyph.
+                    offset = 0
+                    for prev, span in zip(spans, spans[1:]):
+                        offset += len(prev['chars'])
+                        if (headings and prev['font'] != span['font'] and
+                                letters(''.join(c['c'] for c in chars[:offset])) in headings):
+                            chars = chars[offset:]
+                            break
+                    text = letters(''.join(c['c'] for c in chars))
+                    if text:
+                        x, y = next(c['origin'] for c in chars if not c['c'].isspace())
                         lines.append((text, (page.number + 1, x >= page.rect.width / 2, x, y)))
     lookup = defaultdict(list)
     for i, (_, pos) in enumerate(lines):
@@ -94,10 +107,13 @@ def agrees(a, b):
 
 
 def compare(source, original, rendered, writer):
-    indexes = [index(folder / (source.stem + '.pdf')) for folder in (original, rendered)]
+    body = source.read_text()
+    headings = {letters(h) for h in re.findall(
+        r'\\(?:subsubsection|paragraph|subparagraph)\*?\{([^{}]+)\}', body) if letters(h)}
+    indexes = [index(folder / (source.stem + '.pdf'), headings) for folder in (original, rendered)]
     used = [set(), set()]
     total = matched = passed = 0
-    for text in paragraphs(source.read_text()):
+    for text in paragraphs(body):
         total += 1
         pair = []
         for lookup, seen in zip(indexes, used):

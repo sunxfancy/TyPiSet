@@ -267,3 +267,19 @@ Figure [#unknown] and Table [#plot].
 @table #data Values
 """)
 assert links.startswith("[#wide-plot], [#part], [#data].\nFigure [#unknown] and Table [#wide-plot].")
+
+from papers.tools.convert_latex import expand_year_citations
+
+assert expand_year_citations(
+    r"\brief{a,b} \brief{other}", r"\let\brief\citeyearpar",
+    r"\bibitem[{One(2004)}]{a} A. \bibitem[{Two(2020{\natexlab{b}})}]{b} B."
+) == r"(2004, 2020b) \brief{other}"
+row = " & ".join(["Method", ""] + [str(i) for i in range(15)])
+compact = convert_table(r"\begin{tabular}{l*{16}{c}}" + row + r"\\" + row + r"\end{tabular}", {}, True)
+assert compact.count("@table ") == 1 and compact.count("| 14 |") == 2, compact
+for label in ("before", "after"):
+    env = r"\begin{aligned}a&=b\\&=c\end{aligned}"
+    key = r"\label{eq:sum}"
+    numbered = convert_body(r"\begin{equation}" + (key + env if label == "before" else env + key)
+                              + r"\end{equation}", {}, None)
+    assert "@align" in numbered and numbered.count(r"\label{eq-sum}") == 1

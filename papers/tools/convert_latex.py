@@ -415,6 +415,27 @@ def normalize_math_commands(tex: str) -> str:
     return re.sub(r"\\num\{([+-]?(?:\d+(?:\.\d*)?|\.\d+))(?:[eE]([+-]?\d+))?\}", number, tex)
 
 
+def expand_year_citations(text: str, definitions: str, bbl: str) -> str:
+    """Expand year-only aliases using the compiled natbib labels, including suffixes."""
+    aliases = {"citeyearpar"}
+    aliases.update(re.findall(r"\\let\s*\\([A-Za-z]+)\s*=?\s*\\citeyearpar\b",
+                              strip_comments(definitions)))
+    years = {}
+    for label, key in re.findall(r"\\bibitem\s*\[(.*?)\]\s*\{([^{}]+)\}", bbl, re.S):
+        label = re.sub(r"\{\\natexlab\{([a-z])\}\}", r"\1", label)
+        year = re.search(r"\((\d{4}[a-z]?)\)", label)
+        if year:
+            years[key] = year[1]
+
+    def replace(match):
+        keys = [key.strip() for key in match[1].split(",")]
+        if not all(key in years for key in keys):
+            return match[0]
+        return "(" + ", ".join(years[key] for key in keys) + ")"
+
+    return re.sub(r"\\(?:" + "|".join(sorted(aliases)) + r")\s*\{([^{}]+)\}", replace, text)
+
+
 def convert_inline(text: str, macros: dict[str, str]) -> str:
     text = expand_macros(text, macros)
     slots: list[str] = []
@@ -518,7 +539,7 @@ def convert_math(tex: str) -> str:
                   lambda m: "\\" + m[1] + "{" + sanitize_id(m[2]) + "}", tex.strip())
 
 
-def convert_align(body: str, starred: bool, gather: bool = False, *, single_number: bool = False) -> str:
+def convert_align(body: str, starred: bool, gather: bool = False, *, single_number: bool = False, label: str = "") -> str:
     rows = []
     start = depth = 0
     axes = []
@@ -555,6 +576,8 @@ def convert_align(body: str, starred: bool, gather: bool = False, *, single_numb
             for pos in reversed(points):
                 row = row[:pos] + (r"\quad " if row[:pos].strip() else "") + row[pos + 1:]
         tex = re.sub(r"[\r\n\t]+", " ", convert_math(row))
+        if label and index == len(rows) // 2:
+            tex += " " + convert_math(label)
         suppressed = re.search(r"\\(?:nonumber|notag)\b", tex)
         if separate or (len(rows) == 1 and not points and (starred or suppressed)):
             tex = re.sub(r"\\(?:nonumber|notag)\b", " ", tex).strip()
@@ -669,6 +692,14 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
         return ""
     head = f"@table #{lab} {cap}" if lab else f"@table {cap}"
     width = max(map(len, rows))
+    # Blank spacer columns in wide tabulars can force an unnecessary split.
+    # A span continuation is not an independent value. Keep its owner.
+    if width > 16:
+        keep = [i for i in range(width) if i == 0 or any(
+            i < len(row) and row[i] not in ("", ">") for row in rows)]
+        if len(keep) >= 2:
+            rows = [[row[i] if i < len(row) else "" for i in keep] for row in rows]
+            width = len(keep)
     # Split oversized tables into panels, repeating the row heading.
     if width < 2:
         return ""
@@ -1024,9 +1055,12 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
             out.append(convert_list(inner, macros, kind == "enumerate"))
         elif kind.startswith("equation") or kind in ("align", "align*", "gather", "gather*", "displaymath"):
             body = chunk.removeprefix(r"\begin{" + kind + "}").removesuffix(r"\end{" + kind + "}")
-            aligned = re.fullmatch(r"\s*\\begin\{aligned\}(.*?)\\end\{aligned\}\s*", body, re.S)
+            aligned = re.fullmatch(
+                r"\s*(\\label\{[^{}]+\})?\s*\\begin\{aligned\}(.*?)\\end\{aligned\}\s*"
+                r"(\\label\{[^{}]+\})?\s*", body, re.S)
             if aligned and kind in ("equation", "equation*", "displaymath"):
-                out.append(convert_align(aligned[1], kind != "equation", single_number=True))
+                out.append(convert_align(aligned[2], kind != "equation", single_number=True,
+                                         label=aligned[1] or aligned[3] or ""))
             elif kind.startswith(("align", "gather")):
                 out.append(convert_align(body, kind.endswith("*"), kind.startswith("gather")))
             else:

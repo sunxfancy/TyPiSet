@@ -1,6 +1,10 @@
 import unittest
 
-from paragraph_positions import agrees, locate, paragraphs
+import tempfile
+from pathlib import Path
+
+import pymupdf
+from paragraph_positions import agrees, index, locate, paragraphs
 
 
 class PositionTests(unittest.TestCase):
@@ -21,6 +25,20 @@ Next paragraph.
 Additional prose."""
         self.assertEqual(list(paragraphs(source)), [
             'First sentence continued.', 'Next paragraph.', 'Additional prose.'])
+
+    def test_run_in_heading(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "heading.pdf"
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                page.insert_text((40, 100), "Proof.", fontname="hebo", fontsize=10)
+                x = 40 + pymupdf.get_text_length("Proof.", fontname="hebo", fontsize=10)
+                page.insert_text((x, 100), "  The first sentence.", fontsize=10)
+                doc.save(path)
+            self.assertIsNone(locate(index(path), "The first sentence"))
+            found = locate(index(path, {"proof"}), "The first sentence")
+            self.assertAlmostEqual(found[2], x + pymupdf.get_text_length("  ", fontsize=10), places=3)
+            self.assertEqual(found[3], 100)
 
     def test_tolerance(self):
         a = (1, False, 100, 100)
