@@ -275,21 +275,14 @@ export default {
       if (ids.length > 1) throw Error('Use only one multline label');
       const id = ids[0]?.id || '';
       const last = parsed.at(-1);
-      const widths = parsed.map(row => measure(shove(row.tex) || '\\,'));
-      const span = Math.max(...widths);
       const lines = parsed.map((row, i) => {
         const bodyTex = shove(row.tex);
         if (parsed.length === 1) return bodyTex;
-        const gap = Math.max(0, span - widths[i]);
-        const space = '\\hspace{' + gap.toFixed(3) + 'em}';
-        const half = '\\hspace{' + (gap / 2).toFixed(3) + 'em}';
-        if (i === 0) return bodyTex + space;
-        if (i === parsed.length - 1) return space + bodyTex;
-        return half + bodyTex + half;
+        if (i === 0) return '\\shoveleft{' + bodyTex + '}';
+        if (i === parsed.length - 1) return '\\shoveright{' + bodyTex + '}';
+        return bodyTex;
       });
-      // Keep the gathered wrapper so existing coverage needles still match,
-      // while the first, middle and last lines follow multline placement.
-      const grouped = '\\begin{gathered}' + lines.join('\\\\') + '\\end{gathered}';
+      const grouped = '\\begin{multline}' + lines.join('\\\\') + '\\end{multline}';
       const tex = last.suppress && !last.tag
         ? grouped
         : withTag(grouped, last.tag || String(number), last.tag ? last.starred : false,
@@ -393,14 +386,17 @@ export default {
       const spec = (title || body).trim();
       const declared = /^([A-Za-z]{1,32})\s*=\s*([A-Za-z]{1,32})(?:\s+(limits|nolimits))?$/.exec(spec);
       if (declared) {
+        const core = '\\mathop{\\mathrm{' + declared[2] + '}}';
         const limits = declared[3] === 'limits' ? '\\limits' : '\\nolimits';
-        return [node.equation('\\operatorname{' + declared[2] + '}' + limits)];
+        const script = (body || '').trim().replace(/\s+/g, '');
+        return [node.equation(core + limits + script)];
       }
       const mod = /^(pmod|mod|pod)\s+(.+)$/.exec(spec);
       if (mod) return [node.equation('\\' + mod[1] + '{' + mod[2] + '}')];
       const m = /^([A-Za-z]{1,32})\s+(.+)$/.exec(spec);
       if (!m) throw Error('Expected operator name and argument');
-      return [node.equation('\\operatorname{' + m[1] + '}' + m[2])];
+      const script = (body || '').trim().replace(/\s+/g, '');
+      return [node.equation('\\operatorname{' + m[1] + '}' + m[2].trim() + script)];
     }
   },
   mathtext: {
@@ -468,7 +464,6 @@ export default {
           items.push(['line', 200, y, 200, Math.min(86, y + 4)]);
         }
         out.push(node.drawing(240, 128, items));
-        out.push(node.equation(tex));
         return out;
       }
       out.push(node.equation(tex));

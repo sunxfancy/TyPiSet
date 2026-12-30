@@ -54,7 +54,7 @@ int main() {
         check_contains("@import align\n@operatorname rank A", "\\operatorname{rank}");
         check_contains("@import align\n@mathtext therefore", "\\text{therefore}");
         check_contains("@import align\n@diagram\n  A -> B\n  v . v\n  C -> D", "\\rightarrow");
-        check_contains("@import align\n@multline Long\n  a + b\n  + c = d", "gathered");
+        check_contains("@import align\n@multline Long\n  a + b\n  + c = d", "multline");
         expect(rejects("@import align\n@align\n  a & = & b"), "align still rejects two axes");
 
         check_contains("@theoremstar [Euler]\n  One.", "Theorem");

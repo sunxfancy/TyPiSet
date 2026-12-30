@@ -10,8 +10,8 @@ const greek = {
   psi:'\\psi', omega:'\\omega'
 };
 const arrows = [
-  ['<=>>', '\\rightleftharpoons'],
-  ['<<=>', '\\rightleftharpoons'],
+  ['<=>>', '\\overset{\\rightharpoonup}{\\longrightarrow}'],
+  ['<<=>', '\\overset{\\leftharpoonup}{\\longleftarrow}'],
   ['<=>', '\\rightleftharpoons'],
   ['<-->', '\\longleftrightarrow'],
   ['<->', '\\leftrightarrow'],
