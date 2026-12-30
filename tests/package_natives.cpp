@@ -35,4 +35,20 @@ TEST_CASE("native package helpers keep locale, units and bibliography contracts"
     CHECK(records[0].family_names.at(0) == "Knuth");
     CHECK(bib::format_bib(records[0], false, 0, 0).find("Knuth") != std::string::npos);
     CHECK(bib::cite(records[0], "author-year", "k", false, "en") == "(Knuth, 1984)");
+
+    auto links = bib::read_bib(
+        "@misc{pricing,author={{OpenAI}},title={OpenAI API Pricing},year=2026,"
+        "howpublished={\\url{https://openai.com/api/pricing/}},note={Accessed: 2026-02-28}}"
+        "@misc{tool,author={Jeremy Stribling},title={SCIgen},year=2005,"
+        "howpublished={Online tool: \\url{https://pdos.csail.mit.edu/archive/scigen/}},"
+        "url={https://pdos.csail.mit.edu/archive/scigen/}}");
+    CHECK(links.size() == 2);
+    CHECK(links[0].field("howpublished") == "https://openai.com/api/pricing/");
+    CHECK(bib::format_bib(links[0], false, 0, 0).find("\\url") == std::string::npos);
+    CHECK(bib::format_bib(links[0], false, 0, 0).find("https://openai.com/api/pricing/") !=
+          std::string::npos);
+    const auto tool = bib::format_bib(links[1], false, 0, 0);
+    CHECK(tool.find("Online tool: https://pdos.csail.mit.edu/archive/scigen/") != std::string::npos);
+    CHECK(tool.find("https://pdos.csail.mit.edu/archive/scigen/") ==
+          tool.rfind("https://pdos.csail.mit.edu/archive/scigen/"));
 }

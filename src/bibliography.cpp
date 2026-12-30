@@ -86,21 +86,48 @@ bool field_char(char c, bool first) {
     return !first && ((c >= '0' && c <= '9') || c == '_' || c == '-');
 }
 
+std::string unwrap_url_commands(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    for (size_t i = 0; i < text.size();) {
+        if (text[i] == '\\' && i + 4 <= text.size() && text.substr(i + 1, 3) == "url") {
+            size_t open = i + 4;
+            while (open < text.size() && space(text[open])) {
+                ++open;
+            }
+            if (open < text.size() && text[open] == '{') {
+                size_t close = open + 1;
+                while (close < text.size() && text[close] != '{' && text[close] != '}') {
+                    ++close;
+                }
+                if (close < text.size() && text[close] == '}') {
+                    out.append(text.substr(open + 1, close - open - 1));
+                    i = close + 1;
+                    continue;
+                }
+            }
+        }
+        out.push_back(text[i++]);
+    }
+    return out;
+}
+
 std::string plain_text(std::string_view text) {
+    const std::string unwrapped = unwrap_url_commands(text);
     std::string stripped;
-    for (size_t i = 0; i < text.size(); ++i) {
-        if (text[i] == '{' || text[i] == '}') {
+    for (size_t i = 0; i < unwrapped.size(); ++i) {
+        if (unwrapped[i] == '{' || unwrapped[i] == '}') {
             continue;
         }
-        if (text[i] == '\\' && i + 1 < text.size()) {
-            const char n = text[i + 1];
+        if (unwrapped[i] == '\\' && i + 1 < unwrapped.size()) {
+            const char n = unwrapped[i + 1];
             if (n == '&' || n == '%' || n == '_' || n == '#' || n == '"') {
                 stripped.push_back(n);
                 ++i;
                 continue;
             }
         }
-        stripped.push_back(text[i]);
+        stripped.push_back(unwrapped[i]);
     }
     const std::string result = collapse_space(stripped);
     for (size_t i = 0; i < result.size();) {
@@ -1065,9 +1092,11 @@ std::string format_bib(const Record& record, bool chinese, int mode, int style) 
         links.push_back(archive.empty() ? record.field("eprint")
                                         : archive + " " + record.field("eprint"));
     }
-    if (!record.field("url").empty() && record.field("url") != arxiv &&
-        !(!doi.empty() && record.field("url") == "https://doi.org/" + doi)) {
-        links.push_back(record.field("url"));
+    const std::string url = record.field("url");
+    const std::string howpublished = record.field("howpublished");
+    if (!url.empty() && url != arxiv && !(!doi.empty() && url == "https://doi.org/" + doi) &&
+        (howpublished.empty() || howpublished.find(url) == std::string::npos)) {
+        links.push_back(url);
     }
     std::string author = author_text(record, chinese, mode);
     if (record.edited_book) {
