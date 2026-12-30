@@ -88,10 +88,17 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
   for (const piece of frame(kind)) {
     if (!piece.after) out.push(n.drawing(400, piece.height, piece.items));
   }
-  let step = 0, depth = -1, boxLines = 0;
+  let step = 0, depth = -1, boxLines = 0, inSwitch = false;
+  const switchStart = new Set(['switch', 'selon', 'wahl']);
+  const switchBranch = new Set(['case', 'otherwise', 'cas', 'autre', 'fall', 'sonstfall']);
+  const switchEnd = new Set(['endswitch', 'finselon', 'endewahl']);
   function boxPush(node) {
     if (boxed && boxLines++) out.push(boxedRail(n, 'middle', 20));
     out.push(node);
+  }
+  function stepKeyword(raw) {
+    const head = /^([A-Za-z][A-Za-z0-9]*)/.exec(raw.trim());
+    return head ? head[1].toLowerCase() : '';
   }
   const source = body.split('\n');
   for (const [i, line] of source.entries()) {
@@ -137,7 +144,22 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
     const raw = tag ? tag[2] : split.code;
     const styled = styleCode(raw);
     const remark = split.comment ? remarkText(split.comment) : '';
+    const kw = stepKeyword(raw);
     openBox();
+    if (switchStart.has(kw)) {
+      inSwitch = true;
+      boxPush(n.emphasis(styled + remark, d + 1));
+      continue;
+    }
+    if (inSwitch && switchBranch.has(kw)) {
+      boxPush(n.text(styled + remark, d + 2));
+      continue;
+    }
+    if (switchEnd.has(kw)) {
+      inSwitch = false;
+      boxPush(n.text(styled + remark, d + 1));
+      continue;
+    }
     step++;
     const row = n.step(step + '.  ' + styled + remark, d + 1);
     boxPush(tag ? {...row, id: tag[1], reference: stepReference(locale, reference, step)} : row);

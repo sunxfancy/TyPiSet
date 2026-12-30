@@ -1764,7 +1764,15 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                 ++end;
             }
             aligned_boxes(body, doc.blocks, index, end, track_width, page.profile.size);
-            finish_group(end - 1);
+            {
+                Block tail_scratch{};
+                const auto& tail =
+                    resolve_style(doc.blocks[end - 1], profile.target, tail_scratch).appearance;
+                const int policy = std::max({after_policy, tail.breakAfter, tail.groupAfter});
+                previous_break = std::max(0, policy - 1);
+                body.group_breaks(group_start, true, tail.groupKeep == 2, policy == 1);
+                index = end - 1;
+            }
             continue;
         }
         if (block.role == Role::tableHead && block.component.command.empty()) {
