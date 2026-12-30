@@ -6,7 +6,7 @@
 
 ## Coordinate lists and table files
 
-[#trace] draws listed coordinates, then a second series from the table. `file: #samples: Time -> Amplitude` reads the same table. A bare path such as `file: pts.txt` is rejected because the parser cannot open files. The dashed fit is a straight regression line. Error bars and an annotation mark the peak.
+[#trace] draws listed coordinates, then a second series from the table. `file: #samples: Time -> Amplitude` reads the same table. A manuscript-relative path such as `file: pts.txt` needs a host file reader. The dashed fit is a straight regression line. Error bars and an annotation mark the peak.
 
 @table #samples Oscillator samples
   Time | Amplitude

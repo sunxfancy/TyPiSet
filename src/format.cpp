@@ -553,6 +553,16 @@ void validate(const Document& d) {
                 (pixels += im.rgb.size()) > 192 * 1024 * 1024) {
                 throw std::runtime_error("invalid image dimensions");
             }
+        } else if (c.style == NodeStyle::drawing) {
+            if (!im.rgb.empty()) {
+                if (im.width <= 0 || im.height <= 0 || im.width > 8192 || im.height > 8192 ||
+                    im.rgb.size() != 3ULL * im.width * im.height || im.rgb.size() > 8388608 ||
+                    (pixels += im.rgb.size()) > 192 * 1024 * 1024) {
+                    throw std::runtime_error("invalid image dimensions");
+                }
+            } else if (im.width || im.height) {
+                throw std::runtime_error("unexpected image");
+            }
         } else if (im.width || im.height || !im.rgb.empty()) {
             throw std::runtime_error("unexpected image");
         }
@@ -619,17 +629,28 @@ void validate(const Document& d) {
     }
 }
 
+static int drawing_backdrop_version(const Document& doc) {
+    for (const auto& block : doc.blocks) {
+        if (block.component.style == NodeStyle::drawing && !block.image.rgb.empty()) {
+            return 16;
+        }
+    }
+    return 0;
+}
+
 // Choose the oldest wire format that can represent every feature.
 // The decoder reads cumulative fields using the same version thresholds.
 static int required_version(const Document& doc) {
+    const int backdrop = drawing_backdrop_version(doc);
+    const auto finish = [&](int version) { return std::max(version, backdrop); };
     if (std::ranges::any_of(doc.profiles, [](const Profile& p) {
             return p.columnGap != 16 || p.separate_edges() || p.media.width || p.media.height;
         })) {
-        return 14;
+        return finish(14);
     }
     if (std::ranges::any_of(doc.blocks,
                             [](const Block& b) { return b.appearance.wire_rule_count() != 0; })) {
-        return 14;
+        return finish(14);
     }
     std::set<unsigned> regular;
     int version = doc.article ? 2 : 1;
@@ -640,21 +661,21 @@ static int required_version(const Document& doc) {
         }
         for (const auto& glyph : font.glyphs) {
             if (!regular.insert(glyph.codepoint).second) {
-                return 13;
+                return finish(13);
             }
         }
     }
     if (!doc.fonts.empty()) {
-        return std::max(version, 11);
+        return finish(std::max(version, 11));
     }
     if (std::ranges::any_of(doc.profiles,
                             [](const auto& profile) { return profile.gutter != 0; })) {
-        return 11;
+        return finish(11);
     }
     for (const auto& block : doc.blocks) {
         const auto& component = block.component;
         if (block.appearance.firstIndent || block.appearance.color != -1) {
-            return 11;
+            return finish(11);
         }
         if (component.style == NodeStyle::aligned) {
             version = std::max(version, 10);
@@ -667,20 +688,24 @@ static int required_version(const Document& doc) {
             version = std::max(version, 8);
         } else if (component.style == NodeStyle::code) {
             version = std::max(version, 7);
-        } else if (component.style == NodeStyle::drawing ||
-                   (!component.command.empty() && block.role != Role::normal)) {
+        } else if (component.style == NodeStyle::drawing) {
+            version = std::max(version, 6);
+            if (!block.image.rgb.empty()) {
+                version = std::max(version, 16);
+            }
+        } else if (!component.command.empty() && block.role != Role::normal) {
             version = std::max(version, 6);
         } else if (!component.command.empty() || block.appearance.active()) {
             version = std::max(version, 5);
         }
     }
     if (version >= 5) {
-        return version;
+        return finish(version);
     }
     if (extended(doc)) {
-        return 4;
+        return finish(4);
     }
-    return has_math(doc) ? 3 : version;
+    return finish(has_math(doc) ? 3 : version);
 }
 
 std::string encode_reflow(const Document& d, size_t limit) {
@@ -803,6 +828,15 @@ std::string encode_reflow(const Document& d, size_t limit) {
             put(b.image.width);
             put(b.image.height);
             out += b.image.rgb;
+        } else if (version >= 16 && b.component.style == NodeStyle::drawing) {
+            if (!b.image.rgb.empty()) {
+                put(b.image.width);
+                put(b.image.height);
+                out += b.image.rgb;
+            } else {
+                put(0);
+                put(0);
+            }
         }
         for (auto& f : b.formulas) {
             put(f.display);
@@ -968,7 +1002,7 @@ class DocumentReader {
 
     Document read() {
         int version = s.starts_with("TYPS") ? get() : 0;
-        if (version < 1 || version > 14) {
+        if (version < 1 || version > 16) {
             throw std::runtime_error("unsupported TYPS file");
         }
         Document d;
@@ -1052,6 +1086,19 @@ class DocumentReader {
                     throw std::runtime_error("truncated raster");
                 }
                 block.image = {w, h, read_bytes(count, "truncated raster")};
+            } else if (version >= 16 && block.component.style == NodeStyle::drawing) {
+                int w = get();
+                int h = get();
+                if (w > 0 || h > 0) {
+                    if (w < 1 || h < 1) {
+                        throw std::runtime_error("invalid drawing raster");
+                    }
+                    auto count = 3ULL * w * h;
+                    if (count > 8388608) {
+                        throw std::runtime_error("truncated raster");
+                    }
+                    block.image = {w, h, read_bytes(count, "truncated raster")};
+                }
             }
             if (version >= 3) {
                 for (char c : block.text) {

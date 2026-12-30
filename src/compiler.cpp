@@ -232,7 +232,7 @@ Document compile(std::string markdown,
                  const FontPaths& bold_fonts,
                  const FontPaths& italic_fonts,
                  const FontPaths& bold_italic_fonts) {
-    return lower_ir(compile_ir(std::move(markdown), script, sheet, packages),
+    return lower_ir(compile_ir(std::move(markdown), script, sheet, packages, root),
                     root,
                     fonts,
                     bold_fonts,
@@ -243,7 +243,8 @@ Document compile(std::string markdown,
 DocumentIR compile_ir(std::string markdown,
                       const std::string& script,
                       const Stylesheet& sheet,
-                      const std::vector<PackageSource>& packages) {
+                      const std::vector<PackageSource>& packages,
+                      const std::filesystem::path& root) {
     if (markdown.starts_with("\xef\xbb\xbf")) {
         markdown.erase(0, 3);
     }
@@ -274,7 +275,7 @@ DocumentIR compile_ir(std::string markdown,
         markdown[written++] = c;
     }
     markdown.resize(written);
-    auto ir = transform(markdown, sheet.css, script, packages);
+    auto ir = transform(markdown, sheet.css, script, packages, root);
     ir.profiles = sheet.pages;
     validate_ir(ir);
     return ir;

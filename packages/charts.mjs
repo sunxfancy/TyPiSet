@@ -1,5 +1,12 @@
 import {heading} from './i18n.mjs';
 
+const chartFillRgb = {
+  crimson: '185,28,28', navy: '29,78,216', teal: '18,107,135', green: '22,163,74'
+};
+const chartStrokeRgb = {
+  crimson: '185,28,28', navy: '29,78,216', teal: '18,107,135', green: '22,163,74'
+};
+
 // Bound the tick count even when the data are nearly constant at a large offset.
 function numericAxis(values, start, end) {
   let min = Math.min(...values), max = Math.max(...values);
@@ -37,7 +44,11 @@ function logAxis(values, start, end) {
     high = Math.ceil(high);
   }
   const count = narrow ? 4 : Math.min(5, high - low);
-  const position = exponent => Math.round(start + (end - start) * (exponent - low) / (high - low));
+  const position = exponent => {
+    const span = high - low || 1;
+    const t = (exponent - low) / span;
+    return Math.round(start + (end - start) * (0.06 + 0.88 * t));
+  };
   const ticks = Array.from({length: count + 1}, (_, i) => {
     const exponent = low + (narrow ? i * (high - low) / count : Math.round(i * (high - low) / count));
     const label = !narrow && Math.abs(exponent) > 3 ? '1e' + exponent
@@ -84,7 +95,7 @@ function scatter(points, comparison, n, scale) {
 }
 
 function looksExtended(body) {
-  return /^(xlabel|ylabel|legend|ticks|fit|error|annotate|mark|style|colour|color|smooth|const|comb|cycle|clip|axis|y2|break)\b/m.test(body) ||
+  return /^(xlabel|ylabel|legend|ticks|fit|error|annotate|mark|style|colour|color|smooth|const|comb|cycle|clip|axis|y2|break|file|expression)\b/m.test(body) ||
     /±|\+\/-/.test(body) || /from\s+#[\w:.-]+\s*:.+->.+,.*,/.test(body);
 }
 
@@ -99,6 +110,13 @@ function clampInt(value, lo, hi) {
   return Math.max(lo, Math.min(hi, n));
 }
 
+function hatchRect(draw, x0, y0, x1, y1) {
+  const left = Math.min(x0, x1), right = Math.max(x0, x1);
+  const top = Math.min(y0, y1), bottom = Math.max(y0, y1);
+  for (let x = left; x <= right && draw.length < 500; x += 5)
+    push(draw, ['line', x, bottom, x, top]);
+}
+
 function push(draw, item) {
   if (draw.length >= 512) return;
   if (item[0] === 'text') {
@@ -108,6 +126,12 @@ function push(draw, item) {
     item[2] = clampInt(item[2], 0, 2000);
     item[3] = clampInt(item[3], 1, 2000);
     if (item[1] === null || item[2] === null || item[3] === null) return;
+  } else if (item[0] === 'rgbfill' || item[0] === 'rgbline') {
+    for (let i = 1; i <= 4; i++) {
+      item[i] = clampInt(item[i], 0, 2000);
+      if (item[i] === null) return;
+    }
+    if (typeof item[5] !== 'string' || !item[5]) return;
   } else {
     for (let i = 1; i < item.length; i++) {
       item[i] = clampInt(item[i], 0, 2000);
@@ -117,10 +141,11 @@ function push(draw, item) {
   draw.push(item);
 }
 
-function dash(draw, x0, y0, x1, y1, style) {
+function dash(draw, x0, y0, x1, y1, style, strokeRgb = null) {
   x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
   if (!style || style === 'solid') {
-    push(draw, ['line', x0, y0, x1, y1]);
+    if (strokeRgb) push(draw, ['rgbline', x0, y0, x1, y1, strokeRgb]);
+    else push(draw, ['line', x0, y0, x1, y1]);
     return;
   }
   const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
@@ -130,8 +155,10 @@ function dash(draw, x0, y0, x1, y1, style) {
     const next = Math.min(len, dist + (onSeg ? on : off));
     if (onSeg) {
       const a = dist / len, b = next / len;
-      push(draw, ['line', Math.round(x0 + dx * a), Math.round(y0 + dy * a),
-                  Math.round(x0 + dx * b), Math.round(y0 + dy * b)]);
+      const ax = Math.round(x0 + dx * a), ay = Math.round(y0 + dy * a);
+      const bx = Math.round(x0 + dx * b), by = Math.round(y0 + dy * b);
+      if (strokeRgb) push(draw, ['rgbline', ax, ay, bx, by, strokeRgb]);
+      else push(draw, ['line', ax, ay, bx, by]);
     }
     dist = next;
     onSeg = !onSeg;
@@ -143,7 +170,30 @@ function markAt(draw, x, y, kind) {
   if (kind === 'none') return;
   if (kind === 'square' || kind === 'box') push(draw, ['box', x - 3, y - 3, x + 3, y + 3]);
   else if (kind === 'diamond') push(draw, ['diamond', x - 4, y - 4, x + 4, y + 4]);
+  else if (kind === 'circle' || kind === 'dot') push(draw, ['circle', x - 3, y - 3, x + 3, y + 3]);
   else push(draw, ['fill', x - 3, y - 3, x + 3, y + 3]);
+}
+
+function catmullRom(points, samples = 5) {
+  if (points.length < 3) return points;
+  const dense = [];
+  const at = i => points[Math.max(0, Math.min(points.length - 1, i))];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    if (![p0, p1, p2, p3].every(p => p && Number.isFinite(p[0]) && Number.isFinite(p[1]))) {
+      dense.push(p1);
+      continue;
+    }
+    for (let s = 0; s < samples; s++) {
+      const t = s / samples, t2 = t * t, t3 = t2 * t;
+      dense.push([
+        0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+      ]);
+    }
+  }
+  dense.push(points.at(-1));
+  return dense;
 }
 
 function parseNumber(token) {
@@ -219,13 +269,23 @@ function parseBody(kind, input) {
         throw Error('Expected mark circle, square, diamond or none');
       continue;
     }
-    if ((m = /^style\s*:\s*(solid|dashed|dotted)$/.exec(line))) {
-      meta.style = m[1];
+    if ((m = /^style\s*:\s*(\w+)$/.exec(line))) {
+      const named = {
+        scientific: {mark: 'circle', style: 'solid', axis: 'box'},
+        marks: {mark: 'square', style: 'solid', axis: 'box'},
+        dense: {mark: 'none', style: 'solid', axis: 'box'},
+        report: {mark: 'diamond', style: 'dashed', cycle: true}
+      };
+      if (named[m[1]]) Object.assign(meta, named[m[1]]);
+      else if (['solid', 'dashed', 'dotted'].includes(m[1])) meta.style = m[1];
+      else throw Error('Expected style solid, dashed, dotted, scientific, marks, dense or report');
       continue;
     }
-    if ((m = /^(?:treatment|colour|color)\s*:\s*(solid|outline|hatch|dot)$/.exec(line))) {
-      // Line treatment only. Drawing ink stays fixed.
-      meta.treatment = m[1];
+    if ((m = /^(?:treatment|colour|color)\s*:\s*(\w+)$/.exec(line))) {
+      if (['solid', 'outline', 'hatch', 'dot'].includes(m[1])) meta.treatment = m[1];
+      else if (['teal', 'blue', 'navy', 'gray', 'grey', 'black', 'cyan', 'green', 'gold', 'orange', 'red', 'crimson'].includes(m[1]))
+        meta.colour = m[1];
+      else throw Error('Expected a chart colour or treatment');
       continue;
     }
     if (/^cycle\s*(?::\s*on)?$/.test(line)) {
@@ -270,12 +330,23 @@ function drawAxes(draw, labels, values, meta, heightBase) {
       continue;
     }
     const yy = Math.max(24, Math.min(134, y(v)));
-    push(draw, ['grid', 44, yy, 396, yy], ['text', 21, yy, 38, fmt(v)]);
+    push(draw, ['grid', 44, yy, 396, yy]);
+    push(draw, ['text', 21, yy, 38, fmt(v)]);
   }
   push(draw, ['line', 44, y(0), 396, y(0)]);
-  if (meta.axis === 'box') push(draw, ['line', 44, 24, 44, 134], ['line', 396, 24, 396, 134], ['line', 44, 24, 396, 24]);
-  else push(draw, ['line', 44, 24, 44, 134]);
-  if (meta.ylabel) push(draw, ['text', 22, 16, 70, meta.ylabel]);
+  push(draw, ['line', 44, 24, 44, 134]);
+  if (meta.axis === 'box') {
+    push(draw, ['line', 396, 24, 396, 134]);
+    push(draw, ['line', 44, 24, 396, 24]);
+    if (labels.length) {
+      const pitch = 348 / labels.length;
+      for (let i = 0; i < labels.length; i++) {
+        const cx = Math.round(44 + (i + 0.5) * pitch);
+        push(draw, ['grid', cx, 24, cx, 134]);
+      }
+    }
+  }
+  if (meta.ylabel) push(draw, ['text', 18, 14, 70, meta.ylabel]);
   if (meta.xlabel) push(draw, ['text', 220, heightBase - 8, 140, meta.xlabel]);
   return y;
 }
@@ -327,9 +398,13 @@ function extendedChart(kind, input, n) {
     for (const v of values) counts[Math.min(bins - 1, Math.floor((v - lo) / ((hi - lo) || 1) * bins))]++;
     const maxC = Math.max(...counts, 1);
     const y = drawAxes(draw, labels, [0, maxC], meta, height);
+    const binBase = y(0) + 14;
     counts.forEach((c, i) => {
       const x0 = 50 + 330 * i / bins, x1 = 50 + 330 * (i + 1) / bins;
       push(draw, ['fill', Math.round(x0) + 1, y(c), Math.round(x1) - 1, y(0)]);
+      const aBin = lo + (hi - lo) * i / bins, bBin = lo + (hi - lo) * (i + 1) / bins;
+      const fmt = v => String(Number(v.toPrecision(3)));
+      push(draw, ['text', Math.round((x0 + x1) / 2), binBase, Math.max(28, Math.round(x1 - x0) - 2), fmt(aBin) + '-' + fmt(bBin)]);
     });
   } else if (kind === 'boxplot') {
     const y = drawAxes(draw, labels, all, meta, height);
@@ -351,12 +426,23 @@ function extendedChart(kind, input, n) {
     });
     const xs = vecs.flatMap(v => [v[0], v[0] + v[2]]);
     const ys = vecs.flatMap(v => [v[1], v[1] + v[3]]);
-    const xmin = Math.min(...xs), xmax = Math.max(...xs), ymin = Math.min(...ys), ymax = Math.max(...ys);
-    const X = x => Math.round(64 + 300 * (x - xmin) / ((xmax - xmin) || 1));
-    const Y = y => Math.round(158 - 130 * (y - ymin) / ((ymax - ymin) || 1));
-    push(draw, ['line', 64, 28, 64, 158], ['line', 64, 158, 368, 158]);
+    const xAx = numericAxis(xs, 64, 368);
+    const yAx = numericAxis(ys, 158, 16);
+    for (const [pos, label] of xAx.ticks) {
+      push(draw, ['grid', pos, 16, pos, 158]);
+      push(draw, ['text', pos, 174, 48, label]);
+    }
+    for (const [pos, label] of yAx.ticks) {
+      push(draw, ['grid', 64, pos, 368, pos]);
+      push(draw, ['text', 29, pos, 54, label]);
+    }
+    push(draw, ['line', 64, 16, 64, 158]);
+    push(draw, ['line', 64, 158, 368, 158]);
+    if (meta.xlabel) push(draw, ['text', 216, height - 8, 80, meta.xlabel]);
+    if (meta.ylabel) push(draw, ['text', 18, 14, 70, meta.ylabel]);
     for (const [x, y, u, v] of vecs) {
-      const x0 = X(x), y0 = Y(y), x1 = X(x + u), y1 = Y(y + v);
+      const x0 = xAx.project(x), y0 = yAx.project(y), x1 = xAx.project(x + u), y1 = yAx.project(y + v);
+      push(draw, ['circle', x0 - 2, y0 - 2, x0 + 2, y0 + 2]);
       push(draw, ['line', x0, y0, x1, y1]);
       const ang = Math.atan2(y0 - y1, x1 - x0);
       push(draw, ['line', x1, y1, Math.round(x1 - 6 * Math.cos(ang - 0.4)), Math.round(y1 + 6 * Math.sin(ang - 0.4))]);
@@ -365,24 +451,37 @@ function extendedChart(kind, input, n) {
   } else if (kind === 'scatter') {
     const xs = labels.map(token => parseNumber(String(token)));
     const ys = series[0];
-    const xmin = Math.min(...xs), xmax = Math.max(...xs);
-    let ymin = Math.min(...ys), ymax = Math.max(...ys);
-    if (ymin === ymax) {
-      ymin -= 1;
-      ymax += 1;
+    const compare = series.length === 2 ? series[1] : null;
+    const xnums = xs.every(v => Number.isFinite(v)) ? xs : labels.map((_, i) => i);
+    const horizontal = meta.scale === 'log-x' || meta.scale === 'log-log' ? logAxis : numericAxis;
+    const vertical = meta.scale === 'log-y' || meta.scale === 'log-log' ? logAxis : numericAxis;
+    const xAx = horizontal(xnums, 64, 368);
+    const yAx = vertical(compare ? ys.concat(compare) : ys, 158, 16);
+    for (const [pos, label] of xAx.ticks) {
+      push(draw, ['grid', pos, 16, pos, 158]);
+      push(draw, ['text', pos, 174, 48, label]);
     }
-    const X = x => Math.round(64 + 304 * (x - xmin) / ((xmax - xmin) || 1));
-    const Y = y => Math.round(158 - 142 * (y - ymin) / ((ymax - ymin) || 1));
-    push(draw, ['line', 64, 16, 64, 158], ['line', 64, 158, 368, 158]);
-    ys.forEach((v, i) => markAt(draw, X(xs[i]), Y(v), meta.mark));
-    if (meta.fit) {
+    const logYAxis = meta.scale === 'log-y' || meta.scale === 'log-log';
+    for (const [pos, label] of yAx.ticks) {
+      push(draw, ['grid', 64, pos, 368, pos]);
+      push(draw, ['text', 36, pos, 48, label]);
+    }
+    push(draw, ['line', 64, 16, 64, 158]);
+    push(draw, ['line', 64, 158, 368, 158]);
+    if (meta.xlabel) push(draw, ['text', 216, height - 8, 80, meta.xlabel]);
+    if (meta.ylabel) push(draw, ['text', logYAxis ? 20 : 18, logYAxis ? 78 : 14, 56, meta.ylabel]);
+    ys.forEach((v, i) => markAt(draw, xAx.project(xnums[i]), yAx.project(v), meta.mark));
+    if (compare) compare.forEach((v, i) => markAt(draw, xAx.project(xnums[i]), yAx.project(v), 'square'));
+    if (meta.fit && !compare) {
+      const xmin = Math.min(...xnums), xmax = Math.max(...xnums);
       const npts = xs.length;
-      const sx = xs.reduce((s, x) => s + x, 0), sy = ys.reduce((s, y) => s + y, 0);
-      const sxx = xs.reduce((s, x) => s + x * x, 0), sxy = xs.reduce((s, x, i) => s + x * ys[i], 0);
+      const sx = xnums.reduce((s, x) => s + x, 0), sy = ys.reduce((s, y) => s + y, 0);
+      const sxx = xnums.reduce((s, x) => s + x * x, 0), sxy = xnums.reduce((s, x, i) => s + x * ys[i], 0);
       const den = npts * sxx - sx * sx;
       if (!den) throw Error('Regression needs varying x');
       const slope = (npts * sxy - sx * sy) / den, intercept = (sy - slope * sx) / npts;
-      dash(draw, X(xmin), Y(slope * xmin + intercept), X(xmax), Y(slope * xmax + intercept), 'dashed');
+      dash(draw, xAx.project(xmin), yAx.project(slope * xmin + intercept),
+           xAx.project(xmax), yAx.project(slope * xmax + intercept), 'dashed');
     }
   } else {
     const stacked = kind === 'stacked';
@@ -401,7 +500,11 @@ function extendedChart(kind, input, n) {
             const t = (s + 0.5) / steps;
             const px = Math.round(x0 + (x1 - x0) * t);
             const py = Math.round(y0 + (y1 - y0) * t);
-            push(draw, ['fill', px, Math.min(py, base), px + 1, Math.max(py, base)]);
+            const yTop = Math.min(py, base), yBot = Math.max(py, base);
+            push(draw, ['fill', px, yTop, px + 1, yBot]);
+            if (meta.treatment === 'hatch' && yBot > yTop)
+              for (let hx = px; hx <= px + 1 && draw.length < 500; hx += 1)
+                push(draw, ['line', hx, yBot, hx, yTop]);
           }
           dash(draw, x0, y0, x1, y1, meta.cycle ? styles[j % 3] : meta.style);
         }
@@ -424,19 +527,25 @@ function extendedChart(kind, input, n) {
       series.forEach((row, j) => {
         const style = meta.cycle ? styles[j % 3] : meta.style;
         const mk = meta.cycle ? marks[j % 3] : meta.mark;
+        const strokeRgb = (!meta.cycle && j === 0 && meta.colour && chartStrokeRgb[meta.colour])
+          ? chartStrokeRgb[meta.colour] : null;
         if (kind === 'line' || kind === 'smooth' || kind === 'const' || kind === 'comb') {
           for (let i = 1; i < row.length; i++) {
             if (kind === 'const') {
-              dash(draw, x(i - 1), y(row[i - 1]), x(i), y(row[i - 1]), style);
-              dash(draw, x(i), y(row[i - 1]), x(i), y(row[i]), style);
-            } else if (kind === 'comb') dash(draw, x(i - 1), y(0), x(i - 1), y(row[i - 1]), style);
+              dash(draw, x(i - 1), y(row[i - 1]), x(i), y(row[i - 1]), style, strokeRgb);
+              dash(draw, x(i), y(row[i - 1]), x(i), y(row[i]), style, strokeRgb);
+            } else if (kind === 'comb') dash(draw, x(i - 1), y(0), x(i - 1), y(row[i - 1]), style, strokeRgb);
             else if (kind === 'smooth') {
-              const midX = (x(i - 1) + x(i)) / 2, midY = (y(row[i - 1]) + y(row[i])) / 2;
-              dash(draw, x(i - 1), y(row[i - 1]), midX, midY, style);
-              dash(draw, midX, midY, x(i), y(row[i]), style);
-            } else dash(draw, x(i - 1), y(row[i - 1]), x(i), y(row[i]), style);
+              /* catmullRom drawn once per series below */
+            } else dash(draw, x(i - 1), y(row[i - 1]), x(i), y(row[i]), style, strokeRgb);
           }
-          if (kind === 'comb') dash(draw, x(row.length - 1), y(0), x(row.length - 1), y(row.at(-1)), style);
+          if (kind === 'smooth') {
+            const pts = row.map((value, idx) => [x(idx), y(value)]);
+            const dense = catmullRom(pts, 5);
+            for (let k = 1; k < dense.length; k++)
+              dash(draw, dense[k - 1][0], dense[k - 1][1], dense[k][0], dense[k][1], style, strokeRgb);
+          }
+          if (kind === 'comb') dash(draw, x(row.length - 1), y(0), x(row.length - 1), y(row.at(-1)), style, strokeRgb);
         }
         row.forEach((value, i) => {
           const mid = x(i), top = y(value);
@@ -444,11 +553,36 @@ function extendedChart(kind, input, n) {
             const w = Math.min(18, Math.round(pitch * 0.28 / Math.max(1, series.length)));
             const left = mid + (j - (series.length - 1) / 2) * (w * 2 + 1) - w;
             const op = meta.treatment === 'outline' || j ? 'box' : 'fill';
-            if (value) push(draw, [op, Math.round(left), Math.min(top, y(0)), Math.round(left + w * 2), Math.max(top, y(0))]);
+            if (value) {
+              const x0 = Math.round(left), y0 = Math.min(top, y(0)), x1 = Math.round(left + w * 2), y1 = Math.max(top, y(0));
+              const rgb = (!j && meta.colour && chartFillRgb[meta.colour]) ? chartFillRgb[meta.colour] : null;
+              if (rgb && op === 'fill') push(draw, ['rgbfill', x0, y0, x1, y1, rgb]);
+              else push(draw, [op, x0, y0, x1, y1]);
+              if (meta.treatment === 'hatch' && op === 'fill' && y1 > y0) hatchRect(draw, x0, y0, x1, y1);
+            }
           } else markAt(draw, mid, top, mk);
           if (!j) push(draw, ['text', mid, 158, Math.floor(pitch) - 3, labels[i]]);
         });
       });
+    }
+    if (meta.fit && (kind === 'line' || kind === 'smooth') && series[0]?.length >= 2) {
+      const row = series[0];
+      const xnums = labels.map((lab, i) => {
+        const v = Number(lab);
+        return Number.isFinite(v) ? v : i;
+      });
+      const npts = row.length;
+      const sx = xnums.reduce((s, x) => s + x, 0), sy = row.reduce((s, y) => s + y, 0);
+      const sxx = xnums.reduce((s, x) => s + x * x, 0), sxy = xnums.reduce((s, x, i) => s + x * row[i], 0);
+      const den = npts * sxx - sx * sx;
+      if (den) {
+        const slope = (npts * sxy - sx * sy) / den, intercept = (sy - slope * sx) / npts;
+        const y0 = slope * xnums[0] + intercept, y1 = slope * xnums.at(-1) + intercept;
+        dash(draw, x(0), y(y0), x(npts - 1), y(y1), 'dashed');
+        const label = v => String(Number(v.toPrecision(3)));
+        const fitY = meta.notes.length ? 42 : 28;
+        push(draw, ['text', 248, fitY, 130, 'fit ' + label(slope) + 'x+' + label(intercept)]);
+      }
     }
   }
 
@@ -486,10 +620,16 @@ function extendedChart(kind, input, n) {
       }
     }
   }
-  meta.notes.forEach((note, i) => push(draw, ['text', 200, 24 + i * 12, 160, note]));
-  const legend = meta.legend.length ? meta.legend : (series.length > 1 ? keys : []);
+  meta.notes.forEach((note, i) => push(draw, ['text', 56, 24 + i * 14, 168, note]));
+  const legend = meta.legend.length ? meta.legend : (series.length > 1 ? keys.filter(name => name !== meta.ylabel) : []);
   legend.forEach((name, j) => {
-    push(draw, [j ? 'box' : 'fill', 50 + j * 80, height - 22, 60 + j * 80, height - 12]);
+    const x0 = 50 + j * 80, y0 = height - 22, x1 = 60 + j * 80, y1 = height - 12;
+    const rgb = (j === 0 && meta.colour && chartFillRgb[meta.colour]) ? chartFillRgb[meta.colour] : null;
+    const stroke = (j === 0 && meta.colour && chartStrokeRgb[meta.colour]) ? chartStrokeRgb[meta.colour] : null;
+    const strokeLegend = stroke && ['line', 'smooth', 'const', 'comb', 'stairs'].includes(kind);
+    if (strokeLegend) push(draw, ['rgbline', x0, y0 + 5, x1, y0 + 5, stroke]);
+    else if (rgb) push(draw, ['rgbfill', x0, y0, x1, y1, rgb]);
+    else push(draw, [j ? 'box' : 'fill', x0, y0, x1, y1]);
     push(draw, ['text', 100 + j * 80, height - 17, 70, name]);
   });
   if (!draw.length) throw Error('Empty chart drawing');

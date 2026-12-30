@@ -588,6 +588,17 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
     Box result{{}, int(std::ceil(scale * drawing.height)), base / 2, false};
     std::ostringstream path;
     path.imbue(std::locale::classic());
+    auto rgb = [&](int color, const char* fallback) {
+        if (color < 0) {
+            return std::string(fallback);
+        }
+        std::ostringstream out;
+        out.setf(std::ios::fixed);
+        out.precision(3);
+        out << ((color >> 16) & 255) / 255.0 << ' ' << ((color >> 8) & 255) / 255.0 << ' '
+            << (color & 255) / 255.0 << ' ';
+        return out.str();
+    };
     for (auto& [op, x, y, u, v, label] : drawing.items) {
         if (op == "text" && non_ascii(label)) {
             Block temp{0, label};
@@ -627,17 +638,22 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
                 {left + dx, int(y * scale) + size / 3, size, label, Face::roman});
             continue;
         }
-        auto rgb = [&](int color, const char* fallback) {
-            if (color < 0) {
-                return std::string(fallback);
+        if (op == "rgbfill" || op == "rgbline") {
+            const auto& spec = label;
+            const auto comma = spec.find(',');
+            const auto comma2 = spec.find(',', comma + 1);
+            const double r = std::stoi(spec.substr(0, comma)) / 255.;
+            const double g = std::stoi(spec.substr(comma + 1, comma2 - comma - 1)) / 255.;
+            const double bch = std::stoi(spec.substr(comma2 + 1)) / 255.;
+            if (op == "rgbfill") {
+                path << r << ' ' << g << ' ' << bch << " rg " << x << " " << -v << " " << u - x << " "
+                     << v - y << " re f ";
+            } else {
+                path << r << ' ' << g << ' ' << bch << " RG 1.45 w " << x << " " << -y << " m " << u << " "
+                     << -v << " l S ";
             }
-            std::ostringstream out;
-            out.setf(std::ios::fixed);
-            out.precision(3);
-            out << ((color >> 16) & 255) / 255.0 << ' ' << ((color >> 8) & 255) / 255.0 << ' '
-                << (color & 255) / 255.0 << ' ';
-            return out.str();
-        };
+            continue;
+        }
         path << (op == "grid" ? "0.82 G 0.6 w "
                               : rgb(b.appearance.color, "0.09 0.24 0.36 ") + "RG 1.45 w ");
         if (op == "fill" || op == "box") {
@@ -645,6 +661,19 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
                                   : rgb(extra_of(b.appearance, 40, -1), "0.93 0.97 0.98 ") + "rg ")
                  << x << " " << -v << " " << u - x << " " << v - y << " re "
                  << (op == "fill" ? "f " : "B ");
+        } else if (op == "circle") {
+            const double cx = (x + u) / 2.;
+            const double cy = -(y + v) / 2.;
+            const double radius = std::max(0.5, std::min(u - x, v - y) / 2.);
+            path << (rgb(b.appearance.color, "0.07 0.42 0.53 ") + "rg ");
+            constexpr int segments = 12;
+            for (int i = 0; i <= segments; ++i) {
+                const double t = 2 * 3.14159265358979323846 * i / segments;
+                const double px = cx + radius * std::cos(t);
+                const double py = cy - radius * std::sin(t);
+                path << px << " " << py << (i ? " l " : " m ");
+            }
+            path << "h f ";
         } else if (op == "diamond") {
             int mx = (x + u) / 2;
             int my = -(y + v) / 2;
@@ -660,9 +689,29 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
             }
         }
     }
+    if (!b.image.rgb.empty() && drawing.hasFrame) {
+        Line backdrop{};
+        backdrop.image = b.image;
+        backdrop.x = left + int(drawing.frameL * scale);
+        backdrop.y = int(drawing.frameT * scale);
+        backdrop.drawWidth = std::max(1, int((drawing.frameR - drawing.frameL) * scale));
+        backdrop.drawHeight = std::max(1, int((drawing.frameB - drawing.frameT) * scale));
+        result.children.insert(result.children.begin(), std::move(backdrop));
+    }
+    if (!b.image.rgb.empty() && drawing.hasFrame) {
+        std::ostringstream frame;
+        frame.imbue(std::locale::classic());
+        // Inset corners use drawing units; the PDF cm matrix below applies scale once.
+        frame << rgb(b.appearance.color, "0.09 0.24 0.36 ") << "RG 1.45 w " << drawing.frameL
+              << " " << -drawing.frameT << " m " << drawing.frameR << " " << -drawing.frameT
+              << " l " << drawing.frameR << " " << -drawing.frameB << " l " << drawing.frameL
+              << " " << -drawing.frameB << " l " << drawing.frameL << " " << -drawing.frameT
+              << " l S ";
+        path << frame.str();
+    }
     Line layer{left, 0, base, "", Face::roman};
     layer.runs.push_back({0, scale, path.str()});
-    result.children.insert(result.children.begin(), std::move(layer));
+    result.children.insert(result.children.begin() + (b.image.rgb.empty() ? 0 : 1), std::move(layer));
     return result;
 }
 

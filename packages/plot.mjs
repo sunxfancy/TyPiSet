@@ -35,7 +35,7 @@ function bounds(s) {
   return [a, b];
 }
 
-const optionLine = /^(coordinates|from|data|smooth|const|constant|comb|polar|smith|mesh|quiver|area|closed|hist|histogram|boxplot|stacked|tieline|patch|matrix|image|log|ticks|legend|mark|markers|style|linestyle|colour|color|cycle|error|annotate|fit|clip|axis|y2|break|xlabel|ylabel|zlabel|group|type|graphic|file)\b/;
+const optionLine = /^(coordinates|from|data|smooth|const|constant|jump|comb|polar|smith|mesh|quiver|area|closed|hist|histogram|boxplot|stacked|tieline|patch|matrix|image|log|ticks|legend|mark|markers|style|linestyle|colour|color|cycle|error|annotate|fit|clip|axis|y2|y2label|break|xlabel|ylabel|zlabel|group|type|graphic|file|expression|symbolic|colormap|colourmap|colorbar|colourbar|scale|width|height)\b/;
 
 function isLegacyPlot(form, title, body) {
   const source = (form === 'line' ? title : body).trim();
@@ -195,6 +195,12 @@ function push(draw, item) {
     item[2] = clampInt(item[2], 0, 2000);
     item[3] = clampInt(item[3], 1, 2000);
     if (item[1] === null || item[2] === null || item[3] === null) return;
+  } else if (item[0] === 'rgbfill' || item[0] === 'rgbline') {
+    for (let i = 1; i <= 4; i++) {
+      item[i] = clampInt(item[i], 0, 2000);
+      if (item[i] === null) return;
+    }
+    if (typeof item[5] !== 'string' || !item[5]) return;
   } else {
     for (let i = 1; i < item.length; i++) {
       item[i] = clampInt(item[i], 0, 2000);
@@ -212,20 +218,124 @@ function numeric(token) {
   return value;
 }
 
+function isNumberToken(token) {
+  return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(String(token).trim());
+}
+
+function evalXY(source, x, y) {
+  const rewritten = String(source).replace(/\by\b/g, '(' + y + ')').replace(/\bx\b/g, '(' + x + ')');
+  return expression(rewritten)(x);
+}
+
+function applyExpression(points, source) {
+  if (!source) return points;
+  return points.map(([x, y, ...rest]) => {
+    if (!Number.isFinite(y)) return [x, y, ...rest];
+    const value = evalXY(source, x, y);
+    return [x, value, ...rest];
+  });
+}
+
+function readManuscriptFile(path) {
+  if (!/^[A-Za-z0-9._/-]+$/.test(path) || path.startsWith('/') || path.includes('..') || path.includes(':'))
+    throw Error('Expected a relative plot data path');
+  const reader = globalThis.typisetRead || globalThis.typiset?.read;
+  let text = null;
+  if (typeof reader === 'function') text = reader(path);
+  else if (typeof globalThis.std?.loadFile === 'function') text = globalThis.std.loadFile(path);
+  if (typeof text !== 'string' || !text.trim())
+    throw Error('Cannot read manuscript plot file ' + path);
+  if (text.length > 1024 * 1024) throw Error('Plot data file exceeds 1 MiB');
+  return text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+}
+
+function parsePlotRows(text) {
+  const rows = [];
+  let header = null;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#') || line.startsWith('%')) continue;
+    const parts = line.split(/[,\s]+/).filter(Boolean);
+    if (parts.length < 2) throw Error('Expected x y in plot data');
+    if (!header && parts.some(part => !isNumberToken(part) && !/^nan$/i.test(part))) {
+      header = parts;
+      continue;
+    }
+    const x = isNumberToken(parts[0]) ? numeric(parts[0]) : parts[0];
+    const y = /^nan$/i.test(parts[1]) ? NaN : numeric(parts[1]);
+    const point = [x, y];
+    if (parts[2] && isNumberToken(parts[2])) point.push(numeric(parts[2]));
+    rows.push(point);
+  }
+  if (!rows.length) throw Error('Expected plot data rows');
+  if (rows.length > 200) throw Error('Expected at most 200 coordinates');
+  return {header, points: rows};
+}
+
+const namedStyles = {
+  scientific: {mark: 'circle', lineStyle: 'solid', axis: 'box', cycle: false},
+  marks: {mark: 'square', lineStyle: 'solid', axis: 'box'},
+  dense: {mark: 'none', lineStyle: 'solid', axis: 'box'},
+  report: {mark: 'diamond', lineStyle: 'dashed', axis: 'left', cycle: false},
+  solid: {lineStyle: 'solid'},
+  dashed: {lineStyle: 'dashed'},
+  dotted: {lineStyle: 'dotted'}
+};
+
+const colourInk = {
+  teal: 'line', blue: 'line', navy: 'line',
+  gray: 'grid', grey: 'grid', black: 'grid',
+  cyan: 'fill', green: 'fill',
+  gold: 'diamond', orange: 'diamond', red: 'box', crimson: 'box'
+};
+
+const colourStroke = {
+  teal: '18,107,135', blue: '29,78,216', navy: '29,78,216',
+  cyan: '8,145,178', green: '22,163,74', crimson: '185,28,28', red: '220,38,38'
+};
+
 function parseCoordList(text) {
   const points = [];
-  const re = /\(\s*([^,]+)\s*,\s*([^)]+)\)|([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*[, ]\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|nan)/gi;
-  let m;
   const source = text.replace(/^\s*coordinates\s*:?\s*/, '');
+  const re = /\(\s*([^,]+)\s*,\s*([^,\)]+)(?:\s*,\s*([^)]+))?\)|((?:[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)|[A-Za-z][\w.-]*)\s*[, ]\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|nan)/gi;
+  let m;
   while ((m = re.exec(source))) {
-    const xs = m[1] ?? m[3], ys = m[2] ?? m[4];
-    const x = numeric(xs.trim());
-    const y = /^nan$/i.test(ys.trim()) ? NaN : numeric(ys.trim());
-    points.push([x, y]);
+    const xs = (m[1] ?? m[4]).trim(), ys = (m[2] ?? m[5]).trim();
+    const x = isNumberToken(xs) ? numeric(xs) : xs;
+    const y = /^nan$/i.test(ys) ? NaN : (isNumberToken(ys) ? numeric(ys) : ys.trim());
+    const point = [x, y];
+    if (m[3] && isNumberToken(m[3].trim())) point.push(numeric(m[3].trim()));
+    points.push(point);
   }
   if (!points.length) throw Error('Expected a coordinate list');
   if (points.length > 200) throw Error('Expected at most 200 coordinates');
   return points;
+}
+
+function symbolize(points, names) {
+  const cats = names ? names.slice() : [];
+  return points.map(([x, y]) => {
+    if (typeof x === 'number') return [x, y];
+    let index = cats.indexOf(x);
+    if (index < 0) {
+      cats.push(x);
+      index = cats.length - 1;
+    }
+    return [index, y, x];
+  });
+}
+
+function symbolizeY(points, names) {
+  const cats = names ? names.slice() : [];
+  return points.map(([x, y]) => {
+    if (typeof y === 'number') return [x, y];
+    let index = cats.indexOf(y);
+    if (index < 0) {
+      cats.push(y);
+      index = cats.length - 1;
+    }
+    return [x, index, y];
+  });
 }
 
 function logTicks(min, max) {
@@ -256,10 +366,20 @@ function niceTicks(min, max, count = 4) {
   return {low, high, ticks, step};
 }
 
-function dashLine(draw, x0, y0, x1, y1, style) {
+function dashLine(draw, x0, y0, x1, y1, style, ink = 'line', strokeRgb = null) {
   x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  const op = ink === 'grid' ? 'grid' : 'line';
+  const seg = (ax, ay, bx, by) => {
+    if (strokeRgb) push(draw, ['rgbline', ax, ay, bx, by, strokeRgb]);
+    else push(draw, [op, ax, ay, bx, by]);
+  };
   if (style === 'solid' || !style) {
-    push(draw, ['line', x0, y0, x1, y1]);
+    seg(x0, y0, x1, y1);
+    if (ink === 'fill' || ink === 'box' || ink === 'diamond') {
+      const mx = Math.round((x0 + x1) / 2), my = Math.round((y0 + y1) / 2);
+      if (ink === 'diamond') push(draw, ['diamond', mx - 3, my - 3, mx + 3, my + 3]);
+      else push(draw, [ink, mx - 2, my - 2, mx + 2, my + 2]);
+    }
     return;
   }
   const dx = x1 - x0, dy = y1 - y0;
@@ -271,12 +391,53 @@ function dashLine(draw, x0, y0, x1, y1, style) {
     const next = Math.min(len, dist + span);
     if (drawing) {
       const a = dist / len, b = next / len;
-      push(draw, ['line', Math.round(x0 + dx * a), Math.round(y0 + dy * a),
-                  Math.round(x0 + dx * b), Math.round(y0 + dy * b)]);
+      seg(Math.round(x0 + dx * a), Math.round(y0 + dy * a),
+          Math.round(x0 + dx * b), Math.round(y0 + dy * b));
     }
     dist = next;
     drawing = !drawing;
   }
+}
+
+function catmullRom(points, samples = 6) {
+  if (points.length < 3) return points;
+  const dense = [];
+  const at = i => points[Math.max(0, Math.min(points.length - 1, i))];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    if (![p0, p1, p2, p3].every(p => p && Number.isFinite(p[0]) && Number.isFinite(p[1]))) {
+      dense.push(p1);
+      continue;
+    }
+    for (let s = 0; s < samples; s++) {
+      const t = s / samples, t2 = t * t, t3 = t2 * t;
+      dense.push([
+        0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+      ]);
+    }
+  }
+  dense.push(points.at(-1));
+  return dense;
+}
+
+function heatColor(t) {
+  const u = Math.max(0, Math.min(1, t));
+  const r = Math.round(32 + 200 * u);
+  const g = Math.round(70 + 150 * Math.pow(u, 0.65));
+  const b = Math.round(210 - 170 * u);
+  return [r, g, b];
+}
+
+function colorCell(draw, x0, y0, x1, y1, density) {
+  const left = Math.round(Math.min(x0, x1)), right = Math.round(Math.max(x0, x1));
+  const top = Math.round(Math.min(y0, y1)), bot = Math.round(Math.max(y0, y1));
+  const [r, g, b] = heatColor(density);
+  push(draw, ['rgbfill', left, top, Math.max(left + 1, right), Math.max(top + 1, bot), `${r},${g},${b}`]);
+}
+
+function shadeCell(draw, x0, y0, x1, y1, density) {
+  colorCell(draw, x0, y0, x1, y1, density);
 }
 
 function marker(draw, x, y, kind, r = 3) {
@@ -284,7 +445,8 @@ function marker(draw, x, y, kind, r = 3) {
   if (kind === 'none') return;
   if (kind === 'square' || kind === 'box') push(draw, ['box', x - r, y - r, x + r, y + r]);
   else if (kind === 'diamond') push(draw, ['diamond', x - r, y - r, x + r, y + r]);
-  else push(draw, ['fill', x - r, y - r, x + r, y + r]);
+  else if (kind === 'dot') push(draw, ['circle', x - 1, y - 1, x + 1, y + 1]);
+  else push(draw, ['circle', x - r, y - r, x + r, y + r]);
 }
 
 function hatch(draw, x0, y0, x1, y1, density) {
@@ -296,24 +458,106 @@ function hatch(draw, x0, y0, x1, y1, density) {
     push(draw, ['line', x, top, Math.min(right, x + (bot - top)), bot]);
 }
 
-function polyFill(draw, points, baseline) {
+function interpY(points, x) {
+  for (let k = 1; k < points.length; k++) {
+    const [xa, ya] = points[k - 1], [xb, yb] = points[k];
+    if ((xa - x) * (xb - x) <= 0 && xa !== xb)
+      return ya + (yb - ya) * (x - xa) / (xb - xa);
+  }
+  return points[0][1];
+}
+
+function polyFill(draw, points, baseline, clipL = -Infinity, clipR = Infinity) {
   if (points.length < 2) return;
   const xs = points.map(p => p[0]);
+  const minX = Math.max(clipL, Math.min(...xs)), maxX = Math.min(clipR, Math.max(...xs));
+  if (minX >= maxX) return;
+  const steps = Math.min(48, Math.max(8, Math.round(maxX - minX)));
+  for (let i = 0; i < steps && draw.length < 500; i++) {
+    const x = minX + (maxX - minX) * (i + 0.5) / steps;
+    const y = interpY(points, x);
+    const top = Math.round(Math.min(y, baseline)), bot = Math.round(Math.max(y, baseline));
+    if (bot > top) push(draw, ['fill', Math.round(x), top, Math.round(x) + 1, bot]);
+  }
+}
+
+function polyFillBetween(draw, topPoints, bottomPoints) {
+  if (topPoints.length < 2 || bottomPoints.length < 2) return;
+  const xs = topPoints.map(p => p[0]);
   const minX = Math.min(...xs), maxX = Math.max(...xs);
   const steps = Math.min(48, Math.max(8, Math.round(maxX - minX)));
   for (let i = 0; i < steps && draw.length < 500; i++) {
     const x = minX + (maxX - minX) * (i + 0.5) / steps;
-    let y = baseline;
-    for (let k = 1; k < points.length; k++) {
-      const [xa, ya] = points[k - 1], [xb, yb] = points[k];
+    const yTop = interpY(topPoints, x);
+    const yBot = interpY(bottomPoints, x);
+    const top = Math.round(Math.min(yTop, yBot)), bot = Math.round(Math.max(yTop, yBot));
+    if (bot > top) push(draw, ['fill', Math.round(x), top, Math.round(x) + 1, bot]);
+  }
+}
+
+function hatchFillBand(draw, points, baseline, clipL, clipR) {
+  if (points.length < 2) return;
+  const minX = Math.max(clipL, Math.min(...points.map(p => p[0])));
+  const maxX = Math.min(clipR, Math.max(...points.map(p => p[0])));
+  for (let x = minX; x <= maxX && draw.length < 500; x += 10) {
+    const y = interpY(points, x);
+    const top = Math.round(Math.min(y, baseline)), bot = Math.round(Math.max(y, baseline));
+    if (bot > top) {
+      const endX = Math.min(maxX, Math.round(x) + Math.min(12, bot - top));
+      push(draw, ['line', Math.round(x), bot, endX, top]);
+    }
+  }
+}
+
+function hatchClosedRegion(draw, points, clipL = -Infinity, clipR = Infinity, clipT = -Infinity, clipB = Infinity) {
+  if (points.length < 3) return;
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  const minX = Math.max(clipL, Math.min(...xs)), maxX = Math.min(clipR, Math.max(...xs));
+  for (let x = minX; x <= maxX && draw.length < 500; x += 9) {
+    const seg = [];
+    for (let k = 0; k < points.length; k++) {
+      const [xa, ya] = points[k], [xb, yb] = points[(k + 1) % points.length];
       if ((xa - x) * (xb - x) <= 0 && xa !== xb) {
         const t = (x - xa) / (xb - xa);
-        y = ya + (yb - ya) * t;
-        break;
+        seg.push(ya + (yb - ya) * t);
       }
     }
-    const top = Math.round(Math.min(y, baseline)), bot = Math.round(Math.max(y, baseline));
-    if (bot > top) push(draw, ['fill', Math.round(x), top, Math.round(x) + 1, bot]);
+    seg.sort((a, b) => a - b);
+    for (let h = 0; h + 1 < seg.length; h += 2) {
+      let top = Math.round(Math.min(seg[h], seg[h + 1]));
+      let bot = Math.round(Math.max(seg[h], seg[h + 1]));
+      top = Math.max(clipT, top);
+      bot = Math.min(clipB, bot);
+      if (bot > top) {
+        push(draw, ['line', Math.round(x), bot, Math.round(x), top]);
+      }
+    }
+  }
+}
+
+function polyFillClosed(draw, points, clipL = -Infinity, clipR = Infinity) {
+  if (points.length < 3) return;
+  const ring = points.concat([points[0]]);
+  const xs = ring.map(p => p[0]);
+  const minX = Math.max(clipL, Math.min(...xs)), maxX = Math.min(clipR, Math.max(...xs));
+  if (minX >= maxX) return;
+  const steps = Math.min(56, Math.max(10, Math.round(maxX - minX)));
+  for (let i = 0; i < steps && draw.length < 500; i++) {
+    const x = minX + (maxX - minX) * (i + 0.5) / steps;
+    const hits = [];
+    for (let k = 1; k < ring.length; k++) {
+      const [xa, ya] = ring[k - 1], [xb, yb] = ring[k];
+      if ((xa - x) * (xb - x) <= 0 && xa !== xb) {
+        const t = (x - xa) / (xb - xa);
+        hits.push(ya + (yb - ya) * t);
+      }
+    }
+    hits.sort((a, b) => a - b);
+    for (let h = 0; h + 1 < hits.length; h += 2) {
+      const top = Math.round(Math.min(hits[h], hits[h + 1]));
+      const bot = Math.round(Math.max(hits[h], hits[h + 1]));
+      if (bot > top) push(draw, ['fill', Math.round(x), top, Math.round(x) + 1, bot]);
+    }
   }
 }
 
@@ -387,7 +631,7 @@ function fitCanvas(draw, width, height) {
       item[4] = Math.max(0, Math.min(height, item[4]));
     }
   }
-  return draw.filter(item => item[0] === 'text' || item[0] === 'arrow' && item[1] === item[3] && item[4] > item[2] || item[0] !== 'arrow');
+  return draw.filter(item => item[0] !== 'arrow' || item[1] === item[3] && item[4] > item[2]);
 }
 
 function parseExtended({form, title, body, reference, locale, readTable, readTableGroups}, n) {
@@ -397,18 +641,21 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   let kind = 'linear';
   let logX = false, logY = false;
   let mark = 'circle', lineStyle = 'solid', treatment = 'solid', cycle = false;
-  let clip = true, axisBox = false, fit = false;
-  let ticksX = null, ticksY = null;
+  let clip = true, axisMode = 'left', fit = false;
+  let ticksX = null, ticksY = null, ticksY2 = null;
   let y2range = null, y2series = null;
   const annotations = [], errors = [];
   let graphic = null, matrix = null, quiver = null, patches = [];
   let domainBreaks = [];
+  let expr = null, symbolic = null, symbolicY = null, colour = 'teal', colourMap = false, colourBar = false;
+  let legendNames = [], scale = 1, namedStyle = '';
+  const cycleInks = ['line', 'grid', 'fill', 'box'];
   const lines = text.trim().split(/\n+/);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line) continue;
     let m;
-    if ((m = /^(xlabel|ylabel|zlabel)\s*:\s*(.+)$/.exec(line))) {
+    if ((m = /^(xlabel|ylabel|zlabel|y2label)\s*:\s*(.+)$/.exec(line))) {
       if (labels[m[1]]) throw Error('Duplicate axis label');
       if (m[2].length > 48) throw Error('Axis label too long');
       labels[m[1]] = m[2];
@@ -438,8 +685,45 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       ticksY = m[1].split(',').map(s => s.trim());
       continue;
     }
-    if ((m = /^(smooth|const|constant|comb|polar|smith|mesh|area|closed|hist|histogram|boxplot|stacked|tieline|patch|matrix|quiver|linear)$/.exec(line))) {
+    if ((m = /^ticks\s+y2\s*:\s*(.+)$/.exec(line))) {
+      ticksY2 = m[1].split(',').map(s => s.trim());
+      continue;
+    }
+    if ((m = /^(smooth|const|constant|jump|comb|polar|smith|mesh|area|closed|hist|histogram|boxplot|stacked|tieline|patch|matrix|quiver|linear)$/.exec(line))) {
       kind = m[1] === 'constant' ? 'const' : m[1] === 'histogram' ? 'hist' : m[1];
+      continue;
+    }
+    if ((m = /^legend\s*:\s*(.+)$/.exec(line))) {
+      legendNames = m[1].split(',').map(s => s.trim()).filter(Boolean);
+      continue;
+    }
+    if ((m = /^expression\s*:\s*(.+)$/.exec(line))) {
+      expr = m[1].trim();
+      continue;
+    }
+    if ((m = /^symbolic\s+y\s*:\s*(.+)$/i.exec(line))) {
+      symbolicY = m[1].split(',').map(s => s.trim()).filter(Boolean);
+      continue;
+    }
+    if ((m = /^symbolic\s+x\s*:\s*(.+)$/i.exec(line))) {
+      symbolic = m[1].split(',').map(s => s.trim()).filter(Boolean);
+      continue;
+    }
+    if ((m = /^symbolic\s*:\s*(.+)$/i.exec(line))) {
+      symbolic = m[1].split(',').map(s => s.trim()).filter(Boolean);
+      continue;
+    }
+    if (/^(?:colormap|colourmap)(?:\s*:\s*\w+)?$/.test(line)) {
+      colourMap = true;
+      continue;
+    }
+    if (/^(?:colorbar|colourbar)(?:\s*:\s*(?:on|yes))?$/.test(line)) {
+      colourBar = true;
+      continue;
+    }
+    if ((m = /^scale\s*:\s*([0-9.]+)$/.exec(line))) {
+      scale = Number(m[1]);
+      if (!(scale > 0) || scale > 4) throw Error('Expected scale between 0 and 4');
       continue;
     }
     if ((m = /^type\s*:\s*(\w+)$/.exec(line))) {
@@ -453,14 +737,25 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       continue;
     }
     if (/^(?:style|linestyle)\s*:/.test(line)) {
-      const style = /^(?:style|linestyle)\s*:\s*(solid|dashed|dotted)$/.exec(line);
-      if (!style) throw Error('Expected style solid, dashed or dotted');
-      lineStyle = style[1];
+      const style = /^(?:style|linestyle)\s*:\s*(\w+)$/.exec(line);
+      if (!style) throw Error('Expected a named plot style or line style');
+      const key = style[1];
+      if (namedStyles[key]) {
+        namedStyle = key;
+        const spec = namedStyles[key];
+        if (spec.mark) mark = spec.mark;
+        if (spec.lineStyle) lineStyle = spec.lineStyle;
+        if (spec.axis) axisMode = spec.axis;
+        if (spec.cycle) cycle = true;
+      } else if (['solid', 'dashed', 'dotted'].includes(key)) lineStyle = key;
+      else throw Error('Expected style solid, dashed, dotted, scientific, marks, dense or report');
       continue;
     }
-    if ((m = /^(?:treatment|colour|color)\s*:\s*(solid|outline|hatch|dot)$/.exec(line))) {
-      // Line treatment only. The reader paints one ink, so these keys are not plot colours.
-      treatment = m[1];
+    if ((m = /^(?:treatment|colour|color)\s*:\s*(\w+)$/.exec(line))) {
+      const key = m[1];
+      if (['solid', 'outline', 'hatch', 'dot'].includes(key)) treatment = key;
+      else if (colourInk[key]) colour = key;
+      else throw Error('Expected a plot colour or treatment');
       continue;
     }
     if (/^cycle\s*(?::\s*on)?$/.test(line)) {
@@ -472,7 +767,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       continue;
     }
     if ((m = /^axis\s*:\s*(box|left|open)$/.exec(line))) {
-      axisBox = m[1] === 'box';
+      axisMode = m[1];
       continue;
     }
     if (/^fit(?:\s*:\s*linear)?$/.test(line) || line === 'regression') {
@@ -499,7 +794,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       let list = m[1];
       while (i + 1 < lines.length && /^\s*[\d(nan+-]/.test(lines[i + 1]) && !optionLine.test(lines[i + 1].trim()) && !/^[xy]\s*:/.test(lines[i + 1].trim()))
         list += ' ' + lines[++i].trim();
-      series.push({name: 'data', points: parseCoordList(list)});
+      series.push({name: legendNames[series.length] || 'data', points: symbolize(parseCoordList(list), symbolic)});
       continue;
     }
     if (/^from\s+#/.test(line)) {
@@ -510,17 +805,15 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       const rows = [];
       if (/^file\s*:/.test(line)) {
         const spec = line.slice(5).trim();
-        if (!spec.startsWith('#'))
-          throw Error('Cannot read external plot files; use file: #table: x -> y or inline data:');
-        series.push(...readTableSeries(readTable, readTableGroups, 'from ' + spec));
+        if (spec.startsWith('#')) series.push(...readTableSeries(readTable, readTableGroups, 'from ' + spec));
+        else {
+          const parsed = parsePlotRows(readManuscriptFile(spec.split(/\s+/)[0]));
+          series.push({name: parsed.header?.[1] || spec, points: symbolize(parsed.points, symbolic)});
+        }
       } else {
         while (i + 1 < lines.length && lines[i + 1].trim() && !optionLine.test(lines[i + 1].trim()) && !/^[xy]\s*:/.test(lines[i + 1].trim()))
           rows.push(lines[++i].trim());
-        series.push({name: 'data', points: rows.map(row => {
-          const parts = row.split(/[,\s]+/).filter(Boolean);
-          if (parts.length < 2) throw Error('Expected x y');
-          return [numeric(parts[0]), /^nan$/i.test(parts[1]) ? NaN : numeric(parts[1])];
-        })});
+        series.push({name: 'data', points: symbolize(parsePlotRows(rows.join('\n')).points, symbolic)});
       }
       continue;
     }
@@ -555,12 +848,41 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       y2series = m[1];
       continue;
     }
+    if ((m = /^y2\s+from\s+#(.+)$/.exec(line))) {
+      const extra = readTableSeries(readTable, readTableGroups, 'from #' + m[1]);
+      extra.forEach(item => series.push({...item, axis: 2}));
+      continue;
+    }
+    if (kind === 'quiver' && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?\s+[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?\s+[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?\s+[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/.test(line)) {
+      const nums = line.split(/\s+/).map(numeric);
+      if (nums.length === 4) {
+        quiver.push(nums);
+        continue;
+      }
+    }
     const source = line.replace(/^(?:y|f\(x\))\s*=\s*/, '');
     series.push({name: source, source, fn: expression(source), breaks: null});
   }
+  if (symbolicY) {
+    for (const item of series) {
+      if (item.points) item.points = symbolizeY(item.points, symbolicY);
+    }
+    if (!ranges.y) ranges.y = [0, Math.max(0, symbolicY.length - 1)];
+  }
   if (graphic && !series.length && !matrix && !quiver && !patches.length) {
+    const width = 400, height = 196;
+    const left = 52, top = 44, right = 360, bottom = 142;
+    const inset = [left, top, right, bottom];
+    const frame = [];
+    if (labels.xlabel) push(frame, ['text', 200, 182, 160, labels.xlabel]);
+    if (labels.ylabel) push(frame, ['text', 18, 28, 80, labels.ylabel]);
+    if (legendNames[0]) push(frame, ['text', 312, 12, 80, legendNames[0]]);
     return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
-            n.image(graphic, title || 'Plot source', {width: 80})];
+            n.drawing(width, height, fitCanvas(frame, width, height), {
+              graphic,
+              crop: [210, 0, 420, 248],
+              plotInset: inset
+            })];
   }
   const [a0, b0] = ranges.x || (series.some(s => s.points) ?
     [Math.min(...series.flatMap(s => s.points.map(p => p[0]))),
@@ -576,7 +898,7 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     if (item.fn) {
       const sampled = sampleFunction(item.source, a, b, steps, item.breaks);
       curves.push({name: item.name, points: sampled.xs.map((x, i) => [x, sampled.ys[i]]), fn: sampled.fn});
-    } else curves.push(item);
+    } else curves.push({...item, points: applyExpression(item.points, expr)});
   }
   if (y2series) {
     const sampled = sampleFunction(y2series, a, b, steps, null);
@@ -585,9 +907,18 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   if (!curves.length && !matrix && !quiver && !patches.length)
     throw Error('Expected a function, coordinates or file data');
   if (curves.length > 8) throw Error('Expected at most 8 series');
+  if (!clip) {
+    const ys = curves.flatMap(c => c.points.map(p => p[1])).filter(Number.isFinite);
+    const xs = curves.flatMap(c => c.points.map(p => p[0])).filter(Number.isFinite);
+    if (xs.length && !ranges.x) ranges.x = [Math.min(...xs), Math.max(...xs)];
+    if (ys.length && !ranges.y) ranges.y = [Math.min(...ys), Math.max(...ys)];
+  }
 
-  const left = 52, right = 380, top = 44, bottom = 182;
-  const width = 400, height = labels.xlabel || fit ? 220 : 208;
+  const dual = Boolean(y2series || curves.some(c => c.axis === 2) || labels.y2label);
+  const colourScale = colourBar || colourMap || kind === 'mesh' || kind === 'matrix';
+  const left = 52, right = dual || colourScale ? 348 : 380, top = 44, bottom = 182;
+  const width = dual || colourScale ? 430 : Math.round(400 * Math.max(0.7, Math.min(1.2, scale)));
+  const height = labels.xlabel || fit || dual ? 220 : 208;
   const draw = [];
   const fmt = v => String(Number(Number(v).toPrecision(4)));
 
@@ -605,7 +936,16 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     for (let t = 0; t < 8; t++) {
       const ang = t * Math.PI / 4;
       push(draw, ['grid', cx, cy, Math.round(cx + radius * Math.cos(ang)), Math.round(cy - radius * Math.sin(ang))]);
+      let tx = Math.round(cx + (radius + 18) * Math.cos(ang));
+      let ty = Math.round(cy - (radius + 18) * Math.sin(ang));
+      if (t === 6) {
+        tx = cx - 34;
+        ty = cy + radius + 16;
+      }
+      push(draw, ['text', tx, ty, 28, String(t * 45)]);
     }
+    for (let k = 1; k <= 3; k++)
+      push(draw, ['text', cx + Math.round(radius * k / 3), cy + 10, 24, String(k)]);
     const all = curves.flatMap(c => c.points.filter(([, y]) => Number.isFinite(y)));
     const rmax = Math.max(1e-9, ...all.map(([, y]) => Math.abs(y)));
     for (const [j, curve] of curves.entries()) {
@@ -618,18 +958,33 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
         }
         const pt = polarProject(Math.abs(y), x, cx, cy, radius, rmax);
         if (prev) dashLine(draw, prev[0], prev[1], pt[0], pt[1], style);
-        marker(draw, pt[0], pt[1], mark, 2);
+        marker(draw, pt[0], pt[1], mark === 'none' ? 'none' : 'square', 2);
         prev = pt;
       }
     }
-    if (labels.xlabel) push(draw, ['text', 200, 208, 160, labels.xlabel]);
-    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(width, height, fitCanvas(draw, width, height))];
+    if (labels.ylabel) push(draw, ['text', 14, cy, 52, labels.ylabel]);
+    if (labels.xlabel) push(draw, ['text', 200, 222, 80, labels.xlabel]);
+    const polarLegends = legendNames.length ? legendNames : [];
+    polarLegends.forEach((name, j) => {
+      dashLine(draw, 56 + j * 88, 8, 72 + j * 88, 8, lineStyle);
+      push(draw, ['text', 108 + j * 88, 12, 72, name]);
+    });
+    const polarHeight = labels.xlabel || polarLegends.length ? Math.max(height, 228) : height;
+    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
+            n.drawing(width, polarHeight, fitCanvas(draw, width, polarHeight))];
   }
 
   if (kind === 'smith') {
     drawSmith(draw, curves, {mark, lineStyle, cycle});
     if (labels.xlabel) push(draw, ['text', 200, 208, 160, labels.xlabel]);
-    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(width, height, fitCanvas(draw, width, height))];
+    if (labels.ylabel) push(draw, ['text', 18, 28, 70, labels.ylabel]);
+    legendNames.forEach((name, j) => {
+      dashLine(draw, 56 + j * 88, 8, 72 + j * 88, 8, lineStyle);
+      push(draw, ['text', 108 + j * 88, 12, 72, name]);
+    });
+    const smithHeight = legendNames.length ? Math.max(height, 220) : height;
+    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
+            n.drawing(width, smithHeight, fitCanvas(draw, width, smithHeight))];
   }
 
   if (kind === 'matrix' && matrix) {
@@ -637,19 +992,40 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     if (!rows || matrix.some(row => row.length !== cols)) throw Error('Expected a rectangular matrix');
     const values = matrix.flat();
     const lo = Math.min(...values), hi = Math.max(...values) || 1;
-    const cellW = Math.floor(300 / cols), cellH = Math.floor(140 / rows);
+    const cellW = Math.floor(280 / cols), cellH = Math.floor(140 / rows);
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const dens = (matrix[r][c] - lo) / ((hi - lo) || 1);
-      hatch(draw, 60 + c * cellW, 36 + r * cellH, 60 + (c + 1) * cellW - 1, 36 + (r + 1) * cellH - 1, dens);
+      shadeCell(draw, 60 + c * cellW, 36 + r * cellH, 60 + (c + 1) * cellW - 1, 36 + (r + 1) * cellH - 1, dens);
       if (cellW > 18 && cellH > 12)
         push(draw, ['text', 60 + c * cellW + cellW / 2, 36 + r * cellH + cellH / 2, cellW - 2, fmt(matrix[r][c])]);
     }
     for (let i = 0; i <= 4; i++) {
       const dens = i / 4;
-      hatch(draw, 370, 40 + i * 24, 386, 60 + i * 24, dens);
+      shadeCell(draw, 378, 40 + i * 24, 396, 60 + i * 24, dens);
+      push(draw, ['text', 368, 50 + i * 24, 24, fmt(lo + (hi - lo) * dens)]);
     }
-    push(draw, ['text', 378, 170, 28, 'map']);
-    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(400, 188, fitCanvas(draw, 400, 188))];
+    push(draw, ['text', 378, 170, 56, 'colormap']);
+    for (let c = 0; c < cols; c++) {
+      const cx = 60 + c * cellW + cellW / 2;
+      push(draw, ['text', Math.round(cx), 36 + rows * cellH + 14, Math.max(20, cellW - 4), String(c + 1)]);
+    }
+    for (let r = 0; r < rows; r++) {
+      const cy = 36 + r * cellH + cellH / 2;
+      push(draw, ['text', 42, Math.round(cy), 24, String(r + 1)]);
+    }
+    if (labels.xlabel) push(draw, ['text', 200, 36 + rows * cellH + 32, 120, labels.xlabel]);
+    if (labels.ylabel) push(draw, ['text', 18, 36 + (rows * cellH) / 2, 48, labels.ylabel]);
+    const matrixLegends = legendNames.length ? legendNames : (labels.legend ? [] : []);
+    const names = matrixLegends.length ? matrixLegends : [];
+    if (legendNames.length) {
+      legendNames.forEach((name, j) => {
+        shadeCell(draw, 50 + j * 90, 6, 66 + j * 90, 22, 0.55);
+        push(draw, ['text', 108 + j * 90, 14, 72, name]);
+      });
+    }
+    const matrixHeight = labels.xlabel ? Math.max(200, 36 + rows * cellH + 48) : 188;
+    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
+            n.drawing(420, matrixHeight, fitCanvas(draw, 420, matrixHeight))];
   }
 
   const xsAll = curves.flatMap(c => c.points.map(p => p[0])).filter(Number.isFinite);
@@ -665,6 +1041,13 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   const ysRight = curves.filter(c => c.axis === 2).flatMap(c => c.points.map(p => p[1])).filter(Number.isFinite);
   if (logX && xsAll.some(v => !(v > 0))) throw Error('Logarithmic x coordinates must be positive');
   if (logY && ysMain.some(v => !(v > 0))) throw Error('Logarithmic y coordinates must be positive');
+  if (kind === 'stacked') {
+    const count = Math.max(0, ...curves.map(c => c.points.length));
+    for (let i = 0; i < count; i++) {
+      const sum = curves.reduce((s, c) => s + (c.points[i]?.[1] || 0), 0);
+      if (Number.isFinite(sum)) ysMain.push(sum);
+    }
+  }
   if (!xsAll.length || !ysMain.length) throw Error('Expected plottable coordinates');
   let xMin = ranges.x ? ranges.x[0] : Math.min(...xsAll);
   let xMax = ranges.x ? ranges.x[1] : Math.max(...xsAll);
@@ -677,6 +1060,36 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   if (yMin === yMax) {
     yMin -= 1;
     yMax += 1;
+  }
+  if (ticksX && !ranges.x) {
+    for (const raw of ticksX) {
+      const v = Number(raw);
+      if (Number.isFinite(v)) {
+        xMin = Math.min(xMin, v);
+        xMax = Math.max(xMax, v);
+      }
+    }
+  }
+  if (ticksY && !ranges.y) {
+    for (const raw of ticksY) {
+      const v = Number(raw);
+      if (Number.isFinite(v)) {
+        yMin = Math.min(yMin, v);
+        yMax = Math.max(yMax, v);
+      }
+    }
+  }
+  if (kind === 'hist') {
+    const values = (curves[0].points || []).map(p => Number.isFinite(p[1]) ? p[1] : p[0]).filter(Number.isFinite);
+    const bins = Math.min(8, Math.max(3, Math.round(Math.sqrt(values.length))));
+    const lo = Math.min(...values), hi = Math.max(...values);
+    const counts = Array.from({length: bins}, () => 0);
+    for (const v of values) counts[Math.min(bins - 1, Math.floor((v - lo) / ((hi - lo) || 1) * bins))]++;
+    curves[0].hist = {values, bins, lo, hi, counts, maxC: Math.max(...counts, 1)};
+    xMin = lo; xMax = hi === lo ? lo + 1 : hi;
+    yMin = 0; yMax = Math.max(1, curves[0].hist.maxC);
+    ranges.x = [xMin, xMax];
+    ranges.y = [yMin, yMax];
   }
   const xScale = niceTicks(logX ? Math.log10(Math.max(xMin, 1e-12)) : xMin, logX ? Math.log10(xMax) : xMax);
   const yScale = niceTicks(logY ? Math.log10(Math.max(yMin, 1e-12)) : yMin, logY ? Math.log10(yMax) : yMax);
@@ -703,18 +1116,27 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     return bottom - (bottom - top) * (t - lo) / ((hi - lo) || 1);
   };
 
-  const xTickVals = ticksX || (logX ? logTicks(xMin, xMax) : xScale.ticks);
-  const yTickVals = ticksY || (logY ? logTicks(yMin, yMax) : yScale.ticks);
+  const xTickVals = kind === 'hist' ? [] : (ticksX || (logX ? logTicks(xMin, xMax) : xScale.ticks));
+  const yTickVals = symbolicY ? null : (ticksY || (kind === 'hist' ? niceTicks(0, Math.max(1, yMax)).ticks : (logY ? logTicks(yMin, yMax) : yScale.ticks)));
+  const catsEarly = symbolicY ? null : curves[0]?.points?.map(p => p[2]).filter(name => typeof name === 'string' && name);
   for (const raw of xTickVals.slice(0, 8)) {
     const value = Number(raw);
     const label = Number.isFinite(value) ? fmt(value) : raw;
     const x = Number.isFinite(value) ? X(value) : left;
     if (Number.isFinite(x) && x >= left - 1 && x <= right + 1) {
       push(draw, ['grid', Math.round(x), top, Math.round(x), bottom]);
-      push(draw, ['text', Math.round(x), 196, 42, label]);
+      if (!catsEarly?.length) push(draw, ['text', Math.round(x), 196, 42, label]);
     }
   }
-  for (const raw of yTickVals.slice(0, 8)) {
+  if (symbolicY) {
+    for (let i = 0; i < symbolicY.length; i++) {
+      const y = Y(i);
+      if (y >= top - 1 && y <= bottom + 1) {
+        push(draw, ['grid', left, Math.round(y), right, Math.round(y)]);
+        push(draw, ['text', 24, Math.round(y), 48, symbolicY[i]]);
+      }
+    }
+  } else for (const raw of yTickVals.slice(0, 8)) {
     const value = Number(raw);
     const label = Number.isFinite(value) ? fmt(value) : raw;
     const y = Number.isFinite(value) ? Y(value) : bottom;
@@ -723,21 +1145,46 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       push(draw, ['text', 24, Math.round(y), 42, label]);
     }
   }
-  push(draw, ['line', left, top, left, bottom], ['line', left, bottom, right, bottom]);
-  if (axisBox) push(draw, ['line', right, top, right, bottom], ['line', left, top, right, top]);
-  if (ysRight.length) push(draw, ['line', right, top, right, bottom]);
+  if (axisMode !== 'open') {
+    push(draw, ['line', left, top, left, bottom]);
+    push(draw, ['line', left, bottom, right, bottom]);
+  }
+  if (axisMode === 'box') {
+    push(draw, ['line', right, top, right, bottom]);
+    push(draw, ['line', left, top, right, top]);
+  }
+  if (ysRight.length) {
+    push(draw, ['line', right, top, right, bottom]);
+    const y2lo = y2range ? y2range[0] : Math.min(...ysRight);
+    const y2hi = y2range ? y2range[1] : Math.max(...ysRight);
+    const y2Ticks = ticksY2 || niceTicks(y2lo, y2hi).ticks;
+    for (const raw of y2Ticks.slice(0, 6)) {
+      const value = Number(raw);
+      if (!Number.isFinite(value)) continue;
+      const y = Y(value, 2);
+      if (y >= top - 1 && y <= bottom + 1) {
+        push(draw, ['line', right, Math.round(y), right + 4, Math.round(y)]);
+        push(draw, ['text', right + 28, Math.round(y), 40, fmt(value)]);
+      }
+    }
+    if (labels.y2label) push(draw, ['text', right + 36, 28, 70, labels.y2label]);
+  }
   for (const [lo] of domainBreaks) {
     const xa = Math.round(X(lo));
     if (!Number.isFinite(xa)) continue;
-    push(draw, ['line', xa, bottom - 5, xa - 3, bottom + 5], ['line', xa + 3, bottom - 5, xa + 6, bottom + 5]);
+    push(draw, ['line', xa - 4, bottom - 6, xa + 1, bottom + 6]);
+    push(draw, ['line', xa + 2, bottom - 6, xa + 7, bottom + 6]);
+    push(draw, ['line', xa - 4, top - 6, xa + 1, top + 6]);
+    push(draw, ['line', xa + 2, top - 6, xa + 7, top + 6]);
   }
-  if (labels.xlabel) push(draw, ['text', 214, 210, 160, labels.xlabel]);
-  if (labels.ylabel) push(draw, ['text', 118, 36, 90, labels.ylabel]);
+  if (labels.xlabel) push(draw, ['text', Math.round((left + right) / 2), 210, 160, labels.xlabel]);
+  if (labels.ylabel) push(draw, ['text', 18, 28, 70, labels.ylabel]);
   if (labels.zlabel) push(draw, ['text', 300, 20, 90, labels.zlabel]);
 
   if (kind === 'quiver' && quiver) {
     for (const [x, y, u, v] of quiver) {
       const x0 = X(x), y0 = Y(y), x1 = X(x + u), y1 = Y(y + v);
+      marker(draw, x0, y0, 'circle', 2);
       dashLine(draw, x0, y0, x1, y1, 'solid');
       const ang = Math.atan2(y0 - y1, x1 - x0);
       push(draw, ['line', Math.round(x1), Math.round(y1),
@@ -748,16 +1195,13 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   }
 
   if (kind === 'hist') {
-    const values = (curves[0].points || []).map(p => p[1] ?? p[0]).filter(Number.isFinite);
-    const bins = Math.min(10, Math.max(3, Math.round(Math.sqrt(values.length))));
-    const lo = Math.min(...values), hi = Math.max(...values);
-    const counts = Array.from({length: bins}, () => 0);
-    for (const v of values) counts[Math.min(bins - 1, Math.floor((v - lo) / ((hi - lo) || 1) * bins))]++;
-    const maxC = Math.max(...counts, 1);
-    counts.forEach((c, i) => {
-      const x0 = left + (right - left) * i / bins, x1 = left + (right - left) * (i + 1) / bins;
-      const y = bottom - (bottom - top) * c / maxC;
+    const hist = curves[0].hist;
+    hist.counts.forEach((c, i) => {
+      const x0 = left + (right - left) * i / hist.bins, x1 = left + (right - left) * (i + 1) / hist.bins;
+      const y = Y(c);
       push(draw, ['fill', Math.round(x0) + 1, Math.round(y), Math.round(x1) - 1, bottom]);
+      const aBin = hist.lo + (hist.hi - hist.lo) * i / hist.bins, bBin = hist.lo + (hist.hi - hist.lo) * (i + 1) / hist.bins;
+      push(draw, ['text', Math.round((x0 + x1) / 2), bottom + 14, Math.max(36, Math.round(x1 - x0) - 2), fmt(aBin) + '-' + fmt(bBin)]);
     });
   } else if (kind === 'boxplot') {
     curves.forEach((curve, j) => {
@@ -769,41 +1213,41 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       push(draw, ['line', Math.round(x), Math.round(y0), Math.round(x), Math.round(y4)]);
       push(draw, ['box', Math.round(x) - 10, Math.round(Math.min(y1, y3)), Math.round(x) + 10, Math.round(Math.max(y1, y3))]);
       push(draw, ['line', Math.round(x) - 10, Math.round(y2), Math.round(x) + 10, Math.round(y2)]);
-      push(draw, ['text', Math.round(x), 196, 50, curve.name]);
+      marker(draw, x, Y(q(0.5)), 'diamond', 3);
+      push(draw, ['text', Math.round(x), 196, 50, legendNames[j] || curve.name]);
     });
   } else if (kind === 'patch') {
     for (const patch of patches) {
       const pts = patch.map(([x, y]) => [X(x), Y(y)]);
-      polyFill(draw, pts.concat([pts[0]]), bottom);
+      polyFillClosed(draw, pts);
       for (let i = 1; i < pts.length; i++) dashLine(draw, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], lineStyle);
       dashLine(draw, pts.at(-1)[0], pts.at(-1)[1], pts[0][0], pts[0][1], lineStyle);
+      for (const p of pts) marker(draw, p[0], p[1], 'square', 3);
     }
+  } else if (kind === 'quiver') {
+    // Vector field geometry is drawn above the coordinate frame.
   } else {
     const styles = ['solid', 'dashed', 'dotted'];
     const marks = ['circle', 'square', 'diamond'];
+    const strokeRgb = (!cycle && colourStroke[colour]) ? colourStroke[colour] : null;
     let stacked = curves.map(c => c.points.map(p => p[1]));
     if (kind === 'stacked') {
       stacked = curves.map((c, j) => c.points.map((p, i) =>
         curves.slice(0, j + 1).reduce((s, item) => s + (item.points[i]?.[1] || 0), 0)));
     }
     for (const [j, curve] of curves.entries()) {
-      const style = cycle ? styles[j % 3] : lineStyle;
-      const mk = cycle ? marks[j % 3] : mark;
+      const axis2 = curve.axis === 2;
+      const style = axis2 ? 'dashed'
+        : (namedStyle === 'report' ? (j === 0 ? 'solid' : 'dashed') : (cycle ? styles[j % 3] : lineStyle));
+      const mk = axis2 ? 'diamond'
+        : (namedStyle === 'report' ? 'diamond'
+          : (kind === 'tieline' && curves.length > 1 ? (j === 0 ? 'circle' : 'square')
+            : (cycle ? marks[j % marks.length] : mark)));
+      const ink = axis2 ? 'box' : (cycle ? cycleInks[j % cycleInks.length] : (colourInk[colour] || 'line'));
+      const rgb = (axis2 || cycle) ? null : strokeRgb;
       const pts = curve.points.map((p, i) => [p[0], kind === 'stacked' ? stacked[j][i] : p[1]]);
       if (kind === 'smooth' && pts.length >= 3) {
-        const dense = [];
-        for (let i = 0; i < pts.length - 1; i++) {
-          const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
-          if (![x0, y0, x1, y1].every(Number.isFinite)) {
-            dense.push([NaN, NaN]);
-            continue;
-          }
-          for (let s = 0; s < 4; s++) {
-            const t = s / 4;
-            dense.push([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + Math.sin(Math.PI * t) * 0]);
-          }
-        }
-        dense.push(pts.at(-1));
+        const dense = catmullRom(pts.filter(p => p.every(Number.isFinite)), 5);
         pts.length = 0;
         pts.push(...dense);
       }
@@ -815,43 +1259,90 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
           continue;
         }
         let px = X(x), py = Y(y, curve.axis);
+        if (!clip && Number.isFinite(px) && Number.isFinite(py)) {
+          px = Math.max(left, Math.min(right, px));
+          py = Math.max(top, Math.min(bottom, py));
+        }
         if (!Number.isFinite(px) || clip && (px < left || px > right || py < top || py > bottom)) {
           mapped.push(null);
           continue;
         }
         mapped.push([px, py, x, y]);
       }
-      if (kind === 'area' || kind === 'closed') {
+      if (kind === 'area') {
         const vis = mapped.filter(Boolean);
-        if (vis.length) polyFill(draw, vis.map(p => [p[0], p[1]]), kind === 'closed' ? vis[0][1] : bottom);
+        if (vis.length) {
+          const band = vis.map(p => [p[0], p[1]]);
+          polyFill(draw, band, bottom, left, right);
+          if (treatment === 'hatch') hatchFillBand(draw, band, bottom, left, right);
+        }
+      } else if (kind === 'stacked') {
+        const bandTop = [], bandBot = [];
+        for (let i = 0; i < mapped.length; i++) {
+          const p = mapped[i];
+          if (!p) continue;
+          bandTop.push([p[0], p[1]]);
+          bandBot.push([p[0], j === 0 ? bottom : Y(stacked[j - 1][i], curve.axis)]);
+        }
+        if (bandTop.length >= 2) polyFillBetween(draw, bandTop, bandBot);
+        if (j === 1 && bandTop.length >= 2) {
+          for (let x = bandTop[0][0]; x <= bandTop.at(-1)[0] && draw.length < 500; x += 8)
+            push(draw, ['line', Math.round(x), Math.round(interpY(bandBot, x)), Math.round(x + 5),
+                        Math.round(interpY(bandTop, x))]);
+        }
+      }
+      if (kind === 'closed') {
+        const vis = mapped.filter(Boolean);
+        if (vis.length) {
+          const ring = vis.map(p => [p[0], p[1]]);
+          polyFillClosed(draw, ring, left, right);
+          hatchClosedRegion(draw, ring, left, right, top, bottom);
+        }
       }
       if (kind === 'comb') {
         for (const p of mapped) if (p) {
-          dashLine(draw, p[0], bottom, p[0], p[1], style);
-          marker(draw, p[0], p[1], mk);
+          dashLine(draw, p[0], bottom, p[0], p[1], style, ink, rgb);
+          marker(draw, p[0], p[1], mk === 'none' ? 'circle' : mk);
         }
       } else if (kind === 'mesh') {
-        for (const p of mapped) if (p) {
+        const vis = mapped.filter(Boolean);
+        vis.forEach((p, i) => {
           const shade = Math.max(0, Math.min(1, (p[3] - yMin) / ((yMax - yMin) || 1)));
-          hatch(draw, p[0] - 4, top, p[0] + 4, bottom, shade);
-        }
-      } else if (kind === 'tieline' && curves.length >= 2 && j === 0) {
-        const other = curves[1].points;
-        curve.points.forEach((p, i) => {
-          if (other[i] && Number.isFinite(p[1]) && Number.isFinite(other[i][1]))
-            dashLine(draw, X(p[0]), Y(p[1]), X(other[i][0]), Y(other[i][1]), style);
+          const x0 = i ? (vis[i - 1][0] + p[0]) / 2 : left;
+          const x1 = i + 1 < vis.length ? (p[0] + vis[i + 1][0]) / 2 : right;
+          shadeCell(draw, x0, top + 36, x1, bottom - 8, shade);
         });
+      } else if (kind === 'tieline') {
+        for (let i = 1; i < mapped.length; i++) {
+          const p = mapped[i - 1], q = mapped[i];
+          if (p && q) dashLine(draw, p[0], p[1], q[0], q[1], style, ink, rgb);
+        }
+        mapped.forEach(p => { if (p) marker(draw, p[0], p[1], mk, 3); });
+        if (j === 0 && curves[1]) {
+          const other = curves[1].points;
+          curve.points.forEach((p, i) => {
+            if (!other[i] || !Number.isFinite(p[1]) || !Number.isFinite(other[i][1])) return;
+            const x = X(p[0]);
+            if (!Number.isFinite(x)) return;
+            const yA = Math.round(Y(p[1])), yB = Math.round(Y(other[i][1]));
+            dashLine(draw, Math.round(x), yA, Math.round(x), yB, 'dotted', 'line');
+          });
+        }
       } else {
         for (let i = 1; i < mapped.length; i++) {
           const p = mapped[i - 1], q = mapped[i];
           if (!p || !q) continue;
           if (kind === 'const' || kind === 'constant') {
-            dashLine(draw, p[0], p[1], q[0], p[1], style);
-            dashLine(draw, q[0], p[1], q[0], q[1], style);
+            dashLine(draw, p[0], p[1], q[0], p[1], style, ink, rgb);
+            dashLine(draw, q[0], p[1], q[0], q[1], style, ink, rgb);
+          } else if (kind === 'jump') {
+            dashLine(draw, p[0], p[1], p[0], q[1], style, ink, rgb);
+            dashLine(draw, p[0], q[1], q[0], q[1], style, ink, rgb);
           } else if (!domainBreaks.some(([lo, hi]) => Math.min(p[2], q[2]) < hi && Math.max(p[2], q[2]) > lo))
-            dashLine(draw, p[0], p[1], q[0], q[1], style);
+            dashLine(draw, p[0], p[1], q[0], q[1], style, ink, rgb);
         }
-        if (mk !== 'none' && (kind === 'linear' || kind === 'smooth' || mark !== 'circle' || curves.length > 1)) {
+        if (mk !== 'none' && (kind === 'linear' || kind === 'smooth' || kind === 'const' || kind === 'constant' ||
+            kind === 'jump')) {
           const stride = Math.max(1, Math.ceil(mapped.length / 12));
           mapped.forEach((p, idx) => {
             if (p && idx % stride === 0) marker(draw, p[0], p[1], treatment === 'dot' ? 'circle' : mk, 3);
@@ -865,34 +1356,65 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     }
   }
 
-  const legends = [];
-  curves.forEach(curve => {
-    if (!legends.includes(curve.name)) legends.push(curve.name);
+  const legends = legendNames.length ? legendNames : curves.map(curve => curve.name)
+    .filter(name => name && name.toLowerCase() !== String(labels.ylabel || '').toLowerCase() && name !== 'data');
+  const legendStroke = (!cycle && colourStroke[colour]) ? colourStroke[colour] : null;
+  legends.forEach((name, j) => {
+    const axis2 = curves[j]?.axis === 2;
+    const ink = axis2 ? 'box' : (cycle ? cycleInks[j % cycleInks.length] : (colourInk[colour] || 'line'));
+    const style = axis2 ? 'dashed'
+      : (namedStyle === 'report' ? (j === 0 ? 'solid' : 'dashed') : (cycle ? ['solid', 'dashed', 'dotted'][j % 3] : lineStyle));
+    const mk = axis2 ? 'diamond'
+      : (namedStyle === 'report' ? 'diamond'
+        : (kind === 'tieline' && curves.length > 1 ? (j === 0 ? 'circle' : 'square')
+          : (cycle ? ['circle', 'square', 'diamond'][j % 3] : mark)));
+    dashLine(draw, 58 + j * 90, 14, 74 + j * 90, 14, style, ink, (axis2 || cycle) ? null : legendStroke);
+    marker(draw, 66 + j * 90, 14, mk, 3);
+    push(draw, ['text', 112 + j * 90, 14, 70, name]);
   });
-  legends.forEach((name, j) => push(draw, ['text', 70 + j * 90, 14, 84, name]));
-
+  if (colourBar || colourMap) {
+    for (let i = 0; i < 4; i++) shadeCell(draw, 392, 52 + i * 28, 410, 76 + i * 28, i / 3);
+    push(draw, ['text', 400, 168, 28, fmt(yMin)]);
+    push(draw, ['text', 400, 44, 28, fmt(yMax)]);
+    push(draw, ['text', 368, 106, 36, fmt(yMin + (yMax - yMin) / 2)]);
+    if (kind === 'mesh') push(draw, ['text', 424, 106, 36, 'value']);
+  }
+  const cats = symbolicY ? null : curves[0]?.points?.map(p => p[2]).filter(name => typeof name === 'string' && name);
+  if (cats?.length) cats.forEach((name, i) => {
+    const x = X(curves[0].points[i][0]);
+    if (Number.isFinite(x)) push(draw, ['text', Math.round(x), 196, 40, String(name)]);
+  });
   if (fit && curves[0]) {
     const {slope, intercept} = linearFit(curves[0].points);
     dashLine(draw, X(xMin), Y(slope * xMin + intercept), X(xMax), Y(slope * xMax + intercept), 'dashed');
     push(draw, ['text', 320, 28, 96, 'fit ' + fmt(slope) + 'x+' + fmt(intercept)]);
   }
   for (const spec of errors) {
-    const parts = spec.split(/[,\s]+/).map(Number);
+    const named = spec.trim().split(/[,\s]+/);
+    const parts = named.map(Number);
     if (parts.length >= 3 && parts.every(Number.isFinite)) {
-      const [x, y, e] = parts;
+      const [x, y, e, ex] = parts;
       const px = Math.round(X(x));
       push(draw, ['line', px, Math.round(Y(y - e)), px, Math.round(Y(y + e))]);
       push(draw, ['line', px - 3, Math.round(Y(y - e)), px + 3, Math.round(Y(y - e))]);
       push(draw, ['line', px - 3, Math.round(Y(y + e)), px + 3, Math.round(Y(y + e))]);
+      if (Number.isFinite(ex)) {
+        const yPix = Math.round(Y(y));
+        push(draw, ['line', Math.round(X(x - ex)), yPix, Math.round(X(x + ex)), yPix]);
+        push(draw, ['line', Math.round(X(x - ex)), yPix - 3, Math.round(X(x - ex)), yPix + 3]);
+        push(draw, ['line', Math.round(X(x + ex)), yPix - 3, Math.round(X(x + ex)), yPix + 3]);
+      }
     }
   }
-  for (const [x, y, text] of annotations)
-    push(draw, ['text', Math.round(X(x)), Math.round(Y(y)), 80, text]);
+  for (const [x, y, text] of annotations) {
+    const px = Math.round(X(x)), py = Math.round(Y(y));
+    push(draw, ['line', px, py, px + 12, py - 12]);
+    push(draw, ['text', px + 28, py - 16, 80, text]);
+  }
 
   if (!draw.length) throw Error('Empty plot drawing');
-  const nodes = [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(width, height, fitCanvas(draw, width, height))];
-  if (graphic) nodes.unshift(n.image(graphic, 'Plot background', {width: 80}));
-  return nodes;
+  return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
+          n.drawing(width, height, fitCanvas(draw, width, height))];
 }
 
 function smithGamma(r, x) {
@@ -936,9 +1458,13 @@ function drawSmith(draw, curves, style) {
     const centerY = cy - radius / x;
     const rad = Math.abs(radius / x);
     drawArc(draw, cx + radius, centerY, rad, 0, 2 * Math.PI, 36, inside);
+    const tag = smithPoint(0.35, x, cx, cy, radius);
+    const label = (x > 0 ? '+j' : '-j') + Math.abs(x);
+    push(draw, ['text', Math.round(tag[0]), Math.round(tag[1]), 32, label]);
   }
   push(draw, ['text', cx + radius + 8, cy, 20, '0']);
   push(draw, ['text', cx, cy - radius - 8, 24, 'x']);
+  push(draw, ['text', 200, 20, 80, 'Smith']);
   for (const [j, curve] of curves.entries()) {
     const dash = style.cycle ? ['solid', 'dashed', 'dotted'][j % 3] : style.lineStyle;
     let prev = null;
@@ -972,6 +1498,12 @@ function parseGroup(input, n) {
   const draw = [];
   const width = 200 * panels.length;
   panels.forEach((body, i) => {
+    const panelLabels = {xlabel: '', ylabel: ''};
+    for (const raw of body.split(/\n+/)) {
+      const line = raw.trim();
+      const m = /^(xlabel|ylabel)\s*:\s*(.+)$/.exec(line);
+      if (m) panelLabels[m[1]] = m[2];
+    }
     const nodes = parseExtended({...input, form: 'indent', title: '', body}, n);
     const drawing = nodes.find(node => node.type === 'drawing');
     if (!drawing) throw Error('Grouped panel produced no drawing');
@@ -980,13 +1512,21 @@ function parseGroup(input, n) {
     for (const part of parts.slice(1)) {
       const tok = part.split(' ');
       const op = tok[0];
+      const label = op === 'text' ? tok.slice(5).join(' ') : '';
+      if (op === 'text' && (label === panelLabels.xlabel || label === panelLabels.ylabel)) continue;
       const nums = tok.slice(1, op === 'text' ? 4 : 5).map(Number);
       nums[0] = Math.min(width, Math.round(nums[0] * 0.48 + shift));
       if (op !== 'text') nums[2] = Math.min(width, Math.round(nums[2] * 0.48 + shift));
-      if (op === 'text') push(draw, ['text', nums[0], nums[1], Math.max(12, Math.round(nums[3] * 0.48)), tok.slice(5).join(' ')]);
-      else push(draw, [op, nums[0], nums[1], nums[2], nums[3]]);
+      if (op === 'text') {
+        push(draw, ['text', nums[0], nums[1], Math.max(12, Math.round(nums[3] * 0.48)), label]);
+      } else {
+        push(draw, [op, nums[0], nums[1], nums[2], nums[3]]);
+      }
     }
     push(draw, ['text', shift + 100, 12, 80, 'P' + (i + 1)]);
+    if (panelLabels.xlabel) push(draw, ['text', shift + 100, 208, 80, panelLabels.xlabel]);
+    if (panelLabels.ylabel) push(draw, ['text', shift + 8, 18, 60, panelLabels.ylabel]);
+    if (i + 1 < panels.length) push(draw, ['grid', shift + 198, 28, shift + 198, 208]);
   });
   return [n.heading(heading(input.locale, input.reference, input.form !== 'line' ? input.title : '')),
           n.drawing(width, 220, fitCanvas(draw, width, 220))];
@@ -997,15 +1537,18 @@ function parse3d(input, n) {
   if (!/(^|\n)\s*(3d|mesh3d|surf)\b/.test(text) && !/\bz\s*:/.test(text)) return null;
   const labels = {};
   let source = 'x+y';
-  let xr = [-2, 2], yr = [-2, 2], zr = null;
+  let xr = [-2, 2], yr = [-2, 2], zr = null, ticksZ = null;
   for (const line of text.split(/\n+/)) {
     const s = line.trim();
     let m;
     if ((m = /^(xlabel|ylabel|zlabel)\s*:\s*(.+)$/.exec(s))) labels[m[1]] = m[2];
+    else if ((m = /^legend\s*:\s*(.+)$/.exec(s))) labels.legend = m[1].split(',')[0].trim();
     else if ((m = /^x\s*:\s*(.+)$/.exec(s))) xr = bounds(m[1]);
     else if ((m = /^y\s*:\s*(.+)$/.exec(s))) yr = bounds(m[1]);
     else if ((m = /^z\s*:\s*(.+)$/.exec(s))) zr = bounds(m[1]);
-    else if (!/^(3d|mesh3d|surf)$/.test(s) && s) source = s.replace(/^(?:z|f\(x,y\))\s*=\s*/, '');
+    else if ((m = /^ticks\s+z\s*:\s*(.+)$/.exec(s))) {
+      ticksZ = m[1].split(',').map(t => numeric(t.trim()));
+    } else if (!/^(3d|mesh3d|surf)$/.test(s) && s) source = s.replace(/^(?:z|f\(x,y\))\s*=\s*/, '');
   }
   const fn = expression(source);
   const nx = 10, ny = 8;
@@ -1028,7 +1571,27 @@ function parse3d(input, n) {
     return [Math.round(70 + 220 * u + 70 * v), Math.round(170 - 90 * w - 40 * v)];
   };
   const draw = [];
-  push(draw, ['line', 70, 170, 290, 170], ['line', 70, 170, 140, 130], ['line', 70, 170, 70, 70]);
+  const fmt3d = v => String(Number(Number(v).toPrecision(4)));
+  push(draw, ['line', 70, 170, 290, 170]);
+  push(draw, ['line', 70, 170, 140, 130]);
+  push(draw, ['line', 70, 170, 70, 70]);
+  for (const tick of niceTicks(xr[0], xr[1]).ticks.slice(0, 5)) {
+    const p = project(tick, yr[0], z0);
+    push(draw, ['text', Math.round(p[0]), Math.round(p[1]) + 24, 28, fmt3d(tick)]);
+  }
+  const yTicks = niceTicks(yr[0], yr[1]).ticks.slice(0, 3);
+  for (const tick of yTicks) {
+    const p = project(xr[0], tick, z0);
+    push(draw, ['text', Math.round(p[0]) + 14, Math.round(p[1]) - 10, 28, fmt3d(tick)]);
+  }
+  const zTickSpec = niceTicks(z0, z1, zr ? 5 : 4);
+  const zTicks = ticksZ?.length ? ticksZ.filter(t => Number.isFinite(t) && t >= z0 - 1e-9 && t <= z1 + 1e-9)
+    : (zr ? zTickSpec.ticks : zTickSpec.ticks.slice(0, 3));
+  for (const tick of zTicks) {
+    const p = project(xr[0], yr[0], tick);
+    const labelY = Math.max(66, Math.min(174, Math.round(p[1])));
+    push(draw, ['text', 18, labelY, 28, fmt3d(tick)]);
+  }
   for (let j = 0; j <= ny; j++) {
     for (let i = 0; i < nx; i++) {
       const a = samples[j * (nx + 1) + i], b = samples[j * (nx + 1) + i + 1];
@@ -1047,28 +1610,41 @@ function parse3d(input, n) {
       }
     }
   }
-  if (labels.xlabel) push(draw, ['text', 200, 198, 80, labels.xlabel]);
-  if (labels.ylabel) push(draw, ['text', 150, 140, 70, labels.ylabel]);
-  if (labels.zlabel) push(draw, ['text', 40, 90, 50, labels.zlabel]);
+  if (labels.xlabel) push(draw, ['text', 206, 198, 80, labels.xlabel]);
+  if (labels.ylabel) {
+    const ya = project(xr[0], yr[0], z0);
+    const yb = project(xr[0], yr[1], z0);
+    const mx = Math.round((ya[0] + yb[0]) / 2);
+    const my = Math.round((ya[1] + yb[1]) / 2);
+    push(draw, ['text', mx - 44, my + 36, 36, labels.ylabel]);
+  }
+  if (labels.zlabel) push(draw, ['text', 6, 78, 36, labels.zlabel]);
+  if (labels.legend) {
+    push(draw, ['line', 300, 12, 316, 12]);
+    push(draw, ['text', 350, 14, 72, labels.legend]);
+  }
   return [n.heading(heading(input.locale, input.reference, input.form !== 'line' ? input.title : '')),
           n.drawing(400, 210, fitCanvas(draw, 400, 210))];
 }
 
-export default {
-  plot: {
-    label: 'Plot', counter: 'plot', document: true,
-    parse(input, n) {
-      const text = (input.form === 'line' ? input.title : input.body);
-      if (/^group\s*:/m.test(text)) return parseGroup(input, n);
-      const three = parse3d(input, n);
-      if (three) return three;
-      if (isLegacyPlot(input.form, input.title, input.body)) {
-        const source = (input.form === 'line' ? input.title : input.body).trim();
-        const functions = source.split(/\n+/).map(s => s.trim()).filter(s =>
-          s && !/^(xlabel|ylabel)\s*:/.test(s) && !/^[xy]\s*:/.test(s) && !/^exclude\s*:/.test(s));
-        if (functions.length <= 2) return parseLegacy(input, n);
-      }
-      return parseExtended(input, n);
+const plotCommand = {
+  label: 'Plot', counter: 'plot', document: true,
+  parse(input, n) {
+    const text = (input.form === 'line' ? input.title : input.body);
+    if (/^group\s*:/m.test(text)) return parseGroup(input, n);
+    const three = parse3d(input, n);
+    if (three) return three;
+    if (isLegacyPlot(input.form, input.title, input.body)) {
+      const source = (input.form === 'line' ? input.title : input.body).trim();
+      const functions = source.split(/\n+/).map(s => s.trim()).filter(s =>
+        s && !/^(xlabel|ylabel)\s*:/.test(s) && !/^[xy]\s*:/.test(s) && !/^exclude\s*:/.test(s));
+      if (functions.length <= 2) return parseLegacy(input, n);
     }
+    return parseExtended(input, n);
   }
+};
+
+export default {
+  plot: plotCommand,
+  axis: {...plotCommand, label: 'Axis'}
 };

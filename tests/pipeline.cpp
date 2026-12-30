@@ -1,5 +1,7 @@
 #include <fstream>
+#include <filesystem>
 #include <stdexcept>
+#include <typiset/book.hpp>
 #include <typiset/typiset.hpp>
 #include <zeroerr/assert.h>
 #include <zeroerr/unittest.h>
@@ -1033,4 +1035,156 @@ TEST_CASE("mapped citations and sentence references") {
     std::string text;
     for (auto& block : refs.blocks) text += block.text;
     CHECK(text.find("Method") != std::string::npos);
+}
+
+TEST_CASE("matrix plot emits rgbfill heat cells") {
+    const char* md = R"(@import plot
+@article
+# Title
+@plot #matrix M
+  matrix: 1 2 3; 2 4 1; 3 1 2
+  colorbar)";
+    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    bool found = false;
+    for (const auto& block : doc.blocks) {
+        if (block.component.style == NodeStyle::drawing) {
+            if (block.text.find("rgbfill") != std::string::npos) {
+                found = true;
+            }
+        }
+    }
+    CHECK(found);
+}
+
+TEST_CASE("chart bars keep separate y tick labels") {
+    const char* md = R"(@import charts
+@article
+# Title
+@bars Category
+  xlabel: batch
+  ylabel: ms
+  style: scientific
+  A: 1
+  B: 3
+  C: 2)";
+    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    bool found = false;
+    for (const auto& block : doc.blocks) {
+        if (block.component.style == NodeStyle::drawing) {
+            found = true;
+            CHECK(block.text.find("0123") == std::string::npos);
+            auto first = block.text.find("text 21");
+            CHECK(first != std::string::npos);
+            CHECK(block.text.find("text 21", first + 1) != std::string::npos);
+        }
+    }
+    CHECK(found);
+}
+
+TEST_CASE("plot colour key emits rgbline strokes") {
+    const char* md = R"(@import plot
+@article
+# Title
+@plot #crimson C
+  color: crimson
+  coordinates: (0,0.2) (1,0.8))";
+    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    bool found = false;
+    for (const auto& block : doc.blocks) {
+        if (block.component.style == NodeStyle::drawing &&
+            block.text.find("rgbline") != std::string::npos &&
+            block.text.find("185,28,28") != std::string::npos) {
+            found = true;
+        }
+    }
+    CHECK(found);
+}
+
+TEST_CASE("plot graphic backdrop survives TYPS round trip") {
+    const char* md = R"(@import plot
+@article
+# Test
+@plot Graphic
+  graphic: profile.png
+  xlabel: sample
+  ylabel: profile)";
+    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    const Raster* saved = nullptr;
+    for (const auto& block : doc.blocks) {
+        if (block.component.style == NodeStyle::drawing && !block.image.rgb.empty()) {
+            saved = &block.image;
+            break;
+        }
+    }
+    CHECK(saved);
+    CHECK(saved->width > 0);
+    CHECK(saved->height > 0);
+    const auto restored = decode(encode(doc));
+    const Raster* round = nullptr;
+    for (const auto& block : restored.blocks) {
+        if (block.component.style == NodeStyle::drawing && !block.image.rgb.empty()) {
+            round = &block.image;
+            break;
+        }
+    }
+    CHECK(round);
+    CHECK(round->width == saved->width);
+    CHECK(round->height == saved->height);
+    CHECK(round->rgb == saved->rgb);
+
+    const auto ir = compile_ir(md, "", {}, {}, TYPISET_EXAMPLES);
+    const auto book = encode_book(ir, lower_ir(ir, TYPISET_EXAMPLES), {{700, 900}});
+    const auto indexed = decode(book);
+    round = nullptr;
+    for (const auto& block : indexed.blocks) {
+        if (block.component.style == NodeStyle::drawing && !block.image.rgb.empty()) {
+            round = &block.image;
+            break;
+        }
+    }
+    CHECK(round);
+    CHECK(round->rgb == saved->rgb);
+    bool raster_line = false;
+    for (const auto& page : layout(indexed, {700, 900}).pages) {
+        for (const auto& line : page) {
+            if (line.drawWidth && !line.image.rgb.empty()) {
+                raster_line = true;
+            }
+        }
+    }
+    CHECK(raster_line);
+    CHECK(pdf(layout(indexed, {700, 900})).find("/Subtype /Image") != std::string::npos);
+}
+
+TEST_CASE("plot coverage graphic keeps backdrop through book export") {
+    const std::filesystem::path root = TYPISET_EXAMPLES;
+    std::ifstream in(root / "plot-coverage.md");
+    const std::string md(std::istreambuf_iterator<char>(in), {});
+    const auto sheet = compile_styles(root / "plot-coverage.scss");
+    const auto doc = compile(md, "", sheet, root);
+    auto backdrop = [](const Document& d) -> const Raster* {
+        for (const auto& block : d.blocks) {
+            if (block.component.style == NodeStyle::drawing && block.image.width == 420 &&
+                block.image.height == 248 && !block.image.rgb.empty()) {
+                return &block.image;
+            }
+        }
+        return nullptr;
+    };
+    const Raster* saved = backdrop(doc);
+    CHECK(saved);
+    const Raster* direct = backdrop(decode(encode(doc)));
+    CHECK(direct);
+    CHECK(direct->width == saved->width);
+    CHECK(direct->height == saved->height);
+    CHECK(direct->rgb.size() == saved->rgb.size());
+    const auto ir = compile_ir(md, "", sheet, {}, root);
+    const auto book = encode_book(ir, doc, {{700, 900}});
+    const auto restored = decode(book);
+    const Raster* round = backdrop(restored);
+    CHECK(round);
+    CHECK(round->width == saved->width);
+    CHECK(round->height == saved->height);
+    CHECK(!round->rgb.empty());
+    CHECK(pdf(layout(restored, {700, 900})).find("/Subtype /Image") != std::string::npos);
 }

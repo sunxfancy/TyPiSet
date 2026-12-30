@@ -27,11 +27,21 @@ const emit = Object.freeze({
       cells.every(c=>typeof c==='string'&&!c.includes('|')),'Invalid cells');
     return {...node(header?'thead':'tr','|'+cells.join('|')+'|'),grid};
   },
-  drawing(width,height,items) {
+  drawing(width,height,items,{graphic=null,crop=null,plotInset=null}={}) {
     check(Array.isArray(items)&&items.every(op=>Array.isArray(op)&&
       op.every(v=>Number.isInteger(v)||typeof v==='string'&&!/[|$\x00-\x1f]|\[@/.test(v))),
       'Invalid drawing argument');
-    return node('drawing',[width+' '+height,...items.map(op=>op.join(' '))].join('|'));
+    const header=graphic?[width,height,...plotInset].join(' '):width+' '+height;
+    const base=node('drawing',[header,...items.map(op=>op.join(' '))].join('|'));
+    if(graphic){
+      check(plain(graphic)&&!graphic.includes('|'),'Expected graphic path');
+      check(Array.isArray(crop)&&crop.length===4&&crop.every(n=>Number.isInteger(n)&&n>=0&&n<=8192),'Invalid graphic crop');
+      check(Array.isArray(plotInset)&&plotInset.length===4&&plotInset.every(Number.isInteger)&&
+        plotInset[0]>=0&&plotInset[1]>=0&&plotInset[2]>plotInset[0]&&plotInset[3]>plotInset[1]&&
+        plotInset[2]<=width&&plotInset[3]<=height,'Invalid plot inset');
+      base.graphic=graphic;base.crop=crop;base.plotInset=plotInset;
+    }
+    return base;
   },
   image:(path,text,{width=100,crop=null,top=false,rotate=0}={})=>
     ({...node('image',text),path,width,crop,top,rotate}),
@@ -401,6 +411,9 @@ export function expandDocument(markdown,css) {
             grid+=';'+item.continued;
           }
           fields.push(grid);
+        }
+        if(item.type==='drawing'&&item.graphic){
+          fields.push(item.graphic,item.crop.join(','),item.plotInset.join(','));
         }
         if(item.type==='image'){
           check(plain(item.path),'Expected image path');
