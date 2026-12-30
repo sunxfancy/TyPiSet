@@ -425,6 +425,15 @@ function hatch(draw, x0, y0, x1, y1, density) {
     push(draw, ['line', x, top, Math.min(right, x + (bot - top)), bot]);
 }
 
+function interpY(points, x) {
+  for (let k = 1; k < points.length; k++) {
+    const [xa, ya] = points[k - 1], [xb, yb] = points[k];
+    if ((xa - x) * (xb - x) <= 0 && xa !== xb)
+      return ya + (yb - ya) * (x - xa) / (xb - xa);
+  }
+  return points[0][1];
+}
+
 function polyFill(draw, points, baseline) {
   if (points.length < 2) return;
   const xs = points.map(p => p[0]);
@@ -432,16 +441,22 @@ function polyFill(draw, points, baseline) {
   const steps = Math.min(48, Math.max(8, Math.round(maxX - minX)));
   for (let i = 0; i < steps && draw.length < 500; i++) {
     const x = minX + (maxX - minX) * (i + 0.5) / steps;
-    let y = baseline;
-    for (let k = 1; k < points.length; k++) {
-      const [xa, ya] = points[k - 1], [xb, yb] = points[k];
-      if ((xa - x) * (xb - x) <= 0 && xa !== xb) {
-        const t = (x - xa) / (xb - xa);
-        y = ya + (yb - ya) * t;
-        break;
-      }
-    }
+    const y = interpY(points, x);
     const top = Math.round(Math.min(y, baseline)), bot = Math.round(Math.max(y, baseline));
+    if (bot > top) push(draw, ['fill', Math.round(x), top, Math.round(x) + 1, bot]);
+  }
+}
+
+function polyFillBetween(draw, topPoints, bottomPoints) {
+  if (topPoints.length < 2 || bottomPoints.length < 2) return;
+  const xs = topPoints.map(p => p[0]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const steps = Math.min(48, Math.max(8, Math.round(maxX - minX)));
+  for (let i = 0; i < steps && draw.length < 500; i++) {
+    const x = minX + (maxX - minX) * (i + 0.5) / steps;
+    const yTop = interpY(topPoints, x);
+    const yBot = interpY(bottomPoints, x);
+    const top = Math.round(Math.min(yTop, yBot)), bot = Math.round(Math.max(yTop, yBot));
     if (bot > top) push(draw, ['fill', Math.round(x), top, Math.round(x) + 1, bot]);
   }
 }
@@ -769,9 +784,10 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     const width = 400, height = 180;
     const inset = [40, 36, 360, 150];
     const frame = [];
-    push(frame, ['box', inset[0], inset[1], inset[2], inset[3]]);
     push(frame, ['line', inset[0], inset[3], inset[2], inset[3]],
-           ['line', inset[0], inset[1], inset[0], inset[3]]);
+           ['line', inset[0], inset[1], inset[0], inset[3]],
+           ['line', inset[2], inset[1], inset[2], inset[3]],
+           ['line', inset[0], inset[1], inset[2], inset[1]]);
     if (labels.xlabel) push(frame, ['text', 200, 168, 160, labels.xlabel]);
     if (labels.ylabel) push(frame, ['text', 18, 28, 80, labels.ylabel]);
     return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
@@ -897,6 +913,13 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   const ysRight = curves.filter(c => c.axis === 2).flatMap(c => c.points.map(p => p[1])).filter(Number.isFinite);
   if (logX && xsAll.some(v => !(v > 0))) throw Error('Logarithmic x coordinates must be positive');
   if (logY && ysMain.some(v => !(v > 0))) throw Error('Logarithmic y coordinates must be positive');
+  if (kind === 'stacked') {
+    const count = Math.max(0, ...curves.map(c => c.points.length));
+    for (let i = 0; i < count; i++) {
+      const sum = curves.reduce((s, c) => s + (c.points[i]?.[1] || 0), 0);
+      if (Number.isFinite(sum)) ysMain.push(sum);
+    }
+  }
   if (!xsAll.length || !ysMain.length) throw Error('Expected plottable coordinates');
   let xMin = ranges.x ? ranges.x[0] : Math.min(...xsAll);
   let xMax = ranges.x ? ranges.x[1] : Math.max(...xsAll);
@@ -1079,9 +1102,23 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
         }
         mapped.push([px, py, x, y]);
       }
-      if (kind === 'area' || kind === 'stacked') {
+      if (kind === 'area') {
         const vis = mapped.filter(Boolean);
         if (vis.length) polyFill(draw, vis.map(p => [p[0], p[1]]), bottom);
+      } else if (kind === 'stacked') {
+        const bandTop = [], bandBot = [];
+        for (let i = 0; i < mapped.length; i++) {
+          const p = mapped[i];
+          if (!p) continue;
+          bandTop.push([p[0], p[1]]);
+          bandBot.push([p[0], j === 0 ? bottom : Y(stacked[j - 1][i], curve.axis)]);
+        }
+        if (bandTop.length >= 2) polyFillBetween(draw, bandTop, bandBot);
+        if (j === 1 && bandTop.length >= 2) {
+          for (let x = bandTop[0][0]; x <= bandTop.at(-1)[0] && draw.length < 500; x += 8)
+            push(draw, ['line', Math.round(x), Math.round(interpY(bandBot, x)), Math.round(x + 5),
+                        Math.round(interpY(bandTop, x))]);
+        }
       }
       if (kind === 'closed') {
         const vis = mapped.filter(Boolean);

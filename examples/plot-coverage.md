@@ -44,10 +44,10 @@
 
 @plot #pts Sidecar file rows
   file: pts.txt
-  expression: y
+  expression: 2*y
   xlabel: time
-  ylabel: amplitude
-  legend: file
+  ylabel: doubled amplitude
+  legend: 2y
   mark: circle
 
 ## Dual ordinates, colours and named styles
