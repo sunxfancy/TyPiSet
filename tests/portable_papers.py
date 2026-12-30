@@ -46,10 +46,15 @@ def export(args, source, venue, temp):
                 raise ValueError(f"Missing or invalid internal destination in {output}")
             for page in doc:
                 expected = check_page(page)
+                if source == "rule-spacing" and not page.number:
+                    text = " ".join(page.get_text().split())
+                    if "r=x-y" not in text or "Offset x-y" not in text:
+                        raise ValueError(f"Missing display or table formula in {output}")
                 subprocess.run([*command, single, *options, "--page", str(page.number + 1)],
                                check=True, stdout=subprocess.DEVNULL)
                 with fitz.open(single) as part:
-                    if len(part) != 1 or check_page(part[0]) != expected:
+                    if (len(part) != 1 or check_page(part[0]) != expected
+                            or part[0].get_text() != page.get_text()):
                         raise ValueError(f"Page mismatch in {output} on page {page.number + 1}")
 
 

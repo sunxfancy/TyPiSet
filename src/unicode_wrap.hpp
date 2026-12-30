@@ -533,6 +533,8 @@ std::vector<Box> unicode_wrap(const Block& b,
                 auto& f = b.formulas.at(-1 - u.font);
                 const double scale = w / f.width;
                 line.runs.push_back({x, scale, f.paths});
+                line.runs.back().mathSource = f.tex;
+                line.runs.back().mathWidth = scale * f.width;
                 up = std::max(up, int(std::ceil(scale * f.ascent)) + 1);
                 down = std::max(down, int(std::ceil(scale * f.descent)) + 1);
             } else if (!u.glyphs.empty()) {

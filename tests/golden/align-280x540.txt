@@ -4,16 +4,19 @@ Mechanics Notes
 In System 1, velocity changes at a constant rate.
 Integrating Equation 1 gives Equation 2.
 System 1. Equations of motion
+v(t) = v_0 + at
 (1)
+x(t) = x_0 + v_0 t + \frac{1}{2}at^2
 (2)
+a(t) = a
 (3)
 2   From rest
-Setting 
- and 
- gives a simpler pair of
+Setting v_0 = 0 and x_0 = 0 gives a simpler pair of
 equations.
 System 2. Initial conditions at the origin
+v(t) = at
 (4)
+x(t) = \frac{1}{2}at^2
 (5)
 By Equation 5, doubling the elapsed time multiplies
 the displacement by four.

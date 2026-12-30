@@ -6,7 +6,10 @@ The two notations in Measurement 1 describe the
 same voltage and absolute uncertainty. The final zero
 in the reading is significant.
 Measurement 1. Reference voltage
+(12.340\pm 0.015)\,\mathrm{V}
+(12.340\pm 0.015)\,\mathrm{V}
 Measurement 2. Load current
+(1.234\pm 0.005)\times10^{-3}\,\mathrm{A}
 2   Range checks
 The sweep below uses illustrative data. Each row
 reports the indicated voltage and its absolute
@@ -31,4 +34,5 @@ Max
 The current in Measurement 2 can also be expressed
 in milliamperes.
 Conversion 1
+0.001234\,\mathrm{A}=1.234\,\mathrm{mA}
 2

@@ -482,3 +482,7 @@ python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifIt
 ```
 
 省略 `--reader` 时使用编译器程序导出。使用 Visual Studio 构建时，请在路径中补上配置目录和 `typiset.exe` 文件名。
+
+### 从 PDF 复制数学公式
+
+公式仍以矢量轮廓显示，选中复制时可取得编译后的 TeX 表达式，不含定界符和公式标签。跨行公式的完整表达式附在第一段，对齐公式按单元格分别提取。阅读器可能调整空格。双向混排的行仍使用整行替代文本。旧文件请用新版编译器重新生成分页索引，并用配套阅读器导出。

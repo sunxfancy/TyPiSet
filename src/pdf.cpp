@@ -47,9 +47,22 @@ std::string pdf(const Layout& doc) {
         "/WinAnsiEncoding >>",
         "<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic /Encoding /WinAnsiEncoding >>"};
     std::vector<pdf_fonts::Coverage> coverage(doc.fonts.size());
+    // Use an existing subset for the nonpainting TeX layer when possible.
+    int mathFont = -1;
+    for (size_t i = 0; i < doc.fonts.size(); ++i) {
+        if (std::ranges::any_of(doc.fonts[i].glyphs, [](const auto& g) {
+                return g.codepoint == '?' && g.advance > 0;
+            })) {
+            mathFont = int(i);
+            break;
+        }
+    }
     for (const auto& page : doc.pages) {
         for (const auto& line : page) {
             for (const auto& run : line.runs) {
+                if (!run.mathSource.empty() && mathFont >= 0) {
+                    coverage[mathFont].nominal = true;
+                }
                 if (run.gid && run.font < 0) {
                     throw std::runtime_error("missing PDF font for shaped glyph");
                 }
@@ -283,6 +296,62 @@ std::string pdf(const Layout& doc) {
                         stream += "EMC\n";
                     }
                     continue;
+                }
+                if (!run.mathSource.empty() && !line.bidi && run.mathWidth > 0 && line.size > 0) {
+                    stream += "/Span << /ActualText <FEFF";
+                    // Keep one text glyph per scalar for selection geometry. A
+                    // whitespace-only carrier is ignored by PDFium.
+                    const auto begin = run.mathSource.find_first_not_of(" \t\r\n");
+                    const auto last = run.mathSource.find_last_not_of(" \t\r\n");
+                    std::string codes;
+                    int64_t nominal = 0;
+                    for (size_t pos = begin; pos < run.mathSource.size() && pos <= last;) {
+                        unsigned cp = next_utf8(run.mathSource, pos);
+                        if (cp < 32) {
+                            cp = ' ';
+                        }
+                        pdf_fonts::utf16(stream, cp);
+                        if (mathFont < 0) {
+                            if (cp > 126) {
+                                cp = '?';
+                            }
+                            if (cp == '(' || cp == ')' || cp == '\\') {
+                                codes += '\\';
+                            }
+                            codes += char(cp);
+                            nominal += 600;
+                        } else {
+                            const auto& glyphs = doc.fonts[mathFont].glyphs;
+                            auto find = [&](unsigned c) {
+                                return std::lower_bound(
+                                    glyphs.begin(),
+                                    glyphs.end(),
+                                    c,
+                                    [](const FontGlyph& g, unsigned v) { return g.codepoint < v; });
+                            };
+                            auto glyph = find(cp);
+                            if (glyph == glyphs.end() || glyph->codepoint != cp ||
+                                glyph->advance <= 0) {
+                                glyph = find('?');
+                            }
+                            pdf_fonts::hex16(codes, unsigned(glyph - glyphs.begin() + 1));
+                            nominal += glyph->advance;
+                        }
+                    }
+                    stream += "> >> BDC q BT /";
+                    if (mathFont >= 0) {
+                        stream += "U" + to_string(mathFont);
+                    } else {
+                        used[0] = local[0] = true;
+                        stream += names[0];
+                    }
+                    const double stretch = 100000. * run.mathWidth /
+                                           (double(line.size) * std::max<int64_t>(nominal, 1));
+                    stream += " " + to_string(line.size) + " Tf 3 Tr 0 Tw " + to_string(stretch) +
+                              " Tz " + to_string(line.x + run.offset) + " " +
+                              to_string(doc.target.height - line.y) + " Td " +
+                              (mathFont >= 0 ? "<" + codes + ">" : "(" + codes + ")") +
+                              " Tj ET Q EMC\n";
                 }
                 std::ostringstream cm;
                 cm.imbue(std::locale::classic());

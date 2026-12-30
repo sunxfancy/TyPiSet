@@ -5,6 +5,7 @@ carbonate.
 1   Reaction
 The formula in Reaction 1 conserves each element.
 Reaction 1. Precipitation
+\mathrm{Ca}\mathrm{Cl}_{2}(\mathrm{aq})+\mathrm{Na}_{2}\mathrm{C}\mathrm{O}_{3}(\mathrm{aq})\rightarrow \mathrm{Ca}\mathrm{C}\mathrm{O}_{3}(\mathrm{s})+2\mathrm{Na}\mathrm{Cl}(\mathrm{aq})
 2   Observations
 The readings below are expressed in milligrams per litre.
 Sample 1. Concentration (mg/L)
@@ -13,5 +14,6 @@ Median = 20    Range = 18 to 22
 3   Reporting units
 The mean in Sample 1 can also be expressed per cubic metre.
 Conversion 1
+20\,\mathrm{mg}/\mathrm{L}=20\,\mathrm{g}/\mathrm{m}^{3}
 The numerical value stays the same because the mass and volume units change by the same factor.
 1

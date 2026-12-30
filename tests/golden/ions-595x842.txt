@@ -3,9 +3,12 @@ Chemistry Notes
 1   Electron transfer
 The iron ion in Reaction 1 gains one electron. Both sides carry a net charge of +2.
 Reaction 1. Reduction of iron
+\mathrm{Fe}^{3+}+\mathrm{e}^{-}\rightarrow \mathrm{Fe}^{2+}
 Two electrons cancel the charge of a copper ion.
 Reaction 2. Copper deposition
+\mathrm{Cu}^{2+}(\mathrm{aq})+2\mathrm{e}^{-}\xrightarrow{\mathrm{cathode}}\mathrm{Cu}(\mathrm{s})
 2   Reversible reactions
 The two ions in Reaction 3 have opposite charges of equal magnitude.
 Reaction 3. Calcium carbonate
+\mathrm{Ca}^{2+}+\mathrm{C}\mathrm{O}_{3}^{2-}\overset{\mathrm{water}}{\longleftrightarrow}\mathrm{Ca}\mathrm{C}\mathrm{O}_{3}(\mathrm{s})
 1

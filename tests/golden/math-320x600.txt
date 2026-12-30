@@ -3,34 +3,34 @@ to a Rotation
 TyPiSet   /   Mathematical Typesetting
 Technical Note 02
 1   A normalized density
-For a mean 
- and a scale 
-, the total mass of a
+For a mean \mu and a scale \sigma > 0, the total mass of a
 Gaussian density is one. The factor in front of the
 exponential follows from the integral in (1).
+\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}
 (1)
-Replacing the variable by 
- gives the
+Replacing the variable by u=(x-\mu)/(\sqrt{2}\sigma) gives the
 density below. The same normalization holds for every
 positive choice of scale.
+p(x) = \frac{1}{\sigma\sqrt{2\pi}} \exp\left(-\frac{(x-\mu)^2}{2\sigma^2}\right)
 (2)
 2   Two independent coordinates
 For independent standard normal coordinates, the joint
 density depends only on the squared distance
-. More generally, the squared length of an
--dimensional vector is
+r^2=x^2+y^2. More generally, the squared length of an
+n-dimensional vector is
+\lVert v\rVert^2 = \sum_{k=1}^{n} v_k^2 .
 2.1   A change of basis
-In two dimensions the rotation through an angle  has the
+In two dimensions the rotation through an angle \theta has the
 following matrix.
 1
-(3)
-Since 
-, the transformation in (3) preserves
+R(\theta) = \begin{pmatrix} \cos\theta & -\sin\theta \\ \sin\theta & \cos\theta \end{pmatrix}
+(3)
+Since R^\top R=I, the transformation in (3) preserves
 length. The density obtained from the product of two
 standard copies of (2) is therefore unchanged.
 3   Generated example
-For 
-, the geometric mean in (4) cannot exceed
+For a,b > 0, the geometric mean in (4) cannot exceed
 the arithmetic mean.
+\sqrt{ab}\leq\frac{a+b}{2}
 (4)
 2

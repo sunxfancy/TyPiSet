@@ -2,26 +2,25 @@ Bounds from Squares
 Mathematical Notes
 1   Two real numbers
 Theorem 1.1 (Nonnegative squares).
-For each real number , we have 
-.
+For each real number t, we have t^2 \ge 0.
 Proof.
-If  is nonnegative, then both factors in  are
+If t is nonnegative, then both factors in t^2 are
 nonnegative.
-Otherwise 
- is positive and its square equals the
-square of . 
+Otherwise -t is positive and its square equals the
+square of t. \square
 Lemma 1.2 (Product bound).
-For real  and , we have 
-.
+For real a and b, we have 2ab \le a^2+b^2.
 Proof (By subtraction).
 Apply Theorem 1.1 to the difference of the two
 numbers.
+a^2+b^2-2ab=(a-b)^2 \ge 0.\quad\square
 2   Three real numbers
 Theorem 2.1 (Sum of pairwise products).
-For real ,  and , we have
-.
+For real a, b and c, we have
+ab+bc+ca \le a^2+b^2+c^2.
 Proof (Using Lemma 1.2).
 Add the bounds for the three pairs and divide by two.
+ab+bc+ca \le a^2+b^2+c^2.\quad\square
 1
 Equality in Theorem 2.1 holds exactly when all three
 numbers are equal.

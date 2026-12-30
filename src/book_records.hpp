@@ -210,16 +210,22 @@ class Record {
             require(l.color >= -1 && l.color <= 0xffffff);
             list(l.runs, 262144, [&](Run& r) {
                 // Bit 2 of the face word identifies a layout-only hyphen.
-                constexpr int discretionary = 4;
+                constexpr int discretionary = 4, math = 16;
                 if (!reading) {
                     require(r.face >= 0 && r.face <= 4);
                 }
                 // Bit 2 is already used by older archives, so encode face 4 in bit 3.
-                int flags =
-                    (r.face == 4 ? 8 : r.face) | (r.discretionaryHyphen ? discretionary : 0);
+                int flags = (r.face == 4 ? 8 : r.face) |
+                            (r.discretionaryHyphen ? discretionary : 0) |
+                            (r.mathSource.empty() ? 0 : math);
                 (*this)(r.offset, r.scale, r.content, flags, r.font, r.gid, r.rise, r.advance);
                 r.discretionaryHyphen = (flags & discretionary) != 0;
-                r.face = flags & ~discretionary;
+                if (flags & math) {
+                    (*this)(r.mathSource, r.mathWidth);
+                    require(r.scale > 0 && !r.mathSource.empty() && r.mathSource.size() <= 8192 &&
+                            r.mathWidth > 0 && r.mathWidth <= 1000000);
+                }
+                r.face = flags & ~(discretionary | math);
                 if (r.face == 8) {
                     r.face = 4;
                 }

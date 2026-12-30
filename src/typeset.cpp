@@ -110,6 +110,10 @@ std::vector<Box> wrap(
             line.runs.push_back({left - scale * prev.x,
                                  scale,
                                  f.paths.substr(prev.offset, end.offset - prev.offset)});
+            if (i == 1) {
+                line.runs.back().mathSource = f.tex;
+                line.runs.back().mathWidth = scale * span;
+            }
             if (i + 1 == cuts.size() && !label.empty()) {
                 line.runs.push_back({double(width - label_width), 0, label});
             }
@@ -279,6 +283,8 @@ std::vector<Box> wrap(
                     auto& f = b.formulas.at(formula_index++);
                     double scale = std::min(size / 1000., limit / (1000. * f.width));
                     line.runs.push_back({x, scale, f.paths});
+                    line.runs.back().mathSource = f.tex;
+                    line.runs.back().mathWidth = scale * f.width;
                     x += scale * f.width;
                     up = std::max(up, static_cast<int>(std::ceil(scale * f.ascent)) + 1);
                     down = std::max(down, static_cast<int>(std::ceil(scale * f.descent)) + 1);
@@ -697,12 +703,18 @@ void aligned_boxes(flow::VBox& body,
             if (j == 1 && block.formulas.size() == 2) {
                 const auto& a = block.formulas.front();
                 line.runs.push_back({axis - gap - left_scale * a.width, left_scale, a.paths});
+                line.runs.back().mathSource = a.tex;
+                line.runs.back().mathWidth = left_scale * a.width;
                 up = std::max(up, left_scale * a.ascent);
                 down = std::max(down, left_scale * a.descent);
             }
             line.runs.push_back({axis - prev.x * scale,
                                  scale,
                                  b.paths.substr(prev.offset, next.offset - prev.offset)});
+            if (j == 1) {
+                line.runs.back().mathSource = b.tex;
+                line.runs.back().mathWidth = scale * (next.x - prev.x);
+            }
             const bool last = j + 1 == cuts.size();
             if (last && b.number) {
                 auto num = std::to_string(b.number);
@@ -1158,7 +1170,7 @@ struct Measurements {
             const auto& l = row.line;
             bytes += l.text.size() + l.anchor.size() + l.headingText.size() + l.image.rgb.size();
             for (const auto& run : l.runs) {
-                bytes += sizeof(Run) + run.content.size();
+                bytes += sizeof(Run) + run.content.size() + run.mathSource.size();
             }
             for (const auto& link : l.links) {
                 bytes += sizeof(LinkArea) + link.target.size();

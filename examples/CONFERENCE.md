@@ -482,3 +482,7 @@ python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifIt
 ```
 
 Omit `--reader` to use the compiler executable for export. On Visual Studio builds use the configuration directory and `typiset.exe`.
+
+### Copying math from PDF
+
+The PDF keeps the original vector outlines and supplies the compiled TeX expression as selectable text, without delimiters or equation labels. For a display split across lines the first fragment carries the full expression. Alignment cells are separate expressions. Readers may normalize spaces. Mixed bidirectional lines still use their whole-line text replacement. Rebuild existing page indexes with the current compiler and use the matching reader for formula selection.

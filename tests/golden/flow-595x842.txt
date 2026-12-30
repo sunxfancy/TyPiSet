@@ -6,20 +6,18 @@ approximation with the exact function at four points and examine how the error c
 from the origin.
 Keywords: Taylor expansion, Gaussian profile, approximation error
 1   A local model
-Consider the even function 
-. Substituting 
- into the exponential series and retaining
+Consider the even function g(x)=e^{-x^2}. Substituting -x^2 into the exponential series and retaining
 terms up to degree sixteen gives the polynomial in (1).
+P_{16}(x)=1-x^2+\frac{x^4}{2!}-\frac{x^6}{3!}+\frac{x^8}{4!}-\frac{x^{10}}{5!}+\frac{x^{12}}{6!}-\frac{x^{14}}{7!}+\frac{x^{16}}{8!}
 (1)
-The alternating signs matter. For 
- the magnitude of each successive term decreases, so the first
+The alternating signs matter. For |x|\leq 1 the magnitude of each successive term decreases, so the first
 omitted term bounds the error.
 2   Comparison
 Figure 1. Exact profile (blue) and degree-sixteen polynomial (orange) on the interval from -1.75 to 1.75. The
 curves separate near the endpoints.
-Position 
-Exact 
-Model 
+Position x
+Exact g(x)
+Model P_{16}(x)
 0.00
 1.000000
 1.000000

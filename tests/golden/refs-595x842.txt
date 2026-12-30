@@ -3,14 +3,13 @@ Methods Notes
 1   Bounds
 See Theorems 1.1-1.3 and Lemma 1.4 for the bounds and their consequence.
 Theorem 1.1 (Lower bound).
-If every observation is at least , the mean is at least .
+If every observation is at least a, the mean is at least a.
 Theorem 1.2 (Upper bound).
-If every observation is at most , the mean is at most .
+If every observation is at most b, the mean is at most b.
 Theorem 1.3 (Order).
 Increasing a single observation cannot decrease the mean.
 Lemma 1.4 (Centering).
-A sample in 
- has a mean in the same interval.
+A sample in [-r,r] has a mean in the same interval.
 The last statement follows from Theorems 1.1 and 1.2.
 2   Application
 Theorem 2.1 (Translation).

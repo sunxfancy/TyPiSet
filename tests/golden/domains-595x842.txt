@@ -4,14 +4,10 @@ Abstract.  We study a simple bound for small latency samples.
 1   Method
 We use Result 1.1 to check the measurements in Sample 1.
 Result 1.1 (Mean bound).
-For observations 
- with maximum 
-, their mean is at most 
-.
+For observations x_i with maximum M, their mean is at most M.
 This is the second paragraph of the first section. The result above does not count as a paragraph.
 Proof.
-Sum the inequalities 
- and divide by the number of observations. 
+Sum the inequalities x_i \le M and divide by the number of observations. \square
 Use milliseconds throughout. Record one value per frame.
 2   Evaluation
 The procedure follows Method. See also [1].
@@ -21,6 +17,7 @@ Input: A list of frames
 2.  Record the elapsed time
 3.  Report the arithmetic mean
 Sample 1. Frame time (ms)
+\bar{x}=\frac{10+12+14+16}{4}=13
 The sample satisfies Result 1.1. The maximum is 16 ms.
 References
 [1] D. E. Knuth. The Art of Computer Programming.

@@ -277,6 +277,9 @@ struct Run {
     double rise = 0;
     int advance = 0;
     bool discretionaryHyphen = false;
+    // First fragment of a vector formula carries its source for PDF extraction.
+    std::string mathSource;
+    double mathWidth = 0;
 };
 
 // Link fragments move with a line as the column and page breaks change.
