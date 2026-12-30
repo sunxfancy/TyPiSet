@@ -17,4 +17,4 @@ Manuel, thèse et logiciel : [@texbookman; @clockthesis; @sampler].
 @theorem #borne Bound
   Le résultat tient.
 Voir [#borne] et la forme abrégée [#borne abbr].
-[##borne] commence la phrase. La page est [#borne page].
+[##borne] commence la phrase. La page est [#borne page]. Nommé [#borne name].

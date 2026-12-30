@@ -14,6 +14,7 @@
 ## Links and names {#links}
 See the [project notes](https://example.org/notes), \url{https://example.org/guide}, and \href{https://example.org/manual}{manual page}.
 Jump to [the notes heading](#links) and return to [#links name] on [#links page].
+The outline, notes, and forms targets use @bookmark entries with named {#outline}, {#notes}, and {#forms} ids.
 [@pair1999] opens with the full author list on first use. Later the narrative cites [+@pair1999] in shortened form.
 The first parenthetical name is [@hopper1952 full].
 The historical account [+@hopper1952] keeps the full author name on the first narrative citation.
@@ -52,8 +53,9 @@ Jump to the \href{#claims}{claims section} or read [#claims name].
 @button send Submit
 
 ## Types
-[@datedvol] shows data annotation and related-update lines in the bibliography.
+[@datedvol] shows data annotation, the Spring 2011 season label, and related-update lines in the bibliography.
 [@aprilday] prints April 3, 2011 (2011-04-03) in the bibliography.
+The set entry [@coreset] nests Core readings with its member articles in the bibliography.
 Each catalogue type is cited so the bibliography prints identifying fields:
 [@knuthmv; @knuthvol; @reprintfa; @knuthsupp; @workshopbk; @essays; @essaymv; @essayone; @essayextra; @signals; @texbookman; @oddnote; @typohelp; @clockpat; @quarterly; @qinsert; @acmproc; @acmseries; @handbook; @handseries; @handentry; @labreport; @coreset; @sampler; @clockthesis; @draftnote; @datedvol; @aprilday; @hopper1952; @knuth1997].
 
@@ -74,6 +76,12 @@ Deutsche Biblatex-Bezeichnungen für Software, Bericht und Datum: [@sampler; @la
 
 @bibset debib sampler labreport aprilday
 @printbibliography debib
+
+@locale es
+Cadenas biblatex en español para software e informe : [@sampler; @labreport].
+
+@bibset esbib sampler labreport
+@printbibliography esbib
 
 @locale en
 

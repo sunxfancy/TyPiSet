@@ -474,6 +474,17 @@ function bibWords(locale, chinese) {
     collection:'Collection', reference:'Référence', proceedings:'Actes', periodical:'Périodique',
     suppperiodical:'Supplément de périodique', bookinbook:'Livre dans un livre',
     suppbook:'Supplément de livre', suppcollection:'Supplément de collection', inreference:'Entrée de référence'};
+  if (locale === 'es') return {software:'Software', dataset:'Conjunto de datos', version:'versión ',
+    accessed:'consultado el ', separator:', ', stop:'.', in:'En', editor:'ed.', patent:'Patente',
+    report:'Informe técnico', related:'Relacionado: ', annotation:'Anotación: ', reprintof:'Reimpresión de ',
+    update:'Actualización de ', by:'por', pages:'pp.', chapter:'capítulo', vols:'vols.',
+    organization:'Organización', holder:'Titular', patentNo:'n.º', reportNo:'n.º', issn:'ISSN',
+    booklet:'Folleto', misc:'Miscelánea', online:'Recurso en línea', unpublished:'Inédito',
+    mvbook:'Libro multivolumen', mvcollection:'Colección multivolumen',
+    mvproceedings:'Actas multivolumen', mvreference:'Obra de referencia multivolumen',
+    collection:'Colección', reference:'Referencia', proceedings:'Actas', periodical:'Publicación periódica',
+    suppperiodical:'Suplemento periódico', bookinbook:'Libro en libro',
+    suppbook:'Suplemento de libro', suppcollection:'Suplemento de colección', inreference:'Entrada de referencia'};
   if (locale === 'de') return {software:'Software', dataset:'Datensatz', version:'Version ',
     accessed:'abgerufen ', separator:', ', stop:'.', in:'In', editor:'Hrsg.', patent:'Patent',
     report:'Bericht', related:'Verwandt: ', annotation:'Annotation: ', reprintof:'Nachdruck von ',
@@ -607,10 +618,15 @@ function identifying(r, chinese, editor, degree, words, thesisTypes) {
               r.holder && (words.holder + ': ' + r.holder), loc || r.address]
         .filter(Boolean).join(words.separator);
     case 'report':
-    case 'techreport':
-      return [r.entryType || words.report, r.number && (words.reportNo + ' ' + r.number),
+    case 'techreport': {
+      const reportLabel =
+        r.entryType && !/^technical report$/i.test(String(r.entryType))
+          ? r.entryType
+          : words.report;
+      return [reportLabel, r.number && (words.reportNo + ' ' + r.number),
               r.institution || r.school, loc]
         .filter(Boolean).join(words.separator);
+    }
     case 'software':
       return [words.software, r.version && words.version + r.version,
               r.organization && r.organization !== r.author ? r.organization : '', r.publisher]
