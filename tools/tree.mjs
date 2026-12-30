@@ -1,4 +1,4 @@
-import {formatBib} from '../packages/bibliography.mjs';
+import {bibSortFamily, formatBib} from '../packages/bibliography.mjs';
 import {cite as citationLabel} from '../packages/citations.mjs';
 import {readImage, readTag, scanInline, pinyinKey} from 'typiset:native';
 // Build-time element tree. Text and executable callbacks never share a parser.
@@ -260,7 +260,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     }
     works.get(id).uses.push({child,end});
   }
-  const emit = rows.map(({raw,n,imagePath,rowText,prefix='',at,opaque,packageNode})=>{
+  const emit = rows.map(row=>{
+    const {raw,n,imagePath,rowText,at,opaque,packageNode}=row;
     if(raw!==undefined)return ()=>[0,'',raw];
     const spans=[];
     let groupedYear=false, locator='';
@@ -439,7 +440,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         return key&&(child.tag==='a'||destinations.has(key))?'\x04'+key+'\x05'+shown+'\x06':shown;
       });
       if(imagePath)return [n.nodeId,'','!['+content+imagePath];
-      return [n.nodeId,prefix+(n.target||''),n.linkedEntry??content];
+      return [n.nodeId,(row.prefix||'')+(n.target||''),n.linkedEntry??content];
     };
   });
   // Resolve collisions before CSS hooks inspect the XML. Reformat entries
@@ -477,6 +478,18 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
   }
   const list=rules(css);
   const nodes=[];
+  const memberSep='\u2029';
+  function linkBibYear(record, text, bibNames, style) {
+    const year=String(record.year)+(works.get(record.key)?.suffix || '');
+    const probe=formatBib({...record,year:'\x10'},chinese,bibNames,style,locale);
+    const at=probe.indexOf('\x10');
+    if(at<0)return text;
+    const slice=probe.slice(0,at)+year;
+    const start=text.indexOf(slice);
+    if(start<0)return text;
+    const pos=start+at;
+    return text.slice(0,pos)+'\x04bib:'+record.key+'\x05'+year+'\x06'+text.slice(pos+year.length);
+  }
   function apply(n) {
     compute(n,list);
     if(n.tag==='reference' && bibliography.has(n.attrs.ref)){
@@ -485,6 +498,15 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       const style=bibStyle ?? n.style.bibStyle;
       const format=value=>formatBib({...record,year:value},chinese,n.style.bibNames,style,locale);
       if(n.style.bibNames||n.style.bibStyle||bibStyle||locale!=='en')n.text=format(year);
+      if(record.type==='set'&&record.members?.length&&n.text.includes(memberSep)){
+        const parts=n.text.split(memberSep);
+        const linked=[parts[0]];
+        for(let i=0;i<record.members.length;i++){
+          const member=record.members[i], part=parts[i+1];
+          linked.push(member&&part?linkBibYear(member,part,n.style.bibNames,style):part||'');
+        }
+        n.text=linked.join(memberSep);
+      }
       if(citationStyle==='author-year'&&works.has(record.key)&&destinations.has('bib:'+record.key)){
         // Mark the formatter's first year field, not digits in a title, DOI
         // or access date. Keep a repeated journal year as ordinary text.
@@ -506,27 +528,50 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     for(const child of n.children)apply(child);
   }
   apply(root);
-  const lines=emit.map(line=>line());
+  void emit.map(line=>line());
+  const setMembersOnly=new Set();
+  if(works.size){
+    for(const record of bibliography.values()){
+      if(record.type!=='set'||!record.members?.length||!works.has(record.key))continue;
+      for(const member of record.members)if(member?.key)setMembersOnly.add(member.key);
+    }
+    for(const row of rows){
+      const key=row.n?.attrs?.ref;
+      if(row.n?.tag==='reference'&&key&&setMembersOnly.has(key)&&row.prefix?.startsWith('@ref '))
+        row.prefix='@ref-skip-order '+row.prefix.slice(5);
+    }
+  }
+  let flow=rows.map((row,i)=>({row,line:emit[i]()}));
+  if(works.size){
+    flow=flow.filter(({row})=>{
+      const key=row.n?.attrs?.ref;
+      if(key&&setMembersOnly.has(key)){
+        const id=row.n?.attrs?.id;
+        if(row.n?.tag==='p'&&typeof id==='string'&&id.startsWith('bib-'))return false;
+      }
+      return !(row.n?.tag==='reference'&&key&&!works.has(key));
+    });
+  }
   const order=rows.find(({n})=>n?.tag==='h1')?.n.style.bibOrder;
   if(order) {
-    // Sort only reference slots. The XML retains source order and each
-    // emitted row keeps its original node ID and computed declarations.
     const slots=[], entries=[];
-    rows.forEach(({n},i)=>{
+    flow.forEach(({row,line},i)=>{
+      const n=row.n;
       if(n?.tag!=='reference')return;
       const id=n.attrs.ref, record=bibliography.get(id);
       const normalize=value=>order===2 ? pinyinKey(value).replace(/\s+/g,'') : value;
-      const names=record?.sortname || record?.familyNames.join('\x01') || n.text;
+      const names=bibSortFamily(record,id) || n.text;
       const fields=record ? [normalize(names),record.sortyear || record.year,
-        record.author,record.sorttitle || record.title] : [normalize(names)];
+        record.author,record.sorttitle || record.title,id] : [normalize(names)];
       slots.push(i);
-      entries.push({key:fields.join('\x00').toLowerCase(),id,line:lines[i]});
+      entries.push({key:fields.join('\x00').toLowerCase(),line});
     });
-    entries.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:a.id<b.id?-1:a.id>b.id?1:0);
-    slots.forEach((slot,i)=>{lines[slot]=entries[i].line;});
+    entries.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
+    slots.forEach((slot,i)=>{flow[slot].line=entries[i].line;});
   }
+  const outLines=flow.map(item=>item.line);
   // A blank flow record binds the generated heading to its exact node.
   // User XML can have the same tag and class without becoming this title.
-  if(bibliographyTitle)lines.push([bibliographyTitle.nodeId,'','']);
-  return [nodes,lines];
+  if(bibliographyTitle)outLines.push([bibliographyTitle.nodeId,'','']);
+  return [nodes,outLines];
 }

@@ -1,6 +1,28 @@
 // Plain-text BibTeX reader. Braces protect case and corporate author names.
 // No expansion of TeX commands or external files.
 import {formatDate} from './i18n.mjs';
+export function bibSortFamily(record, key) {
+  if (record?.sortname) return String(record.sortname);
+  const family = record?.familyNames?.[0];
+  if (family) return String(family).replace(/^(?:van|von|de|der|den|du|la|le|ter)\s+/i, '');
+  return record?.author || key;
+}
+
+export function sortBibKeys(keys, bibliography, mode = 'author') {
+  if (mode !== 'author' || !bibliography) return keys;
+  return [...keys].sort((a, b) => {
+    const ra = bibliography.get(a), rb = bibliography.get(b);
+    const normalize = value => String(value || '').toLowerCase();
+    const na = normalize(bibSortFamily(ra, a));
+    const nb = normalize(bibSortFamily(rb, b));
+    const ka = [na, ra?.sortyear || ra?.year || '', ra?.author || '',
+      ra?.sorttitle || ra?.title || '', a].join('\x00');
+    const kb = [nb, rb?.sortyear || rb?.year || '', rb?.author || '',
+      rb?.sorttitle || rb?.title || '', b].join('\x00');
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+}
+
 export function readRef(args) {
   const match = /^(\S+)(?:[ \t]+([\s\S]+))?$/.exec(String(args).trim());
   if (!match || !match[2]) throw Error('expected @ref key text');

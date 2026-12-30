@@ -591,6 +591,24 @@ void validate(const Document& d) {
                 footnotes.erase(link.target);
             }
             if (!anchors.contains(link.target) && !reference_url(link.target)) {
+                if (link.target.starts_with("bib:")) {
+                    const auto& target = link.target;
+                    const bool listed = std::ranges::any_of(d.blocks, [&](const Block& b) {
+                        if (b.component.anchor == target) {
+                            return true;
+                        }
+                        if (b.role != Role::reference) {
+                            return false;
+                        }
+                        return std::ranges::any_of(b.links,
+                                                   [&](const LinkSpan& item) {
+                                                       return item.target == target;
+                                                   });
+                    });
+                    if (listed) {
+                        continue;
+                    }
+                }
                 throw std::runtime_error("missing link target: " + link.target);
             }
         }

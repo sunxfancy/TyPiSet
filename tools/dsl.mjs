@@ -3,7 +3,7 @@ import {grammar} from './syntax-api.mjs';
 // A registry belongs to one build and never survives into the reader.
 import {loadPackage} from 'typiset:native';
 import {builtins, preloaded} from '../packages/index.mjs';
-import {bibStyles, formatBib, readBib, readRef} from '../packages/bibliography.mjs';
+import {bibStyles, formatBib, readBib, readRef, sortBibKeys} from '../packages/bibliography.mjs';
 import {readCiteOptions, readCiteStyle} from '../packages/citations.mjs';
 import {resolveLocale} from '../packages/i18n.mjs';
 import {label} from '../packages/i18n.mjs';
@@ -238,9 +238,12 @@ export function expandDocument(markdown,css) {
           check(id,'Invalid bookmark id');
           parts.push({at,text:m[2],bookmark:'bm'+m[1]+':'+id});
         }else if(header.name==='printbibliography'){
-          const set=header.args.trim();
-          const keys=set ? bibSets.get(set) : [...bibliography.keys()];
+          const args=header.args.trim().split(/\s+/);
+          const set=args[0] || '';
+          const sortMode=args[1] === 'author' || set === 'authororder' ? 'author' : '';
+          let keys=set ? bibSets.get(set) : [...bibliography.keys()];
           check(keys,'Unknown bibliography set '+set);
+          if (sortMode) keys = sortBibKeys(keys, bibliography, 'author');
           const title=set ? set[0].toUpperCase()+set.slice(1) : (chinese?'参考文献':'References');
           parts.push({at,text:'## '+title+' {#bib-'+ (set||'main') +'}'});
           for(const key of keys){

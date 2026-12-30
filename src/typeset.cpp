@@ -591,7 +591,7 @@ std::vector<Box> wrap_bibliography_entry(Block reference, int width, int base, c
     std::vector<Box> rows;
     size_t start = 0;
     bool first = true;
-    const int member_inset = base / 2;
+    const int member_inset = base * 2;
     while (start <= reference.text.size()) {
         const auto pos = reference.text.find(kBibParaSep, start);
         const auto end = pos == std::string::npos ? reference.text.size() : pos;
@@ -609,6 +609,7 @@ std::vector<Box> wrap_bibliography_entry(Block reference, int width, int base, c
             }
             if (!first) {
                 part.appearance.inset += member_inset;
+                part.component.indent = 1;
             }
             auto part_rows = wrap(part, width, base, fonts);
             if (!rows.empty() && !part_rows.empty()) {

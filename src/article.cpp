@@ -135,6 +135,17 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
     std::map<std::string, Appearance> appearances;
     std::map<std::string, int> ids;
     std::vector<std::string> order;
+    std::set<std::string> skip_bibliography_order;
+    for (const auto& block : blocks) {
+        const auto& text = block.text;
+        if (block.level == 0 && block.component.command.empty() &&
+            text.starts_with("@ref-skip-order ")) {
+            const auto end = text.find(' ', 16);
+            if (end != std::string::npos && end > 16) {
+                skip_bibliography_order.insert(text.substr(16, end - 16));
+            }
+        }
+    }
     // For author order the compiler emits reference rows in sorted order.
     // Reserve numbers only for cited keys, before resolving forward links.
     if (blocks.front().appearance.bibOrder != 0) {
@@ -191,7 +202,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
             }
             auto tag = b.text.substr(0, sep);
             b.text.erase(0, sep + 1);
-            if (tag == "@ref") {
+            if (tag == "@ref" || tag == "@ref-skip-order") {
                 auto pos = b.text.find(' ');
                 if (pos == 0 || pos == std::string::npos || pos + 1 >= b.text.size() ||
                     !refs.emplace(b.text.substr(0, pos), b.text.substr(pos + 1)).second) {
@@ -313,6 +324,9 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         result.back().appearance = bibliography_heading;
     }
     for (auto& key : order) {
+        if (skip_bibliography_order.contains(key)) {
+            continue;
+        }
         if (!refs.contains(key)) {
             throw std::runtime_error("undefined citation: " + key);
         }
