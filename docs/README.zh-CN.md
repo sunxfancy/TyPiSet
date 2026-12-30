@@ -11,6 +11,7 @@
 | [格式](FORMAT.zh-CN.md) | 自适应文档契约与 TYPS 基线 |
 | [级联](CASCADE.zh-CN.md) | XML、CSS 与目标条件 |
 | [中间结构](IR.zh-CN.md) | 编译期 `DocumentIR` 快照 |
+| [转换测试](CONVERT.zh-CN.md) | 用 `<<<` / `>>>` 固定 XML、Sass 与 PDF 转换 |
 | [翻页](PAGING.zh-CN.md) | 快速打开与随机翻页 |
 | [路线图](ROADMAP.zh-CN.md) | 逐包工作项 |
 | [编码](CODING.zh-CN.md) | C++ 工具约定 |

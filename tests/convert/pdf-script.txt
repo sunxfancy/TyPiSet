@@ -1,0 +1,12 @@
+# Build scripts rewrite the source before XML and layout.
+script:
+markdown = markdown.replace('NAME', 'Study')
+
+<<<
+# NAME
+
+The script fills the title before layout.
+>>>
+page 1 595x842
+36 57 21 mono Study
+36 82 12 mono The script fills the title before layout.

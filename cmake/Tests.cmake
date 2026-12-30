@@ -38,9 +38,12 @@ add_executable(typiset_tests
   tests/footnote_stage.cpp
   tests/session_stage.cpp
   tests/native_syntax.cpp
+  tests/convert.cpp
 )
 target_link_libraries(typiset_tests PRIVATE typiset_compiler zeroerr harfbuzz)
-target_compile_definitions(typiset_tests PRIVATE TYPISET_EXAMPLES="${sample}")
+target_compile_definitions(typiset_tests PRIVATE
+  TYPISET_EXAMPLES="${sample}"
+  TYPISET_CONVERT="${PROJECT_SOURCE_DIR}/tests/convert")
 if(MSVC)
   target_compile_options(typiset_tests PRIVATE /utf-8)
 endif()

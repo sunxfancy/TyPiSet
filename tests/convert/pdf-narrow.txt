@@ -1,0 +1,13 @@
+target: 320x600
+
+<<<
+@page 595 842 42 2 10
+# Title
+
+A printed paper can place two columns side by side. A narrow reader needs a single column.
+>>>
+page 1 320x600
+26 47 21 mono Title
+26 72 12 mono A printed paper can place two columns
+26 88 12 mono side by side. A narrow reader needs a
+26 104 12 mono single column.

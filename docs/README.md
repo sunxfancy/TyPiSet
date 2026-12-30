@@ -11,6 +11,7 @@ Start with the authoring language, then the binary contract.
 | [Format](FORMAT.md) | Adaptive document contract and TYPS baseline |
 | [Cascade](CASCADE.md) | XML, CSS and target conditions |
 | [IR](IR.md) | Build-time `DocumentIR` snapshot |
+| [Conversion tests](CONVERT.md) | Golden `<<<` / `>>>` fixtures for XML, Sass and PDF |
 | [Paging](PAGING.md) | Fast opening and random page access |
 | [Roadmap](ROADMAP.md) | Package work items |
 | [Coding](CODING.md) | C++ tooling |

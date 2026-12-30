@@ -1,0 +1,42 @@
+# Structural errors stay visible as conversion diagnostics.
+# Table column checks happen later, during lowering; see pdf-error.txt.
+
+<<<
+<note>
+unclosed
+>>>
+! document: Error: line 1: unclosed XML element note
+
+<<<
+## Results
+See [#missing].
+>>>
+! document: Error: line 2: unknown anchor missing
+
+<<<
+# Title {#dup}
+
+## Other {#dup}
+>>>
+! document: Error: Duplicate anchor dup
+
+<<<
+Text
+@article
+# Late
+>>>
+! document: Error: line 2: misplaced @article
+
+<<<
+| A | B |
+| --- | --- |
+| 1 |
+>>>
+<document lang="en">
+  <table/>
+</document>
+---
+table | A | B |
+table | --- | --- |
+table | 1 |
+document

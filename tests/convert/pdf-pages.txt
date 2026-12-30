@@ -1,0 +1,45 @@
+# Long copy produces more than one page at a short target.
+target: 280x360
+
+<<<
+@page 280 360 24 1 11
+# Title
+
+First paragraph with enough words to occupy several lines on a short page.
+
+Second paragraph continues the same document after a blank line.
+
+Third paragraph keeps going so the snapshot records a later page as well.
+
+Fourth paragraph is here to push the layout past a single short page.
+
+Fifth paragraph continues with still more copy for the next page.
+
+Sixth paragraph keeps the later page from being empty.
+
+Seventh paragraph adds another wrapped block of body text.
+
+Eighth paragraph finishes the short multi-page snapshot.
+>>>
+page 1 280x360
+24 43 19 mono Title
+24 65 11 mono First paragraph with enough words
+24 79 11 mono to occupy several lines on a short
+24 93 11 mono page.
+24 112 11 mono Second paragraph continues the same
+24 126 11 mono document after a blank line.
+24 145 11 mono Third paragraph keeps going so the
+24 159 11 mono snapshot records a later page as
+24 173 11 mono well.
+24 192 11 mono Fourth paragraph is here to push
+24 206 11 mono the layout past a single short
+24 220 11 mono page.
+24 239 11 mono Fifth paragraph continues with
+24 253 11 mono still more copy for the next page.
+24 272 11 mono Sixth paragraph keeps the later
+24 286 11 mono page from being empty.
+24 305 11 mono Seventh paragraph adds another
+24 319 11 mono wrapped block of body text.
+page 2 280x360
+24 35 11 mono Eighth paragraph finishes the short
+24 49 11 mono multi-page snapshot.

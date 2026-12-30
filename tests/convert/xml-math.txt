@@ -1,0 +1,39 @@
+# Inline and display math stay in the element tree and flow.
+
+<<<
+The bound is $M$ and \(x+y\). Price is \$5. Lone $ stays.
+
+$$
+E = mc^2 \label{eq:energy}
+$$
+
+See \eqref{eq:energy}.
+>>>
+<document lang="en">
+  <p>The bound is $M$ and \(x+y\). Price is \$5. Lone $ stays.</p>
+  <equation id="eq:energy" ref="eq:energy">$$</equation>
+  <p>See \eqref{eq:energy}.</p>
+</document>
+---
+p The bound is $M$ and \(x+y\). Price is \$5. Lone $ stays.
+document
+equation $$
+document E = mc^2 \label{eq:energy}
+document $$
+document
+p See \eqref{eq:energy}.
+document
+
+<<<
+\[
+a^2 + b^2 = c^2
+\]
+>>>
+<document lang="en">
+  <equation>\[</equation>
+</document>
+---
+equation \[
+document a^2 + b^2 = c^2
+document \]
+document
