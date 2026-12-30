@@ -106,7 +106,7 @@ function molecule(input, totals) {
   function subscript() {
     if (formula[pos] !== '_') return '';
     pos++;
-        const variable = take(/^\{([A-Za-z0-9+\-]{1,12})\}/) || take(/^[A-Za-z]/) || take(/^\d*[A-Za-z][A-Za-z0-9+\-]{0,10}/);
+        const variable = take(/^\{([A-Za-z0-9+\-]{1,12})\}/) || take(/^[A-Za-z]/) || take(/^\d+/);
     if (!variable) throw Error('Invalid subscript in '+input);
     loose = true;
     return variable.replace(/[{}]/g, '');
@@ -166,7 +166,7 @@ function molecule(input, totals) {
         tex += prefix + body;
         const variable = subscript();
         if (variable) {
-          const italic = /^[A-Za-z]/.test(variable);
+          const italic = /^[A-Za-z]+$/.test(variable);
           tex += '_{' + (italic ? '\\mathit{' + variable + '}' : variable) + '}';
           part = new Map();
         }
@@ -223,11 +223,12 @@ function molecule(input, totals) {
     : '';
   let coeff = '';
   if (k !== 1) {
-    if (Number.isInteger(k)) coeff = String(k);
-    else {
-      const wrapped = /^\((\d+)\/(\d+)\)/.exec(input.trim()) || /^(\d+)\/(\d+)/.exec(input.trim());
-      coeff = wrapped ? '\\frac{' + wrapped[1] + '}{' + wrapped[2] + '}' : String(k);
-    }
+    const lead = /^(\(\d+\/\d+\)|\d+\/\d+)\s*/.exec(charged.trim());
+    if (lead) {
+      const frac = /(\d+)\/(\d+)/.exec(lead[1]);
+      coeff = frac ? '\\frac{' + frac[1] + '}{' + frac[2] + '}' : String(k);
+    } else if (Number.isInteger(k)) coeff = String(k);
+    else coeff = String(k);
   }
   return coeff + parsed.tex + water + ox + rad + superscript + (phase?'(\\mathrm{'+phase[1]+'})':'') + (mark ? '\\,' + mark.trim() : '');
 }

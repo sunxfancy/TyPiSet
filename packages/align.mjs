@@ -299,23 +299,21 @@ export default {
       if (anchor || title) out.push(node.heading(heading(locale, reference, title)));
       const rows = readRows(body).map(row => {
         const tagged = takeTag(row.tex);
-        const cells = tagged.tex.split('&').map(cell => cell.trim());
-        if (cells.length < 2 || cells.length > 8) throw Error('Expected 2 to 8 aligned cells');
-        return {...row, ...tagged, cells};
+        const pairs = alignatPairs(tagged.tex);
+        return {...row, ...tagged, pairs};
       });
-      const cols = Math.max(...rows.map(row => row.cells.length));
-      if (rows.some(row => row.cells.length !== cols)) throw Error('Each alignat row needs the same cell count');
-      if (cols % 2) throw Error('alignat rows need relation pairs');
+      const pairs = rows[0].pairs.length;
+      if (rows.some(row => row.pairs.length !== pairs)) throw Error('Each alignat row needs the same column count');
       const lines = rows.map(row => {
-        if (row.suppress && !row.tag) return row.cells.join(' & ');
+        const body = alignatTex(row.tex);
+        if (row.suppress && !row.tag) return body;
         const custom = Boolean(row.tag);
         const number = custom ? 0 : takeNumber(equationStart);
         const mark = row.tag || String(number);
         const printed = row.starred ? mark : '(' + mark + ')';
         const tag = taggedSide(row.side, printed);
-        return row.cells.join(' & ') + tag;
+        return body + tag;
       });
-      const pairs = cols / 2;
       const id = rows.find(row => row.id)?.id || '';
       if (rows.filter(row => row.id).length > 1) throw Error('Use only one alignat label');
       const tex = '\\begin{alignedat}{' + pairs + '}' + lines.join('\\\\') + '\\end{alignedat}';
@@ -411,8 +409,8 @@ export default {
     }
   },
   mathfont: {
-    label: 'Math font', counter: false, document: true,
-    parse({title, body, form}, node) {
+    label: 'Math font', counter: 'mathfont', document: true,
+    parse({title, body, reference, locale, form}, node) {
       const lines = (form === 'line' ? title : (body || title)).trim().split(/\n+|,\s*/).map(line => line.trim()).filter(Boolean);
       if (!lines.length) throw Error('Expected a math-font sample');
       const fonts = {
@@ -429,7 +427,10 @@ export default {
         if (/^\\(mathbb|mathbf|mathrm|mathit|mathsf|mathtt|mathcal|mathfrak|boldsymbol)\b/.test(line)) return line;
         throw Error('Expected a math font name and letters');
       }).join('\\quad ');
-      return [node.equation(tex)];
+      const caption = form === 'line' ? '' : (title || 'Math font').trim();
+      const out = [node.heading(heading(locale, reference, caption))];
+      out.push(node.equation(tex));
+      return out;
     }
   },
   diagram: {
@@ -476,10 +477,27 @@ function taggedSide(side, printed) {
   return (side === 'left' ? ' \\qquad ' + printed : ' \\qquad ' + printed);
 }
 
+function alignatPairs(tex) {
+  const pairs = [];
+  let rest = tex.trim();
+  while (rest) {
+    const m = /^([\s\S]*?)&=\s*([\s\S]*?)(?:\s*&\s*|$)/.exec(rest);
+    if (!m) throw Error('Expected relation pairs like a &= b');
+    pairs.push([m[1].trim(), m[2].trim()]);
+    rest = rest.slice(m[0].length).trim();
+  }
+  if (!pairs.length) throw Error('Expected at least one relation pair');
+  return pairs;
+}
+
+function alignatTex(tex) {
+  return alignatPairs(tex)
+    .map(([left, right], i, all) => left + ' &= ' + right + (i < all.length - 1 ? '\\qquad' : ''))
+    .join(' & ');
+}
+
 function exportDefaultAlignat(input, node) {
-  return {
-    parse() {}
-  } && alignatParse(input, node);
+  return alignatParse(input, node);
 }
 
 function alignatParse({title, anchor, body, reference, locale, equationStart}, node) {

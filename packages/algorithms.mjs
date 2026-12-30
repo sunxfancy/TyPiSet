@@ -51,6 +51,10 @@ function styleCode(code) {
   });
 }
 
+function remarkText(comment) {
+  return ' — ' + comment.trim();
+}
+
 function frame(kind) {
   if (kind === 'ruled') {
     return [
@@ -123,7 +127,7 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
     const split = splitComment(rawLine);
     if (!split.code && split.comment) {
       openBox();
-      boxPush(n.emphasis('/* ' + split.comment + ' */', d + 1));
+      boxPush(n.emphasis('Remark. ' + split.comment, d + 1));
       continue;
     }
     depth = d;
@@ -132,10 +136,10 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
       throw Error('Expected #id followed by a step at body line ' + (i + 1));
     const raw = tag ? tag[2] : split.code;
     const styled = styleCode(raw);
-    const comment = split.comment ? '  /* ' + split.comment + ' */' : '';
+    const remark = split.comment ? remarkText(split.comment) : '';
     openBox();
     step++;
-    const row = n.step(step + '.  ' + styled + comment, d + 1);
+    const row = n.step(step + '.  ' + styled + remark, d + 1);
     boxPush(tag ? {...row, id: tag[1], reference: stepReference(locale, reference, step)} : row);
   }
   if (!step) throw Error('Expected at least one step');

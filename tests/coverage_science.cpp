@@ -46,6 +46,7 @@ int main() {
     try {
         check_contains("@import align\n@gather Pair\n  E = m c^2\n  p = m v", "E = m c^2");
         check_contains("@import align\n@alignat Grid\n  x &= 1 & y &= 2\n  xx &= 3 & yy &= 4", "alignedat");
+        check_contains("@import align\n@alignat Grid\n  x &= 1 & y &= 2", "\\qquad");
         check_contains("@import align\n@gather Named\n  a = b \\tag{Sum}", "Sum");
         check_contains("@import align\n@tags left\n@gather Named\n  a = b", "\\mathrm{(1)}");
         check_contains("@import align\n@subequations Split\n  u = 1\n  v = 2", "1a");
