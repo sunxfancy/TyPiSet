@@ -264,3 +264,18 @@ For paragraph comparisons, adjacent inline math expressions can share a
 boundary such as `$x$$_i$`. Do not scan from that boundary to the next pair
 of dollars as a display. Rerun the baseline with the corrected parser before
 comparing scores.
+
+### Mathematical paragraphs
+
+With an explicit line height at least as large as the type size,
+`typiset-math-leading: compact` reserves the upper fifth of the next em for
+subscripts. Tall formulas increase the baseline distance when their bounds
+exceed the remaining space. The default is `normal`. Check the result with
+the selected text font, especially for capitals with accents.
+
+The LaTeX converter balances formula-only enumerations in a `multicols`
+environment down the columns of a display matrix. It supports default decimal
+labels and the `(a)` and `\upshape (a)` forms. Mixed prose and math lists
+still use the ordinary list converter. The PDF comparison can ignore a
+generated parenthesized letter or Roman numeral in a list prefix while
+measuring the first glyph of the marker.

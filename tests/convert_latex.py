@@ -460,3 +460,21 @@ assert "@question #one" in convert_body(
     r"\begin{ask}\label{one}Why?\end{ask}", {}, None, environments=shared)
 assert "In [§methods]" in resolve_wide_refs(
     "## Methods {#methods}\n\nIn section [#methods]", numbered_sections=True)
+
+columns = convert_body(r"""
+See \ref{last}.
+\begin{multicols}{2}
+\begin{enumerate}[\upshape (a)]
+\item $x$,
+\item $y$,
+\item $z$,
+\item\label{last} $w$.
+\end{enumerate}
+\end{multicols}
+""", {}, None)
+assert "See (d)." in columns and "multicols" not in columns, columns
+assert r"\mathrm{(a)}\quad x, & \mathrm{(c)}\quad z," in columns, columns
+assert r"\mathrm{(b)}\quad y, & \mathrm{(d)}\quad w." in columns, columns
+from papers.tools.convert_latex import math_columns
+mixed = r"\begin{multicols}{2}\begin{enumerate}\item Text\item $y$\end{enumerate}\end{multicols}"
+assert math_columns(mixed) == mixed

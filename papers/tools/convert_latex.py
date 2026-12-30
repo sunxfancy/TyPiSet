@@ -1058,6 +1058,38 @@ def extract_footnotes(text: str, macros: dict[str, str], *, prefix: str = "fn") 
     return result, [note for note in notes if note is not None]
 
 
+def math_columns(text: str) -> str:
+    """Balance a formula-only enumeration down columns in one unnumbered display."""
+    labels = {}
+
+    def columns(match):
+        count = int(match[1])
+        items = re.split(r"\\item\b", match[3])
+        alpha = match[2] is not None
+        if items[0].strip() or len(items) <= count or (alpha and len(items) > 27):
+            return match[0]
+        cells, refs = [], {}
+        for n, raw in enumerate(items[1:], 1):
+            item = re.fullmatch(r"\s*(?:\\label\{([^{}]+)\}\s*)?\$([^$&]+)\$([.,;:]?)\s*", raw)
+            if not item:
+                return match[0]
+            number = chr(96 + n) if alpha else str(n)
+            marker = "(" + number + ")" if alpha else number + "."
+            if item[1]:
+                refs[item[1]] = marker if alpha else number
+            cells.append(r"\mathrm{" + marker + r"}\quad " + item[2].strip() + item[3])
+        labels.update(refs)
+        rows = (len(cells) + count - 1) // count
+        cells.extend([""] * (rows * count - len(cells)))
+        matrix = r" \\ ".join(" & ".join(cells[i::rows]) for i in range(rows))
+        return "\n\n" + r"\[\begin{matrix}" + matrix + r"\end{matrix}\]" + "\n\n"
+
+    text = re.sub(r"\\begin\{multicols\}\{([2-9])\}\s*\\begin\{enumerate\}"
+                  r"(?:\[((?:\\upshape\s*)?\(a\))\])?(.*?)\\end\{enumerate\}\s*\\end\{multicols\}",
+                  columns, text, flags=re.S)
+    return re.sub(r"\\ref\{([^{}]+)\}", lambda m: labels.get(m[1], m[0]), text)
+
+
 def resolve_item_refs(text: str) -> str:
     """Use the printed ordinal for references to numbered list items."""
     numbers = {}
@@ -1263,7 +1295,7 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
     notes, references = [], []
     if not nested:
         text, references = extract_references(text)
-        text = resolve_item_refs(text)
+        text = resolve_item_refs(math_columns(text))
         text, notes = extract_footnotes(text, macros)
 
     academic = {**environments, "proof": "proof"} if environments else {}

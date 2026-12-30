@@ -788,7 +788,8 @@ std::vector<Box> unicode_wrap(const Block& b,
                 line.runs.push_back({x, scale, f.paths});
                 line.runs.back().mathSource = f.tex;
                 line.runs.back().mathWidth = scale * f.width;
-                fit_inline_math(up, down, size, b.appearance.lineHeight ? height : 0, f, scale);
+                fit_inline_math(up, down, size, b.appearance.lineHeight ? height : 0, f, scale,
+                                engine::extra(b.appearance, engine::compactMath, 0));
             } else if (!u.glyphs.empty()) {
                 double pen = x;
                 bool first = true;
