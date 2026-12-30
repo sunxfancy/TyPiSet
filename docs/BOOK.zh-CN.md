@@ -75,3 +75,16 @@ Windows、MSVC Release、独立阅读器、PyMuPDF。样本采用重复的英文
 ### 页面缓存
 
 每个阅读器的所有索引尺寸共享默认 4 MiB 的缓存，最多保留最近使用的 32 条页面记录。调用 `set_page_cache_bytes(0)` 可清空并关闭缓存。命中时直接从缓存解码，返回的布局在页面被淘汰后仍可独立使用。`stats().page_hits` 是累计命中次数。`cached_pages` 和 `cached_page_bytes` 统计当前缓存的未压缩页面记录，不含字体、容器开销和已返回的布局。`BookIO` 结构已扩展，C++ 客户端需要重新编译。
+
+### 连续翻页
+
+用 `cmake --build build-reader --config Release --target typiset_navigation` 构建可选的测试程序。在双索引命令末尾加上 `--navigation build-reader/Release/typiset_navigation.exe`（Linux 单配置构建使用 `build-reader/typiset_navigation`）。每种缓存配置启动一个新进程。两种尺寸交替前进各八页，再按原路回翻。计时只覆盖 `BookReader::page` 调用，进程峰值驻留内存包含测试程序自身。PDF 渲染和导出另行测试。
+
+双索引样本的 9,754 次回翻全部命中缓存。请求字节数从 48,892,560 降至 24,449,554，缓存页面数据峰值为 2,460,381 字节。结果与翻页顺序和操作系统缓存有关。
+
+| 平台 | 缓存 MiB | 前进 P95 微秒 | 回翻 P95 微秒 | 进程峰值 KiB |
+|---|---:|---:|---:|---:|
+| Windows | 0 | 67.1 | 65.8 | 7396 |
+| Windows | 4 | 69.0 | 47.1 | 8460 |
+| WSL Linux | 0 | 52.6 | 51.9 | 6292 |
+| WSL Linux | 4 | 56.0 | 38.9 | 8200 |

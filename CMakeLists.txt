@@ -32,6 +32,12 @@ add_library(typiset_engine STATIC
 target_include_directories(typiset_engine PUBLIC include)
 target_link_libraries(typiset_engine PRIVATE harfbuzz typiset_bidi libzstd_static)
 
+add_executable(typiset_navigation EXCLUDE_FROM_ALL tests/navigation.cpp)
+target_link_libraries(typiset_navigation PRIVATE typiset_engine)
+if(WIN32)
+  target_link_libraries(typiset_navigation PRIVATE psapi)
+endif()
+
 add_executable(typiset src/main.cpp)
 if(TYPISET_READER_ONLY)
   target_compile_definitions(typiset PRIVATE TYPISET_READER_ONLY)

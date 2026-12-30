@@ -29,7 +29,7 @@ def fixture(folder, blocks, dual):
             ) + "\n\n")
 
 
-def benchmark(folder, compiler, reader, blocks, dual, font):
+def benchmark(folder, compiler, reader, blocks, dual, font, navigation):
     def run(*args):
         result = subprocess.run(args, cwd=folder, capture_output=True, text=True)
         if result.returncode:
@@ -43,6 +43,17 @@ def benchmark(folder, compiler, reader, blocks, dual, font):
     indexes = dict(line.split() for line in run(reader, "indexes", "book.typs").stdout.splitlines())
     print(f"{blocks=} bytes={(folder / 'book.typs').stat().st_size} build_s={build:.3f}", flush=True)
     targets = ["300x420", "240x360"] if dual else ["300x420"]
+    if navigation:
+        total = sum(map(int, indexes.values()))
+        for budget in (0, 4 * 1024 * 1024):
+            result = run(navigation, "book.typs", str(budget)).stdout.strip()
+            print(result, flush=True)
+            stats = dict(item.split("=") for item in result.split())
+            hits = int(stats["hits"])
+            if int(stats["pages"]) != total or hits != (total if budget else 0):
+                raise ValueError("unexpected page cache behavior")
+            if int(stats["chunks"]) != 1 + int(bool(font)) + 2 * total - hits:
+                raise ValueError("unexpected number of chunk reads")
     for target in targets:
         pages = int(indexes[target])
         print(f"{target=} {pages=}", flush=True)
@@ -94,7 +105,9 @@ if __name__ == "__main__":
     parser.add_argument("--blocks", type=int, default=5000)
     parser.add_argument("--dual", action="store_true", help="Check two indexes in one book")
     parser.add_argument("--font", type=Path, help="Embed a font and check the additional bundle read")
+    parser.add_argument("--navigation", type=Path, help="Path to typiset_navigation")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         benchmark(Path(tmp), args.compiler.resolve(), args.reader.resolve(), args.blocks,
-                  args.dual, args.font.resolve() if args.font else None)
+                  args.dual, args.font.resolve() if args.font else None,
+                  args.navigation.resolve() if args.navigation else None)
