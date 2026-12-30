@@ -383,10 +383,12 @@ function extendedChart(kind, input, n) {
     const xAx = horizontal(xs, 64, 368);
     const yAx = vertical(ys, 158, 16);
     for (const [pos, label] of xAx.ticks) {
-      push(draw, ['grid', pos, 16, pos, 158], ['text', pos, 174, 48, label]);
+      push(draw, ['grid', pos, 16, pos, 158]);
+      push(draw, ['text', pos, 174, 48, label]);
     }
     for (const [pos, label] of yAx.ticks) {
-      push(draw, ['grid', 64, pos, 368, pos], ['text', 29, pos, 54, label]);
+      push(draw, ['grid', 64, pos, 368, pos]);
+      push(draw, ['text', 29, pos, 54, label]);
     }
     push(draw, ['line', 64, 16, 64, 158], ['line', 64, 158, 368, 158]);
     if (meta.xlabel) push(draw, ['text', 216, height - 8, 80, meta.xlabel]);
