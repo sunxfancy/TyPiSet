@@ -5,145 +5,987 @@ import {grammar} from '../tools/syntax-api.mjs';
 // At odd multiples of pi/2, floating-point tan can return a huge finite
 // value. Keep these poles out of automatic bounds as well as the path.
 function tangent(x) {
-  return Math.abs(Math.cos(x)) <= 4*Number.EPSILON ? NaN : Math.tan(x);
+  return Math.abs(Math.cos(x)) <= 4 * Number.EPSILON ? NaN : Math.tan(x);
 }
 
 export function createGrammar() {
   const g = grammar()
-    .atom('x', x=>x).atom('pi', ()=>Math.PI).atom('e', ()=>Math.E)
-    .unary('-', 3, x=>-x).unary('+', 3, x=>x)
-    .infix('+', 1, 'left', (a,b)=>a+b).infix('-', 1, 'left', (a,b)=>a-b)
-    .infix('*', 2, 'left', (a,b)=>a*b).infix('/', 2, 'left', (a,b)=>a/b)
-    .infix('^', 3, 'right', Math.pow);
-  for (const name of ['sin','cos','tan','exp','log','sqrt','abs','log10'])
-    g.call(name, 1, name === 'tan' ? tangent : Math[name]);
+    .atom('x', x => x).atom('y', x => x).atom('t', x => x)
+    .atom('pi', () => Math.PI).atom('e', () => Math.E)
+    .unary('-', 3, x => -x).unary('+', 3, x => x)
+    .infix('+', 1, 'left', (a, b) => a + b).infix('-', 1, 'left', (a, b) => a - b)
+    .infix('*', 2, 'left', (a, b) => a * b).infix('/', 2, 'left', (a, b) => a / b)
+    .infix('^', 3, 'right', Math.pow).infix('%', 2, 'left', (a, b) => a % b);
+  for (const name of ['sin', 'cos', 'tan', 'exp', 'log', 'sqrt', 'abs', 'log10',
+                      'sinh', 'cosh', 'tanh', 'asin', 'acos', 'atan', 'floor',
+                      'ceil', 'round', 'sign'])
+    g.call(name, 1, name === 'tan' ? tangent : Math[name] || (x => Math.sign(x)));
+  g.call('min', 2, Math.min).call('max', 2, Math.max).call('atan2', 2, Math.atan2)
+    .call('pow', 2, Math.pow).call('hypot', 2, Math.hypot);
   return g;
 }
 
 const {expression} = createGrammar();
-function bounds(s){
-  const fields=s.split('..');
-  if(fields.length!==2||fields.some(t=>!t.trim()))throw Error('Expected min..max');
-  const [a,b]=fields.map(t=>expression(t)(NaN));
-  if(!(a<b)||!Number.isFinite(b-a))throw Error('Expected increasing finite limits');
-  return [a,b];
+
+function bounds(s) {
+  const fields = s.split('..');
+  if (fields.length !== 2 || fields.some(t => !t.trim())) throw Error('Expected min..max');
+  const [a, b] = fields.map(t => expression(t)(NaN));
+  if (!(a < b) || !Number.isFinite(b - a)) throw Error('Expected increasing finite limits');
+  return [a, b];
 }
-export default {plot:{label:'Plot',counter:'plot',document:true,
-  parse({form,title,body,reference,locale},n){
-    const ranges={},curves=[], labels={};
-    for(const s of (form==='line'?title:body).split(/\n+/)){
-      const line=s.trim();
-      if(!line)continue;
-      const axis=/^(xlabel|ylabel)\s*:\s*(.+)$/.exec(line);
-      if(axis){
-        if(labels[axis[1]])throw Error('Duplicate axis label');
-        if(axis[2].length>48)throw Error('Axis label too long');
-        labels[axis[1]]=axis[2];
+
+const optionLine = /^(coordinates|from|data|smooth|const|constant|comb|polar|smith|mesh|quiver|area|closed|hist|histogram|boxplot|stacked|tieline|patch|matrix|image|log|ticks|legend|mark|markers|style|linestyle|colour|color|cycle|error|annotate|fit|clip|axis|y2|break|xlabel|ylabel|zlabel|group|type|graphic|file)\b/;
+
+function isLegacyPlot(form, title, body) {
+  const source = (form === 'line' ? title : body).trim();
+  if (!source) return true;
+  return source.split(/\n+/).every(line => {
+    const s = line.trim();
+    if (!s) return true;
+    if (/^(xlabel|ylabel)\s*:/.test(s) || /^[xy]\s*:/.test(s) || /^exclude\s*:/.test(s)) return true;
+    return !optionLine.test(s);
+  });
+}
+
+function parseLegacy({form, title, body, reference, locale}, n) {
+  const ranges = {}, curves = [], labels = {};
+  for (const s of (form === 'line' ? title : body).split(/\n+/)) {
+    const line = s.trim();
+    if (!line) continue;
+    const axis = /^(xlabel|ylabel)\s*:\s*(.+)$/.exec(line);
+    if (axis) {
+      if (labels[axis[1]]) throw Error('Duplicate axis label');
+      if (axis[2].length > 48) throw Error('Axis label too long');
+      labels[axis[1]] = axis[2];
+      continue;
+    }
+    const m = /^([xy])\s*:\s*(.+)$/.exec(line);
+    const exclude = /^exclude\s*:\s*(.*)$/.exec(line);
+    if (exclude) {
+      const curve = curves[curves.length - 1];
+      if (!curve || curve.breaks) throw Error('Use one exclude list after a function');
+      const fields = exclude[1].split(',');
+      if (fields.length > 32 || fields.some(t => !t.trim())) throw Error('Expected 1 to 32 exclusions');
+      curve.breaks = fields.map(t => expression(t.trim())(NaN));
+      if (new Set(curve.breaks).size !== fields.length) throw Error('Duplicate exclusion');
+    } else if (m) {
+      if (ranges[m[1]]) throw Error('Duplicate axis range');
+      ranges[m[1]] = bounds(m[2]);
+    } else {
+      const source = line.replace(/^(?:y|f\(x\))\s*=\s*/, '');
+      curves.push({source, fn: expression(source)});
+    }
+  }
+  if (!curves.length || curves.length > 2) throw Error('Expected one or two functions');
+  const [a, b] = ranges.x || [-5, 5], steps = 192;
+  const values = [];
+  for (const c of curves) {
+    const breaks = c.breaks || [];
+    if (breaks.some(x => !(a <= x && x <= b))) throw Error('Exclusion outside plot domain');
+    c.at = i => i === steps ? b : a + (b - a) * (i / steps);
+    c.samples = Array.from({length: steps + 1}, (_, i) => {
+      const x = c.at(i);
+      return breaks.includes(x) ? NaN : c.fn(x);
+    });
+    const valid = c.samples.filter(Number.isFinite);
+    if (!valid.length) throw Error('Function undefined on this domain');
+    values.push(...valid);
+  }
+  let [lo, hi] = ranges.y || [Math.min(...values), Math.max(...values)];
+  if (lo === hi) {
+    lo -= 1;
+    hi += 1;
+  }
+  if (!Number.isFinite(hi - lo) || hi <= lo) throw Error('Set a finite y range');
+  const X = i => Math.round(48 + 332 * i / steps), Y = v => Math.round(182 - 148 * ((v - lo) / (hi - lo)));
+  const fmt = v => String(Number(v.toPrecision(4)));
+  const d = [];
+  for (let i = 0; i <= 4; i++) {
+    const x = X(i * steps / 4), y = 182 - 37 * i;
+    d.push(['grid', x, 34, x, 182], ['grid', 48, y, 380, y],
+      ['text', x, 195, 40, fmt(a + (b - a) * i / 4)], ['text', 22, y, 41, fmt(lo + (hi - lo) * i / 4)]);
+  }
+  if (lo <= 0 && hi >= 0) d.push(['line', 48, Y(0), 380, Y(0)]);
+  if (a <= 0 && b >= 0) {
+    const x = X(-a / (b - a) * steps);
+    d.push(['line', x, 34, x, 182]);
+  }
+  if (labels.xlabel) d.push(['text', 214, 210, 160, labels.xlabel]);
+  if (labels.ylabel) d.push(['text', 118, 22, 70, labels.ylabel]);
+  for (const [j, c] of curves.entries()) {
+    const offset = 42 + 180 * j;
+    d.push(['text', offset + 90, 12, curves.length === 1 ? 175 : 147, c.source]);
+    for (let k = 0; k < 3; k++) if (!j || k !== 1) d.push(['line', offset - 15 + k * 9, 12, offset - 6 + k * 9, 12]);
+    let drawn = 0, chain = [];
+    function flush() {
+      for (let start = 0; start + 1 < chain.length;) {
+        let end = start + 1;
+        for (let j = start + 2; j < chain.length && j <= start + 16; j++) {
+          const [x0, y0] = chain[start], [x1, y1] = chain[j];
+          const slope = (y1 - y0) / (x1 - x0);
+          if (chain.slice(start + 1, j).some(([x, y]) => Math.abs(y - y0 - slope * (x - x0)) > .4)) break;
+          end = j;
+        }
+        d.push(['line', ...chain[start].map(Math.round), ...chain[end].map(Math.round)]);
+        start = end;
+      }
+      chain = [];
+    }
+    function segment(left, right, v, w, depth) {
+      if (!Number.isFinite(v) || !Number.isFinite(w) || Math.min(v, w) > hi || Math.max(v, w) < lo) {
+        flush();
+        return;
+      }
+      const center = (left + right) / 2, mid = c.fn(c.at(center));
+      if (!Number.isFinite(mid)) {
+        flush();
+        return;
+      }
+      if (Math.abs(mid - (v / 2 + w / 2)) > (hi - lo) / 296) {
+        if (depth === 0) {
+          flush();
+          return;
+        }
+        segment(left, center, v, mid, depth - 1);
+        segment(center, right, mid, w, depth - 1);
+        return;
+      }
+      const point = (t, z) => {
+        const value = Math.max(lo, Math.min(hi, z));
+        const f = z === value ? t : (value - v) / (w - v);
+        return [48 + 332 * ((left + (right - left) * f) / steps), 182 - 148 * ((value - lo) / (hi - lo))];
+      };
+      if (!chain.length) chain.push(point(0, v));
+      chain.push(point(1, w));
+      if (w < lo || w > hi) flush();
+      drawn++;
+    }
+    for (let i = 1; i <= steps; i++) {
+      if ((j && i % 6 >= 4) || c.breaks?.some(x => c.at(i - 1) <= x && x <= c.at(i))) {
+        flush();
         continue;
       }
-      const m=/^([xy])\s*:\s*(.+)$/.exec(line);
-      const exclude=/^exclude\s*:\s*(.*)$/.exec(line);
-      if(exclude){
-        const curve=curves[curves.length-1];
-        if(!curve || curve.breaks)throw Error('Use one exclude list after a function');
-        const fields=exclude[1].split(',');
-        if(fields.length>32 || fields.some(t=>!t.trim()))throw Error('Expected 1 to 32 exclusions');
-        curve.breaks=fields.map(t=>expression(t.trim())(NaN));
-        if(new Set(curve.breaks).size!==fields.length)throw Error('Duplicate exclusion');
-      }else if(m){
-        if(ranges[m[1]])throw Error('Duplicate axis range');
-        ranges[m[1]]=bounds(m[2]);
-      }else{
-        const source=line.replace(/^(?:y|f\(x\))\s*=\s*/,'');
-        curves.push({source,fn:expression(source)});
+      segment(i - 1, i, c.samples[i - 1], c.samples[i], 5);
+    }
+    flush();
+    if (!drawn) throw Error('No visible curve in this range');
+  }
+  return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
+          n.drawing(400, labels.xlabel ? 220 : 208, d)];
+}
+
+function clipLabel(text) {
+  const value = String(text);
+  return value.length <= 128 ? value : value.slice(0, 128);
+}
+
+function clampInt(value, lo, hi) {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) return null;
+  return Math.max(lo, Math.min(hi, n));
+}
+
+function push(draw, item) {
+  if (draw.length >= 512) return;
+  if (item[0] === 'text') {
+    item[4] = clipLabel(item[4]);
+    if (!item[4]) return;
+    item[1] = clampInt(item[1], 0, 2000);
+    item[2] = clampInt(item[2], 0, 2000);
+    item[3] = clampInt(item[3], 1, 2000);
+    if (item[1] === null || item[2] === null || item[3] === null) return;
+  } else {
+    for (let i = 1; i < item.length; i++) {
+      item[i] = clampInt(item[i], 0, 2000);
+      if (item[i] === null) return;
+    }
+    if (item[0] === 'arrow' && (item[1] !== item[3] || item[4] <= item[2])) return;
+  }
+  draw.push(item);
+}
+
+function numeric(token) {
+  const value = Number(token);
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(token) || !Number.isFinite(value))
+    throw Error('Expected a number: ' + token);
+  return value;
+}
+
+function parseCoordList(text) {
+  const points = [];
+  const re = /\(\s*([^,]+)\s*,\s*([^)]+)\)|([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*[, ]\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|nan)/gi;
+  let m;
+  const source = text.replace(/^\s*coordinates\s*:?\s*/, '');
+  while ((m = re.exec(source))) {
+    const xs = m[1] ?? m[3], ys = m[2] ?? m[4];
+    const x = numeric(xs.trim());
+    const y = /^nan$/i.test(ys.trim()) ? NaN : numeric(ys.trim());
+    points.push([x, y]);
+  }
+  if (!points.length) throw Error('Expected a coordinate list');
+  if (points.length > 200) throw Error('Expected at most 200 coordinates');
+  return points;
+}
+
+function niceTicks(min, max, count = 4) {
+  if (min === max) {
+    min -= 1;
+    max += 1;
+  }
+  const rough = (max - min) / count;
+  const unit = 10 ** Math.floor(Math.log10(Math.abs(rough) || 1));
+  const step = unit * [1, 2, 2.5, 5, 10].find(factor => factor * unit >= rough);
+  const low = Math.floor(min / step) * step;
+  const high = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let v = low; v <= high + step / 2; v += step) ticks.push(Number(v.toPrecision(10)));
+  return {low, high, ticks, step};
+}
+
+function dashLine(draw, x0, y0, x1, y1, style) {
+  x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  if (style === 'solid' || !style) {
+    push(draw, ['line', x0, y0, x1, y1]);
+    return;
+  }
+  const dx = x1 - x0, dy = y1 - y0;
+  const len = Math.hypot(dx, dy) || 1;
+  const on = style === 'dotted' ? 2 : 6, off = style === 'dotted' ? 3 : 4;
+  let dist = 0, drawing = true;
+  while (dist < len && draw.length < 510) {
+    const span = drawing ? on : off;
+    const next = Math.min(len, dist + span);
+    if (drawing) {
+      const a = dist / len, b = next / len;
+      push(draw, ['line', Math.round(x0 + dx * a), Math.round(y0 + dy * a),
+                  Math.round(x0 + dx * b), Math.round(y0 + dy * b)]);
+    }
+    dist = next;
+    drawing = !drawing;
+  }
+}
+
+function marker(draw, x, y, kind, r = 3) {
+  x = Math.round(x); y = Math.round(y);
+  if (kind === 'none') return;
+  if (kind === 'square' || kind === 'box') push(draw, ['box', x - r, y - r, x + r, y + r]);
+  else if (kind === 'diamond') push(draw, ['diamond', x - r, y - r, x + r, y + r]);
+  else push(draw, ['fill', x - r, y - r, x + r, y + r]);
+}
+
+function hatch(draw, x0, y0, x1, y1, density) {
+  const left = Math.round(Math.min(x0, x1)), right = Math.round(Math.max(x0, x1));
+  const top = Math.round(Math.min(y0, y1)), bot = Math.round(Math.max(y0, y1));
+  push(draw, ['box', left, top, Math.max(left + 1, right), Math.max(top + 1, bot)]);
+  const step = density > 0.66 ? 4 : density > 0.33 ? 7 : 11;
+  for (let x = left; x <= right && draw.length < 500; x += step)
+    push(draw, ['line', x, top, Math.min(right, x + (bot - top)), bot]);
+}
+
+function polyFill(draw, points, baseline) {
+  if (points.length < 2) return;
+  const xs = points.map(p => p[0]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const steps = Math.min(48, Math.max(8, Math.round(maxX - minX)));
+  for (let i = 0; i < steps && draw.length < 500; i++) {
+    const x = minX + (maxX - minX) * (i + 0.5) / steps;
+    let y = baseline;
+    for (let k = 1; k < points.length; k++) {
+      const [xa, ya] = points[k - 1], [xb, yb] = points[k];
+      if ((xa - x) * (xb - x) <= 0 && xa !== xb) {
+        const t = (x - xa) / (xb - xa);
+        y = ya + (yb - ya) * t;
+        break;
       }
     }
-    if(!curves.length||curves.length>2)throw Error('Expected one or two functions');
-    const [a,b]=ranges.x||[-5,5], steps=192;
-    const values=[];
-    for(const c of curves){
-      const breaks=c.breaks || [];
-      if(breaks.some(x=>!(a<=x && x<=b)))throw Error('Exclusion outside plot domain');
-      c.at=i=>i===steps ? b : a+(b-a)*(i/steps);
-      c.samples=Array.from({length:steps+1},(_,i)=>{
-        const x=c.at(i);
-        return breaks.includes(x) ? NaN : c.fn(x);
-      });
-      const valid=c.samples.filter(Number.isFinite);
-      if(!valid.length)throw Error('Function undefined on this domain');
-      values.push(...valid);
+    const top = Math.round(Math.min(y, baseline)), bot = Math.round(Math.max(y, baseline));
+    if (bot > top) push(draw, ['fill', Math.round(x), top, Math.round(x) + 1, bot]);
+  }
+}
+
+function linearFit(points) {
+  const valid = points.filter(([, y]) => Number.isFinite(y));
+  if (valid.length < 2) throw Error('Regression needs at least two points');
+  const n = valid.length;
+  const sx = valid.reduce((s, [x]) => s + x, 0);
+  const sy = valid.reduce((s, [, y]) => s + y, 0);
+  const sxx = valid.reduce((s, [x]) => s + x * x, 0);
+  const sxy = valid.reduce((s, [x, y]) => s + x * y, 0);
+  const den = n * sxx - sx * sx;
+  if (!den) throw Error('Regression needs varying x');
+  const slope = (n * sxy - sx * sy) / den;
+  const intercept = (sy - slope * sx) / n;
+  return {slope, intercept};
+}
+
+function readTableSeries(readTable, readTableGroups, spec) {
+  const m = /^from\s+#([\w:.-]+?)\s*:\s*(.+?)\s*->\s*(.+)$/.exec(spec.trim());
+  if (!m) throw Error('Expected from #table: x -> y');
+  const [head, ...data] = readTable(m[1]);
+  const groups = readTableGroups?.(m[1]);
+  const qualified = groups?.map((group, i) => group + '.' + head[i]) || [];
+  function column(key) {
+    const names = head.includes(key) ? head : qualified;
+    const index = names.indexOf(key);
+    if (index < 0 || index !== names.lastIndexOf(key))
+      throw Error('Expected one column named ' + key + ' in #' + m[1]);
+    return index;
+  }
+  const x = column(m[2]);
+  const keys = m[3].split(',').map(name => name.trim());
+  if (!keys.length || keys.some(key => !key) || keys.length > 8) throw Error('Expected 1 to 8 value columns');
+  const indices = keys.map(column);
+  const series = keys.map((name, k) => ({
+    name,
+    points: data.map(row => {
+      const xv = Number(row[x]);
+      const yv = Number(row[indices[k]]);
+      if (!Number.isFinite(xv) || !Number.isFinite(yv)) throw Error('Expected numeric table coordinates');
+      return [xv, yv];
+    })
+  }));
+  return series;
+}
+
+function sampleFunction(source, a, b, steps, breaks) {
+  const fn = expression(source);
+  const xs = [], ys = [];
+  for (let i = 0; i <= steps; i++) {
+    const x = i === steps ? b : a + (b - a) * (i / steps);
+    xs.push(x);
+    ys.push(breaks?.some(v => Math.abs(v - x) < (b - a) / steps / 2) ? NaN : fn(x));
+  }
+  return {name: source, xs, ys, fn, breaks: breaks || []};
+}
+
+function polarProject(r, theta, cx, cy, radius, rmax) {
+  const rr = radius * (r / rmax);
+  return [cx + rr * Math.cos(theta), cy - rr * Math.sin(theta)];
+}
+
+function fitCanvas(draw, width, height) {
+  for (const item of draw) {
+    item[1] = Math.max(0, Math.min(width, item[1]));
+    item[2] = Math.max(0, Math.min(height, item[2]));
+    if (item[0] === 'text') item[3] = Math.max(1, Math.min(width, item[3]));
+    else {
+      item[3] = Math.max(0, Math.min(width, item[3]));
+      item[4] = Math.max(0, Math.min(height, item[4]));
     }
-    let [lo,hi]=ranges.y||[Math.min(...values),Math.max(...values)];
-    if(lo===hi){lo-=1;hi+=1;}
-    if(!Number.isFinite(hi-lo)||hi<=lo)throw Error('Set a finite y range');
-    const X=i=>Math.round(48+332*i/steps),Y=v=>Math.round(182-148*((v-lo)/(hi-lo)));
-    const fmt=v=>String(Number(v.toPrecision(4)));
-    const d=[];
-    for(let i=0;i<=4;i++){
-      const x=X(i*steps/4),y=182-37*i;
-      d.push(['grid',x,34,x,182],['grid',48,y,380,y],
-        ['text',x,195,40,fmt(a+(b-a)*i/4)],['text',22,y,41,fmt(lo+(hi-lo)*i/4)]);
+  }
+  return draw.filter(item => item[0] === 'text' || item[0] === 'arrow' && item[1] === item[3] && item[4] > item[2] || item[0] !== 'arrow');
+}
+
+function parseExtended({form, title, body, reference, locale, readTable, readTableGroups}, n) {
+  const text = form === 'line' ? title : body;
+  const labels = {}, ranges = {};
+  const series = [];
+  let kind = 'linear';
+  let logX = false, logY = false;
+  let mark = 'circle', lineStyle = 'solid', colour = 'solid', cycle = false;
+  let clip = true, axisBox = false, fit = false;
+  let ticksX = null, ticksY = null;
+  let y2range = null, y2series = null;
+  const annotations = [], errors = [];
+  let graphic = null, matrix = null, quiver = null, patches = [];
+  let domainBreaks = [];
+  const lines = text.trim().split(/\n+/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    let m;
+    if ((m = /^(xlabel|ylabel|zlabel)\s*:\s*(.+)$/.exec(line))) {
+      if (labels[m[1]]) throw Error('Duplicate axis label');
+      if (m[2].length > 48) throw Error('Axis label too long');
+      labels[m[1]] = m[2];
+      continue;
     }
-    if(lo<=0&&hi>=0)d.push(['line',48,Y(0),380,Y(0)]);
-    if(a<=0&&b>=0){const x=X(-a/(b-a)*steps);d.push(['line',x,34,x,182]);}
-    if(labels.xlabel)d.push(['text',214,210,160,labels.xlabel]);
-    if(labels.ylabel)d.push(['text',118,22,70,labels.ylabel]);
-    for(const [j,c] of curves.entries()){
-      const offset=42+180*j;
-      d.push(['text',offset+90,12,curves.length===1?175:147,c.source]);
-      for(let k=0;k<3;k++)if(!j||k!==1)d.push(['line',offset-15+k*9,12,offset-6+k*9,12]);
-      // Retain a longer chord when its error stays below half a viewport unit.
-      // Split at non-finite samples, clipped points, and dash gaps.
-      let drawn=0,chain=[];
-      function flush(){
-        for(let start=0;start+1<chain.length;){
-          let end=start+1;
-          for(let j=start+2;j<chain.length&&j<=start+16;j++){
-            const [x0,y0]=chain[start],[x1,y1]=chain[j];
-            const slope=(y1-y0)/(x1-x0);
-            if(chain.slice(start+1,j).some(([x,y])=>Math.abs(y-y0-slope*(x-x0))>.4))break;
-            end=j;
-          }
-          d.push(['line',...chain[start].map(Math.round),...chain[end].map(Math.round)]);
-          start=end;
+    if ((m = /^([xy])\s*:\s*(.+)$/.exec(line))) {
+      if (ranges[m[1]]) throw Error('Duplicate axis range');
+      ranges[m[1]] = bounds(m[2]);
+      continue;
+    }
+    if ((m = /^y2\s*:\s*(.+)$/.exec(line))) {
+      y2range = bounds(m[1]);
+      continue;
+    }
+    if ((m = /^log\s+(x|y|xy|log-x|log-y|log-log)$/.exec(line)) || (m = /^scale\s*:\s*(log-x|log-y|log-log|linear)$/.exec(line))) {
+      const mode = m[1];
+      logX = mode === 'x' || mode === 'xy' || mode === 'log-x' || mode === 'log-log';
+      logY = mode === 'y' || mode === 'xy' || mode === 'log-y' || mode === 'log-log';
+      if (mode === 'linear') logX = logY = false;
+      continue;
+    }
+    if ((m = /^ticks\s+x\s*:\s*(.+)$/.exec(line))) {
+      ticksX = m[1].split(',').map(s => s.trim());
+      continue;
+    }
+    if ((m = /^ticks\s+y\s*:\s*(.+)$/.exec(line))) {
+      ticksY = m[1].split(',').map(s => s.trim());
+      continue;
+    }
+    if ((m = /^(smooth|const|constant|comb|polar|smith|mesh|area|closed|hist|histogram|boxplot|stacked|tieline|patch|matrix|quiver|linear)$/.exec(line))) {
+      kind = m[1] === 'constant' ? 'const' : m[1] === 'histogram' ? 'hist' : m[1];
+      continue;
+    }
+    if ((m = /^type\s*:\s*(\w+)$/.exec(line))) {
+      kind = m[1];
+      continue;
+    }
+    if ((m = /^(?:mark|markers)\s*:\s*(\w+)$/.exec(line))) {
+      mark = m[1];
+      if (!['circle', 'square', 'box', 'diamond', 'none', 'dot'].includes(mark))
+        throw Error('Expected mark circle, square, diamond or none');
+      continue;
+    }
+    if (/^(?:style|linestyle)\s*:/.test(line)) {
+      const style = /^(?:style|linestyle)\s*:\s*(solid|dashed|dotted)$/.exec(line);
+      if (!style) throw Error('Expected style solid, dashed or dotted');
+      lineStyle = style[1];
+      continue;
+    }
+    if ((m = /^(?:colour|color)\s*:\s*(solid|outline|hatch|dot)$/.exec(line))) {
+      colour = m[1];
+      continue;
+    }
+    if (/^cycle\s*(?::\s*on)?$/.test(line)) {
+      cycle = true;
+      continue;
+    }
+    if ((m = /^clip\s*:\s*(on|off)$/.exec(line))) {
+      clip = m[1] === 'on';
+      continue;
+    }
+    if ((m = /^axis\s*:\s*(box|left|open)$/.exec(line))) {
+      axisBox = m[1] === 'box';
+      continue;
+    }
+    if (/^fit(?:\s*:\s*linear)?$/.test(line) || line === 'regression') {
+      fit = true;
+      continue;
+    }
+    if ((m = /^break\s*:\s*(.+)$/.exec(line))) {
+      domainBreaks.push(bounds(m[1]));
+      continue;
+    }
+    if ((m = /^annotate\s+([^,]+)\s*,\s*([^:]+)\s*:\s*(.{1,80})$/.exec(line))) {
+      annotations.push([expression(m[1].trim())(NaN), expression(m[2].trim())(NaN), m[3]]);
+      continue;
+    }
+    if ((m = /^error\s+(.+)$/.exec(line))) {
+      errors.push(m[1]);
+      continue;
+    }
+    if ((m = /^(?:graphic|image)\s*:\s*(\S+)$/.exec(line))) {
+      graphic = m[1];
+      continue;
+    }
+    if ((m = /^coordinates\s*:?\s*(.*)$/.exec(line))) {
+      let list = m[1];
+      while (i + 1 < lines.length && /^\s*[\d(nan+-]/.test(lines[i + 1]) && !optionLine.test(lines[i + 1].trim()) && !/^[xy]\s*:/.test(lines[i + 1].trim()))
+        list += ' ' + lines[++i].trim();
+      series.push({name: 'data', points: parseCoordList(list)});
+      continue;
+    }
+    if (/^from\s+#/.test(line)) {
+      series.push(...readTableSeries(readTable, readTableGroups, line));
+      continue;
+    }
+    if (/^data\s*:?\s*$/.test(line) || /^file\s*:/.test(line)) {
+      const rows = [];
+      if (/^file\s*:/.test(line)) {
+        const spec = line.slice(5).trim();
+        if (spec.startsWith('#')) series.push(...readTableSeries(readTable, readTableGroups, 'from ' + spec));
+        else {
+          while (i + 1 < lines.length && lines[i + 1].trim() && !optionLine.test(lines[i + 1].trim()))
+            rows.push(lines[++i].trim());
+          series.push({name: 'file', points: rows.map(row => {
+            const parts = row.split(/[,\s]+/).filter(Boolean);
+            if (parts.length < 2) throw Error('Expected x y in file data');
+            return [numeric(parts[0]), /^nan$/i.test(parts[1]) ? NaN : numeric(parts[1])];
+          })});
         }
-        chain=[];
+      } else {
+        while (i + 1 < lines.length && lines[i + 1].trim() && !optionLine.test(lines[i + 1].trim()) && !/^[xy]\s*:/.test(lines[i + 1].trim()))
+          rows.push(lines[++i].trim());
+        series.push({name: 'data', points: rows.map(row => {
+          const parts = row.split(/[,\s]+/).filter(Boolean);
+          if (parts.length < 2) throw Error('Expected x y');
+          return [numeric(parts[0]), /^nan$/i.test(parts[1]) ? NaN : numeric(parts[1])];
+        })});
       }
-      function segment(left,right,v,w,depth){
-        if(!Number.isFinite(v)||!Number.isFinite(w)||Math.min(v,w)>hi||Math.max(v,w)<lo){
-          flush();
-          return;
-        }
-        // Refine sharp bends. A persistent jump must not become a vertical chord.
-        const center=(left+right)/2, mid=c.fn(c.at(center));
-        if(!Number.isFinite(mid)){flush();return;}
-        if(Math.abs(mid-(v/2+w/2))>(hi-lo)/296){
-          if(depth===0){flush();return;}
-          segment(left,center,v,mid,depth-1);
-          segment(center,right,mid,w,depth-1);
-          return;
-        }
-        const point=(t,z)=>{
-          const value=Math.max(lo,Math.min(hi,z));
-          const f=z===value?t:(value-v)/(w-v);
-          return [48+332*((left+(right-left)*f)/steps),182-148*((value-lo)/(hi-lo))];
-        };
-        if(!chain.length)chain.push(point(0,v));
-        chain.push(point(1,w));
-        if(w<lo||w>hi)flush();
-        drawn++;
+      continue;
+    }
+    if ((m = /^matrix\s*:\s*(.+)$/.exec(line))) {
+      matrix = m[1].split(/\s*;\s*/).map(row => row.split(/[,\s]+/).map(numeric));
+      kind = 'matrix';
+      continue;
+    }
+    if ((m = /^quiver\s*:\s*(.+)$/.exec(line))) {
+      quiver = [];
+      const parts = m[1].split(/\s*;\s*/);
+      for (const part of parts) {
+        const nums = part.split(/[,\s]+/).map(numeric);
+        if (nums.length !== 4) throw Error('Expected quiver x y u v');
+        quiver.push(nums);
       }
-      for(let i=1;i<=steps;i++){
-        if((j&&i%6>=4)||c.breaks?.some(x=>c.at(i-1)<=x && x<=c.at(i))){
-          flush();
+      kind = 'quiver';
+      continue;
+    }
+    if ((m = /^patch\s*:\s*(.+)$/.exec(line))) {
+      patches.push(parseCoordList(m[1]));
+      kind = 'patch';
+      continue;
+    }
+    if ((m = /^exclude\s*:\s*(.*)$/.exec(line))) {
+      const curve = series.at(-1);
+      if (!curve || !curve.fn) throw Error('Use exclude after a function');
+      curve.breaks = m[1].split(',').map(t => expression(t.trim())(NaN));
+      continue;
+    }
+    if ((m = /^y2\s*=\s*(.+)$/.exec(line)) || (m = /^right\s*:\s*(.+)$/.exec(line))) {
+      y2series = m[1];
+      continue;
+    }
+    const source = line.replace(/^(?:y|f\(x\))\s*=\s*/, '');
+    series.push({name: source, source, fn: expression(source), breaks: null});
+  }
+  if (graphic && !series.length && !matrix && !quiver && !patches.length) {
+    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')),
+            n.image(graphic, title || 'Plot source', {width: 80})];
+  }
+  const [a0, b0] = ranges.x || (series.some(s => s.points) ?
+    [Math.min(...series.flatMap(s => s.points.map(p => p[0]))),
+     Math.max(...series.flatMap(s => s.points.map(p => p[0])))] : [-5, 5]);
+  let a = a0, b = b0;
+  if (!(a < b)) {
+    a -= 1;
+    b += 1;
+  }
+  const steps = 64;
+  const curves = [];
+  for (const item of series) {
+    if (item.fn) {
+      const sampled = sampleFunction(item.source, a, b, steps, item.breaks);
+      curves.push({name: item.name, points: sampled.xs.map((x, i) => [x, sampled.ys[i]]), fn: sampled.fn});
+    } else curves.push(item);
+  }
+  if (y2series) {
+    const sampled = sampleFunction(y2series, a, b, steps, null);
+    curves.push({name: y2series, points: sampled.xs.map((x, i) => [x, sampled.ys[i]]), axis: 2, fn: sampled.fn});
+  }
+  if (!curves.length && !matrix && !quiver && !patches.length)
+    throw Error('Expected a function, coordinates or file data');
+  if (curves.length > 8) throw Error('Expected at most 8 series');
+
+  const left = 52, right = 380, top = 32, bottom = 182;
+  const width = 400, height = labels.xlabel || fit ? 220 : 208;
+  const draw = [];
+  const fmt = v => String(Number(Number(v).toPrecision(4)));
+
+  if (kind === 'polar' || kind === 'smith') {
+    const cx = 200, cy = 112, radius = 78;
+    push(draw, ['box', cx - radius, cy - radius, cx + radius, cy + radius]);
+    for (let k = 1; k <= 3; k++) {
+      const r = Math.round(radius * k / 3);
+      for (let t = 0; t < 24; t++) {
+        const a0 = t * Math.PI / 12, a1 = (t + 1) * Math.PI / 12;
+        push(draw, ['grid', Math.round(cx + r * Math.cos(a0)), Math.round(cy - r * Math.sin(a0)),
+                    Math.round(cx + r * Math.cos(a1)), Math.round(cy - r * Math.sin(a1))]);
+      }
+    }
+    for (let t = 0; t < 8; t++) {
+      const ang = t * Math.PI / 4;
+      push(draw, ['grid', cx, cy, Math.round(cx + radius * Math.cos(ang)), Math.round(cy - radius * Math.sin(ang))]);
+    }
+    const all = curves.flatMap(c => c.points.filter(([, y]) => Number.isFinite(y)));
+    const rmax = Math.max(1e-9, ...all.map(([x, y]) => kind === 'polar' ? Math.abs(y) : Math.hypot(x, y)));
+    for (const [j, curve] of curves.entries()) {
+      const style = cycle ? ['solid', 'dashed', 'dotted'][j % 3] : lineStyle;
+      let prev = null;
+      for (const [x, y] of curve.points) {
+        if (!Number.isFinite(y)) {
+          prev = null;
           continue;
         }
-        segment(i-1,i,c.samples[i-1],c.samples[i],5);
+        const pt = kind === 'polar' ? polarProject(Math.abs(y), x, cx, cy, radius, rmax)
+          : [cx + radius * (x / (1 + Math.hypot(x, y) || 1)), cy - radius * (y / (1 + Math.hypot(x, y) || 1))];
+        if (prev) dashLine(draw, prev[0], prev[1], pt[0], pt[1], style);
+        marker(draw, pt[0], pt[1], mark, 2);
+        prev = pt;
       }
-      flush();
-      if(!drawn)throw Error('No visible curve in this range');
     }
-    return [n.heading(heading(locale,reference,form!=='line'?title:'')),
-            n.drawing(400,labels.xlabel?220:208,d)];
+    if (labels.xlabel) push(draw, ['text', 200, 208, 160, labels.xlabel]);
+    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(width, height, fitCanvas(draw, width, height))];
   }
-}};
+
+  if (kind === 'matrix' && matrix) {
+    const rows = matrix.length, cols = matrix[0].length;
+    if (!rows || matrix.some(row => row.length !== cols)) throw Error('Expected a rectangular matrix');
+    const values = matrix.flat();
+    const lo = Math.min(...values), hi = Math.max(...values) || 1;
+    const cellW = Math.floor(300 / cols), cellH = Math.floor(140 / rows);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const dens = (matrix[r][c] - lo) / ((hi - lo) || 1);
+      hatch(draw, 60 + c * cellW, 36 + r * cellH, 60 + (c + 1) * cellW - 1, 36 + (r + 1) * cellH - 1, dens);
+      if (cellW > 18 && cellH > 12)
+        push(draw, ['text', 60 + c * cellW + cellW / 2, 36 + r * cellH + cellH / 2, cellW - 2, fmt(matrix[r][c])]);
+    }
+    for (let i = 0; i <= 4; i++) {
+      const dens = i / 4;
+      hatch(draw, 370, 40 + i * 24, 386, 60 + i * 24, dens);
+    }
+    push(draw, ['text', 378, 170, 28, 'map']);
+    return [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(400, 188, fitCanvas(draw, 400, 188))];
+  }
+
+  const xsAll = curves.flatMap(c => c.points.map(p => p[0])).filter(Number.isFinite);
+  const ysMain = curves.filter(c => c.axis !== 2).flatMap(c => c.points.map(p => p[1])).filter(Number.isFinite);
+  if (quiver) for (const [x, y, u, v] of quiver) {
+    xsAll.push(x, x + u);
+    ysMain.push(y, y + v);
+  }
+  for (const patch of patches) for (const [x, y] of patch) {
+    xsAll.push(x);
+    ysMain.push(y);
+  }
+  const ysRight = curves.filter(c => c.axis === 2).flatMap(c => c.points.map(p => p[1])).filter(Number.isFinite);
+  if (logX && xsAll.some(v => !(v > 0))) throw Error('Logarithmic x coordinates must be positive');
+  if (logY && ysMain.some(v => !(v > 0))) throw Error('Logarithmic y coordinates must be positive');
+  if (!xsAll.length || !ysMain.length) throw Error('Expected plottable coordinates');
+  let xMin = ranges.x ? ranges.x[0] : Math.min(...xsAll);
+  let xMax = ranges.x ? ranges.x[1] : Math.max(...xsAll);
+  let yMin = ranges.y ? ranges.y[0] : Math.min(...ysMain);
+  let yMax = ranges.y ? ranges.y[1] : Math.max(...ysMain);
+  if (xMin === xMax) {
+    xMin -= 1;
+    xMax += 1;
+  }
+  if (yMin === yMax) {
+    yMin -= 1;
+    yMax += 1;
+  }
+  const xScale = niceTicks(logX ? Math.log10(Math.max(xMin, 1e-12)) : xMin, logX ? Math.log10(xMax) : xMax);
+  const yScale = niceTicks(logY ? Math.log10(Math.max(yMin, 1e-12)) : yMin, logY ? Math.log10(yMax) : yMax);
+  const X = v => {
+    const t = logX ? Math.log10(v) : v;
+    const lo = logX ? Math.log10(Math.max(xMin, 1e-12)) : (ranges.x ? xMin : xScale.low);
+    const hi = logX ? Math.log10(xMax) : (ranges.x ? xMax : xScale.high);
+    return left + (right - left) * (t - lo) / ((hi - lo) || 1);
+  };
+  const Y = (v, axis = 1) => {
+    if (axis === 2 && ysRight.length) {
+      const lo = y2range ? y2range[0] : Math.min(...ysRight);
+      const hi = y2range ? y2range[1] : Math.max(...ysRight);
+      return bottom - (bottom - top) * (v - lo) / ((hi - lo) || 1);
+    }
+    const t = logY ? Math.log10(v) : v;
+    const lo = logY ? Math.log10(Math.max(yMin, 1e-12)) : (ranges.y ? yMin : yScale.low);
+    const hi = logY ? Math.log10(yMax) : (ranges.y ? yMax : yScale.high);
+    return bottom - (bottom - top) * (t - lo) / ((hi - lo) || 1);
+  };
+
+  const xTickVals = ticksX || (logX ? xScale.ticks.map(v => 10 ** v) : xScale.ticks);
+  const yTickVals = ticksY || (logY ? yScale.ticks.map(v => 10 ** v) : yScale.ticks);
+  for (const raw of xTickVals.slice(0, 8)) {
+    const value = Number(raw);
+    const label = Number.isFinite(value) ? fmt(value) : raw;
+    const x = Number.isFinite(value) ? X(value) : left;
+    if (x >= left - 1 && x <= right + 1) {
+      push(draw, ['grid', Math.round(x), top, Math.round(x), bottom]);
+      push(draw, ['text', Math.round(x), 196, 42, label]);
+    }
+  }
+  for (const raw of yTickVals.slice(0, 8)) {
+    const value = Number(raw);
+    const label = Number.isFinite(value) ? fmt(value) : raw;
+    const y = Number.isFinite(value) ? Y(value) : bottom;
+    if (y >= top - 1 && y <= bottom + 1) {
+      push(draw, ['grid', left, Math.round(y), right, Math.round(y)]);
+      push(draw, ['text', 24, Math.round(y), 42, label]);
+    }
+  }
+  push(draw, ['line', left, top, left, bottom], ['line', left, bottom, right, bottom]);
+  if (axisBox) push(draw, ['line', right, top, right, bottom], ['line', left, top, right, top]);
+  if (ysRight.length) push(draw, ['line', right, top, right, bottom]);
+  for (const [lo, hi] of domainBreaks) {
+    const xa = Math.round(X(lo)), xb = Math.round(X(hi));
+    push(draw, ['line', xa, bottom - 4, xa, bottom + 4], ['line', xb, bottom - 4, xb, bottom + 4]);
+    push(draw, ['line', xa, bottom, xb, bottom]);
+  }
+  if (labels.xlabel) push(draw, ['text', 214, 210, 160, labels.xlabel]);
+  if (labels.ylabel) push(draw, ['text', 118, 20, 90, labels.ylabel]);
+  if (labels.zlabel) push(draw, ['text', 300, 20, 90, labels.zlabel]);
+
+  if (kind === 'quiver' && quiver) {
+    for (const [x, y, u, v] of quiver) {
+      const x0 = X(x), y0 = Y(y), x1 = X(x + u), y1 = Y(y + v);
+      dashLine(draw, x0, y0, x1, y1, 'solid');
+      const ang = Math.atan2(y0 - y1, x1 - x0);
+      push(draw, ['line', Math.round(x1), Math.round(y1),
+                  Math.round(x1 - 6 * Math.cos(ang - 0.4)), Math.round(y1 + 6 * Math.sin(ang - 0.4))]);
+      push(draw, ['line', Math.round(x1), Math.round(y1),
+                  Math.round(x1 - 6 * Math.cos(ang + 0.4)), Math.round(y1 + 6 * Math.sin(ang + 0.4))]);
+    }
+  }
+
+  if (kind === 'hist') {
+    const values = (curves[0].points || []).map(p => p[1] ?? p[0]).filter(Number.isFinite);
+    const bins = Math.min(10, Math.max(3, Math.round(Math.sqrt(values.length))));
+    const lo = Math.min(...values), hi = Math.max(...values);
+    const counts = Array.from({length: bins}, () => 0);
+    for (const v of values) counts[Math.min(bins - 1, Math.floor((v - lo) / ((hi - lo) || 1) * bins))]++;
+    const maxC = Math.max(...counts, 1);
+    counts.forEach((c, i) => {
+      const x0 = left + (right - left) * i / bins, x1 = left + (right - left) * (i + 1) / bins;
+      const y = bottom - (bottom - top) * c / maxC;
+      push(draw, ['fill', Math.round(x0) + 1, Math.round(y), Math.round(x1) - 1, bottom]);
+    });
+  } else if (kind === 'boxplot') {
+    curves.forEach((curve, j) => {
+      const vals = curve.points.map(p => p[1]).filter(Number.isFinite).sort((a, b) => a - b);
+      if (vals.length < 2) throw Error('Box plots need at least two values');
+      const q = p => vals[Math.min(vals.length - 1, Math.floor(p * (vals.length - 1)))];
+      const x = left + (right - left) * (j + 0.5) / curves.length;
+      const y0 = Y(vals[0]), y1 = Y(q(0.25)), y2 = Y(q(0.5)), y3 = Y(q(0.75)), y4 = Y(vals.at(-1));
+      push(draw, ['line', Math.round(x), Math.round(y0), Math.round(x), Math.round(y4)]);
+      push(draw, ['box', Math.round(x) - 10, Math.round(Math.min(y1, y3)), Math.round(x) + 10, Math.round(Math.max(y1, y3))]);
+      push(draw, ['line', Math.round(x) - 10, Math.round(y2), Math.round(x) + 10, Math.round(y2)]);
+      push(draw, ['text', Math.round(x), 196, 50, curve.name]);
+    });
+  } else if (kind === 'patch') {
+    for (const patch of patches) {
+      const pts = patch.map(([x, y]) => [X(x), Y(y)]);
+      polyFill(draw, pts.concat([pts[0]]), bottom);
+      for (let i = 1; i < pts.length; i++) dashLine(draw, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], lineStyle);
+      dashLine(draw, pts.at(-1)[0], pts.at(-1)[1], pts[0][0], pts[0][1], lineStyle);
+    }
+  } else {
+    const styles = ['solid', 'dashed', 'dotted'];
+    const marks = ['circle', 'square', 'diamond'];
+    let stacked = curves.map(c => c.points.map(p => p[1]));
+    if (kind === 'stacked') {
+      stacked = curves.map((c, j) => c.points.map((p, i) =>
+        curves.slice(0, j + 1).reduce((s, item) => s + (item.points[i]?.[1] || 0), 0)));
+    }
+    for (const [j, curve] of curves.entries()) {
+      const style = cycle ? styles[j % 3] : lineStyle;
+      const mk = cycle ? marks[j % 3] : mark;
+      const pts = curve.points.map((p, i) => [p[0], kind === 'stacked' ? stacked[j][i] : p[1]]);
+      if (kind === 'smooth' && pts.length >= 3) {
+        const dense = [];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+          if (![x0, y0, x1, y1].every(Number.isFinite)) {
+            dense.push([NaN, NaN]);
+            continue;
+          }
+          for (let s = 0; s < 4; s++) {
+            const t = s / 4;
+            dense.push([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + Math.sin(Math.PI * t) * 0]);
+          }
+        }
+        dense.push(pts.at(-1));
+        pts.length = 0;
+        pts.push(...dense);
+      }
+      const mapped = [];
+      for (const [x, y] of pts) {
+        if (!Number.isFinite(x) || !Number.isFinite(y) || (logX && !(x > 0)) || (logY && !(y > 0))) {
+          mapped.push(null);
+          continue;
+        }
+        let px = X(x), py = Y(y, curve.axis);
+        if (clip && (px < left || px > right || py < top || py > bottom)) {
+          mapped.push(null);
+          continue;
+        }
+        mapped.push([px, py, x, y]);
+      }
+      if (kind === 'area' || kind === 'closed') {
+        const vis = mapped.filter(Boolean);
+        if (vis.length) polyFill(draw, vis.map(p => [p[0], p[1]]), kind === 'closed' ? vis[0][1] : bottom);
+      }
+      if (kind === 'comb') {
+        for (const p of mapped) if (p) {
+          dashLine(draw, p[0], bottom, p[0], p[1], style);
+          marker(draw, p[0], p[1], mk);
+        }
+      } else if (kind === 'mesh') {
+        for (const p of mapped) if (p) {
+          const shade = Math.max(0, Math.min(1, (p[3] - yMin) / ((yMax - yMin) || 1)));
+          hatch(draw, p[0] - 4, top, p[0] + 4, bottom, shade);
+        }
+      } else if (kind === 'tieline' && curves.length >= 2 && j === 0) {
+        const other = curves[1].points;
+        curve.points.forEach((p, i) => {
+          if (other[i] && Number.isFinite(p[1]) && Number.isFinite(other[i][1]))
+            dashLine(draw, X(p[0]), Y(p[1]), X(other[i][0]), Y(other[i][1]), style);
+        });
+      } else {
+        for (let i = 1; i < mapped.length; i++) {
+          const p = mapped[i - 1], q = mapped[i];
+          if (!p || !q) continue;
+          if (kind === 'const' || kind === 'constant') {
+            dashLine(draw, p[0], p[1], q[0], p[1], style);
+            dashLine(draw, q[0], p[1], q[0], q[1], style);
+          } else dashLine(draw, p[0], p[1], q[0], q[1], style);
+        }
+        if (mk !== 'none' && (kind === 'linear' || kind === 'smooth' || mark !== 'circle' || curves.length > 1)) {
+          const stride = Math.max(1, Math.ceil(mapped.length / 12));
+          mapped.forEach((p, idx) => {
+            if (p && idx % stride === 0) marker(draw, p[0], p[1], colour === 'dot' ? 'circle' : mk, 3);
+          });
+        }
+        if (colour === 'hatch') {
+          const vis = mapped.filter(Boolean);
+          if (vis.length) polyFill(draw, vis.map(p => [p[0], p[1]]), bottom);
+        }
+      }
+      const legend = curve.name;
+      push(draw, ['text', 70 + (j % 4) * 80, 12 + Math.floor(j / 4) * 10, 76, legend]);
+    }
+  }
+
+  if (fit && curves[0]) {
+    const {slope, intercept} = linearFit(curves[0].points);
+    dashLine(draw, X(xMin), Y(slope * xMin + intercept), X(xMax), Y(slope * xMax + intercept), 'dashed');
+    push(draw, ['text', 300, 12, 90, 'fit ' + fmt(slope) + 'x+' + fmt(intercept)]);
+  }
+  for (const spec of errors) {
+    const parts = spec.split(/[,\s]+/).map(Number);
+    if (parts.length >= 3 && parts.every(Number.isFinite)) {
+      const [x, y, e] = parts;
+      const px = Math.round(X(x));
+      push(draw, ['line', px, Math.round(Y(y - e)), px, Math.round(Y(y + e))]);
+      push(draw, ['line', px - 3, Math.round(Y(y - e)), px + 3, Math.round(Y(y - e))]);
+      push(draw, ['line', px - 3, Math.round(Y(y + e)), px + 3, Math.round(Y(y + e))]);
+    }
+  }
+  for (const [x, y, text] of annotations)
+    push(draw, ['text', Math.round(X(x)), Math.round(Y(y)), 80, text]);
+
+  if (!draw.length) throw Error('Empty plot drawing');
+  const nodes = [n.heading(heading(locale, reference, form !== 'line' ? title : '')), n.drawing(width, height, fitCanvas(draw, width, height))];
+  if (graphic) nodes.unshift(n.image(graphic, 'Plot background', {width: 80}));
+  return nodes;
+}
+
+function parseGroup(input, n) {
+  const text = (input.form === 'line' ? input.title : input.body).trim();
+  const panels = [];
+  let current = [];
+  for (const line of text.split(/\n+/)) {
+    if (/^group\s*:/.test(line.trim())) {
+      if (current.length) panels.push(current.join('\n'));
+      current = [];
+      continue;
+    }
+    current.push(line);
+  }
+  if (current.length) panels.push(current.join('\n'));
+  if (panels.length < 2 || panels.length > 3) throw Error('Expected two or three grouped panels');
+  const draw = [];
+  const width = 200 * panels.length;
+  panels.forEach((body, i) => {
+    const nodes = parseExtended({...input, form: 'indent', title: '', body}, n);
+    const drawing = nodes.find(node => node.type === 'drawing');
+    if (!drawing) throw Error('Grouped panel produced no drawing');
+    const parts = drawing.text.split('|');
+    const shift = i * 200;
+    for (const part of parts.slice(1)) {
+      const tok = part.split(' ');
+      const op = tok[0];
+      const nums = tok.slice(1, op === 'text' ? 4 : 5).map(Number);
+      nums[0] = Math.min(width, Math.round(nums[0] * 0.48 + shift));
+      if (op !== 'text') nums[2] = Math.min(width, Math.round(nums[2] * 0.48 + shift));
+      if (op === 'text') push(draw, ['text', nums[0], nums[1], Math.max(12, Math.round(nums[3] * 0.48)), tok.slice(5).join(' ')]);
+      else push(draw, [op, nums[0], nums[1], nums[2], nums[3]]);
+    }
+    push(draw, ['text', shift + 100, 12, 80, 'P' + (i + 1)]);
+  });
+  return [n.heading(heading(input.locale, input.reference, input.form !== 'line' ? input.title : '')),
+          n.drawing(width, 220, fitCanvas(draw, width, 220))];
+}
+
+function parse3d(input, n) {
+  const text = (input.form === 'line' ? input.title : input.body).trim();
+  if (!/(^|\n)\s*(3d|mesh3d|surf)\b/.test(text) && !/\bz\s*:/.test(text)) return null;
+  const labels = {};
+  let source = 'x+y';
+  let xr = [-2, 2], yr = [-2, 2], zr = null;
+  for (const line of text.split(/\n+/)) {
+    const s = line.trim();
+    let m;
+    if ((m = /^(xlabel|ylabel|zlabel)\s*:\s*(.+)$/.exec(s))) labels[m[1]] = m[2];
+    else if ((m = /^x\s*:\s*(.+)$/.exec(s))) xr = bounds(m[1]);
+    else if ((m = /^y\s*:\s*(.+)$/.exec(s))) yr = bounds(m[1]);
+    else if ((m = /^z\s*:\s*(.+)$/.exec(s))) zr = bounds(m[1]);
+    else if (!/^(3d|mesh3d|surf)$/.test(s) && s) source = s.replace(/^(?:z|f\(x,y\))\s*=\s*/, '');
+  }
+  const fn = expression(source);
+  const nx = 10, ny = 8;
+  const samples = [];
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+    const x = xr[0] + (xr[1] - xr[0]) * i / nx;
+    const y = yr[0] + (yr[1] - yr[0]) * j / ny;
+    // expression() currently binds the sampled abscissa as x; evaluate f(x)+y as a 2D stand-in
+    // by temporarily using a two-argument rewrite: replace y with a numeric literal.
+    const z = expression(source.replace(/\by\b/g, '(' + y + ')'))(x);
+    samples.push({x, y, z});
+  }
+  const zs = samples.map(s => s.z).filter(Number.isFinite);
+  if (!zs.length) throw Error('Function undefined on this domain');
+  const z0 = zr ? zr[0] : Math.min(...zs), z1 = zr ? zr[1] : Math.max(...zs);
+  const project = (x, y, z) => {
+    const u = (x - xr[0]) / ((xr[1] - xr[0]) || 1);
+    const v = (y - yr[0]) / ((yr[1] - yr[0]) || 1);
+    const w = (z - z0) / ((z1 - z0) || 1);
+    return [Math.round(70 + 220 * u + 70 * v), Math.round(170 - 90 * w - 40 * v)];
+  };
+  const draw = [];
+  push(draw, ['line', 70, 170, 290, 170], ['line', 70, 170, 140, 130], ['line', 70, 170, 70, 70]);
+  for (let j = 0; j <= ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const a = samples[j * (nx + 1) + i], b = samples[j * (nx + 1) + i + 1];
+      if (Number.isFinite(a.z) && Number.isFinite(b.z)) {
+        const p = project(a.x, a.y, a.z), q = project(b.x, b.y, b.z);
+        push(draw, ['line', p[0], p[1], q[0], q[1]]);
+      }
+    }
+  }
+  for (let i = 0; i <= nx; i++) {
+    for (let j = 0; j < ny; j++) {
+      const a = samples[j * (nx + 1) + i], b = samples[(j + 1) * (nx + 1) + i];
+      if (Number.isFinite(a.z) && Number.isFinite(b.z)) {
+        const p = project(a.x, a.y, a.z), q = project(b.x, b.y, b.z);
+        push(draw, ['line', p[0], p[1], q[0], q[1]]);
+      }
+    }
+  }
+  if (labels.xlabel) push(draw, ['text', 200, 198, 80, labels.xlabel]);
+  if (labels.ylabel) push(draw, ['text', 150, 140, 70, labels.ylabel]);
+  if (labels.zlabel) push(draw, ['text', 40, 90, 50, labels.zlabel]);
+  return [n.heading(heading(input.locale, input.reference, input.form !== 'line' ? input.title : '')),
+          n.drawing(400, 210, fitCanvas(draw, 400, 210))];
+}
+
+export default {
+  plot: {
+    label: 'Plot', counter: 'plot', document: true,
+    parse(input, n) {
+      const text = (input.form === 'line' ? input.title : input.body);
+      if (/^group\s*:/m.test(text)) return parseGroup(input, n);
+      const three = parse3d(input, n);
+      if (three) return three;
+      if (isLegacyPlot(input.form, input.title, input.body)) {
+        const source = (input.form === 'line' ? input.title : input.body).trim();
+        const functions = source.split(/\n+/).map(s => s.trim()).filter(s =>
+          s && !/^(xlabel|ylabel)\s*:/.test(s) && !/^[xy]\s*:/.test(s) && !/^exclude\s*:/.test(s));
+        if (functions.length <= 2) return parseLegacy(input, n);
+      }
+      return parseExtended(input, n);
+    }
+  }
+};
