@@ -470,6 +470,43 @@ def expand_year_citations(text: str, definitions: str, bbl: str) -> str:
     return re.sub(r"\\(?:" + "|".join(sorted(aliases)) + r")\s*\{([^{}]+)\}", replace, text)
 
 
+def break_inline_assignments(body: str) -> str:
+    """Allow a line break between independent assignments in an inline tuple."""
+    if not (body.startswith("(") and body.endswith(")") and body.count("=") >= 2):
+        return body
+    # Delimiter commands and style switches may span multiple assignments.
+    if re.search(r"\\(?:[{}]|(?:left|right|middle|langle|rangle|begin|end|"
+                 r"displaystyle|textstyle|scriptstyle|scriptscriptstyle)\b)", body):
+        return body
+    pairs = {")": "(", "]": "[", "}": "{"}
+    stack = []
+    cuts = []
+    assigned = False
+    for token in re.finditer(r"\\.|[][(){}=,]", body):
+        c = token[0]
+        if c in "([{":
+            stack.append(c)
+        elif c in ")]}":
+            if not stack or stack.pop() != pairs[c]:
+                return body
+            if not stack and token.end() != len(body):
+                return body
+        elif len(stack) == 1:
+            if c == "=":
+                assigned = True
+            elif c == ",":
+                if not assigned or not body[token.end()].isspace():
+                    return body
+                cuts.append(token.end())
+                assigned = False
+    if stack or not assigned:
+        return body
+    # Keep each comma on the preceding fragment. The intervening prose
+    # space gives the paragraph breaker a legal wrap opportunity.
+    return "$ $".join(body[start:end].lstrip() for start, end in
+                      zip([0, *cuts], [*cuts, len(body)]))
+
+
 def convert_inline(text: str, macros: dict[str, str]) -> str:
     text = expand_macros(text, macros)
     slots: list[str] = []
@@ -488,7 +525,7 @@ def convert_inline(text: str, macros: dict[str, str]) -> str:
                 # Preserve an explicit TeX control space before the delimiter.
                 if (len(body) - len(body.rstrip("\\"))) % 2 and tex[-2].isspace():
                     body = body[:-1] + r"\space{}"
-                tex = "$" + body + "$"
+                tex = "$" + break_inline_assignments(body) + "$"
         slots.append(tex)
         return f"{marker}{len(slots) - 1}{marker}"
 

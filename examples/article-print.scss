@@ -44,6 +44,8 @@ example > equation { margin-top: 2pt; margin-bottom: 2pt; }
 lemma { break-inside: avoid; break-after: avoid; }
 remark > equation, remark > aligned { margin-top: 10pt; margin-bottom: 10pt; }
 algorithm > step { line-height: 14pt; margin-top: 0; margin-bottom: 0; }
+proof > heading { font-style: italic; font-weight: normal; }
+proof > heading + p + equation { margin-top: 3pt; margin-bottom: 3pt; }
 proof > p + aligned + p { margin-top: 10pt; }
 
 // Continue at the text edge of a hanging list item, including after a display.

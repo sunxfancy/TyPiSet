@@ -85,6 +85,13 @@ assert aligned_limits(r"\textstyle \min_{i} a_i & = \max_{j} b_j") == (
     r"\textstyle \min_{i} a_i & = \max\limits_{j} b_j")
 assert aligned_limits(bounds) == bounds
 assert convert_inline(r"Choose $\min_{i} x_i$.", {}) == r"Choose $\min_{i} x_i$."
+assert convert_inline(r"Let $(x = f(a, b), y = g_{i,j})$.", {}) == (
+    r"Let $(x = f(a, b),$ $y = g_{i,j})$.")
+for inline in (r"$(a, b)$", r"$(x=1,y=2)$", r"$(x = 1, y)$", r"$(x = f(a=1, b=2))$",
+               r"$(x=1, y=2, \{a=1, b=2\})$", r"$(x=1, y=2)(z=3, w=4)$",
+               r"$(x = 1, y = [2,3)$", r"$(x = \left(a,b\right), y = 2)$",
+               r"$(\displaystyle x = 1, y = 2)$", r"$$ (x=1, y=2) $$"):
+    assert convert_inline(inline, {}) == inline
 left_aligned = convert_body(r"""
 \begin{align}
 &u \gets x &a \label{step:u}\\
