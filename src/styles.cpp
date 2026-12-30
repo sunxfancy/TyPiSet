@@ -569,7 +569,7 @@ int named_rgb(std::string_view name) {
         {"green", 0x008000},   {"blue", 0x0000ff},      {"yellow", 0xffff00},
         {"cyan", 0x00ffff},    {"magenta", 0xff00ff},   {"gray", 0x808080},
         {"grey", 0x808080},    {"orange", 0xffa500},    {"navy", 0x000080},
-        {"navyblue", 0x0f75ff},{"forestgreen", 0x009b55},{"purple", 0x800080},
+        {"navyblue", 0x006eb8},{"forestgreen", 0x009b55},{"purple", 0x800080},
         {"brown", 0x792500},   {"pink", 0xffc0cb},      {"olive", 0x808000},
         {"teal", 0x008080},    {"maroon", 0x800000},    {"lime", 0x00ff00}};
     std::string key(name);
