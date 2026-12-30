@@ -21,8 +21,13 @@
   Q1.b -- R1 10k -- IN
   Q1.c -- R2 1k -- VCC
   Q1.e -- GND
-  place and G1 at 280 70 l=G1
-  place sevenseg DS1 at 350 110 8
+  place and G1 at 270 64 l=G1
+  G1.a -- IN
+  G1.b -- IN
+  G1.y -- OUT
+  place sevenseg DS1 at 330 128 8
+  DS1.in -- OUT
+  DS1.out -- DIG
 
 ## Nested request
 [#call] declares a thread and an instance, then draws a delayed reply inside nested fragments.
