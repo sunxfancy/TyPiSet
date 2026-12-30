@@ -1394,12 +1394,12 @@ function parseGroup(input, n) {
   const draw = [];
   const width = 200 * panels.length;
   panels.forEach((body, i) => {
-  const panelLabels = {xlabel: '', ylabel: ''};
-  for (const raw of body.split(/\n+/)) {
-    const line = raw.trim();
-    const m = /^(xlabel|ylabel)\s*:\s*(.+)$/.exec(line);
-    if (m) panelLabels[m[1]] = m[2];
-  }
+    const panelLabels = {xlabel: '', ylabel: ''};
+    for (const raw of body.split(/\n+/)) {
+      const line = raw.trim();
+      const m = /^(xlabel|ylabel)\s*:\s*(.+)$/.exec(line);
+      if (m) panelLabels[m[1]] = m[2];
+    }
     const nodes = parseExtended({...input, form: 'indent', title: '', body}, n);
     const drawing = nodes.find(node => node.type === 'drawing');
     if (!drawing) throw Error('Grouped panel produced no drawing');
@@ -1412,12 +1412,10 @@ function parseGroup(input, n) {
       if (op === 'text' && (label === panelLabels.xlabel || label === panelLabels.ylabel)) continue;
       const nums = tok.slice(1, op === 'text' ? 4 : 5).map(Number);
       nums[0] = Math.min(width, Math.round(nums[0] * 0.48 + shift));
-      nums[1] = Math.round(nums[1] * 0.48);
       if (op !== 'text') nums[2] = Math.min(width, Math.round(nums[2] * 0.48 + shift));
-      else nums[2] = Math.round(nums[2] * 0.48);
-      if (op === 'text') push(draw, ['text', nums[0], nums[1], Math.max(12, Math.round(nums[3] * 0.48)), label]);
-      else if (op !== 'text') {
-        nums[4] = Math.round(nums[4] * 0.48);
+      if (op === 'text') {
+        push(draw, ['text', nums[0], nums[1], Math.max(12, Math.round(nums[3] * 0.48)), label]);
+      } else {
         push(draw, [op, nums[0], nums[1], nums[2], nums[3]]);
       }
     }
