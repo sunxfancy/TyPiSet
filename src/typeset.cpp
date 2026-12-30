@@ -74,13 +74,14 @@ int extra_of(const Appearance& style, int property, int fallback = 0) {
 
 std::vector<Box> wrap(
     const Block& b, int width, int base, const Fonts& fonts, bool bold = false, bool cell = false) {
-    engine::set_shape_options(extra_of(b.appearance, 46) != 0,
-                              engine::locale_tag(extra_of(b.appearance, 47, 1)));
+    const int ligatures = extra_of(b.appearance, 46, 0);
+    engine::set_shape_options(ligatures == 1, engine::locale_tag(extra_of(b.appearance, 47, 1)));
     const int track = extra_of(b.appearance, 41, extra_of(b.appearance, 44, 0));
     const int protrude = extra_of(b.appearance, 42, 0);
     const int expand = extra_of(b.appearance, 43, 0);
     const int kern = extra_of(b.appearance, 45, 0);
-    const bool liga = extra_of(b.appearance, 46, 0) == 2;
+    const bool liga = ligatures == 2;
+    const bool loose = ligatures == 1;
     const int fontset = extra_of(b.appearance, 61, 0);
     const bool centered = b.appearance.alignment == 2 ||
                           (!b.appearance.alignment &&
@@ -360,7 +361,7 @@ std::vector<Box> wrap(
         }
         const int height = line_height(b.appearance, size, size + (size + 3) / 4, rows.size());
         if (insert || !faces.empty() || probe != formula_index || track || scale != 1 ||
-            expand > 0 || protrude > 0 || kern || liga) {
+            expand > 0 || protrude > 0 || kern || liga || loose) {
             Line line{inset, 0, size, s, face, extra};
             line.links = std::move(areas);
             double x = 0;
@@ -389,7 +390,7 @@ std::vector<Box> wrap(
                                                                             : 0);
                         ++i;
                     }
-                    if (track || scale != 1 || expand > 0 || protrude > 0 || kern || liga) {
+                    if (track || scale != 1 || expand > 0 || protrude > 0 || kern || liga || loose) {
                         double pen = origin;
                         for (size_t k = first; k < i; ++k) {
                             line.runs.push_back({pen, 0, std::string(1, s[k]), int(current)});
@@ -400,6 +401,11 @@ std::vector<Box> wrap(
                             if (liga && k + 1 < s.size() && s[k] == 'f' &&
                                 (s[k + 1] == 'i' || s[k + 1] == 'l')) {
                                 adv *= 0.85;
+                            }
+                            if (loose && k + 1 < s.size() && s[k] == 'f' &&
+                                (s[k + 1] == 'i' || s[k + 1] == 'l')) {
+                                // Separate letters stay wider than a joined pair.
+                                adv *= 1.18;
                             }
                             if (kern && k > first) {
                                 const char a = s[k - 1], d = s[k];
@@ -413,8 +419,10 @@ std::vector<Box> wrap(
                             pen += adv + (s[k] == ' ' ? extra : 0) +
                                    (track && s[k] != ' ' && k + 1 < i ? size * track / 1000. : 0);
                         }
-                        if (protrude > 0 && !line.runs.empty()) {
-                            line.runs.front().offset -= size * protrude / 1000.0;
+                        if (protrude > 0) {
+                            // Shift the whole line. Moving only the first glyph
+                            // opens a gap that extracts as a broken word.
+                            line.x -= std::max(1, size * std::min(protrude, 80) / 1000);
                         }
                     } else {
                         line.runs.push_back({origin, 0, s.substr(first, i - first), int(current)});
@@ -1632,9 +1640,13 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     result.media = profile.media;
     const Target origin = profile.target;
     std::vector<Target> page_sizes{origin};
+    std::vector<Profile> page_profiles{profile};
     auto sync_pages = [&] {
         while (page_sizes.size() < result.pages.size()) {
             page_sizes.push_back(profile.target);
+        }
+        while (page_profiles.size() < result.pages.size()) {
+            page_profiles.push_back(profile);
         }
     };
     if (doc.article) {
@@ -1936,8 +1948,12 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
                     return hit->second.lines;
                 }
             }
+            const int note_width = extra_of(block.appearance, 52, 0);
+            const int box_width = block.component.anchor == "marginpar" && note_width > 0
+                                      ? std::min(front ? page.content_width : track_width, note_width)
+                                      : (front ? page.content_width : track_width);
             auto rows = block_boxes(block,
-                                    front ? page.content_width : track_width,
+                                    box_width,
                                     page.profile.size,
                                     page.available_height,
                                     index + 1 == doc.blocks.size() ||
@@ -2023,11 +2039,20 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
     sync_pages();
     for (size_t n = 0; n < result.pages.size(); ++n) {
         auto& lines = result.pages[n];
+        const Profile& sheet = n < page_profiles.size() ? page_profiles[n] : profile;
         if (frame) {
-            Line box{profile.left_margin(), profile.margin, 0, "", Face::roman};
+            const int inset = 2;
+            const int left =
+                std::max(0, sheet.left_margin() + ((n + 1) % 2 ? sheet.gutter : 0) - inset);
+            const int top = std::max(0, sheet.margin - inset);
+            Line box{left, top, 0, "", Face::roman};
             box.anchor = "showframe";
-            const int fw = profile.target.width - profile.left_margin() - profile.right_margin();
-            const int fh = profile.target.height - profile.margin - profile.bottom_margin();
+            const int fw = std::min(sheet.target.width - left,
+                                    sheet.target.width - sheet.left_margin() - sheet.right_margin() -
+                                        ((n + 1) % 2 ? sheet.gutter : 0) + inset * 2);
+            const int fh = std::min(sheet.target.height - top,
+                                    sheet.target.height - sheet.margin - sheet.bottom_margin() +
+                                        inset * 2);
             box.runs.push_back({0, 1,
                                 "0.8 0.1 0.1 RG 0.6 w 0 0 " + std::to_string(fw) + " " +
                                     std::to_string(-fh) + " re S"});
@@ -2039,26 +2064,33 @@ static Layout compose_article(const Document& doc, Profile profile, Measurements
             fill.color = page_color;
             lines.insert(lines.begin(), std::move(fill));
         }
+        if (sided && n % 2 == 1) {
+            const int shift = sheet.left_margin() - sheet.right_margin();
+            for (auto& line : lines) {
+                if (line.anchor != "pagecolor" && line.anchor != "showframe" &&
+                    line.anchor != "marginpar") {
+                    line.x -= shift;
+                }
+            }
+        }
         const int note_width = std::max(margin_notes, 36);
+        const int body_right = sheet.target.width - sheet.right_margin();
         for (auto& line : lines) {
             if (line.anchor != "marginpar") {
                 continue;
             }
             line.size = std::min(line.size, 7);
             line.face = Face::italic;
-            const int estimate = std::max(note_width, int(line.text.size()) * line.size * 3 / 5);
-            line.x = sided && n % 2 == 1 ? 2 : profile.target.width - estimate - 2;
-            line.x = std::clamp(line.x, 2, std::max(2, profile.target.width - estimate - 2));
+            int note_x = body_right + 8;
+            if (sided && n % 2 == 1) {
+                note_x = 2;
+            }
+            if (note_x + note_width > sheet.target.width - 2) {
+                note_x = std::max(2, sheet.target.width - note_width - 2);
+            }
+            line.x = note_x;
             line.color = line.color < 0 ? 0x555555 : line.color;
             line.anchor.clear();
-        }
-        if (sided && n % 2 == 1) {
-            const int shift = profile.left_margin() - profile.right_margin();
-            for (auto& line : lines) {
-                if (line.anchor != "pagecolor" && line.anchor != "showframe") {
-                    line.x -= shift;
-                }
-            }
         }
         if (n < page_sizes.size() && page_sizes[n] != origin) {
             Line size_mark{page_sizes[n].width, page_sizes[n].height, 0, "", Face::roman};

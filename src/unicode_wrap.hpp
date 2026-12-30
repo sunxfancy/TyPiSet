@@ -347,7 +347,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                       : locale_of == 3 ? "zh-CN"
                       : locale_of == 8 ? "ja"
                                        : "en";
-    engine::set_shape_options(liga != 0, tag);
+    engine::set_shape_options(liga == 1, tag);
     auto units = cjk::shape(b, face, fonts, rtl);
     const bool code = b.component.style == NodeStyle::code;
     size_t count = units.size();

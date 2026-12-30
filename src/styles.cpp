@@ -432,8 +432,15 @@ Stylesheet parse(std::string css) {
             values.contains("centering") || values.contains("vcentering")
                 ? flag("centering") || flag("vcentering")
                 : !(values.contains("asymmetric") && flag("asymmetric"));
+        int marginpar = length_or("marginparwidth", 0);
+        const int marginsep = length_or("marginparsep", 8);
+        const bool include_notes = flag("includemp") || flag("includeall") || flag("reversemp");
+        if (include_notes && marginpar <= 0) {
+            marginpar = std::max(36, page_w / 12);
+        }
+        const int note_span = include_notes && marginpar > 0 ? marginpar + marginsep : 0;
         if (geometry_keys && textwidth > 0) {
-            complete_pair(margins.edges[3], margins.edges[1], page_w, textwidth, center_h);
+            complete_pair(margins.edges[3], margins.edges[1], page_w, textwidth + note_span, center_h);
         }
         if (geometry_keys && textheight > 0) {
             complete_pair(margins.edges[0], margins.edges[2], page_h, textheight, center_v);
@@ -453,12 +460,7 @@ Stylesheet parse(std::string css) {
             }
             margins.edges[2] += foot;
         }
-        int marginpar = length_or("marginparwidth", 0);
-        const int marginsep = length_or("marginparsep", 8);
-        if ((flag("includemp") || flag("includeall") || flag("reversemp")) && marginpar <= 0) {
-            marginpar = std::max(36, page_w / 12);
-        }
-        if ((flag("includemp") || flag("includeall") || flag("reversemp")) && marginpar > 0) {
+        if (include_notes && marginpar > 0) {
             if (margins.edges[1] < 0) {
                 throw std::runtime_error("unable to complete omitted page dimensions");
             }
