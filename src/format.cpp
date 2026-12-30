@@ -136,6 +136,14 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::tableRowPadding, &Appearance::tableRowPadding, 0, 72, -1},
     {CssDeclaration::tableRuleGap, &Appearance::tableRuleGap, 0, 72, 0},
     {CssDeclaration::panelWeight, &Appearance::panelWeight, 1, 100, 1},
+    {CssDeclaration::insetRight, &Appearance::insetRight, 0, 256, 0},
+    {CssDeclaration::paddingLeft, &Appearance::paddingLeft, 0, 256, -1},
+    {CssDeclaration::paddingRight, &Appearance::paddingRight, 0, 256, -1},
+    {CssDeclaration::paddingTop, &Appearance::paddingTop, 0, 256, -1},
+    {CssDeclaration::paddingBottom, &Appearance::paddingBottom, 0, 256, -1},
+    {CssDeclaration::background, &Appearance::background, 0, 0xffffff, -1},
+    {CssDeclaration::decoration, &Appearance::decoration, 0, 1, 0},
+    {CssDeclaration::letterSpacing, &Appearance::letterSpacing, 0, 20000, 0},
 };
 
 const PropertySpec& checked_property(CssDeclaration d) {
@@ -342,7 +350,15 @@ void validate(const Document& d) {
                            r.declaration.property != CssDeclaration::floating &&
                            r.declaration.property != CssDeclaration::groupKeep &&
                            r.declaration.property != CssDeclaration::groupBefore &&
-                           r.declaration.property != CssDeclaration::groupAfter;
+                           r.declaration.property != CssDeclaration::groupAfter &&
+                           r.declaration.property != CssDeclaration::insetRight &&
+                           r.declaration.property != CssDeclaration::paddingLeft &&
+                           r.declaration.property != CssDeclaration::paddingRight &&
+                           r.declaration.property != CssDeclaration::paddingTop &&
+                           r.declaration.property != CssDeclaration::paddingBottom &&
+                           r.declaration.property != CssDeclaration::background &&
+                           r.declaration.property != CssDeclaration::decoration &&
+                           r.declaration.property != CssDeclaration::letterSpacing;
                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||

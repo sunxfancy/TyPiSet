@@ -181,6 +181,9 @@ std::vector<Box> wrap(
                       : c == ' ' ? glue.natural
                                  : size * advance(at(end), c),
                       c == ' '};
+            if (end > start) {
+                atom.advance += b.appearance.letterSpacing;
+            }
             if (!h.append(atom)) {
                 break;
             }
@@ -226,6 +229,9 @@ std::vector<Box> wrap(
         for (char c : s) {
             used += c == 1 ? std::min(limit, size * b.formulas.at(probe++).width)
                            : size * advance(at(cursor), c);
+            if (cursor > offset) {
+                used += b.appearance.letterSpacing;
+            }
             ++cursor;
         }
         auto spaces = std::count(s.begin(), s.end(), ' ');
@@ -259,6 +265,9 @@ std::vector<Box> wrap(
                 x += s[i] == 1
                          ? std::min(limit, size * b.formulas.at(formula++).width) / 1000.
                          : advance(at(offset + i), s[i]) * size / 1000. + (s[i] == ' ' ? extra : 0);
+                if (i + 1 < s.size()) {
+                    x += b.appearance.letterSpacing / 1000.;
+                }
                 if (offset + i >= size_t(link.start)) {
                     areas.back().right = x;
                 }
@@ -268,7 +277,7 @@ std::vector<Box> wrap(
             }
         }
         const int height = line_height(b.appearance, size, size + (size + 3) / 4, rows.size());
-        if (insert || !faces.empty() || probe != formula_index) {
+        if (insert || !faces.empty() || probe != formula_index || b.appearance.letterSpacing) {
             Line line{inset, 0, size, "", face, extra};
             line.links = std::move(areas);
             if (insert && faces.empty() && probe == formula_index) {
@@ -286,8 +295,19 @@ std::vector<Box> wrap(
                     line.runs.back().mathSource = f.tex;
                     line.runs.back().mathWidth = scale * f.width;
                     x += scale * f.width;
+                    if (i + 1 < source_length) {
+                        x += b.appearance.letterSpacing / 1000.;
+                    }
                     up = std::max(up, static_cast<int>(std::ceil(scale * f.ascent)) + 1);
                     down = std::max(down, static_cast<int>(std::ceil(scale * f.descent)) + 1);
+                    ++i;
+                } else if (b.appearance.letterSpacing) {
+                    auto current = at(offset + i);
+                    line.runs.push_back({x, 0, s.substr(i, 1), int(current)});
+                    x += advance(current, s[i]) * size / 1000. + (s[i] == ' ' ? extra : 0);
+                    if (i + 1 < source_length) {
+                        x += b.appearance.letterSpacing / 1000.;
+                    }
                     ++i;
                 } else {
                     auto first = i;
@@ -301,6 +321,9 @@ std::vector<Box> wrap(
                 }
             }
             if (insert) {
+                if (source_length) {
+                    x += b.appearance.letterSpacing / 1000.;
+                }
                 line.runs.push_back({x, 0, "-", int(at(end - 1))});
                 line.runs.back().discretionaryHyphen = true;
             }
@@ -511,11 +534,17 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     if (b.component.style == NodeStyle::code) {
         if (non_ascii(b.text)) {
             int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
-            return unicode_wrap(b, width, base, size, Face::roman, false, false, fonts);
+            auto rows = unicode_wrap(
+                b, content_width(b.appearance, width), base, size, Face::roman, false, false, fonts);
+            const int left = left_inset(b.appearance, width);
+            for (auto& row : rows) {
+                row.line.x += left;
+            }
+            return rows;
         }
         int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
-        int inset = std::min(width / 3, b.appearance.inset);
-        int chars = (width - inset) * 10 / (size * 6);
+        int inset = left_inset(b.appearance, width);
+        int chars = content_width(b.appearance, width) * 10 / (size * 6);
         if (chars < 1) {
             throw std::runtime_error("listing column too narrow");
         }
@@ -549,10 +578,18 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         return {drawing_box(b, width, base, capacity, fonts)};
     }
     if (b.role == Role::tableRow || b.role == Role::tableHead) {
-        return {grid_row(b, width, b.appearance.size ? b.appearance.size + 1 : base, last, fonts)};
+        const int left = left_inset(b.appearance, width);
+        const int inner = content_width(b.appearance, width);
+        auto row = grid_row(b, inner, b.appearance.size ? b.appearance.size + 1 : base, last, fonts);
+        row.line.x += left;
+        for (auto& child : row.children) {
+            child.x += left;
+        }
+        return {row};
     }
     if (b.role != Role::figure) {
-        int dx = std::min(width / 3, b.component.indent * base + b.appearance.inset);
+        int dx = left_inset(b.appearance, width, b.component.indent * base);
+        int inner = content_width(b.appearance, width, b.component.indent * base);
         auto rows = [&] {
             if (b.role == Role::reference && b.component.anchor.starts_with("bib:")) {
                 Block reference = b;
@@ -565,9 +602,9 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
                 } else {
                     add_return_link(reference);
                 }
-                return wrap(reference, width - dx, base, fonts);
+                return wrap(reference, inner, base, fonts);
             }
-            return wrap(b, width - dx, base, fonts);
+            return wrap(b, inner, base, fonts);
         }();
         for (auto& row : rows) {
             row.line.x += dx;
@@ -598,7 +635,9 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         return rows;
     }
     Box box{{}, 0, base / 2, false};
-    auto caption = wrap(b, width, std::max(6, base - 1), fonts);
+    const int left = left_inset(b.appearance, width);
+    const int inner = content_width(b.appearance, width);
+    auto caption = wrap(b, inner, std::max(6, base - 1), fonts);
     const int gap = b.appearance.captionGap < 0 ? base / 2 : b.appearance.captionGap;
     int reserved = gap;
     for (auto& line : caption) {
@@ -608,17 +647,17 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         throw std::runtime_error("figure caption too tall");
     }
     auto& img = b.image;
-    auto scale = std::min((width * b.component.widthPercent / 100.) / img.width,
+    auto scale = std::min((inner * b.component.widthPercent / 100.) / img.width,
                           double(capacity - reserved) / img.height);
     Line item{0, 0, base, ""};
     item.image = img;
     item.drawWidth = std::max(1, int(img.width * scale));
     item.drawHeight = std::max(1, int(img.height * scale));
-    item.x = (width - item.drawWidth) / 2;
+    item.x = left + (inner - item.drawWidth) / 2;
     const int image_height = item.drawHeight + gap;
     box.height = b.component.captionTop ? 0 : image_height;
     for (auto& line : caption) {
-        line.place(box.children, 0, box.height);
+        line.place(box.children, left, box.height);
         box.height += line.height;
     }
     if (b.component.captionTop) {
@@ -637,15 +676,81 @@ std::vector<Box>
 block_boxes(const Block& b, int width, int base, int capacity, bool last, const Fonts& fonts) {
     auto rows = make_boxes(b, width, base, capacity, last, fonts);
     if (!rows.empty()) {
+        const int pad_top = padding_or_zero(b.appearance.paddingTop);
+        const int pad_bottom = padding_or_zero(b.appearance.paddingBottom);
         if (b.appearance.marginTop >= 0) {
-            rows.front().gap = b.appearance.marginTop;
+            rows.front().gap = b.appearance.marginTop + pad_top;
+        } else {
+            rows.front().gap += pad_top;
         }
-        rows.back().after = std::max(0, b.appearance.marginBottom);
+        rows.back().after = std::max(0, b.appearance.marginBottom) + pad_bottom;
     }
+    const int left = left_inset(b.appearance, width, b.component.indent * base);
+    const int right = right_inset(b.appearance, width);
+    const int band = std::max(1, width - left - right);
+    auto underline = [&](Line& line) {
+        if (b.appearance.decoration != 1 || line.drawWidth ||
+            (line.text.empty() && line.runs.empty())) {
+            return;
+        }
+        if (line.runs.empty() && !line.text.empty()) {
+            line.runs.push_back({0, 0, line.text, int(line.face)});
+            line.text.clear();
+        }
+        double ink = 0;
+        for (const auto& run : line.runs) {
+            if (run.scale == 0) {
+                ink = std::max(ink, run.offset + double(run.content.size()) * line.size * 0.5);
+            } else {
+                ink = std::max(ink, run.offset + std::max(run.mathWidth, 0.0));
+            }
+        }
+        const auto x2 = std::to_string(std::max(1, int(ink * 100)));
+        line.runs.push_back({0, .01, "0 -80 m " + x2 + " -80 l " + x2 + " -40 l 0 -40 l h f"});
+    };
+    auto fill_line = [&](int height, int baseline, int text_size) {
+        Line fill{left, baseline, std::max(1, text_size), "", Face::roman};
+        fill.color = b.appearance.background;
+        const auto w = std::to_string(band * 100);
+        const auto ascent = std::to_string(std::max(1, text_size) * 100);
+        const auto down = std::to_string(std::max(0, height - std::max(1, text_size)) * 100);
+        fill.runs.push_back({0,
+                             .01,
+                             "0 -" + down + " m " + w + " -" + down + " l " + w + " " + ascent +
+                                 " l 0 " + ascent + " l h f"});
+        return fill;
+    };
     for (auto& row : rows) {
         row.line.color = b.appearance.color;
         for (auto& child : row.children) {
             child.color = b.appearance.color;
+        }
+        if (b.appearance.background < 0 && !b.appearance.decoration) {
+            continue;
+        }
+        if (row.children.empty()) {
+            underline(row.line);
+            if (b.appearance.background >= 0) {
+                const int baseline = row.line.size + row.rise;
+                row.children.push_back(fill_line(row.height, baseline, row.line.size));
+                row.line.y = baseline;
+                row.children.push_back(row.line);
+                row.line = {};
+            }
+        } else {
+            if (b.appearance.background >= 0) {
+                const int baseline = row.children.front().y ? row.children.front().y
+                                                            : row.children.front().size;
+                row.children.insert(row.children.begin(),
+                                    fill_line(row.height, baseline, row.children.front().size));
+            }
+            for (auto& child : row.children) {
+                if (child.color == b.appearance.background && !child.runs.empty() &&
+                    child.runs.front().scale == .01) {
+                    continue;
+                }
+                underline(child);
+            }
         }
     }
     return rows;

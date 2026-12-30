@@ -166,7 +166,15 @@ struct CssDeclaration {
         panelAlign,
         tableRowPadding,
         tableRuleGap,
-        panelWeight
+        panelWeight,
+        insetRight,
+        paddingLeft,
+        paddingRight,
+        paddingTop,
+        paddingBottom,
+        background,
+        decoration,
+        letterSpacing
     };
 
     Property property;
@@ -220,6 +228,11 @@ struct Appearance {
     int panelWeight = 1;
     int groupKeep = 0;      // 1 keeps this block, 2 also keeps the following sibling.
     int hangingIndent = -1; // Implicit reference indent until text-indent is specified.
+    int insetRight = 0;
+    int paddingLeft = -1, paddingRight = -1, paddingTop = -1, paddingBottom = -1;
+    int background = -1;
+    int decoration = 0;
+    int letterSpacing = 0; // Thousandths of a point between glyphs.
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
     void append_rule(StyleRule rule);

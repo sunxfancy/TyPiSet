@@ -12,7 +12,9 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <typiset/typiset.hpp>
+#include <unordered_set>
 
 namespace typiset {
 namespace fs = std::filesystem;
@@ -236,22 +238,27 @@ Stylesheet parse(std::string css) {
             std::string fields = m[2];
             std::string rule_text = m[0];
             css = m.suffix();
+            static const std::unordered_set<std::string_view> allowed{
+                "font-size",           "font-style",           "font-weight",
+                "margin",              "margin-left",          "margin-right",
+                "margin-top",          "margin-bottom",        "padding",
+                "padding-left",        "padding-right",        "padding-top",
+                "padding-bottom",      "color",                "background",
+                "background-color",    "text-indent",          "line-height",
+                "letter-spacing",      "hyphens",              "text-wrap",
+                "text-align",          "text-decoration",      "text-decoration-line",
+                "column-span",         "typiset-running-head", "typiset-folio",
+                "typiset-numbering",   "typiset-bib-names",    "typiset-bib-style",
+                "typiset-bib-order",   "typiset-citation-ranges",
+                "typiset-line-numbers","column-gap",           "break-before",
+                "break-inside",        "break-after",          "page-break-before",
+                "page-break-inside",   "page-break-after",     "widows",
+                "orphans",             "float",                "table-row-padding",
+                "table-rule-gap",      "panel-weight",         "panel-columns",
+                "panel-align",         "caption-gap",          "typiset-js"};
             while (std::regex_search(fields, m, decl)) {
                 std::string name = m[1];
-                if (name != "font-size" && name != "font-style" && name != "font-weight" &&
-                    name != "margin-left" && name != "color" && name != "text-indent" &&
-                    name != "margin-top" && name != "margin-bottom" && name != "line-height" &&
-                    name != "hyphens" && name != "text-wrap" && name != "text-align" &&
-                    name != "column-span" && name != "typiset-running-head" &&
-                    name != "typiset-folio" && name != "typiset-numbering" &&
-                    name != "typiset-bib-names" && name != "typiset-bib-style" &&
-                    name != "typiset-bib-order" && name != "typiset-citation-ranges" &&
-                    name != "typiset-line-numbers" && name != "column-gap" &&
-                    name != "break-before" && name != "break-inside" && name != "widows" &&
-                    name != "orphans" && name != "break-after" && name != "float" &&
-                    name != "table-row-padding" && name != "table-rule-gap" &&
-                    name != "panel-weight" && name != "panel-columns" && name != "panel-align" &&
-                    name != "caption-gap" && name != "typiset-js") {
+                if (!allowed.contains(name)) {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();

@@ -380,7 +380,11 @@ std::vector<Box> unicode_wrap(const Block& b,
         const double limit = width - inset;
         const bool justify = !code && justify_text(b, centered, ref);
         auto tracking = [&](size_t i) {
-            return i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1 : 0.;
+            double extra = i > start ? b.appearance.letterSpacing / 1000. : 0.;
+            if (i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp)) {
+                extra += size * .1;
+            }
+            return extra;
         };
         auto measure = [&](size_t i) {
             const auto& u = units[i];
@@ -400,7 +404,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                 continue;
             }
             if (!code && cp == ' ') {
-                used += measure(scan);
+                used += tracking(scan) + measure(scan);
                 continue;
             }
             if (visible > start) {

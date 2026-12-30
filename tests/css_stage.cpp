@@ -240,3 +240,68 @@ TEST_CASE("css: only prose immediately after a heading loses its first-line inde
         CHECK(rejected);
     }
 }
+
+TEST_CASE("css: habitual shorthands, aliases, relative units and paint survive TYPS") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{360, 640}, 24, 1, 12});
+    sheet.css = R"(
+        document { font-size: 12pt; }
+        p { margin: 0.5em 1em; padding: 2pt 4pt; background-color: #def;
+            text-decoration: underline; letter-spacing: 0.5pt; color: crimson; }
+        p:nth-of-type(2) { font-weight: 700; font-style: oblique; text-align: end;
+                          hyphens: none; page-break-before: always; line-height: 140%; }
+        h2 ~ p { text-indent: 1.5em; }
+        p:not(.lead) { margin-right: 6pt; }
+        @media (max-width: 400px) { p { padding-left: 8px; } }
+    )";
+    auto ir = compile_ir("## Head\n\nLead paragraph with extra words for wrapping.\n\n"
+                         "<p class=\"lead\">Second paragraph stays distinct.</p>",
+                         "",
+                         sheet);
+    const auto doc = decode(encode(lower_ir(ir)));
+    CHECK(doc.blocks.size() >= 3);
+    const auto& first = doc.blocks.at(1).appearance;
+    CHECK(first.marginTop == 6);
+    CHECK(first.marginBottom == 6);
+    CHECK(first.inset == 12);
+    CHECK(first.insetRight == 6);
+    CHECK(first.paddingTop == 2);
+    CHECK(first.paddingLeft == 4);
+    CHECK(first.background == 0xddeeff);
+    CHECK(first.decoration == 1);
+    CHECK(first.letterSpacing == 500);
+    CHECK(first.color == 0xdc143c);
+    CHECK(first.firstIndent == 18);
+    const auto narrow = first.resolved({300, 640});
+    CHECK(narrow.paddingLeft == 6);
+    const auto& second = doc.blocks.at(2).appearance;
+    CHECK(second.face == 4);
+    CHECK(second.alignment == 3);
+    CHECK(second.breakBefore == 2);
+    CHECK(second.lineHeight == 256 + 1400);
+    CHECK(second.insetRight == 12);
+    const auto page = layout(doc, {360, 640});
+    CHECK(!page.pages.empty());
+    CHECK(pdf(page).find(" h f") != std::string::npos);
+    CHECK(encode(doc) == encode(decode(encode(doc))));
+}
+
+TEST_CASE("css: unsupported paint and relative values still fail closed") {
+    using namespace typiset;
+    for (const auto* css : {"p { border: none; }",
+                            "p { letter-spacing: -1pt; }",
+                            "p { margin: 1em 2em 3em 4em 5em; }",
+                            "p:not(p q) { color: red; }",
+                            "@media (max-width: 12em) { p { color: red; } }"}) {
+        Stylesheet sheet;
+        sheet.css = css;
+        bool failed = false;
+        try {
+            compile_ir("Text", "", sheet);
+        } catch (const std::runtime_error&) {
+            failed = true;
+        }
+        CHECK(failed);
+    }
+}
