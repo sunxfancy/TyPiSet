@@ -1106,6 +1106,21 @@ TEST_CASE("conference: contributions form selectable list items with stable numb
     CHECK(wrapped);
 }
 
+TEST_CASE("conference: unordered markers cascade without changing ordered numbering") {
+    using namespace typiset;
+    const std::string source = "@article\n# Notes\n- First item\n- Second item\n- Third item\n\n3. Ordered";
+    Stylesheet sheet;
+    sheet.css = "ul {list-style-type:disc;} ul > li:nth-of-type(2) {list-style-type:circle;}"
+                "ul > li:nth-of-type(3) {list-style-type:square;}";
+    auto doc = decode(encode(compile(source, "", sheet)));
+    REQUIRE(doc.blocks.size() == 5);
+    CHECK(doc.blocks[1].text == "• First item");
+    CHECK(doc.blocks[2].text == "◦ Second item");
+    CHECK(doc.blocks[3].text == "▪ Third item");
+    CHECK(doc.blocks[4].text == "3. Ordered");
+    CHECK(compile(source).blocks.at(1).text == "- First item");
+}
+
 TEST_CASE("conference: mixed nested lists resume counters and resolve target margins") {
     using namespace typiset;
     Stylesheet sheet;

@@ -315,6 +315,13 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     if(mode===2)return text.replace(/[A-Z]/g,ch=>ch.toLowerCase());
     return text.replace(/(^|[^A-Za-z])([a-z])/g,(_,a,ch)=>a+ch.toUpperCase());
   }
+  // Flow rows capture inline content before the cascade. Apply the same
+  // marker to that content and the node stored in the document tree.
+  function listText(n,text){
+    if(n.listDepth===undefined || n.parent.tag!=='ul' || !n.style?.listMarker)return text;
+    const marker={disc:'•',circle:'◦',square:'▪'}[n.style.listMarker];
+    return text.replace(/^- /,marker+' ');
+  }
   const emit = rows.map(row=>{
     const {raw,n,imagePath,rowText,at,opaque,packageNode}=row;
     if(raw!==undefined)return ()=>[0,'',raw];
@@ -493,7 +500,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         return linkedProse(part.text);
       }).join('');
     return ()=>{
-      let source=n.tag==='reference'?n.text:text;
+      let source=n.tag==='reference'?n.text:listText(n,text);
       if(n.tag!=='reference'&&n.style?.transform)source=transformText(source,n.style.transform);
       const content=source.replace(/\x0b(\d+)\x0c/g,(_,index)=>{
         const {child,key}=spans[index];
@@ -610,6 +617,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         if(n.linkedEntry)n.linkedEntry+=' '+note;
       }
     }
+    n.text=listText(n,n.text);
     if(n.style?.transform){
       n.text=transformText(n.text,n.style.transform);
       if(n.linkedEntry){

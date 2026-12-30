@@ -321,6 +321,7 @@ Stylesheet parse(std::string css) {
                 "table-rule-gap",      "panel-weight",         "panel-columns",
                 "panel-align",         "caption-gap",          "typiset-js",
                 "font-family",         "font",                 "white-space",
+                "list-style-type",
                 "text-transform",      "border",               "border-width",
                 "border-color",        "border-top",           "border-right",
                 "border-bottom",       "border-left",          "word-spacing",

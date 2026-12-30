@@ -251,6 +251,7 @@ export function rules(css) {
       check(!alternatives || !['typiset-label','typiset-label-display','typiset-run-in',
         'typiset-number-suffix','typiset-affiliations','typiset-appendix-position'].includes(key),
         'Structural styles must be static');
+      check(key !== 'list-style-type' || !alternatives, 'List markers must be static');
       check(key !== 'text-transform' || !alternatives, 'Text transform must be static');
       const decls = key === 'typiset-js' ? [{key,value}] : declarations(key, value);
       for (const decl of decls) for (const bounds of alternatives || [null]) for (const sel of selectors) {
@@ -878,6 +879,10 @@ function declaration(k,v) {
     check(milli >= 0 && milli <= 20000, 'Invalid word-spacing ' + v);
     return {key:'wordSpacing',value:milli};
   }
+  if (k === 'list-style-type') {
+    check(['disc','circle','square'].includes(v), 'Unsupported style list-style-type=' + v);
+    return {key:'listMarker',value:v};
+  }
   if (k === 'text-transform') {
     const value = ['none','uppercase','lowercase','capitalize'].indexOf(v);
     check(value >= 0, 'Unsupported style text-transform=' + v);
@@ -919,6 +924,7 @@ export function compute(n,list) {
   const note = n.tag==='footnote';
   const inherits = key => {
     if(note && ['size','firstIndent','hangingIndent'].includes(key))return false;
+    if (key === 'listMarker') return n.tag === 'li' && n.parent.tag === 'ul';
     if (key === 'transform') return true;
     if (key === 'fieldLabel' || key === 'blockLabel') return false;
     return byKey.get(key).inherit ||

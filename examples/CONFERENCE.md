@@ -358,6 +358,8 @@ Build `wide-proof.md` with either conference stylesheet. At widths of 540pt or m
 
 ## Contributions and experiment steps
 
+Use `ul { list-style-type: disc; }` for round bullets. Unordered lists also accept `circle` and `square`. A rule on an individual `li` overrides the parent list. Markers are fixed at build time. The default remains a hyphen, and ordered lists retain their numbers.
+
 Start top-level items at the left margin. Consecutive items with the same delimiter form one list. The first number sets the starting value. Use `1.` or `1)` for ordered items and `-`, `+` or `*` for unordered items, rendered with a dash. A blank line ends the list. Both templates apply hanging indents via `ol > li` and `ul > li`. Indented prose continues the current item. Indent a marker to open a sublist. Return to a previous indentation to resume its counter. Up to eight levels are supported. Tabs advance to the next multiple of four spaces. Each additional level adds 16 pt by default, subject to the one-third column width limit. Override the total offset with `ol > li > ul > li { margin-left: 12pt; }`.
 
 In an article, add `## Method {#method}` and write `[§method]` for the numbered link or `[#method]` for the title. Forward links work. The same second section reads **Section II** in IEEE and **Section 2** in ACM. Use the title form for unnumbered sections. See `protocol.md`.
