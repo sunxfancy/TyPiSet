@@ -324,7 +324,8 @@ std::string pdf(const Layout& doc) {
                     // from copied text. RTL lines already have a replacement span.
                     const bool omitHyphen = run.discretionaryHyphen && !line.bidi;
                     if (omitHyphen) {
-                        stream += "/Span << /ActualText <FEFF> >> BDC\n";
+                        // PDFium turns an empty replacement on a final dash into U+0002.
+                        stream += "/Span << /ActualText <FEFF0020> >> BDC\n";
                     }
                     if (run.font >= 0) {
                         stream += pdf_fonts::show(doc.fonts[run.font],

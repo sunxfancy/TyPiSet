@@ -60,6 +60,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert painted.count(ord("-")) >= 2, painted
                 assert all(43.9 <= w[0] and w[2] <= 116.1 for w in lines), lines
 
+            if pdfium is not None:
+                with pdfium.PdfDocument(str(pdf)) as doc:
+                    copied = doc[0].get_textpage().get_text_bounded()
+                    assert word + "well-known" in "".join(copied.split()), repr(copied)
+
 # Measure fractional leading in the exported PDF, also for shaped text.
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
