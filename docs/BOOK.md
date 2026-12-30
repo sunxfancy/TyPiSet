@@ -78,7 +78,7 @@ Each reader retains up to 32 recently used page records within a default 4 MiB b
 
 ### Continuous navigation
 
-Build the optional probe with `cmake --build build-reader --config Release --target typiset_navigation`. Append `--navigation build-reader/Release/typiset_navigation.exe` to the dual-index command (use `build-reader/typiset_navigation` for single-configuration Linux builds). Each cache setting runs in a fresh process. It alternates sizes for eight pages each, then retraces the window. The timer covers `BookReader::page` only. Process peak resident memory includes the harness. PDF rendering and export run separately.
+Build the optional probe with `cmake --build build-reader --config Release --target typiset_navigation`. Append `--navigation build-reader/Release/typiset_navigation.exe` to the dual-index command (use `build-reader/typiset_navigation` for single-configuration Linux builds). Each cache setting runs in a fresh process. It alternates sizes for eight pages each, then retraces the window. The timer covers `BookReader::shared_page` only. Process peak resident memory includes the harness. PDF rendering and export run separately.
 
 In the dual-index sample, 9,754 return visits hit the cache. Requested bytes fell from 48,892,560 to 24,449,554. Peak cached payload was 2,460,381 bytes. These results depend on locality and OS caching.
 
@@ -88,3 +88,5 @@ In the dual-index sample, 9,754 return visits hit the cache. Requested bytes fel
 | Windows | 4 | 69.0 | 47.1 | 8460 |
 | WSL Linux | 0 | 52.6 | 51.9 | 6292 |
 | WSL Linux | 4 | 56.0 | 38.9 | 8200 |
+
+For read-only navigation use `reader.shared_page(target, number)`. Its `Layout::fonts` stays empty. Access the immutable bundle with `layout.font_resources()`, which also works for ordinary layouts. Pages retain the bundle after eviction or reader destruction. Use `reader.page` for an independent editable font vector. The indexed CLI and navigation probe use `shared_page`. Recompile C++ clients for the extended `Layout`.

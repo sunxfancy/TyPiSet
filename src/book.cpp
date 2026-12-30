@@ -302,7 +302,7 @@ std::string encode_book(const DocumentIR& ir, const Document& doc, std::vector<T
 struct BookReader::Impl {
     std::ifstream file;
     book::Reader reader;
-    std::optional<std::vector<FontResource>> fonts;
+    std::shared_ptr<const std::vector<FontResource>> fonts;
     // Keep only the last group of each kind during sequential navigation.
     std::optional<unsigned> node_group, flow_group;
     std::vector<XmlNode> nodes;
@@ -415,6 +415,15 @@ void BookReader::set_page_cache_bytes(size_t bytes) {
 }
 
 Layout BookReader::page(Target t, unsigned number) {
+    auto result = shared_page(t, number);
+    if (result.shared_fonts) {
+        result.fonts = *result.shared_fonts;
+        result.shared_fonts.reset();
+    }
+    return result;
+}
+
+Layout BookReader::shared_page(Target t, unsigned number) {
     using namespace book;
     auto& reader = impl->reader;
     auto& m = reader.info;
@@ -448,13 +457,15 @@ Layout BookReader::page(Target t, unsigned number) {
             if (!impl->fonts) {
                 auto bytes = reader.chunk(m.fonts, 16 * 1024 * 1024);
                 require(!is_book(bytes));
-                impl->fonts = decode(bytes).fonts;
+                impl->fonts =
+                    std::make_shared<const std::vector<FontResource>>(decode(bytes).fonts);
             }
-            result.fonts = *impl->fonts;
+            result.shared_fonts = impl->fonts;
         }
         for (const auto& line : result.pages.front()) {
             for (const auto& run : line.runs) {
-                require(run.font < static_cast<int>(result.fonts.size()), "invalid page font");
+                require(run.font < static_cast<int>(result.font_resources().size()),
+                        "invalid page font");
             }
         }
         if (!cached && r.bytes.size() <= impl->budget) {

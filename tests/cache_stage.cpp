@@ -44,3 +44,31 @@ TEST_CASE("reader: cached page revisits avoid IO and preserve target isolation")
     }
     std::filesystem::remove(path);
 }
+
+#ifdef TYPISET_SCRIPT_FONTS
+TEST_CASE("reader: shared fonts survive reader destruction and mutable page edits") {
+    using namespace typiset;
+    const Target t{320, 600};
+    const std::string source = "## Heading\n\nText";
+    const auto ir = compile_ir(source);
+    const auto font = std::filesystem::path(TYPISET_SCRIPT_FONTS) / "NotoSerif.ttf";
+    const auto doc = compile(source, {}, {}, {}, {}, {font});
+    const std::filesystem::path path = "shared-fonts.typs";
+    std::ofstream(path, std::ios::binary) << encode_book(ir, doc, {t});
+    Layout saved{};
+    {
+        BookReader book(path);
+        saved = book.shared_page(t, 1);
+        CHECK(!saved.font_resources().empty());
+        CHECK(saved.fonts.empty());
+        book.set_page_cache_bytes(0);
+        auto again = book.shared_page(t, 1);
+        CHECK(saved.shared_fonts.get() == again.shared_fonts.get());
+        auto editable = book.page(t, 1);
+        CHECK(pdf(saved) == pdf(editable));
+        editable.fonts.clear();
+    }
+    std::filesystem::remove(path);
+    CHECK(pdf(saved) == pdf(layout(doc, t)));
+}
+#endif

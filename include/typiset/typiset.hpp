@@ -1,5 +1,6 @@
 #pragma once
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -318,6 +319,11 @@ struct Layout {
     std::vector<FontResource> fonts;
     PaperMetadata paper;
     MediaSize media;
+    std::shared_ptr<const std::vector<FontResource>> shared_fonts;
+
+    const std::vector<FontResource>& font_resources() const {
+        return shared_fonts ? *shared_fonts : fonts;
+    }
 };
 
 struct Stylesheet {

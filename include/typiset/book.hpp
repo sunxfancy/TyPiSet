@@ -42,5 +42,7 @@ class BookReader {
     // Per reader, up to 32 page records. Zero disables retention.
     void set_page_cache_bytes(size_t bytes);
     Layout page(Target, unsigned number);
+    // Same page with immutable font resources shared across visits.
+    Layout shared_page(Target, unsigned number);
 };
 } // namespace typiset

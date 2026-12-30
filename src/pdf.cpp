@@ -46,13 +46,14 @@ std::string pdf(const Layout& doc) {
         "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding "
         "/WinAnsiEncoding >>",
         "<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic /Encoding /WinAnsiEncoding >>"};
-    std::vector<pdf_fonts::Coverage> coverage(doc.fonts.size());
+    const auto& fonts = doc.font_resources();
+    std::vector<pdf_fonts::Coverage> coverage(fonts.size());
     // Use an existing subset for the nonpainting TeX layer when possible.
     int mathFont = -1;
     int carrierAdvance = 0;
     std::string carrierCode;
-    for (size_t i = 0; i < doc.fonts.size(); ++i) {
-        const auto& glyphs = doc.fonts[i].glyphs;
+    for (size_t i = 0; i < fonts.size(); ++i) {
+        const auto& glyphs = fonts[i].glyphs;
         auto glyph = std::find_if(glyphs.begin(), glyphs.end(), [](const auto& g) {
             return g.codepoint == '?' && g.advance > 0;
         });
@@ -75,7 +76,7 @@ std::string pdf(const Layout& doc) {
                 if (run.font < 0) {
                     continue;
                 }
-                if (size_t(run.font) >= doc.fonts.size() || run.scale != 0) {
+                if (size_t(run.font) >= fonts.size() || run.scale != 0) {
                     throw std::runtime_error("invalid PDF text run");
                 }
                 auto& used = coverage[run.font];
@@ -88,8 +89,8 @@ std::string pdf(const Layout& doc) {
         }
     }
     std::string unicode_fonts;
-    for (size_t i = 0; i < doc.fonts.size(); ++i) {
-        unicode_fonts += pdf_fonts::embed(objects, doc.fonts[i], i, coverage[i]);
+    for (size_t i = 0; i < fonts.size(); ++i) {
+        unicode_fonts += pdf_fonts::embed(objects, fonts[i], i, coverage[i]);
     }
     // Each page owns its page dictionary, content stream and optional images.
     // Index the final physical positions before emitting forward links.
@@ -328,7 +329,7 @@ std::string pdf(const Layout& doc) {
                         stream += "/Span << /ActualText <FEFF0020> >> BDC\n";
                     }
                     if (run.font >= 0) {
-                        stream += pdf_fonts::show(doc.fonts[run.font],
+                        stream += pdf_fonts::show(fonts[run.font],
                                                   line,
                                                   run,
                                                   doc.target.height - line.y,
@@ -365,7 +366,7 @@ std::string pdf(const Layout& doc) {
                             codes += char(cp);
                             nominal += 600;
                         } else {
-                            const auto& glyphs = doc.fonts[mathFont].glyphs;
+                            const auto& glyphs = fonts[mathFont].glyphs;
                             auto find = [&](unsigned c) {
                                 return std::lower_bound(
                                     glyphs.begin(),
@@ -437,7 +438,7 @@ std::string pdf(const Layout& doc) {
     objects[1] =
         "<< /Type /Pages /Kids [" + kids + "] /Count " + to_string(doc.pages.size()) + " >>";
     std::string bytes = "%PDF-1.4\n";
-    if (!doc.fonts.empty()) {
+    if (!fonts.empty()) {
         bytes += "%\xe2\xe3\xcf\xd3\n";
     }
     std::ostringstream xref;

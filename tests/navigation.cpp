@@ -61,7 +61,7 @@ int main(int argc, char** argv) try {
     using Clock = std::chrono::steady_clock;
     auto visit = [&](typiset::Target target, unsigned page, std::vector<double>& times) {
         const auto start = Clock::now();
-        const auto layout = book.page(target, page);
+        const auto layout = book.shared_page(target, page);
         const auto stop = Clock::now();
         if (layout.target != target || layout.pages.size() != 1) {
             throw std::runtime_error("invalid indexed layout");

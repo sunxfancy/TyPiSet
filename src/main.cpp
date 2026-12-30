@@ -249,7 +249,7 @@ int main(int argc, char** args) try {
                 throw std::runtime_error("page numbers start at 1");
             }
             BookReader book(argv[2]);
-            data = single_page(book.page(target, static_cast<unsigned>(page)));
+            data = single_page(book.shared_page(target, static_cast<unsigned>(page)));
             auto io = book.stats();
             std::cerr << "chunks=" << io.chunks << " bytes_read=" << io.bytes_read
                       << " bytes_expanded=" << io.bytes_expanded << "\n";
