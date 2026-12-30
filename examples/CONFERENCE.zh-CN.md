@@ -427,6 +427,10 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 
 在 `table` 上设置 `font-size` 和 `color` 可同时控制 Markdown 管道表格和 `@table`。后者还可通过 `table > thead` 和 `table > tr` 区分重复表头与数据行。自动列宽使用当前页面实际生效的字号计算。用 [IEEE](ieee-table-type.scss) 或 [ACM](acm-table-type.scss) 样式编译[校准读数](auto-columns.md)，窄屏下可见较小的字号和蓝色表头。含表格条件样式的存档请用新版阅读器打开。
 
+### 给命令设置样式类
+
+在可选的锚点之后、标题之前写一个类名，例如 `@table #results {.compact} Measurements`。可用 `table.compact { font-size: 7pt; }` 设置整个环境的样式。标题仍为 “Measurements”，引用仍用 `[#results]`。LaTeX 转换器会为局部 `\tabcolsep` 不超过 3pt 的表格添加这个类。
+
 ### 按内容分配列宽
 
 在自动分列的 `@table` 开头写 `fit: natural`，可搭配 `width: 90%` 设置整表宽度。各列按正文中最宽单元格的宽度比例分配空间，表头允许换行，按最长单词预留宽度。字号仍由样式表控制。使用此选项时请省略 `widths:`。

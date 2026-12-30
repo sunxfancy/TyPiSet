@@ -427,6 +427,10 @@ Use `table { table-row-padding: 2pt; }` for Markdown pipe tables and `@table`. T
 
 Apply `font-size` and `color` on `table` for both Markdown pipe tables and `@table`. The latter also accepts `table > thead` and `table > tr` to distinguish the repeated header and body rows. Each target measures automatic tracks with the resolved font sizes. Build [calibration readings](auto-columns.md) with [IEEE](ieee-table-type.scss) or [ACM](acm-table-type.scss) to see smaller type and a blue header on narrow pages. Use a current reader for conditional table styles.
 
+### Styling a command with a class
+
+Put one class before the title, after the optional anchor, as in `@table #results {.compact} Measurements`. A rule such as `table.compact { font-size: 7pt; }` applies to the environment. The caption remains “Measurements” and the reference remains `[#results]`. The LaTeX converter uses this class for tables with a local `\tabcolsep` of 3pt or less.
+
 ### Natural column widths
 
 Use `fit: natural` at the start of an `@table` with automatic columns. Combine it with `width: 90%` to set the overall measure. Columns share space in proportion to their widest body cells. Headings can wrap down to the longest word. The font size stays under stylesheet control. Omit `widths:` when using this option.

@@ -15,7 +15,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -715,7 +715,12 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
             rows.append(cells)
     if len(rows) < 2:
         return ""
-    head = f"@table #{lab} {cap}" if lab else f"@table {cap}"
+    # LaTeX defaults to 6pt on each side of a cell. Expose a local
+    # reduction to half that amount or less to the stylesheet.
+    sep = re.findall(r"\\setlength\s*(?:\{\s*\\tabcolsep\s*\}|\\tabcolsep)"
+                     r"\s*\{\s*(\d*\.?\d+)\s*pt\s*\}", block[:opening])
+    compact = " {.compact}" if sep and float(sep[-1]) <= 3 else ""
+    head = "@table" + (f" #{lab}" if lab else "") + compact + " " + cap
     width = max(map(len, rows))
     original_width = width
     # Blank spacer columns in wide tabulars can force an unnecessary split.
@@ -741,7 +746,7 @@ def convert_table(block: str, macros: dict[str, str], wide: bool) -> str:
     step = (width - 1 + panel_count - 1) // panel_count
     panels = []
     for start in range(1, width, step):
-        lines = [head if start == 1 else "@table " + cap + " (continued)"]
+        lines = [head if start == 1 else "@table" + compact + " " + cap + " (continued)"]
         # A compacted result matrix has many short numeric tracks and a
         # longer method label. Give that label two shares of flexible space.
         if target is not None and panel_count == 1:
@@ -945,7 +950,18 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
     elif len(images) == 1:
         width = raster_width(block, figs.resolve(graphics[0][0]), wide=wide,
                              column_fraction=figs.column_fraction)
-        path = figs.save(images[0], f"{fid}.png")
+        image = images[0]
+        # Negative space immediately before a caption can compensate for
+        # whitespace in exported plots. Only remove a substantial pure white
+        # border, keeping a pixel of clearance and all nonwhite ink.
+        skip = re.search(r"\\includegraphics\s*(?:\[[^]]*\])?\s*\{[^{}]*\}\s*"
+                         r"\\vspace\*?\{\s*-\s*(\d*\.?\d+)\s*(?:pt|bp|mm|cm|in)\s*\}\s*"
+                         r"\\caption\b", block)
+        if skip and float(skip[1]) > 0 and image.mode == "RGB":
+            ink = ImageChops.difference(image, Image.new("RGB", image.size, "white")).getbbox()
+            if ink and 20 * (image.height - ink[3]) >= image.width:
+                image = image.crop((0, 0, image.width, ink[3] + 1))
+        path = figs.save(image, f"{fid}.png")
     else:
         cols = 2 if len(images) <= 4 else 3
         if len(images) >= 7:

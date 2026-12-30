@@ -350,6 +350,9 @@ export function expandDocument(markdown,css) {
         anchor=m[1];title=m[2]||'';
         check(!labels.has(anchor),'Duplicate anchor '+anchor);
       }
+      // An optional class styles the environment without changing its anchor.
+      const styleClass=/^\{\.([a-zA-Z_][\w-]*)\}(?:\s+|$)/.exec(title);
+      if(styleClass)title=title.slice(styleClass[0].length);
       const body=[];
       let form='line';
       if(file){
@@ -459,7 +462,7 @@ export function expandDocument(markdown,css) {
         check(parts.length<200000,'too many expanded lines');
         const sourceLine = item.type === 'code' && Number.isInteger(item.bodyLine) &&
           item.bodyLine > 0 && item.bodyLine <= body.length ? at + item.bodyLine : at;
-        parts.push({at:sourceLine,text,sub:item.panel?.id||item.id,columns:item.panel?.columns,group:input,opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
+        parts.push({at:sourceLine,text,sub:item.panel?.id||item.id,columns:item.panel?.columns,group:input,styleClass:styleClass?.[1],opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
       }
     }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
   }

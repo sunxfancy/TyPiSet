@@ -404,3 +404,40 @@ appendix_link = resolve_wide_refs(
     numbered_sections=True)
 assert "See [§details]." in appendix_link
 assert resolve_wide_refs("Appendix [#unknown]", numbered_sections=True) == "Appendix [#unknown]"
+
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder)
+    plots = Figures(root, root / "figures")
+    image = Image.new("RGB", (120, 90), "white")
+    image.paste("black", (5, 6, 110, 60))
+    image.save(root / "plot.png")
+    figure = r"""\begin{figure}
+    \includegraphics[width=\linewidth]{plot.png}
+    \vspace{-8mm}
+    \caption{Plot}\label{fig:test}
+    \end{figure}"""
+    for skip, expected in [("8mm", 90), ("-0pt", 90), ("-8mm", 61)]:
+        convert_body(figure.replace("-8mm", skip), {}, plots)
+        with Image.open(root / "figures/fig-test.png") as saved:
+            assert saved.height == expected
+            assert saved.getpixel((109, 59)) == (0, 0, 0)
+
+    dense = convert_body(r"""\begin{table}
+    \caption{Measurements}\label{tab:sample}
+    \setlength{\tabcolsep}{2pt}
+    \begin{tabular}{lc}
+    Region & Value \\
+    North & 12 \\
+    \end{tabular}
+    \end{table}""", {}, None)
+    assert "@table #tab-sample {.compact} Measurements" in dense, dense
+    source, style = root / "demo.md", root / "demo.scss"
+    source.write_text("@import tables\n" + dense + "\n\nSee [#tab-sample].")
+    style.write_text("table.compact { font-size: 7pt; }")
+    book, pdf = root / "demo.typs", root / "demo.pdf"
+    subprocess.run([sys.argv[1], "build", source, book, "--style", style], check=True)
+    subprocess.run([sys.argv[1], "export", book, pdf, "--target", "360x640", "--format", "pdf"], check=True)
+    with pymupdf.open(pdf) as doc:
+        assert "compact" not in doc[0].get_text()
+        assert any(s["text"] == "North" and abs(s["size"] - 7) < 0.1
+                   for b in doc[0].get_text("dict")["blocks"] for l in b["lines"] for s in l["spans"])

@@ -100,6 +100,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         group=part.group;
         const envTag=part.kind==='code'?'code':part.tag;
         env=add(parent,envTag,group.anchor?{id:group.anchor,ref:group.anchor}:{});
+        if(part.styleClass)env.attrs.class=part.styleClass;
         env.packageGroup=true;
       }
       if(part.columns){
