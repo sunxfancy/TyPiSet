@@ -552,3 +552,34 @@ with tempfile.TemporaryDirectory() as tmp:
     with pymupdf.open(pdf) as doc:
         rendered = doc[0].get_text()
         assert "(1)" in rendered and "(2)" in rendered, rendered
+
+list_source = r"""\begin{itemize}
+\item First.
+
+Another paragraph.
+\begin{align}x &= y \label{eq:test}\end{align}
+After the equation.
+\item Second.
+$$a=b$$
+Still second.
+\end{itemize}
+
+Ordinary prose."""
+continued = convert_body(list_source, {}, None)
+assert continued.count('class="list-continuation"') == 3, continued
+assert '- First.' in continued and '- Second.' in continued
+assert r'\label{eq-test}' in continued and continued.strip().endswith("Ordinary prose.")
+assert "list-continuation" not in convert_body(list_source, {}, None, nested=True)
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / "continued.md"
+    source.write_text("@import align\n@article\n# Lists\n\n" + continued)
+    book, pdf = source.with_suffix(".typs"), source.with_suffix(".pdf")
+    style = Path(__file__).resolve().parents[1] / "examples/article-print.scss"
+    subprocess.run([sys.argv[1], "build", source, book, "--style", style], check=True)
+    subprocess.run([sys.argv[1], "export", book, pdf, "--target", "612x792",
+                    "--format", "pdf"], check=True)
+    with pymupdf.open(pdf) as doc:
+        starts = {word[4]: word[0] for word in doc[0].get_text("words")}
+        for word in ("Another", "After", "Still"):
+            assert abs(starts[word] - 97) < 1, starts
+        assert abs(starts["Ordinary"] - 87) < 1, starts

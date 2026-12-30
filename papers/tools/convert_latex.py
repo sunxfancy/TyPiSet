@@ -999,13 +999,14 @@ def convert_figure(block: str, macros: dict[str, str], figs: Figures, wide: bool
     return f"@figure #{fid} {cap}\n  {path} | width={width} | caption=bottom\n"
 
 
-def convert_list(block: str, macros: dict[str, str], ordered: bool) -> str:
+def convert_list(block: str, macros: dict[str, str], ordered: bool, *,
+                 mark_continuations: bool = True) -> str:
     items = re.split(r"\\item\b", block)
     lines = []
     custom = ordered and item_ordinal(items[0], 1).startswith("(")
     for n, item in enumerate(items[1:], 1):
         item = re.sub(r"\\end\{(?:itemize|enumerate)\}", "", item)
-        item = convert_body(item, macros, None, nested=True)
+        item = convert_body(item, macros, None, nested=True, list_item=mark_continuations)
         # Keep display blocks separate so labels and matrix rows survive.
         item = item.strip()
         if not item:
@@ -1334,7 +1335,8 @@ def academic_block(kind, chunk, command, macros, figs):
 
 
 def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested: bool = False,
-                 *, environments: dict[str, str] | None = None, preamble: str = "") -> str:
+                 *, environments: dict[str, str] | None = None, preamble: str = "",
+                 list_item: bool = False) -> str:
     text = expand_macros(text, macros)
     text = choose_if(text, "false", False)
     # A centered title between column switches starts a separate part.
@@ -1400,7 +1402,8 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
     in_appendix = False
     for kind, chunk in parts:
         if kind == "text":
-            out.append(convert_prose(chunk, macros, in_appendix))
+            out.append(convert_prose(chunk, macros, in_appendix,
+                                     item_start=not any(out) if list_item else None))
             in_appendix |= bool(re.search(r"\\appendix\b", chunk))
         elif kind in academic:
             out.append(academic_block(kind, chunk, academic[kind], macros, figs))
@@ -1413,7 +1416,9 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
             out.append(convert_table(chunk, macros, kind.endswith("*")))
         elif kind in ("itemize", "enumerate"):
             inner = chunk.removeprefix(r"\begin{" + kind + "}")
-            out.append(convert_list(inner, macros, kind == "enumerate"))
+            # Academic package bodies accept plain text, not XML paragraphs.
+            out.append(convert_list(inner, macros, kind == "enumerate",
+                                    mark_continuations=not nested))
         elif kind.startswith(("equation", "eqnarray")) or kind in ("align", "align*", "gather", "gather*", "multline*", "displaymath"):
             body = chunk.removeprefix(r"\begin{" + kind + "}").removesuffix(r"\end{" + kind + "}")
             aligned = re.fullmatch(
@@ -1459,7 +1464,8 @@ def convert_body(text: str, macros: dict[str, str], figs: Figures | None, nested
     return result if nested else resolve_wide_refs(result)
 
 
-def convert_prose(text: str, macros: dict[str, str], in_appendix: bool = False) -> str:
+def convert_prose(text: str, macros: dict[str, str], in_appendix: bool = False,
+                  *, item_start: bool | None = None) -> str:
     text = expand_macros(text, macros)
     text = re.sub(r"\\(?:clearpage|makeatletter|makeatother)\b", "", text)
     # Grouped displays retain their row labels and native sequential numbers.
@@ -1514,6 +1520,10 @@ def convert_prose(text: str, macros: dict[str, str], in_appendix: bool = False) 
             continue
         para = convert_inline(block.replace("\n", " ").replace(r"\allowbreak", ""), macros)
         if para:
+            # Only the first paragraph is on the Markdown marker line. A
+            # display can interrupt the item without ending its indentation.
+            if item_start is False or (item_start and rendered):
+                para = f'<p class="list-continuation">{para}</p>'
             rendered.append(para)
     return "\n\n".join(rendered) + ("\n" if rendered else "")
 

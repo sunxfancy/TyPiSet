@@ -36,3 +36,14 @@ example > aligned + aligned { line-height: 15pt; }
 example > p { font-style: italic; }
 lemma { break-inside: avoid; }
 proof > p + aligned + p { margin-top: 10pt; }
+
+// Continue at the text edge of a hanging list item, including after a display.
+p.list-continuation {
+    margin-left: 25pt;
+    text-indent: 0;
+    margin-top: 0;
+}
+p.list-continuation + p.list-continuation { margin-top: 6pt; }
+p.list-continuation + ul > li:first-child,
+p.list-continuation + ol > li:first-child { margin-top: 8pt; }
+equation + p.list-continuation + equation { margin-top: 0; margin-bottom: 0; }
