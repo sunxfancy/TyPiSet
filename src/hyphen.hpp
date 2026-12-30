@@ -567,14 +567,29 @@ inline void romance_mark(std::string_view word, unsigned char* output) {
                c == 0xE0 || c == 0xE2 || c == 0xE9 || c == 0xE8 || c == 0xEA || c == 0xEB ||
                c == 0xEE || c == 0xEF || c == 0xF4 || c == 0xF9 || c == 0xFB || c == 0xFC;
     };
-    // French breaks after a vowel before a single consonant, and between two consonants.
+    auto onset = [](char32_t a, char32_t b) {
+        if (a > 127 || b > 127) {
+            return false;
+        }
+        const char pair[] = {char(a), char(b), 0};
+        return std::string_view("bl br ch cl cr dr fl fr gl gr ph pl pr th tr vr").find(pair) !=
+               std::string_view::npos;
+    };
+    // French breaks after a vowel before a single consonant, and between two
+    // consonants. An inseparable onset such as tr stays with the next syllable.
     for (size_t i = 2; i + 2 < letters.size(); ++i) {
         if (vowel(letters[i - 1].cp) && !vowel(letters[i].cp) && vowel(letters[i + 1].cp)) {
             output[letters[i].byte] = 1;
         } else if (!vowel(letters[i - 1].cp) && !vowel(letters[i].cp) && vowel(letters[i + 1].cp) &&
-                   vowel(letters[i - 2].cp)) {
+                   vowel(letters[i - 2].cp) && !onset(letters[i - 1].cp, letters[i].cp)) {
             output[letters[i].byte] = 1;
         }
+    }
+    // The adverb ending -ment is its own syllable: étroite-ment.
+    if (letters.size() >= 6 && letters[letters.size() - 4].cp == 'm' &&
+        letters[letters.size() - 3].cp == 'e' && letters[letters.size() - 2].cp == 'n' &&
+        letters[letters.size() - 1].cp == 't') {
+        output[letters[letters.size() - 4].byte] = 1;
     }
 }
 
