@@ -255,7 +255,11 @@ Stylesheet parse(std::string css) {
                 "page-break-inside",   "page-break-after",     "widows",
                 "orphans",             "float",                "table-row-padding",
                 "table-rule-gap",      "panel-weight",         "panel-columns",
-                "panel-align",         "caption-gap",          "typiset-js"};
+                "panel-align",         "caption-gap",          "typiset-js",
+                "font-family",         "font",                 "white-space",
+                "text-transform",      "border",               "border-width",
+                "border-color",        "border-top",           "border-right",
+                "border-bottom",       "border-left",          "word-spacing"};
             while (std::regex_search(fields, m, decl)) {
                 std::string name = m[1];
                 if (!allowed.contains(name)) {

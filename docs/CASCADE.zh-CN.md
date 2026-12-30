@@ -34,7 +34,7 @@ p { font-size: 12pt; }
 
 对每个目标重新求值。条件输入为完整页面的整数宽高，单位为 pt，与分栏后的内容宽度无关。支持 width、height 及其 min- 和 max- 形式。媒体长度可用 `pt`、`pc`、`px`、`in`、`mm` 和 `cm`，再四舍五入为整磅。边界包含等号，and 取交集。无条件声明始终生效。不认识的条件必须报错。对每个属性，最后一条启用的声明胜出。先确定样式再测量、断行和分页。不要修改源文档。
 
-作者可以按常见 CSS 写法声明样式。`margin` 与 `padding` 接受一至四个值。同时设置时，`padding-*` 叠加到对应外边距。长度单位与 `@page` 相同，并增加 `em` 与 `rem`。`em` 使用级联后的字号；引擎默认字号生效时按 12 pt 计算。`rem` 使用文档字号。`line-height` 也可写百分比。`font-weight` 接受 `normal`、`bold` 以及 100–900，600 及以上视为粗体。`font-style: oblique` 选用斜体。`text-align` 接受 `start` 与 `end`。`hyphens: none` 等同 `manual`。旧式 `page-break-*` 映射到 `break-*`，`always` 等同 `page`。颜色支持 CSS 命名色、`#rgb`、`#rgba`、`#rrggbb`、不透明的 `#rrggbbaa`、`rgb()`、`rgba()`、`hsl()` 与 `hsla()`。`background` 可以只写颜色。`text-decoration: underline` 在每行文字下画线。`letter-spacing` 接受非负长度，按千分之一磅保存。这些扩展属性沿用现有 v14 规则记录，旧文件仍可读取。
+作者可以按常见 CSS 写法声明样式。`margin` 与 `padding` 接受一至四个值。同时设置时，`padding-*` 叠加到对应外边距。长度单位与 `@page` 相同，并增加 `em` 与 `rem`。`em` 使用级联后的字号；引擎默认字号生效时按 12 pt 计算。`rem` 使用文档字号。`line-height` 也可写百分比。`font-weight` 接受 `normal`、`bold` 以及 100–900，600 及以上视为粗体。`font-style: oblique` 选用斜体。`text-align` 接受 `start` 与 `end`。`hyphens: none` 等同 `manual`。旧式 `page-break-*` 映射到 `break-*`，`always` 等同 `page`。颜色支持 CSS 命名色、`#rgb`、`#rgba`、`#rrggbb`、不透明的 `#rrggbbaa`、`rgb()`、`rgba()`、`hsl()` 与 `hsla()`。`background` 可以只写颜色。`text-decoration: underline` 在每行文字下画线。`letter-spacing` 与 `word-spacing` 接受非负长度，按千分之一磅保存。`font-family` 可选择 serif、sans-serif 或 monospace。`white-space` 接受 `normal`、`nowrap` 与 `pre`。`text-transform` 在构建期改写 ASCII 字母。`border` 为每行盒子描边。`:lang()` 匹配文档语言或元素的 `lang` 属性。行内元素可以设置 `color` 与 `text-decoration`。使用行内着色的文档写入 TYPS v16 的 span 记录，旧文件仍可读取。
 
 | 目标 | 第一段 | 第二段 |
 |---|---|---|

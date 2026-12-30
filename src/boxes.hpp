@@ -37,12 +37,12 @@ inline int padding_or_zero(int value) {
 }
 
 inline int left_inset(const Appearance& style, int width, int extra = 0) {
-    const int inset = extra + style.inset + padding_or_zero(style.paddingLeft);
+    const int inset = extra + style.inset + padding_or_zero(style.paddingLeft) + style.borderWidth;
     return std::min(std::max(0, width - 2), std::max(0, inset));
 }
 
 inline int right_inset(const Appearance& style, int width) {
-    const int inset = style.insetRight + padding_or_zero(style.paddingRight);
+    const int inset = style.insetRight + padding_or_zero(style.paddingRight) + style.borderWidth;
     return std::min(std::max(0, width - 2), std::max(0, inset));
 }
 

@@ -72,6 +72,20 @@ function selector(src){
         check(tags.length<=64,'Too many child types in '+src);
         score[2]++;
         tests.push(n=>tags.some(tag=>n.counts.has(tag)));
+      }else if(/^:lang\(/.test(token)){
+        const lang=/^:lang\(([\w-]+)\)/.exec(token);
+        check(lang,'Unsupported selector '+src);
+        score[1]++;
+        const want=lang[1].toLowerCase();
+        tests.push(n=>{
+          for(let p=n;p;p=p.parent){
+            const value=String(p.attrs.lang||'').toLowerCase();
+            if(value)return value===want||value.startsWith(want+'-');
+          }
+          return false;
+        });
+        token=token.slice(lang[0].length);
+        continue;
       }else {
         const negated=/^:not\(([^()]*)\)/.exec(token);
         check(negated,'Unsupported selector '+src);
@@ -219,6 +233,7 @@ export function rules(css) {
       check(key !== 'typiset-bib-style' || !alternatives, 'Bibliography style must be static');
       check(key !== 'typiset-bib-names' || !alternatives, 'Bibliography names must be static');
       check(key !== 'typiset-numbering' || !alternatives, 'Section labels must be static');
+      check(key !== 'text-transform' || !alternatives, 'Text transform must be static');
       const decls = key === 'typiset-js' ? [{key,value}] : declarations(key, value);
       for (const decl of decls) for (const bounds of alternatives || [null]) for (const sel of selectors) {
         check(list.length < 4096, 'Too many CSS declarations');
@@ -356,7 +371,12 @@ const properties = [
   {key:'paddingBottom', name:'padding-bottom', min:0, max:256},
   {key:'background', inherit:false},
   {key:'decoration', inherit:false},
-  {key:'letterSpacing', name:'letter-spacing', min:0, max:20000, inherit:true}
+  {key:'letterSpacing', name:'letter-spacing', min:0, max:20000, inherit:true},
+  {key:'fontFamily', inherit:true},
+  {key:'whiteSpace', inherit:true},
+  {key:'borderWidth', name:'border-width', min:0, max:16},
+  {key:'borderColor', inherit:false},
+  {key:'wordSpacing', name:'word-spacing', min:0, max:20000, inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -403,6 +423,29 @@ function declarations(k,v) {
   }
   if (k === 'background') return [declaration('background-color', v)];
   if (k === 'text-decoration-line') return [declaration('text-decoration', v)];
+  if (k === 'border' || k === 'border-top' || k === 'border-right' ||
+      k === 'border-bottom' || k === 'border-left') {
+    if (v === 'none' || v === '0') return [declaration('border-width', '0')];
+    const parts = splitValues(v);
+    check(parts.length >= 1 && parts.length <= 3, 'Invalid border ' + v);
+    const width = parts.find(part => parseLength(part) || part === '0') || '1pt';
+    const color = parts.find(part => {
+      try { textColor(part); return true; } catch { return false; }
+    }) || 'black';
+    return [declaration('border-width', width), declaration('border-color', color)];
+  }
+  if (k === 'font') {
+    const parts = splitValues(v);
+    const size = parts.find(part => /(?:pt|pc|px|in|mm|cm|em|rem)$/i.test(part));
+    check(size, 'Invalid font ' + v);
+    const out = [declaration('font-size', size)];
+    if (parts.includes('italic') || parts.includes('oblique')) out.push(declaration('font-style', 'italic'));
+    if (parts.includes('bold') || parts.some(part => /^[6-9]00$/.test(part)))
+      out.push(declaration('font-weight', 'bold'));
+    const family = parts.find(part => /^(serif|sans-serif|monospace|times|courier|arial|helvetica)$/i.test(part));
+    if (family) out.push(declaration('font-family', family));
+    return out;
+  }
   return [declaration(k, v)];
 }
 
@@ -533,6 +576,37 @@ function declaration(k,v) {
       check(ratio >= .001 && ratio <= 8, 'Invalid line-height multiplier');
       return {key:'lineHeight',value:256 + Math.round(ratio * 1000)};
     }
+    const em = /^(\d+(?:\.\d+)?|\.\d+)em$/i.exec(v);
+    if (em) {
+      const ratio = Number(em[1]);
+      check(ratio >= .001 && ratio <= 8, 'Invalid line-height multiplier');
+      return {key:'lineHeight',value:256 + Math.round(ratio * 1000)};
+    }
+  }
+  if (k === 'font-family') {
+    const name = splitValues(v.replace(/["']/g, ''))[0].toLowerCase();
+    const family = {serif:1, times:1, 'times-new-roman':1, monospace:2, courier:2,
+                    'courier-new':2, 'sans-serif':3, sans:3, arial:3, helvetica:3}[name];
+    check(family, 'Unsupported font-family ' + v);
+    return {key:'fontFamily',value:family};
+  }
+  if (k === 'white-space') {
+    const value = ['normal','nowrap','pre','pre-wrap'].indexOf(v);
+    if (value >= 0) return {key:'whiteSpace',value: value === 3 ? 2 : value};
+  }
+  if (k === 'border-color') return {key:'borderColor',value:textColor(v)};
+  if (k === 'word-spacing') {
+    if (v === 'normal') return {key:'wordSpacing',value:0};
+    const m = /^(\d+(?:\.\d+)?|\.\d+)(pt|pc|px|in|mm|cm)$/i.exec(v);
+    check(m, 'Invalid word-spacing ' + v);
+    const milli = Math.round(Number(m[1]) * units[m[2].toLowerCase()] * 1000);
+    check(milli >= 0 && milli <= 20000, 'Invalid word-spacing ' + v);
+    return {key:'wordSpacing',value:milli};
+  }
+  if (k === 'text-transform') {
+    const value = ['none','uppercase','lowercase','capitalize'].indexOf(v);
+    check(value >= 0, 'Unsupported style text-transform=' + v);
+    return {key:'transform',value};
   }
   if (k === 'text-indent') {
     const match = /^(?:hanging\s+(\S+)|(\S+)\s+hanging)$/.exec(v);
@@ -569,6 +643,7 @@ export function compute(n,list) {
   const note = n.tag==='footnote';
   const inherits = key => {
     if(note && ['size','firstIndent','hangingIndent'].includes(key))return false;
+    if (key === 'transform') return true;
     return byKey.get(key).inherit ||
       ((key==='columnSpan' || key==='floating' || key==='panelColumns' || key==='panelAlign') && n.parent.packageGroup && !n.inline);
   };
@@ -617,7 +692,9 @@ export function compute(n,list) {
     // Cascade both halves together, including explicit zeroes and media overrides.
     if (key === 'firstIndent')
       apply({key:'hangingIndent',value:rule.hanging ?? 0,bounds,relative:rule.hangingRelative});
-    check(!n.inline || (key === 'face' && !bounds), 'Unsupported inline style on ' + n.tag);
+    check(!n.inline || (!bounds && (key === 'face' || key === 'color' || key === 'decoration' ||
+          key === 'fontFamily' || key === 'transform')),
+          'Unsupported inline style on ' + n.tag);
     if (bounds) {
       pending.push(rule);
     } else {

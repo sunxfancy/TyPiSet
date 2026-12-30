@@ -1,6 +1,7 @@
 #include <typiset/book.hpp>
 #include <zeroerr/assert.h>
 #include <zeroerr/unittest.h>
+#include <set>
 #include <stdexcept>
 
 TEST_CASE("css: physical lengths, inherited leading and non-inherited margins survive TYPS") {
@@ -348,9 +349,64 @@ TEST_CASE("css: tables, listings and aligned rows carry box paint into layout") 
     CHECK(pdf(table).find("0.933333 0.960784 1.000000") != std::string::npos);
 }
 
+TEST_CASE("css: inline paint, borders, families and language selectors reach layout") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{360, 640}, 24, 1, 12});
+    sheet.css = R"(
+        p { border: 1pt solid navy; font-family: monospace; }
+        term { color: crimson; text-decoration: underline; }
+        :lang(en) p { white-space: nowrap; }
+        h2 { text-transform: uppercase; line-height: 1.2em; }
+    )";
+    const auto doc = decode(encode(compile(
+        "## Intro\n\nSee <term>word</term> here and more words that would wrap on a narrow line.",
+        "",
+        sheet)));
+    CHECK(doc.blocks.at(0).text == "INTRO");
+    CHECK(doc.blocks.at(0).appearance.lineHeight == 256 + 1200);
+    CHECK(doc.blocks.at(1).appearance.fontFamily == 2);
+    CHECK(doc.blocks.at(1).appearance.borderWidth == 1);
+    CHECK(doc.blocks.at(1).appearance.whiteSpace == 1);
+    CHECK(doc.blocks.at(1).appearance.spans.at(0).color == 0xdc143c);
+    CHECK(doc.blocks.at(1).appearance.spans.at(0).decoration == 1);
+    CHECK(encode(doc)[4] == 16);
+    const auto page = layout(doc, {360, 640});
+    bool crimson = false, border = false;
+    for (const auto& line : page.pages.front()) {
+        if (line.color == 0xdc143c) {
+            crimson = true;
+        }
+        if (line.color == 128 && !line.runs.empty()) {
+            border = true;
+        }
+    }
+    CHECK(crimson);
+    CHECK(border);
+    std::set<int> prose_y;
+    bool mono = false;
+    for (const auto& line : page.pages.front()) {
+        bool hit = line.text.find("narrow") != std::string::npos ||
+                   line.text.find("See") != std::string::npos;
+        bool run_mono = false;
+        for (const auto& run : line.runs) {
+            hit = hit || run.content.find("narrow") != std::string::npos ||
+                  run.content.find("See") != std::string::npos;
+            run_mono = run_mono || Face(run.face) == Face::mono;
+        }
+        if (hit) {
+            prose_y.insert(line.y);
+            mono = mono || line.face == Face::mono || run_mono;
+        }
+    }
+    CHECK(prose_y.size() == 1);
+    CHECK(mono);
+    CHECK(pdf(page).find("0.862745 0.078431 0.235294") != std::string::npos);
+}
+
 TEST_CASE("css: unsupported paint and relative values still fail closed") {
     using namespace typiset;
-    for (const auto* css : {"p { border: none; }",
+    for (const auto* css : {"p { outline: none; }",
                             "p { letter-spacing: -1pt; }",
                             "p { margin: 1em 2em 3em 4em 5em; }",
                             "p:not(p q) { color: red; }",

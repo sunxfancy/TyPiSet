@@ -48,11 +48,83 @@ constexpr int widths[4][95] = {
      500, 500, 389, 389, 278, 556, 444, 667, 500, 444, 389, 348, 220, 348, 570}};
 
 int advance(Face face, char c) {
+    if (face == Face::mono) {
+        return 600;
+    }
     return widths[static_cast<int>(face) - 1][c - 32];
 }
 
 using namespace flow;
 using Fonts = std::vector<FontResource>;
+
+int span_color_at(const Appearance& style, size_t pos) {
+    for (const auto& span : style.spans) {
+        if (pos >= size_t(span.start) && pos < size_t(span.end) && span.color >= 0) {
+            return span.color;
+        }
+    }
+    return style.color;
+}
+
+int span_decoration_at(const Appearance& style, size_t pos) {
+    for (const auto& span : style.spans) {
+        if (pos >= size_t(span.start) && pos < size_t(span.end) && span.decoration) {
+            return span.decoration;
+        }
+    }
+    return style.decoration;
+}
+
+bool inline_paint(const Appearance& style) {
+    return std::ranges::any_of(style.spans, [](const Span& span) {
+        return span.color >= 0 || span.decoration;
+    });
+}
+
+void paint_inline_line(Box& row, const Block& b, size_t source, std::string_view text, int size) {
+    if (!inline_paint(b.appearance) || text.empty()) {
+        return;
+    }
+    std::vector<Line> parts;
+    size_t i = 0;
+    double x = 0;
+    while (i < text.size()) {
+        const int color = span_color_at(b.appearance, source + i);
+        const int deco = span_decoration_at(b.appearance, source + i);
+        size_t j = i + 1;
+        while (j < text.size() && span_color_at(b.appearance, source + j) == color &&
+               span_decoration_at(b.appearance, source + j) == deco) {
+            ++j;
+        }
+        Line part = row.line;
+        part.x = row.line.x + int(x);
+        part.text = std::string(text.substr(i, j - i));
+        part.runs.clear();
+        part.color = color;
+        double width = 0;
+        for (size_t k = 0; k < part.text.size(); ++k) {
+            width += advance(part.face, part.text[k]) * size / 1000.;
+            if (k) {
+                width += b.appearance.letterSpacing / 1000.;
+            }
+            if (part.text[k] == ' ') {
+                width += b.appearance.wordSpacing / 1000.;
+            }
+        }
+        if (deco == 1) {
+            const auto x2 = std::to_string(std::max(1, int(width * 100)));
+            part.runs.push_back({0, 0, part.text, int(part.face)});
+            part.runs.push_back({0, .01, "0 -80 m " + x2 + " -80 l " + x2 + " -40 l 0 -40 l h f"});
+            part.text.clear();
+        }
+        parts.push_back(std::move(part));
+        x += width;
+        i = j;
+    }
+    row.children = std::move(parts);
+    row.line = {};
+}
+
 #include "unicode_wrap.hpp"
 
 std::vector<Box> wrap(
@@ -61,7 +133,8 @@ std::vector<Box> wrap(
                           (!b.appearance.alignment &&
                            (b.level == 1 || b.role == Role::author || b.role == Role::affiliation));
     const bool ref = b.role == Role::reference;
-    const auto face = b.appearance.face ? Face(b.appearance.face)
+    const auto face = b.appearance.fontFamily == 2 && !b.appearance.face ? Face::mono
+                      : b.appearance.face ? Face(b.appearance.face)
                       : (bold || b.level || b.component.style == NodeStyle::heading) ? Face::bold
                       : (b.component.style == NodeStyle::emphasis || b.role == Role::affiliation ||
                          b.role == Role::keywords)
@@ -165,13 +238,14 @@ std::vector<Box> wrap(
         }
         int limit = (width - inset) * 1000;
         HBox h{limit};
-        const Glue glue{advance(face, ' ') * size, size * 350, size * 60};
+        const Glue glue{advance(face, ' ') * size + b.appearance.wordSpacing, size * 350, size * 60};
         size_t end = start;
         size_t preferred = start;
         size_t separator = start;
         size_t discretionary = start;
         size_t probe = formula_index;
-        const auto planned = breaks.empty() ? text.size() : breaks.at(rows.size());
+        const auto planned = b.appearance.whiteSpace || breaks.empty() ? text.size()
+                                                                      : breaks.at(rows.size());
         while (end < planned) {
             const auto c = text[end];
             if (!marks.empty() && marks[end] && end >= start + 2 && at(end) == at(end - 1) &&
@@ -199,7 +273,9 @@ std::vector<Box> wrap(
             throw std::runtime_error("article column too narrow");
         }
         bool insert = false;
-        if (end < text.size() && text[end] != ' ') {
+        if (b.appearance.whiteSpace) {
+            end = planned;
+        } else if (end < text.size() && text[end] != ' ') {
             if (discretionary > preferred && discretionary > separator) {
                 end = discretionary;
                 insert = true;
@@ -214,12 +290,16 @@ std::vector<Box> wrap(
         if (insert) {
             s += '-';
         }
-        while (!s.empty() && s.back() == ' ') {
-            s.pop_back();
+        if (b.appearance.whiteSpace != 2) {
+            while (!s.empty() && s.back() == ' ') {
+                s.pop_back();
+            }
         }
         start = end;
-        while (start < text.size() && text[start] == ' ') {
-            ++start;
+        if (b.appearance.whiteSpace != 2) {
+            while (start < text.size() && text[start] == ' ') {
+                ++start;
+            }
         }
         if (s.empty()) {
             continue;
@@ -230,6 +310,9 @@ std::vector<Box> wrap(
         for (char c : s) {
             used += c == 1 ? std::min(limit, size * b.formulas.at(probe++).width)
                            : size * advance(at(cursor), c);
+            if (c == ' ') {
+                used += b.appearance.wordSpacing;
+            }
             if (cursor > offset) {
                 used += b.appearance.letterSpacing;
             }
@@ -242,6 +325,7 @@ std::vector<Box> wrap(
                         ? double(limit - used) / (1000. * double(spaces))
                         : glue.adjustment(limit - used, static_cast<int>(spaces));
         }
+        extra += b.appearance.wordSpacing / 1000.;
         if (centered) {
             inset += (limit - used) / 2000;
         } else if (b.appearance.alignment == 3) {
@@ -329,10 +413,12 @@ std::vector<Box> wrap(
                 line.runs.back().discretionaryHyphen = true;
             }
             rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
+            paint_inline_line(rows.back(), b, offset, s, size);
             continue;
         }
-        rows.push_back({{inset, 0, size, std::move(s), face, extra}, height, gap, b.level != 0});
+        rows.push_back({{inset, 0, size, s, face, extra}, height, gap, b.level != 0});
         rows.back().line.links = std::move(areas);
+        paint_inline_line(rows.back(), b, offset, s, size);
     }
     paragraph_breaks(rows, b.appearance);
     return rows;
@@ -724,13 +810,10 @@ void decorate_box(Box& row, const Appearance& style, int width, int extra = 0) {
     if (style.color != -1) {
         row.line.color = style.color;
         for (auto& child : row.children) {
-            if (ink_line(child)) {
+            if (ink_line(child) && child.color < 0) {
                 child.color = style.color;
             }
         }
-    }
-    if (style.background < 0 && !style.decoration) {
-        return;
     }
     const int left = left_inset(style, width, extra);
     const int right = right_inset(style, width);
@@ -751,25 +834,50 @@ void decorate_box(Box& row, const Appearance& style, int width, int extra = 0) {
         if (style.decoration == 1) {
             underline_line(row.line);
         }
-        if (style.background >= 0) {
+        if (style.background >= 0 || style.borderWidth > 0) {
             const int baseline = row.line.size + row.rise;
-            row.children.push_back(fill_line(row.height, baseline, row.line.size));
+            if (style.background >= 0) {
+                row.children.push_back(fill_line(row.height, baseline, row.line.size));
+            }
             row.line.y = baseline;
             row.children.push_back(row.line);
             row.line = {};
         }
-        return;
+    } else {
+        if (style.background >= 0) {
+            const int baseline =
+                row.children.front().y ? row.children.front().y : row.children.front().size;
+            row.children.insert(row.children.begin(),
+                                fill_line(row.height, baseline, row.children.front().size));
+        }
+        if (style.decoration == 1) {
+            for (auto& child : row.children) {
+                underline_line(child);
+            }
+        }
     }
-    if (style.background >= 0) {
+    if (style.borderWidth > 0 && !row.children.empty()) {
         const int baseline =
             row.children.front().y ? row.children.front().y : row.children.front().size;
-        row.children.insert(row.children.begin(),
-                            fill_line(row.height, baseline, row.children.front().size));
-    }
-    if (style.decoration == 1) {
-        for (auto& child : row.children) {
-            underline_line(child);
-        }
+        Line border{std::max(0, left - style.borderWidth),
+                    baseline,
+                    std::max(1, row.children.front().size),
+                    "",
+                    Face::roman};
+        border.color = style.borderColor >= 0 ? style.borderColor
+                                              : (style.color >= 0 ? style.color : 0);
+        const auto w = std::to_string((band + 2 * style.borderWidth) * 100);
+        const auto h = std::to_string(std::max(1, row.height) * 100);
+        const auto t = std::to_string(style.borderWidth * 100);
+        border.runs.push_back(
+            {0, .01, "0 0 m " + w + " 0 l " + w + " " + t + " l 0 " + t + " l h f"});
+        border.runs.push_back(
+            {0, .01, "0 " + h + " m " + w + " " + h + " l " + w + " " +
+                         std::to_string(std::max(1, row.height) * 100 + style.borderWidth * 100) +
+                         " l 0 " +
+                         std::to_string(std::max(1, row.height) * 100 + style.borderWidth * 100) +
+                         " l h f"});
+        row.children.insert(row.children.begin(), std::move(border));
     }
 }
 

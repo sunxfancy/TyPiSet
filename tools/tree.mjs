@@ -28,7 +28,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     return n;
   }
-  const root=add(null,'document');
+  const root=add(null,'document',{lang:locale});
   let bibliographyTitle, cited=false;
   let table=false;let parent=root, para=null, group, env, display='';
   const stack=[], lists=[], destinations=new Set();
@@ -223,6 +223,13 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     works.get(id).uses.push({child,end});
   }
+  const earlyRules=rules(css);
+  function transformText(text, mode){
+    if(!mode || !text)return text;
+    if(mode===1)return text.replace(/[a-z]/g,ch=>ch.toUpperCase());
+    if(mode===2)return text.replace(/[A-Z]/g,ch=>ch.toLowerCase());
+    return text.replace(/(^|[^A-Za-z])([a-z])/g,(_,a,ch)=>a+ch.toUpperCase());
+  }
   const emit = rows.map(({raw,n,imagePath,rowText,prefix='',at,opaque,packageNode})=>{
     if(raw!==undefined)return ()=>[0,'',raw];
     const spans=[];
@@ -385,12 +392,18 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         return linkedProse(part.text);
       }).join('');
     return ()=>{
-      const content=(n.tag==='reference'?n.text:text).replace(/\x0b(\d+)\x0c/g,(_,index)=>{
+      let source=n.tag==='reference'?n.text:text;
+      if(n.tag!=='reference'&&n.style?.transform)source=transformText(source,n.style.transform);
+      const content=source.replace(/\x0b(\d+)\x0c/g,(_,index)=>{
         const {child,key}=spans[index];
         const value=spans[index].section?'\x0e'+spans[index].section+'\x0f':child.text;
-        const f=child.style.face;
+        const family=child.style.fontFamily || n.style.fontFamily;
+        const f=child.style.face || n.style.face || (family===2?0:1);
         const explicit=n.pending.some(r=>r.key==='face') && !child.pending.some(r=>r.key==='face');
-        const shown=value&&f&&(f!==n.style.face||explicit)?'\x02'+f+value+'\x03':value;
+        const painted=child.style.color!==undefined || child.style.decoration;
+        const shown=!value ? value : painted
+          ? '\x11'+f+(child.style.color===undefined?'------':child.style.color.toString(16).padStart(6,'0'))+(child.style.decoration?1:0)+value+'\x12'
+          : (child.style.face&&(child.style.face!==n.style.face||explicit)?'\x02'+child.style.face+value+'\x03':value);
         return key&&(child.tag==='a'||destinations.has(key))?'\x04'+key+'\x05'+shown+'\x06':shown;
       });
       if(imagePath)return [n.nodeId,'','!['+content+imagePath];
@@ -430,7 +443,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
     }
     bibliographyTitle=null;
   }
-  const list=rules(css);
+  const list=earlyRules;
   const nodes=[];
   function apply(n) {
     compute(n,list);
@@ -447,6 +460,13 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false){
         if(at>=0&&marked.replaceAll('\x10',year)===n.text){
           n.linkedEntry=n.text.slice(0,at)+'\x04bib:'+record.key+'\x05'+year+'\x06'+n.text.slice(at+year.length);
         }
+      }
+    }
+    if(n.style?.transform){
+      n.text=transformText(n.text,n.style.transform);
+      if(n.linkedEntry){
+        n.linkedEntry=n.linkedEntry.replace(/\x04[^\x05]*\x05|[^\x04\x05]+/g,
+          part=>part.startsWith('\x04')?part:transformText(part,n.style.transform));
       }
     }
     n.nodeId=nodes.length;

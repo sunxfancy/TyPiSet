@@ -142,7 +142,7 @@ TEST_CASE("native stylesheet parameter overrides and validation") {
         make("@page {size: 1px 3px; margin: 2pt; font-size: 10pt; column-count: "
              "1;}");
     }));
-    CHECK(rejects([&] { make("body { border: none; }"); }));
+    CHECK(rejects([&] { make("body { outline: none; }"); }));
     auto ink = make("$ink: #123; document { color: $ink; } "
                     "p { text-indent: 2 * 9pt; } p:nth-child(2) { color: black; }");
     auto colored = decode(encode(compile("First.\n\nSecond.", "", ink)));
