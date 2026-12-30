@@ -1116,8 +1116,8 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
   };
 
   const xTickVals = kind === 'hist' ? [] : (ticksX || (logX ? logTicks(xMin, xMax) : xScale.ticks));
-  const yTickVals = ticksY || (kind === 'hist' ? niceTicks(0, Math.max(1, yMax)).ticks : (logY ? logTicks(yMin, yMax) : yScale.ticks));
-  const catsEarly = curves[0]?.points?.map(p => p[2]).filter(name => typeof name === 'string' && name);
+  const yTickVals = symbolicY ? null : (ticksY || (kind === 'hist' ? niceTicks(0, Math.max(1, yMax)).ticks : (logY ? logTicks(yMin, yMax) : yScale.ticks)));
+  const catsEarly = symbolicY ? null : curves[0]?.points?.map(p => p[2]).filter(name => typeof name === 'string' && name);
   for (const raw of xTickVals.slice(0, 8)) {
     const value = Number(raw);
     const label = Number.isFinite(value) ? fmt(value) : raw;
@@ -1127,7 +1127,15 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
       if (!catsEarly?.length) push(draw, ['text', Math.round(x), 196, 42, label]);
     }
   }
-  for (const raw of yTickVals.slice(0, 8)) {
+  if (symbolicY) {
+    for (let i = 0; i < symbolicY.length; i++) {
+      const y = Y(i);
+      if (y >= top - 1 && y <= bottom + 1) {
+        push(draw, ['grid', left, Math.round(y), right, Math.round(y)]);
+        push(draw, ['text', 24, Math.round(y), 48, symbolicY[i]]);
+      }
+    }
+  } else for (const raw of yTickVals.slice(0, 8)) {
     const value = Number(raw);
     const label = Number.isFinite(value) ? fmt(value) : raw;
     const y = Number.isFinite(value) ? Y(value) : bottom;
@@ -1375,14 +1383,6 @@ function parseExtended({form, title, body, reference, locale, readTable, readTab
     const x = X(curves[0].points[i][0]);
     if (Number.isFinite(x)) push(draw, ['text', Math.round(x), 196, 40, String(name)]);
   });
-  if (symbolicY) {
-    for (const p of curves[0].points) {
-      if (typeof p[2] !== 'string') continue;
-      const y = Y(p[1]);
-      if (Number.isFinite(y)) push(draw, ['text', 24, Math.round(y), 48, p[2]]);
-    }
-  }
-
   if (fit && curves[0]) {
     const {slope, intercept} = linearFit(curves[0].points);
     dashLine(draw, X(xMin), Y(slope * xMin + intercept), X(xMax), Y(slope * xMax + intercept), 'dashed');

@@ -23,7 +23,7 @@ The manuals used here are circuitikz 1.8.7, pgf-umlsd 0.7, tikz-timing 0.7f, pgf
 | pgf-umlsd | 13 | 6 | 6 | 1 | 0 | 92% | 69% |
 | tikz-timing | 22 | 9 | 12 | 1 | 0 | 95% | 68% |
 | pgfgantt | 13 | 3 | 10 | 0 | 0 | 100% | 62% |
-| pgfplots / charts | 49 | 28 | 21 | 0 | 2 | 100% | 79% |
+| pgfplots / charts | 49 | 5 | 40 | 4 | 2 | 92% | 51% |
 | listings | 19 | 4 | 13 | 2 | 0 | 89% | 55% |
 | hyperref | 11 | 2 | 9 | 0 | 2 | 100% | 59% |
 | cleveref | 10 | 5 | 5 | 0 | 0 | 100% | 75% |
@@ -45,9 +45,9 @@ The manuals used here are circuitikz 1.8.7, pgf-umlsd 0.7, tikz-timing 0.7f, pgf
 | xcolor | 13 | 1 | 6 | 6 | 0 | 54% | 31% |
 | babel | 11 | 1 | 9 | 1 | 1 | 91% | 50% |
 | microtype | 8 | 0 | 4 | 4 | 2 | 50% | 25% |
-| **Total** | **428** | **128** | **271** | **29** | **15** | **93%** | **62%** |
+| **Total** | **428** | **105** | **290** | **33** | **15** | **92%** | **58%** |
 
-Across 26 packages the inventory counts 428 items: 128 full, 271 partial, 29 missing, and 15 not applicable. Coverage is 93%. Completeness is 62%.
+Across 26 packages the inventory counts 428 items: 105 full, 290 partial, 33 missing, and 15 not applicable. Coverage is 92%. Completeness is 58%.
 
 A high coverage figure often means one usable path through the manual. Low completeness is concentrated in catalogue features: component families, plot types, bibliography types and typographic controls.
 
@@ -171,30 +171,30 @@ Manual: pgfgantt 5.0a user guide, sections 2.3–2.9. Counted 13, full 3, partia
 
 ## pgfplots / charts
 
-Manual: PGFPlots 1.18.3 manual, section 4 reference, excluding dialect notes and internals. Counted 49, full 28, partial 21, missing 0, not applicable 2. Coverage 100%, completeness 79%.
+Manual: PGFPlots 1.18.3 manual, section 4 reference, excluding dialect notes and internals. Counted 49, full 5, partial 40, missing 4, not applicable 2. Coverage 92%, completeness 51%.
 
 | Manual feature | Status | Note |
 |---|---|---|
 | Axis environments | Partial | Function plots and data charts remain separate commands |
-| Coordinate lists | Partial | Numeric coordinate lists; symbolic categories use separate keys |
+| Coordinate lists | Partial | Numeric coordinate lists |
 | Coordinates from tables | Full | Named tables |
-| Mathematical expressions | Partial | log10, hyperbolic and piecewise plots; not the full function catalogue |
-| Expressions with file data | Full | pts.txt with expression: y^2 on the coverage page |
+| Mathematical expressions | Partial | log10 and exponential response plots |
+| Expressions with file data | Missing | Expressions do not read an external data file |
 | gnuplot | N/A | Depends on an external program |
 | External shell programs | N/A | Depends on an external program |
 | External graphics as plot sources | Partial | A graphic plot draws a filled curve from profile.png |
-| Coordinates from files | Full | Manuscript-relative pts.txt and file: #table column specs |
+| Coordinates from files | Partial | file: #pts plots a named table; file: pts.txt is rejected |
 | Linear plots | Full | Linear series |
-| Smooth plots | Full | smooth densifies samples into a polyline |
-| Constant plots | Full | const and stairs step plots |
+| Smooth plots | Partial | smooth densifies three points into a polyline |
+| Constant plots | Partial | stairs draws a constant step plot |
 | Bar plots | Full | Bar chart |
-| Histograms | Full | Filled histograms with bin range labels |
-| Box plots | Full | Boxplots with quartiles and a legend |
-| Comb plots | Full | Comb stems |
-| Quiver plots | Full | Quiver arrows along a field |
-| Stacked plots | Full | Stacked bars with a legend |
-| Area plots | Full | Hatched area |
-| Closed filled plots | Full | Closed hatched fill |
+| Histograms | Partial | Filled histogram without bin labels |
+| Box plots | Partial | Boxplots with quartiles and a legend |
+| Comb plots | Partial | Comb stems |
+| Quiver plots | Partial | Quiver arrows along a polyline |
+| Stacked plots | Partial | Stacked bars with a legend |
+| Area plots | Partial | Hatched area |
+| Closed filled plots | Partial | Closed hatched fill |
 | Scatter plots | Full | Scatter marks |
 | 1D mesh plots | Partial | 1D mesh drawn as vertical bars |
 | Interrupted plots | Partial | Interrupted decay with an axis break near x=2 |
@@ -204,28 +204,28 @@ Manual: PGFPlots 1.18.3 manual, section 4 reference, excluding dialect notes and
 | Tieline plots | Partial | Tieline draws the second series and a vertical line at x=1 |
 | Smith charts | Partial | Smith chart with resistance and reactance arcs |
 | Three-dimensional plots | Partial | Isometric mesh z = x^2 + y^2 |
-| Markers | Full | Square, circle and diamond marks |
-| Line styles | Full | Solid, dashed and dotted strokes |
-| Plot colours | Full | Crimson and navy plot strokes sample on the coverage page |
+| Markers | Partial | Square marks on the axis sample |
+| Line styles | Partial | Dashed fit and dashed second cycle series |
+| Plot colours | Missing | Plot strokes stay the fixed teal; colour keys select line treatment |
 | Colour maps | Partial | Hatch density stands in for a colour map |
-| Cycle lists | Full | Cycle plot uses different marks and a dashed second line |
+| Cycle lists | Partial | Cycle plot uses different marks and a dashed second line |
 | Axis labels | Partial | xlabel time and ylabel Amplitude; the legend also prints amplitude |
 | Legends | Partial | Legends on the axis and chart samples |
-| Axis line styles | Full | Boxed axes on axis, plot and chart samples |
-| Two ordinates | Full | Left amplitude and right current axes with y2 ticks |
+| Axis line styles | Partial | Boxed axes |
+| Two ordinates | Missing | Y and Z share one ordinate from 0 to 4; there is no right axis |
 | Axis discontinuities | Partial | Axis break on the interrupted plot |
 | Colour bars | Partial | Hatch swatch beside the matrix |
 | Scaling | Partial | Automatic ticks and authored ranges |
-| Logarithmic axes | Full | log xy with authored ticks 10, 20, 50 and 100 |
-| Error bars | Full | Vertical error bars and bar whiskers |
-| Ticks | Full | Authored ticks on axis, plot and chart samples |
+| Logarithmic axes | Partial | Log response with ticks 10, 20, 50 and 100 |
+| Error bars | Partial | Vertical error bars and bar whiskers |
+| Ticks | Partial | Authored ticks 0 to 4 and 0 to 1 |
 | Grid | Full | Grid lines |
-| Annotations | Full | Text annotations including peak and peak near 2 |
-| Styles | Full | Named scientific, report, marks and dense style sets |
-| Subplot alignment | Partial | Grouped panels without full groupplot alignment keys |
-| Clipping | Partial | clip: off keeps out-of-range polyline samples visible |
-| Symbolic coordinates | Full | symbolic x on bars and symbolic y on a line plot |
-| Regression fits | Full | Dashed fit labelled fit 0.01x+0.56 |
+| Annotations | Partial | Text annotation on the axis sample |
+| Styles | Missing | No named plot style set |
+| Subplot alignment | Partial | Grouped panels P1 and P2 |
+| Clipping | Partial | Function segments outside the range are omitted |
+| Symbolic coordinates | Partial | Category names on bar charts |
+| Regression fits | Partial | Dashed fit labelled fit 0.01x+0.56 |
 
 ## listings
 

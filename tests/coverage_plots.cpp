@@ -135,6 +135,12 @@ TEST_CASE("plot expressions file rows matrix quiver histogram and patches") {
     auto dual = compile("@import plot\n@plot\n  ylabel: gain\n  y2label: current\n  "
                         "coordinates: (0,1) (1,2)\n  y2 = 0.5*x\n  y2: 0..1");
     CHECK(drawing_of(dual).find("current") != std::string::npos);
+    auto symY = compile("@import plot\n@plot\n  symbolic y: low, mid, high, peak\n  "
+                        "coordinates: (0,low) (1,mid) (2,high) (3,peak)");
+    const auto sym_draw = drawing_of(symY);
+    CHECK(sym_draw.find("peak") != std::string::npos);
+    CHECK(sym_draw.find("low") != std::string::npos);
+    CHECK(sym_draw.find("1.5") == std::string::npos);
     auto styled = compile("@import plot\n@axis Trace\n  style: scientific\n  "
                           "coordinates: (0,1) (1,2) (2,1)\n  legend: samples");
     CHECK(drawing_of(styled).find("samples") != std::string::npos);
