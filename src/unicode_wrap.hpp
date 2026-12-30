@@ -416,7 +416,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         const bool justify = !code && justify_text(b, centered, ref);
         const int track = cjk::extra_rule(b.appearance, 41, cjk::extra_rule(b.appearance, 44, 0));
         const int kern = cjk::extra_rule(b.appearance, 45, 0);
-        const int protrude = cjk::extra_rule(b.appearance, 42, 350);
+        const int protrude = cjk::extra_rule(b.appearance, 42, 0);
         const int expand = cjk::extra_rule(b.appearance, 43, 0);
         const double bound = expand > 0 ? expand / 1000.0 : 0;
         double glyph_scale = 1;
@@ -472,7 +472,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             used += tracking(scan) + measure(scan);
             // Allow a fraction of a terminal punctuation's blank side bearing
             // outside the measure, without changing the ink position or advance.
-            double hang = justify && width >= 8 * size && cjk::hangs(cp)
+            double hang = protrude > 0 && width >= 8 * size && (cjk::hangs(cp) || scan + 1 == planned)
                               ? std::min(size * (protrude / 1000.), measure(scan) * .5)
                               : 0.;
             if (used > limit + hang + 1e-7) {

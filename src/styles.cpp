@@ -10,6 +10,7 @@
 #include <sass.h>
 #include <sass2scss.h>
 #include <set>
+#include <cstdio>
 #include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
@@ -284,7 +285,9 @@ Stylesheet parse(std::string css) {
                     name != "typiset-height" && name != "typiset-totalheight" &&
                     name != "totalheight" && name != "typiset-scale" && name != "scale" &&
                     name != "typiset-caption-margin" && name != "caption-margin" &&
-                    name != "typiset-caption-align" && name != "caption-align") {
+                    name != "typiset-caption-align" && name != "caption-align" &&
+                    name != "typiset-fontset" && name != "font-family" &&
+                    name != "typiset-blend" && name != "mix-blend-mode") {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();
@@ -533,12 +536,122 @@ Stylesheet parse(std::string css) {
 }
 } // namespace
 
+int named_rgb(std::string_view name) {
+    static const std::map<std::string, int, std::less<>> colors{
+        {"black", 0},          {"white", 0xffffff},     {"red", 0xff0000},
+        {"green", 0x008000},   {"blue", 0x0000ff},      {"yellow", 0xffff00},
+        {"cyan", 0x00ffff},    {"magenta", 0xff00ff},   {"gray", 0x808080},
+        {"grey", 0x808080},    {"orange", 0xffa500},    {"navy", 0x000080},
+        {"navyblue", 0x006eb8},{"forestgreen", 0x009b55},{"purple", 0x800080},
+        {"brown", 0x792500},   {"pink", 0xffc0cb},      {"olive", 0x808000},
+        {"teal", 0x008080},    {"maroon", 0x800000},    {"lime", 0x00ff00}};
+    std::string key(name);
+    for (char& c : key) {
+        if (c >= 'A' && c <= 'Z') {
+            c = char(c + 32);
+        }
+    }
+    auto found = colors.find(key);
+    return found == colors.end() ? -1 : found->second;
+}
+
+int parse_rgb_atom(std::string spec) {
+    while (!spec.empty() && spec.front() == ' ') {
+        spec.erase(spec.begin());
+    }
+    while (!spec.empty() && spec.back() == ' ') {
+        spec.pop_back();
+    }
+    if (spec.starts_with("#") && (spec.size() == 4 || spec.size() == 7)) {
+        if (spec.size() == 4) {
+            spec = std::string("#") + spec[1] + spec[1] + spec[2] + spec[2] + spec[3] + spec[3];
+        }
+        return std::stoi(spec.substr(1), nullptr, 16);
+    }
+    return named_rgb(spec);
+}
+
+std::string hex_rgb(int rgb) {
+    char buf[8];
+    std::snprintf(buf, sizeof(buf), "#%06x", rgb & 0xffffff);
+    return buf;
+}
+
+int mix_rgb(int a, int b, double percent) {
+    const double t = std::clamp(percent, 0.0, 100.0) / 100.0;
+    auto ch = [&](int shift) {
+        const int A = (a >> shift) & 255, B = (b >> shift) & 255;
+        return int(std::lround(A * t + B * (1.0 - t)));
+    };
+    return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
+std::string resolve_color_expr(std::string spec, const std::map<std::string, std::string>& named) {
+    while (!spec.empty() && (spec.front() == ' ' || spec.front() == '\t')) {
+        spec.erase(spec.begin());
+    }
+    while (!spec.empty() && (spec.back() == ' ' || spec.back() == '\t' || spec.back() == ';')) {
+        spec.pop_back();
+    }
+    if (named.contains(spec)) {
+        spec = named.at(spec);
+    }
+    bool complement = false;
+    if (!spec.empty() && spec.front() == '-') {
+        complement = true;
+        spec.erase(spec.begin());
+    }
+    int current = parse_rgb_atom(spec.substr(0, spec.find('!')));
+    if (current < 0 && spec.find('!') == std::string::npos) {
+        return spec;
+    }
+    if (current < 0) {
+        current = parse_rgb_atom(named.contains(spec.substr(0, spec.find('!')))
+                                     ? named.at(spec.substr(0, spec.find('!')))
+                                     : spec.substr(0, spec.find('!')));
+    }
+    if (current < 0) {
+        return spec;
+    }
+    if (complement) {
+        current = 0xffffff - current;
+    }
+    size_t bang = spec.find('!');
+    while (bang != std::string::npos) {
+        const auto next = spec.find('!', bang + 1);
+        const auto pct = spec.substr(bang + 1, next == std::string::npos ? std::string::npos
+                                                                        : next - bang - 1);
+        double percent = 100;
+        std::string other = "white";
+        const auto split = pct.find_first_not_of("0123456789.");
+        if (split == std::string::npos) {
+            percent = std::stod(pct);
+        } else {
+            percent = std::stod(pct.substr(0, split));
+        }
+        if (next != std::string::npos) {
+            other = spec.substr(next + 1, spec.find('!', next + 1) == std::string::npos
+                                              ? std::string::npos
+                                              : spec.find('!', next + 1) - next - 1);
+        }
+        int rhs = parse_rgb_atom(named.contains(other) ? named.at(other) : other);
+        if (rhs < 0) {
+            rhs = 0xffffff;
+        }
+        current = mix_rgb(current, rhs, percent);
+        bang = next;
+        if (next != std::string::npos && spec.find('!', next + 1) == std::string::npos) {
+            break;
+        }
+    }
+    return hex_rgb(current);
+}
+
 std::string absorb_colors(std::string src) {
     const std::regex define(R"(@color\s+([\w-]+)\s+([^;]+);)");
-    const std::regex series(R"(@colorseries\s+([\w-]+)\s+([\w-]+)\s+([^;]+);)");
+    const std::regex series(R"(@colorseries\s+([\w-]+)\s+([^;]+);)");
     std::map<std::string, std::string> colors;
     std::smatch m;
-    std::string rest;
     std::string::const_iterator search = src.cbegin();
     std::string rebuilt;
     while (std::regex_search(search, src.cend(), m, define)) {
@@ -553,7 +666,11 @@ std::string absorb_colors(std::string src) {
     while (std::regex_search(search, src.cend(), m, series)) {
         rebuilt.append(search, m[0].first);
         const std::string name = m[1];
-        const std::string spec = m[3];
+        std::string spec = m[2];
+        auto space = spec.find_last_of(" \t");
+        if (space != std::string::npos) {
+            spec = spec.substr(space + 1);
+        }
         for (int step = 1; step <= 9; ++step) {
             colors[name + "-" + std::to_string(step)] =
                 spec + "!" + std::to_string(step * 10) + "!white";
@@ -562,11 +679,23 @@ std::string absorb_colors(std::string src) {
     }
     rebuilt.append(search, src.cend());
     src.swap(rebuilt);
+    for (auto& [name, spec] : colors) {
+        spec = resolve_color_expr(spec, colors);
+    }
     for (const auto& [name, spec] : colors) {
         src = std::regex_replace(src, std::regex("([:\\s])" + name + "([;\\s!}])"),
                                  "$1" + spec + "$2");
     }
-    return src;
+    const std::regex mixexpr(R"((?:^|[:\s])(-?[\w#]+(?:![\w.#]+)+))");
+    rebuilt.clear();
+    search = src.cbegin();
+    while (std::regex_search(search, src.cend(), m, mixexpr)) {
+        rebuilt.append(search, m[1].first);
+        rebuilt += resolve_color_expr(m[1].str(), colors);
+        search = m[1].second;
+    }
+    rebuilt.append(search, src.cend());
+    return rebuilt;
 }
 
 Stylesheet compile_styles(const fs::path& file) {

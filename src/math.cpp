@@ -120,7 +120,36 @@ void prepare_math(Document& doc) {
             auto id = std::make_pair(display, src);
             auto found = cache.find(id);
             if (found == cache.end()) {
-                found = cache.emplace(id, render_math(src, display).formula).first;
+                auto tex = src;
+                std::string colour;
+                if (tex.starts_with("\\color{")) {
+                    const auto close = tex.find('}');
+                    if (close != std::string::npos) {
+                        colour = tex.substr(7, close - 7);
+                        tex.erase(0, close + 1);
+                        if (tex.starts_with("{") && tex.ends_with("}")) {
+                            tex = tex.substr(1, tex.size() - 2);
+                        }
+                    }
+                }
+                auto formula = render_math(tex, display).formula;
+                std::string prefix;
+                if (colour == "red") {
+                    prefix = "1 0 0 rg ";
+                } else if (colour == "blue") {
+                    prefix = "0 0 1 rg ";
+                } else if (colour == "green") {
+                    prefix = "0 1 0 rg ";
+                } else if (!colour.empty()) {
+                    prefix = "0.1 0.2 0.5 rg ";
+                }
+                if (!prefix.empty()) {
+                    formula.paths = prefix + formula.paths;
+                    for (auto& cut : formula.breaks) {
+                        cut.offset += int(prefix.size());
+                    }
+                }
+                found = cache.emplace(id, std::move(formula)).first;
             }
             bytes += found->second.paths.size();
             if (bytes > 12 * 1024 * 1024) {

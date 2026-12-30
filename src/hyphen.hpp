@@ -11,6 +11,7 @@
 namespace typiset::engine {
 inline int extra(const Appearance& style, int property, int fallback = 0);
 inline void german_mark(std::string_view word, unsigned char* output);
+void romance_mark(std::string_view word, unsigned char* output);
 void set_shape_options(bool disable_ligatures, const char* language);
 } // namespace typiset::engine
 
@@ -174,6 +175,8 @@ inline std::vector<unsigned char> opportunities(const Block& b) {
         }
         if (locale == 5) {
             engine::german_mark(text.substr(begin, i - begin), marks.data() + begin);
+        } else if (locale == 6 || locale == 7) {
+            engine::romance_mark(text.substr(begin, i - begin), marks.data() + begin);
         } else {
             static const Dictionary dict;
             dict.mark(text.substr(begin, i - begin), marks.data() + begin);
@@ -207,7 +210,9 @@ enum Extra : int {
     figureTotalHeight = 57,
     figureScale = 58,
     captionMargin = 59,
-    captionAlign = 60
+    captionAlign = 60,
+    fontset = 61,
+    blend = 62
 };
 
 inline int extra(const Appearance& style, int property, int fallback) {
@@ -402,7 +407,8 @@ inline void german_mark(std::string_view word, unsigned char* output) {
     static constexpr std::string_view patterns[] = {
         "ck1", "ch1", "sch1", "tz1", "pf1", "qu2",  "ung2", "keit2", "heit2",
         "lich2", "isch2", "tion2", "chen2", "lein2", "ver3", "ge3",   "be3",
-        "er1n", "en1d", "el1n", "ig1e", "ei1n", "au1f", "aus1", "ein1"};
+        "er1n", "en1d", "el1n", "ig1e", "ei1n", "au1f", "aus1", "ein1", "ver1",
+        "ar1b", "eit1", "ung1", "sch1", "ten1"};
     if (word.size() < 5 || word.size() > 64) {
         return;
     }
@@ -428,18 +434,69 @@ inline void german_mark(std::string_view word, unsigned char* output) {
     }
 }
 
-inline void apply_shorthands(std::string& text, int locale) {
-    if (locale != 5) {
+inline void romance_mark(std::string_view word, unsigned char* output) {
+    if (word.size() < 5 || word.size() > 64) {
         return;
     }
-    static constexpr std::pair<std::string_view, std::string_view> pairs[] = {
-        {"\"a", "ä"}, {"\"o", "ö"}, {"\"u", "ü"}, {"\"A", "Ä"},
-        {"\"O", "Ö"}, {"\"U", "Ü"}, {"\"s", "ß"}, {"\"`", "„"},
-        {"\"'", "“"}};
-    for (auto [from, to] : pairs) {
+    std::string lower(word);
+    for (char& c : lower) {
+        if (c >= 'A' && c <= 'Z') {
+            c = char(c + 32);
+        }
+    }
+    static constexpr std::string_view stems[] = {"tion", "sion", "ment", "ique", "able", "isme"};
+    for (auto stem : stems) {
+        const auto found = lower.find(stem);
+        if (found != std::string::npos && found >= 1 && found + stem.size() + 1 < lower.size()) {
+            output[found] = 1;
+        }
+    }
+    for (size_t i = 2; i + 2 < lower.size(); ++i) {
+        const bool vowel = std::string_view("aeiouyàâéèêëîïôùûü").find(lower[i]) !=
+                           std::string_view::npos;
+        const bool next_vowel = std::string_view("aeiouyàâéèêëîïôùûü").find(lower[i + 1]) !=
+                                std::string_view::npos;
+        if (!vowel && next_vowel) {
+            output[i + 1] = 1;
+        }
+    }
+}
+
+inline void apply_shorthands(std::string& text, int locale) {
+    auto replace_all = [&](std::string_view from, std::string_view to) {
         for (size_t at = 0; (at = text.find(from, at)) != std::string::npos;) {
             text.replace(at, from.size(), to);
             at += to.size();
+        }
+    };
+    if (locale == 5) {
+        static constexpr std::pair<std::string_view, std::string_view> pairs[] = {
+            {"\"a", "ä"}, {"\"o", "ö"}, {"\"u", "ü"}, {"\"A", "Ä"},
+            {"\"O", "Ö"}, {"\"U", "Ü"}, {"\"s", "ß"}, {"\"`", "„"},
+            {"\"'", "“"}};
+        for (auto [from, to] : pairs) {
+            replace_all(from, to);
+        }
+        return;
+    }
+    if (locale != 6) {
+        return;
+    }
+    replace_all("<<", "«");
+    replace_all(">>", "»");
+    replace_all("'", "’");
+    for (char mark : {':', ';', '!', '?'}) {
+        std::string from = std::string(" ") + mark;
+        std::string thin = std::string("\xc2\xa0") + mark;
+        replace_all(from, thin);
+        std::string bare(1, mark);
+        for (size_t at = 0; (at = text.find(bare, at)) != std::string::npos;) {
+            if (at == 0 || text[at - 1] != '\xa0') {
+                text.replace(at, 1, thin);
+                at += thin.size();
+            } else {
+                at += 1;
+            }
         }
     }
 }

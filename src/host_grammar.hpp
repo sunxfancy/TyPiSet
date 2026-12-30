@@ -171,7 +171,16 @@ inline Header header(Cursor c) {
     h.args = trim_end(c.source.substr(c.pos));
     if (!h.file && !h.fence) {
         if (h.name == "article" && !h.args.empty() && h.args != "zh-CN") {
-            c.fail("expected @article [zh-CN]");
+            bool tag = !h.args.empty() && h.args.size() <= 16;
+            for (char ch : h.args) {
+                tag = tag && ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                              (ch >= '0' && ch <= '9') || ch == '-');
+            }
+            if (!tag || (h.args != "de" && h.args != "fr" && h.args != "es" && h.args != "en" &&
+                         h.args != "de-DE" && h.args != "fr-FR" && h.args != "en-GB" &&
+                         h.args != "en-US" && h.args != "zh-TW" && h.args != "ja")) {
+                c.fail("expected @article [zh-CN]");
+            }
         }
         if (h.name == "page") {
             h.args.clear();

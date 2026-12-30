@@ -248,15 +248,24 @@ std::string pdf(const Layout& incoming) {
     size_t page_id = objects.size() + 1;
     for (const auto& page : doc.pages) {
         size_t images = 0;
+        int dest_h = doc.target.height;
+        for (const auto& mark : page) {
+            if (mark.anchor == "pagesize" && mark.y >= 120) {
+                dest_h = mark.y;
+                break;
+            }
+        }
         for (const auto& line : page) {
+            if (line.anchor == "pagesize") {
+                continue;
+            }
             if (line.drawWidth) {
                 ++images;
             }
             auto position = [&](int x) {
-                const int y =
-                    std::min(doc.target.height, doc.target.height - line.y + line.size + 2);
+                const int y = std::min(dest_h, dest_h - line.y + line.size + 2);
                 return "[" + to_string(page_id) + " 0 R /XYZ " + to_string(std::max(0, x - 2)) +
-                       " " + page_y(y) + " null]";
+                       " " + decimal(std::clamp(y, 0, dest_h) * 1000) + " null]";
             };
             // Repeated references share the return address of the first callout.
             for (const auto& area : line.links) {
@@ -291,9 +300,27 @@ std::string pdf(const Layout& incoming) {
     for (auto& page : doc.pages) {
         auto id = objects.size() + 1;
         kids += to_string(id) + " 0 R ";
+        int page_w = doc.target.width;
+        int page_h = doc.target.height;
+        int page_width = width;
+        int page_height = height;
+        int page_dy = dy;
+        for (const auto& mark : page) {
+            if (mark.anchor == "pagesize" && mark.x >= 120 && mark.y >= 120) {
+                page_w = mark.x;
+                page_h = mark.y;
+                page_width = page_w * 1000;
+                page_height = page_h * 1000;
+                page_dy = 0;
+                break;
+            }
+        }
         std::string images;
         std::vector<std::string> streams;
         for (auto& l : page) {
+            if (l.anchor == "pagesize") {
+                continue;
+            }
             if (l.drawWidth) {
                 images += "/Im" + to_string(streams.size()) + " " +
                           to_string(id + 2 + streams.size()) + " 0 R ";
@@ -357,13 +384,13 @@ std::string pdf(const Layout& incoming) {
                 // Preserve shared edges between adjacent links and stay within one em.
                 const auto edge = [&](double offset) {
                     return static_cast<int>(
-                        std::lround(std::clamp((line.x + offset) * 1000., 0., double(width))));
+                        std::lround(std::clamp((line.x + offset) * 1000., 0., double(page_width))));
                 };
                 const int x1 = edge(area.left);
                 const int x2 = edge(area.right);
-                const int baseline = height - line.y * 1000;
+                const int baseline = page_height - line.y * 1000;
                 const int y1 = std::max(0, baseline - line.size * 200);
-                const int y2 = std::min(height, baseline + line.size * 800);
+                const int y2 = std::min(page_height, baseline + line.size * 800);
                 if (x1 >= x2 || y1 >= y2) {
                     continue;
                 }
@@ -384,12 +411,15 @@ std::string pdf(const Layout& incoming) {
         objects.emplace_back();
         bool local[5]{};
         std::string stream;
-        if (dy) {
-            stream = "1 0 0 1 0 " + decimal(dy) + " cm\n";
+        if (page_dy) {
+            stream = "1 0 0 1 0 " + decimal(page_dy) + " cm\n";
         }
         size_t image_index = 0;
         bool citation_continues = false;
         for (auto& line : page) {
+            if (line.anchor == "pagesize") {
+                continue;
+            }
             if (line.anchor == "pagecolor" && line.color >= 0) {
                 std::ostringstream rgb;
                 rgb.imbue(std::locale::classic());
@@ -397,8 +427,8 @@ std::string pdf(const Layout& incoming) {
                 for (int shift : {16, 8, 0}) {
                     rgb << ((line.color >> shift) & 255) / 255.0 << ' ';
                 }
-                stream += "q " + rgb.str() + "rg 0 0 " + to_string(doc.target.width) + " " +
-                          to_string(doc.target.height) + " re f Q\n";
+                stream += "q " + rgb.str() + "rg 0 0 " + to_string(page_w) + " " +
+                          to_string(page_h) + " re f Q\n";
                 continue;
             }
             if (line.anchor.starts_with("pl:")) {
@@ -407,7 +437,7 @@ std::string pdf(const Layout& incoming) {
             if (line.drawWidth) {
                 stream += "q " + to_string(line.drawWidth) + " 0 0 " + to_string(line.drawHeight) +
                           " " + to_string(line.x) + " " +
-                          to_string(doc.target.height - line.y - line.drawHeight) + " cm /Im" +
+                          to_string(page_h - line.y - line.drawHeight) + " cm /Im" +
                           to_string(image_index++) + " Do Q\n";
                 continue;
             }
@@ -424,6 +454,9 @@ std::string pdf(const Layout& incoming) {
                     rgb << ((line.color >> shift) & 255) / 255.0 << ' ';
                 }
                 stream += "q " + rgb.str() + "rg " + rgb.str() + "RG\n";
+            }
+            if (line.anchor == "blend") {
+                stream += "q /GS gs\n";
             }
 
             auto text = [&](double offset, const std::string& fragment, int face = 0) {
@@ -442,7 +475,7 @@ std::string pdf(const Layout& incoming) {
                     stream += tw.str();
                 }
                 stream += (offset == 0 ? to_string(line.x) : to_string(line.x + offset)) + " " +
-                          to_string(doc.target.height - line.y) + " Td (";
+                          to_string(page_h - line.y) + " Td (";
                 for (char c : fragment) {
                     if (c == '(' || c == ')' || c == '\\') {
                         stream += '\\';
@@ -719,7 +752,7 @@ std::string pdf(const Layout& incoming) {
                 begin_logical_text();
                 stream += "q BT /U" + to_string(math_font) + " " + to_string(line.size) +
                           " Tf 3 Tr " + to_string(stretch) + " Tz " + to_string(line.x) + " " +
-                          to_string(doc.target.height - line.y) + " Td <" + code +
+                          to_string(page_h - line.y) + " Td <" + code +
                           "> Tj ET Q EMC\n";
                 // An empty ActualText span leaks the first painted character
                 // in PDFium. End the logical line with a normal space instead.
@@ -830,7 +863,7 @@ std::string pdf(const Layout& incoming) {
                         stream += pdf_fonts::show(fonts[run.font],
                                                   line,
                                                   run,
-                                                  doc.target.height - line.y,
+                                                  page_h - line.y,
                                                   coverage[run.font]);
                     } else {
                         text(run.offset, run.content, run.face);
@@ -886,14 +919,14 @@ std::string pdf(const Layout& incoming) {
                         (double(line.size) * double(std::max<int64_t>(nominal, 1)));
                     stream += " " + to_string(line.size) + " Tf 3 Tr 0 Tw " + to_string(stretch) +
                               " Tz " + to_string(line.x + run.offset) + " " +
-                              to_string(doc.target.height - line.y) + " Td " +
+                              to_string(page_h - line.y) + " Td " +
                               (math_font >= 0 ? "<" + codes + ">" : "(" + codes + ")") +
                               " Tj ET Q EMC\n";
                 }
                 std::ostringstream cm;
                 cm.imbue(std::locale::classic());
                 cm << std::fixed << std::setprecision(9) << "q " << run.scale << " 0 0 "
-                   << run.scale << " " << line.x + run.offset << " " << doc.target.height - line.y
+                   << run.scale << " " << line.x + run.offset << " " << page_h - line.y
                    << " cm\n";
                 stream += cm.str() + run.content + "\nQ\n";
             }
@@ -915,7 +948,7 @@ std::string pdf(const Layout& incoming) {
                     label_width = line.size * 0.55 * double(line.text.size());
                 }
                 const int x1 = int(std::lround(line.x + label_width + 8));
-                const int y1 = doc.target.height - line.y - 2;
+                const int y1 = page_h - line.y - 2;
                 const int box_h = std::max(12, line.size + 2);
                 const int box_w = line.anchor.starts_with("cb:") ? 14 : 140;
                 const char* fill = line.anchor.starts_with("bt:") ? "0.9 0.9 0.9" : "1 1 1";
@@ -931,10 +964,12 @@ std::string pdf(const Layout& incoming) {
                 base_fonts += " /" + std::string(names[i]) + " " + to_string(i + 3) + " 0 R";
             }
         }
-        objects[page_slot] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + decimal(width) + " " +
-                             decimal(height) + "] /Resources << /Font << " + base_fonts +
-                             unicode_fonts + " >> " + images + ">> /Contents " + to_string(id + 1) +
-                             " 0 R" + annotations + " >>";
+        objects[page_slot] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + decimal(page_width) + " " +
+                             decimal(page_height) + "] /Resources << /Font << " + base_fonts +
+                             unicode_fonts +
+                             " >> /ExtGState << /GS << /ca 0.45 /CA 0.45 /BM /Multiply >> >> " +
+                             images + ">> /Contents " + to_string(id + 1) + " 0 R" + annotations +
+                             " >>";
         for (auto& image : streams) {
             objects.push_back(std::move(image));
         }

@@ -1,0 +1,30 @@
+@page {
+  size: a4;
+  scale: 0.85;
+  textwidth: 420pt;
+  centering: true;
+  includemp: true;
+  includehead: true;
+  twoside: true;
+  gutter: 12pt;
+  showframe: true;
+  pagecolor: #f7f1e3;
+  column-count: 1;
+  font-size: 12pt;
+  lang: de;
+}
+@color brand #1a5276;
+@colorseries ink red;
+document {
+  color: brand;
+  letter-spacing: 0.02em;
+  typiset-protrusion: auto;
+  typiset-expansion: auto;
+  typiset-kerning: extra;
+  typiset-ligatures: none;
+  typiset-fontset: roman;
+  hyphens: auto;
+}
+p { color: ink-5; background-color: red!20; }
+h1 { color: -navyblue; }
+tr { typiset-row-color: #3366cc; }

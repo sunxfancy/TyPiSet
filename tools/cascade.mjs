@@ -370,7 +370,9 @@ const properties = [
   {key:'figureTotalHeight', inherit:false},
   {key:'figureScale', inherit:false},
   {key:'captionMargin', inherit:true},
-  {key:'captionAlign', inherit:true}
+  {key:'captionAlign', inherit:true},
+  {key:'fontset', inherit:true},
+  {key:'blend', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -492,7 +494,7 @@ function declaration(k,v) {
   }
   if (k === 'typiset-ligatures' || k === 'font-variant-ligatures') {
     const value = ['normal','none','no-common-ligatures'].indexOf(v);
-    if (value >= 0) return {key:'ligatures',value: value ? 1 : 0};
+    if (value >= 0) return {key:'ligatures',value: value ? 1 : 2};
   }
   if (k === 'typiset-locale' || k === 'lang') {
     const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,pt:10};
@@ -536,6 +538,14 @@ function declaration(k,v) {
   if (k === 'typiset-caption-align' || k === 'caption-align') {
     const value = ['auto','left','center','right','justify'].indexOf(v);
     if (value >= 0) return {key:'captionAlign',value};
+  }
+  if (k === 'typiset-fontset' || k === 'font-family') {
+    const value = ['roman','bold','italic','mono','times','courier'].indexOf(v.toLowerCase());
+    if (value >= 0) return {key:'fontset',value: value === 4 ? 1 : value === 5 ? 4 : value + 1};
+  }
+  if (k === 'typiset-blend' || k === 'mix-blend-mode') {
+    const value = ['normal','multiply'].indexOf(v);
+    if (value >= 0) return {key:'blend',value};
   }
   if (k === 'line-height') {
     if (v === 'normal') return {key:'lineHeight',value:0};

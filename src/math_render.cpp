@@ -184,6 +184,15 @@ struct Canvas final : Graphics2D {
     }
 
     void fill() {
+        if (ink != 0) {
+            const int rgb = int(ink & 0xffffff);
+            std::ostringstream tint;
+            tint.setf(std::ios::fixed);
+            tint.precision(6);
+            tint << ((rgb >> 16) & 255) / 255.0 << ' ' << ((rgb >> 8) & 255) / 255.0 << ' '
+                 << (rgb & 255) / 255.0 << " rg ";
+            path += tint.str();
+        }
         path += "f ";
     }
 
