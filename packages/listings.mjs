@@ -359,12 +359,18 @@ const code = {
 };
 
 const input = {
-  label: 'Listing', counter: 'listing',
+  label: 'Listing', counter: 'listing', document: true,
   parse(input, n) {
     const parsed = parseOptions(input.title);
     const path = (input.body.trim() || parsed.title).trim().split(/\s+/)[0];
-    const rest = parsed.title === path ? '' : parsed.title;
-    return renderListing({...input, title: rest, body: readListingFile(path), opts: parsed.opts}, n);
+    if (!path || /[\s|#]/.test(path)) fail('Expected a relative listing path');
+    const rest = parsed.title === path ? '' : parsed.title.trim();
+    return renderListing({
+      ...input,
+      title: rest || path,
+      body: readListingFile(path),
+      opts: {...parsed.opts, input: path}
+    }, n);
   }
 };
 
@@ -415,6 +421,7 @@ const listoflistings = {
 };
 
 const inline = {
+  counter: false,
   parse({title}, n) {
     const parsed = parseOptions(title);
     let text = (parsed.title || '').trim();

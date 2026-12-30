@@ -855,7 +855,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         scale = std::min(scale, double(capacity - reserved) / img.height);
     }
     if (want_total > 0) {
-        scale = std::min(scale, double(std::max(1, want_total - reserved)) / img.height);
+        scale = std::min(scale, double(want_total) / img.height);
     }
     (void)sized;
     Line item{0, 0, base, ""};

@@ -16,6 +16,7 @@ const reserved = new Set(['article','page','ref','author','affiliation','abstrac
 const namePattern = /^[a-z][a-z0-9-]{0,47}$/;
 const check = (test, message) => { if (!test) throw new Error(message); };
 const plain = v => typeof v === 'string' && v.trim() && !/[\x00-\x1f]/.test(v);
+const plainCode = v => typeof v === 'string' && v.trim() && !/[\x00-\x1e]/.test(v);
 const node = (type,text,indent=0) => ({type,text,indent});
 const emit = Object.freeze({
   text: (text,indent) => node('text',text,indent),
@@ -373,7 +374,8 @@ export function expandDocument(markdown,css) {
       }
       let firstAligned=true;
       for(const [index,item] of nodes.entries()){
-        check(item && plain(item.text) && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image','aligned'].includes(item.type) &&
+        const textOk=item.type==='code'?plainCode(item.text):plain(item.text);
+        check(item && textOk && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image','aligned'].includes(item.type) &&
           Number.isInteger(item.indent) && item.indent>=0 && item.indent<=8,'Invalid node '+index);
         if(item.type==='equation'&&hasEquationLabel(item.text))equationNumber++;
         let text=item.type==='equation'?'$$'+item.text+'$$':item.text;

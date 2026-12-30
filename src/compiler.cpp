@@ -182,7 +182,10 @@ void lower_inline_markers(Block& b) {
             const char mark = b.text[++i];
             if (mark == 'F') {
                 b.appearance.face = 1;
-            } else if ((mark == 'K' || mark == 'E') && !face) {
+            } else if (mark == 'K' && !face) {
+                face = 4;
+                begin = int(clean.size());
+            } else if (mark == 'E' && !face) {
                 face = 2;
                 begin = int(clean.size());
             } else if (mark == 'C' && !face) {

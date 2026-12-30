@@ -80,7 +80,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       if(part.group!==group){
         if(part.group.anchor)destinations.add(part.group.anchor);
         group=part.group;
-        env=add(parent,part.tag,group.anchor?{id:group.anchor,ref:group.anchor}:{});
+        const envTag=part.kind==='code'?'code':part.tag;
+        env=add(parent,envTag,group.anchor?{id:group.anchor,ref:group.anchor}:{});
         env.packageGroup=true;
       }
       if(part.sub)destinations.add(part.sub);
