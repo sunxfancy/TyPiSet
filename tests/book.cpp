@@ -181,7 +181,8 @@ TEST_CASE("publication: embedded image, formula and links survive independent re
 
 TEST_CASE("publication: damaged key frame is isolated and invalid roots fail closed") {
     Sample file{"snapshot-corrupt.typsnap"};
-    Document a, b;
+    Document a;
+    Document b;
     a.blocks = {{0, "A"}};
     b.blocks = {{0, "B"}};
     const DocumentSnapshot input[] = {{a, "A", "1", {"a"}}, {b, "B", "1", {"b"}}};
@@ -201,8 +202,11 @@ TEST_CASE("publication: damaged key frame is isolated and invalid roots fail clo
 TEST_CASE("publication: merge compressed revisions, remove sources and merge again") {
     Sample merged{"merged.typsnap"};
     {
-        Sample a{"shelf-a.typsnap"}, b{"shelf-b.typsnap"};
-        Document manual, report, textbook;
+        Sample a{"shelf-a.typsnap"};
+        Sample b{"shelf-b.typsnap"};
+        Document manual;
+        Document report;
+        Document textbook;
         manual.blocks = {{0, "Manual"}};
         report.blocks = {{0, "Report"}};
         textbook.blocks = {{0, "Textbook"}};
@@ -243,8 +247,9 @@ TEST_CASE("publication: merge compressed revisions, remove sources and merge aga
     CHECK(reader.entries()[1].document == "R");
     CHECK(reader.entries()[2].document == "T");
     DocumentCatalog catalog;
-    for (const auto& entry : reader.entries())
+    for (const auto& entry : reader.entries()) {
         catalog.add(reader.load(entry));
+    }
     const auto result = catalog.compose({{{"T", "1", "a"}}, {{"M", "1", "a"}}, {{"R", "1", "a"}}});
     const auto lines = continuous(result.view(), {320});
     CHECK(lines.fragments.at(0).line.text == "Textbook");
@@ -253,7 +258,9 @@ TEST_CASE("publication: merge compressed revisions, remove sources and merge aga
 }
 
 TEST_CASE("publication: v17 builds search immediately after merge without body reads") {
-    Sample first{"indexed-a.typs"}, second{"indexed-b.typs"}, merged{"indexed-merged.typs"};
+    Sample first{"indexed-a.typs"};
+    Sample second{"indexed-b.typs"};
+    Sample merged{"indexed-merged.typs"};
     const auto ir = compile_ir("Heading\n\nBanana and BANANA.\n\nTail");
     const auto doc = lower_ir(ir);
     auto a = encode_book(ir, doc, {}, "A", "1");
@@ -301,7 +308,8 @@ TEST_CASE("publication: search streams past the materialized default limit") {
 TEST_CASE("reading: pin matching blocks and compare anchors independently of source order") {
     const auto view = [&] {
         Sample file{"reading.typsnap"};
-        Document a, b;
+        Document a;
+        Document b;
         a.blocks = {{0, "Red red"}, {0, "Omitted"}, {0, "Red x"}, {0, "Red y"}};
         b.blocks = {{0, "Red Y2"}, {0, "Red X2"}, {0, "Red B"}};
         a.blocks[2].component.anchor = b.blocks[1].component.anchor = "x";

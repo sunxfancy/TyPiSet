@@ -86,9 +86,9 @@ TEST_CASE("gantt week month and alternate date forms") {
     CHECK(drawing_of(weeks).find("diamond") != std::string::npos);
     auto months = compile("@import gantt\n@gantt Year\n  start 2026-01-01\n  unit month\n  "
                           "Design: 2m\n  Build: 3m after Design");
-    const auto monthOps = drawing_of(months);
-    CHECK(
-        (monthOps.find("fill") != std::string::npos || monthOps.find("box") != std::string::npos));
+    const auto month_ops = drawing_of(months);
+    CHECK((month_ops.find("fill") != std::string::npos ||
+           month_ops.find("box") != std::string::npos));
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  start 31.02.2026\n  A: 1d"); }));
 }
 
@@ -141,9 +141,10 @@ TEST_CASE("plot expressions file rows matrix quiver histogram and patches") {
     CHECK(drawing_of(extra).find("line") != std::string::npos);
     auto file = compile("@import plot\n@plot\n  data:\n  0 1\n  1 3\n  2 2");
     CHECK(drawing_of(file).find("line") != std::string::npos);
-    auto tableFile = compile("@import tables\n@import plot\n@table #t Samples\n  X | Y\n  0 | 1\n  "
-                             "1 | 2\n@plot\n  file: #t: X -> Y");
-    CHECK(drawing_of(tableFile).find("line") != std::string::npos);
+    auto table_file =
+        compile("@import tables\n@import plot\n@table #t Samples\n  X | Y\n  0 | 1\n  "
+                "1 | 2\n@plot\n  file: #t: X -> Y");
+    CHECK(drawing_of(table_file).find("line") != std::string::npos);
     CHECK(rejects([] { compile("@import plot\n@plot\n  file: pts.txt"); }));
     CHECK(rejects([] { compile("@import plot\n@plot\n  file: ../secret.txt"); }));
     const auto examples = std::filesystem::path(__FILE__).parent_path().parent_path() / "examples";
@@ -159,24 +160,24 @@ TEST_CASE("plot expressions file rows matrix quiver histogram and patches") {
     auto dual = compile("@import plot\n@plot\n  ylabel: gain\n  y2label: current\n  "
                         "coordinates: (0,1) (1,2)\n  y2 = 0.5*x\n  y2: 0..1");
     CHECK(drawing_of(dual).find("current") != std::string::npos);
-    auto symY = compile("@import plot\n@plot\n  symbolic y: low, mid, high, peak\n  "
-                        "coordinates: (0,low) (1,mid) (2,high) (3,peak)");
-    const auto sym_draw = drawing_of(symY);
+    auto sym_y = compile("@import plot\n@plot\n  symbolic y: low, mid, high, peak\n  "
+                         "coordinates: (0,low) (1,mid) (2,high) (3,peak)");
+    const auto sym_draw = drawing_of(sym_y);
     CHECK(sym_draw.find("peak") != std::string::npos);
     CHECK(sym_draw.find("low") != std::string::npos);
     CHECK(sym_draw.find("1.5") == std::string::npos);
-    auto symOrder = compile("@import plot\n@plot\n  coordinates: (0,low) (1,peak)\n  "
-                            "symbolic y: low, peak");
-    CHECK(drawing_of(symOrder).find("peak") != std::string::npos);
-    auto fileTbl = compile("@import tables\n@import plot\n@table #t Samples\n  X | Y\n  "
-                           "0 | 1\n  1 | 2\n@plot\n  file: #t: X -> Y");
-    CHECK(drawing_of(fileTbl).find("line") != std::string::npos);
+    auto sym_order = compile("@import plot\n@plot\n  coordinates: (0,low) (1,peak)\n  "
+                             "symbolic y: low, peak");
+    CHECK(drawing_of(sym_order).find("peak") != std::string::npos);
+    auto file_tbl = compile("@import tables\n@import plot\n@table #t Samples\n  X | Y\n  "
+                            "0 | 1\n  1 | 2\n@plot\n  file: #t: X -> Y");
+    CHECK(drawing_of(file_tbl).find("line") != std::string::npos);
     auto green = compile("@import plot\n@plot\n  color: green\n  coordinates: (0,1) (1,2)");
     CHECK(drawing_of(green).find("22,163,74") != std::string::npos);
     auto clipped = compile("@import plot\n@plot\n  x: 0..2\n  coordinates: (0,1) (1,2) (3,3)");
     CHECK(drawing_of(clipped).find("line") != std::string::npos);
-    auto logY = compile("@import plot\n@plot\n  log y\n  coordinates: (1,1) (2,10) (3,100)");
-    CHECK(drawing_of(logY).find("line") != std::string::npos);
+    auto log_y = compile("@import plot\n@plot\n  log y\n  coordinates: (1,1) (2,10) (3,100)");
+    CHECK(drawing_of(log_y).find("line") != std::string::npos);
     auto surf =
         compile("@import plot\n@plot\n  3d\n  z: 0..8\n  ticks z: 0, 2, 4, 6, 8\n  x^2+y^2");
     const auto surf_draw = drawing_of(surf);

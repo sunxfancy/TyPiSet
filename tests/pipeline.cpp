@@ -738,43 +738,43 @@ loop halt start
         }
     }
     REQUIRE(row);
-    bool loopBold = false;
-    bool haltBold = false;
-    bool startPlain = true;
+    bool loop_bold = false;
+    bool halt_bold = false;
+    bool start_plain = true;
     for (const auto& span : row->appearance.spans) {
         const auto word = row->text.substr(span.start, span.end - span.start);
         if (word == "loop" && span.face == 2) {
-            loopBold = true;
+            loop_bold = true;
         }
         if (word == "halt" && span.face == 2) {
-            haltBold = true;
+            halt_bold = true;
         }
         if (word == "start" && span.start < row->text.size()) {
-            startPlain = false;
+            start_plain = false;
         }
     }
-    CHECK(loopBold);
-    CHECK(haltBold);
-    CHECK(startPlain);
+    CHECK(loop_bold);
+    CHECK(halt_bold);
+    CHECK(start_plain);
     auto pages = layout(decode(encode(d)), {595, 842});
-    bool layoutBold = false;
-    bool styledMono = true;
+    bool layout_bold = false;
+    bool styled_mono = true;
     for (const auto& page : pages.pages) {
         for (const auto& line : page) {
             for (const auto& run : line.runs) {
                 if (run.content == "loop" || run.content == "halt") {
                     if (run.face == int(Face::bold)) {
-                        layoutBold = true;
+                        layout_bold = true;
                     }
                     if (run.font >= 0) {
-                        styledMono = false;
+                        styled_mono = false;
                     }
                 }
             }
         }
     }
-    CHECK(layoutBold);
-    CHECK(styledMono);
+    CHECK(layout_bold);
+    CHECK(styled_mono);
 }
 
 TEST_CASE("framed listings with showspaces use shaped mono lines") {
@@ -894,25 +894,25 @@ def add(a, b):
         }
     }
     REQUIRE(row);
-    bool addBold = false;
+    bool add_bold = false;
     for (const auto& span : row->appearance.spans) {
         if (row->text.substr(span.start, span.end - span.start) == "add" && span.face == 2) {
-            addBold = true;
+            add_bold = true;
         }
     }
-    CHECK(addBold);
+    CHECK(add_bold);
     auto pages = layout(decode(encode(d)), {700, 900});
-    bool layoutBold = false;
+    bool layout_bold = false;
     for (const auto& page : pages.pages) {
         for (const auto& line : page) {
             for (const auto& run : line.runs) {
                 if (run.content == "add" && run.face == int(Face::bold)) {
-                    layoutBold = true;
+                    layout_bold = true;
                 }
             }
         }
     }
-    CHECK(layoutBold);
+    CHECK(layout_bold);
 }
 
 TEST_CASE("forward and backward links include styled spans and bibliography "
@@ -1232,8 +1232,9 @@ TEST_CASE("mapped package features: fragments, buses, groups and sources") {
     auto algo =
         compile("@algorithm Scan\n  procedure scan(items)\n  for item in items\n    visit(item)");
     std::string steps;
-    for (auto& block : algo.blocks)
+    for (auto& block : algo.blocks) {
         steps += block.text;
+    }
     CHECK(steps.find("Procedure scan(items)") != std::string::npos);
 }
 
@@ -1241,8 +1242,9 @@ TEST_CASE("mapped citations and sentence references") {
     auto refs =
         compile("# Title\n## Method {#method}\n\n[##method] starts a sentence. See [#method].");
     std::string text;
-    for (auto& block : refs.blocks)
+    for (auto& block : refs.blocks) {
         text += block.text;
+    }
     CHECK(text.find("Method") != std::string::npos);
 }
 

@@ -123,6 +123,9 @@ TEST_CASE("circuit labels, styles, supplies and catalogue families") {
     CHECK(circuit("place nmosd M4 at 120 110 l=M4\n  M4.g -- IN\n  M4.d -- VCC\n  M4.s -- GND")
               .blocks.at(1)
               .text.find("M4") != std::string::npos);
+}
+
+TEST_CASE("logic gates and signal processing") {
     CHECK(circuit("place tgate TG1 at 180 90 l=TG1\n  TG1.in -- IN\n  TG1.out -- OUT")
               .blocks.at(1)
               .text.find("TG1") != std::string::npos);
@@ -181,6 +184,9 @@ TEST_CASE("circuit labels, styles, supplies and catalogue families") {
     CHECK(circuit("place ieeenand G17 at 160 90 l=G17\n  G17.a -- IN\n  G17.y -- OUT")
               .blocks.at(1)
               .text.find("G17") != std::string::npos);
+}
+
+TEST_CASE("tubes and network components") {
     CHECK(circuit("place matube V2 at 140 110 l=V2\n  V2.a1 -- IN\n  V2.k -- GND")
               .blocks.at(1)
               .text.find("V2") != std::string::npos);
@@ -232,6 +238,9 @@ TEST_CASE("circuit labels, styles, supplies and catalogue families") {
     CHECK(circuit("IN -- vsourcec VC2 -- OUT\n  OUT -- cvsourceam VA2 -- GND")
               .blocks.at(1)
               .text.find("VC2") != std::string::npos);
+}
+
+TEST_CASE("sources and switch variants") {
     CHECK(circuit("IN -- cvsourcec VC3 -- OUT\n  OUT -- sparkcircle SC1 -- GND")
               .blocks.at(1)
               .text.find("VC3") != std::string::npos);
@@ -284,6 +293,9 @@ TEST_CASE("circuit labels, styles, supplies and catalogue families") {
     CHECK(circuit("IN -- strokethyristor TY3 -- OUT\n  OUT -- strokeigct IG3 -- GND")
               .blocks.at(1)
               .text.find("TY3") != std::string::npos);
+}
+
+TEST_CASE("sequence bias and notes") {
     CHECK(sequence("instance Cache\n  bias Cache 8\n  Client -> Cache: ping")
               .blocks.at(1)
               .text.find("Cache +8") != std::string::npos);

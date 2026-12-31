@@ -35,6 +35,108 @@ static bool contains(const Document& doc, std::string_view text) {
     return false;
 }
 
+static void check_references(const auto& article) {
+    auto refs = compile("@article\n@crefname Theorem Claim\n# Coverage\n"
+                        "## Start {#sec}\n"
+                        "@theorem #a One\n  Body.\n"
+                        "@theorem #b Two\n  Body.\n"
+                        "@theorem #c Three\n  Body.\n"
+                        "Range [#a:#c]. Page [#a page]. Name [#sec name]. Abbr [#a abbr]. "
+                        "Title [#a name].",
+                        "",
+                        {},
+                        {},
+                        {});
+    expect(contains(refs, "Claims") || contains(refs, "Claim"), "custom reference names");
+    expect(contains(refs, "Thm.") || contains(refs, "thm."), "custom abbreviation names");
+    expect(contains(refs, "Section: Start") || contains(refs, "Start"),
+           "named reference uses the title");
+
+    auto links =
+        article("Read [notes](https://example.org/a/b?x=1) and \\url{https://example.org/z}.");
+    expect(!links.blocks.empty(), "ordinary https links compile");
+    auto internal = compile("@article\n# Test\n## Claims {#claims}\n"
+                            "Jump \\href{#claims}{claims section}.",
+                            "",
+                            {},
+                            {},
+                            {});
+    expect(contains(internal, "claims section") && !contains(internal, "\\href"),
+           "internal href links expand to the label text");
+    expect(rejects([&] { article("Read [bad](http://example.org/a)."); }), "http is rejected");
+    expect(rejects([&] { article("Read [bad](javascript:alert(1))."); }), "javascript is rejected");
+    expect(rejects([&] { article("Read [bad](https://user:pass@example.org/a)."); }),
+           "credential URLs are rejected");
+}
+
+static void check_forms_and_links(const Document& years) {
+    auto form = compile("@article\n# Coverage\n@textfield email Address\n"
+                        "@checkbox agree Subscribe\n@choice color Red / Green / Blue\n"
+                        "@button send Submit\n@pagenumbering roman\nText.",
+                        "",
+                        {},
+                        {},
+                        {});
+    expect(contains(form, "Address") && contains(form, "Subscribe") && contains(form, "Submit"),
+           "form controls keep their labels");
+    auto form_pdf = pdf(layout(form, {595, 842}));
+    expect(form_pdf.find("/AcroForm") != std::string::npos, "PDF form field");
+    expect(form_pdf.find("/FT /Btn") != std::string::npos, "PDF button and checkbox");
+    expect(form_pdf.find("/FT /Ch") != std::string::npos, "PDF choice field");
+    expect(form_pdf.find("/S /r") != std::string::npos, "roman PDF page labels");
+
+    auto marks =
+        compile("@article\n# Coverage\n@bookmark 2 Extra notes {#extra}\nText.", "", {}, {}, {});
+    expect(contains(marks, "Extra notes"), "manual bookmarks enter the document");
+
+    auto layout_doc = layout(years, {595, 842});
+    auto pdf_bytes = pdf(layout_doc);
+    expect(pdf_bytes.find("/PageLabels") != std::string::npos, "PDF page labels");
+    expect(pdf_bytes.find("/URI") != std::string::npos ||
+               pdf_bytes.find("/Dest") != std::string::npos,
+           "PDF links");
+    expect(pdf_bytes.find("/C [") != std::string::npos, "coloured link annotations");
+}
+
+static void check_localized_references() {
+    auto french =
+        compile("@article\n@locale fr\n# Couverture\n@theorem #t Claim\n  Body.\nSee [#t].",
+                "",
+                {},
+                {},
+                {});
+    expect(contains(french, "Théorème") || contains(french, "Theor"), "additional locale labels");
+
+    auto french_crefs =
+        compile("@article\n@locale fr\n@crefname Theorem Claim\n@crefabbr Theorem Thm\n"
+                "# Names\n@theorem #one First\n  One.\n@theorem #two Second\n  Two.\n"
+                "@theorem #three Third\n  Three.\n"
+                "See [#one], [#one:#three], [#two page], [#one abbr] and [##one]. "
+                "Unsorted [#three, #one, #two] prints.",
+                "",
+                {},
+                {},
+                {});
+    expect(contains(french_crefs, "Théorème") && contains(french_crefs, "théor."),
+           "French locale keeps translated reference names over English cref overrides");
+    expect(!contains(french_crefs, "claim 1") && !contains(french_crefs, "thm 1"),
+           "French locale ignores English cref custom names");
+    expect(contains(french_crefs, "Théorèmes 1-3") || contains(french_crefs, "Théorèmes 1\u20133"),
+           "French cross-reference groups sort into numeric order");
+    expect(contains(french_crefs, "Théorème 1:") || contains(french_crefs, "First"),
+           "French named references keep catalog titles");
+}
+
+static void check_split_bibliography(const PackageSource& bib) {
+    auto split = compile("@article\n@cite-style author-year\n# Coverage\n"
+                         "Local [@^rep].\n@bibset extras rep\n@printbibliography extras",
+                         "",
+                         {},
+                         {},
+                         {bib});
+    expect(contains(split, "Memo"), "split bibliography prints the selected entry");
+}
+
 int main() try {
     const PackageSource bib{
         "coverage.bib",
@@ -118,14 +220,14 @@ int main() try {
     expect(contains(alias, "Knuth, 1984") && !contains(alias, "LP, 1984"),
            "forced bare citation keeps the real author name");
 
-    auto authorOnly =
+    auto author_only =
         compile("@article\n@cite-style author-year\n@cite-alias knuth1984 LP\n# Coverage\n"
                 "Author-only [@knuth1984 author].",
                 "",
                 {},
                 {},
                 {bib});
-    expect(contains(authorOnly, "Author-only Knuth") && !contains(authorOnly, "Author-only LP"),
+    expect(contains(author_only, "Author-only Knuth") && !contains(author_only, "Author-only LP"),
            "author-only citation keeps the family name");
 
     auto grouped_prenote = compile("@article\n@cite-style author-year\n# Coverage\n"
@@ -172,100 +274,10 @@ int main() try {
     expect(contains(iso_date, "2011-04-03"),
            "ISO calendar dates print beside the localized publication date");
 
-    auto refs = compile("@article\n@crefname Theorem Claim\n# Coverage\n"
-                        "## Start {#sec}\n"
-                        "@theorem #a One\n  Body.\n"
-                        "@theorem #b Two\n  Body.\n"
-                        "@theorem #c Three\n  Body.\n"
-                        "Range [#a:#c]. Page [#a page]. Name [#sec name]. Abbr [#a abbr]. "
-                        "Title [#a name].",
-                        "",
-                        {},
-                        {},
-                        {});
-    expect(contains(refs, "Claims") || contains(refs, "Claim"), "custom reference names");
-    expect(contains(refs, "Thm.") || contains(refs, "thm."), "custom abbreviation names");
-    expect(contains(refs, "Section: Start") || contains(refs, "Start"),
-           "named reference uses the title");
-
-    auto links =
-        article("Read [notes](https://example.org/a/b?x=1) and \\url{https://example.org/z}.");
-    expect(!links.blocks.empty(), "ordinary https links compile");
-    auto internal = compile("@article\n# Test\n## Claims {#claims}\n"
-                            "Jump \\href{#claims}{claims section}.",
-                            "",
-                            {},
-                            {},
-                            {});
-    expect(contains(internal, "claims section") && !contains(internal, "\\href"),
-           "internal href links expand to the label text");
-    expect(rejects([&] { article("Read [bad](http://example.org/a)."); }), "http is rejected");
-    expect(rejects([&] { article("Read [bad](javascript:alert(1))."); }), "javascript is rejected");
-    expect(rejects([&] { article("Read [bad](https://user:pass@example.org/a)."); }),
-           "credential URLs are rejected");
-
-    auto form = compile("@article\n# Coverage\n@textfield email Address\n"
-                        "@checkbox agree Subscribe\n@choice color Red / Green / Blue\n"
-                        "@button send Submit\n@pagenumbering roman\nText.",
-                        "",
-                        {},
-                        {},
-                        {});
-    expect(contains(form, "Address") && contains(form, "Subscribe") && contains(form, "Submit"),
-           "form controls keep their labels");
-    auto form_pdf = pdf(layout(form, {595, 842}));
-    expect(form_pdf.find("/AcroForm") != std::string::npos, "PDF form field");
-    expect(form_pdf.find("/FT /Btn") != std::string::npos, "PDF button and checkbox");
-    expect(form_pdf.find("/FT /Ch") != std::string::npos, "PDF choice field");
-    expect(form_pdf.find("/S /r") != std::string::npos, "roman PDF page labels");
-
-    auto marks =
-        compile("@article\n# Coverage\n@bookmark 2 Extra notes {#extra}\nText.", "", {}, {}, {});
-    expect(contains(marks, "Extra notes"), "manual bookmarks enter the document");
-
-    auto layout_doc = layout(years, {595, 842});
-    auto pdf_bytes = pdf(layout_doc);
-    expect(pdf_bytes.find("/PageLabels") != std::string::npos, "PDF page labels");
-    expect(pdf_bytes.find("/URI") != std::string::npos ||
-               pdf_bytes.find("/Dest") != std::string::npos,
-           "PDF links");
-    expect(pdf_bytes.find("/C [") != std::string::npos, "coloured link annotations");
-
-    auto french =
-        compile("@article\n@locale fr\n# Couverture\n@theorem #t Claim\n  Body.\nSee [#t].",
-                "",
-                {},
-                {},
-                {});
-    expect(contains(french, "Théorème") || contains(french, "Theor"), "additional locale labels");
-
-    auto french_crefs =
-        compile("@article\n@locale fr\n@crefname Theorem Claim\n@crefabbr Theorem Thm\n"
-                "# Names\n@theorem #one First\n  One.\n@theorem #two Second\n  Two.\n"
-                "@theorem #three Third\n  Three.\n"
-                "See [#one], [#one:#three], [#two page], [#one abbr] and [##one]. "
-                "Unsorted [#three, #one, #two] prints.",
-                "",
-                {},
-                {},
-                {});
-    expect(contains(french_crefs, "Théorème") && contains(french_crefs, "théor."),
-           "French locale keeps translated reference names over English cref overrides");
-    expect(!contains(french_crefs, "claim 1") && !contains(french_crefs, "thm 1"),
-           "French locale ignores English cref custom names");
-    expect(contains(french_crefs, "Théorèmes 1-3") || contains(french_crefs, "Théorèmes 1\u20133"),
-           "French cross-reference groups sort into numeric order");
-    expect(contains(french_crefs, "Théorème 1:") || contains(french_crefs, "First"),
-           "French named references keep catalog titles");
-
-    auto split = compile("@article\n@cite-style author-year\n# Coverage\n"
-                         "Local [@^rep].\n@bibset extras rep\n@printbibliography extras",
-                         "",
-                         {},
-                         {},
-                         {bib});
-    expect(contains(split, "Memo"), "split bibliography prints the selected entry");
-
+    check_references(article);
+    check_forms_and_links(years);
+    check_localized_references();
+    check_split_bibliography(bib);
     if (failures) {
         std::cerr << failures << " coverage checks failed\n";
         return 1;

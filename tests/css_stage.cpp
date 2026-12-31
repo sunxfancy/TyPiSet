@@ -300,7 +300,9 @@ TEST_CASE("css: tables, listings and aligned rows carry box paint into layout") 
     )";
     const auto table =
         layout(compile("| Left | Right |\n| --- | --- |\n| alpha | beta |", "", sheet), {360, 640});
-    bool table_text = false, table_fill = false, table_rule = false;
+    bool table_text = false;
+    bool table_fill = false;
+    bool table_rule = false;
     int table_x = 1000;
     for (const auto& line : table.pages.front()) {
         if (line.text == "alpha" || (!line.runs.empty() && line.runs.front().content == "alpha")) {
@@ -321,7 +323,8 @@ TEST_CASE("css: tables, listings and aligned rows carry box paint into layout") 
 
     const auto code =
         layout(compile("@import listings\n\n:::code\nABCD\n:::", "", sheet), {360, 640});
-    bool tracked = false, code_fill = false;
+    bool tracked = false;
+    bool code_fill = false;
     for (const auto& line : code.pages.front()) {
         if (line.face == Face::mono && line.runs.size() >= 4) {
             tracked = line.runs[1].offset > line.size * 0.6 + 1;
@@ -335,7 +338,8 @@ TEST_CASE("css: tables, listings and aligned rows carry box paint into layout") 
 
     const auto aligned =
         layout(compile("@import align\n\n@align\n  a &= b\n", "", sheet), {360, 640});
-    bool aligned_fill = false, aligned_shift = false;
+    bool aligned_fill = false;
+    bool aligned_shift = false;
     for (const auto& line : aligned.pages.front()) {
         if (line.color == 0xeef5ff) {
             aligned_fill = true;
@@ -372,7 +376,8 @@ TEST_CASE("css: inline paint, borders, families and language selectors reach lay
     CHECK(doc.blocks.at(1).appearance.spans.at(0).decoration == 1);
     CHECK(encode(doc)[4] == 16);
     const auto page = layout(doc, {360, 640});
-    bool crimson = false, border = false;
+    bool crimson = false;
+    bool border = false;
     for (const auto& line : page.pages.front()) {
         if (line.color == 0xdc143c) {
             crimson = true;

@@ -18,7 +18,7 @@ TEST_CASE("reject malformed UTF-8 before invoking scripts") {
 
 #ifdef TYPISET_TEST_FONT
 TEST_CASE("portable Han text, punctuation and short last lines") {
-    auto make = [](std::string text) {
+    auto make = [](const std::string& text) {
         return compile("@page 120 200 20 1 10\n\n" + text, {}, {}, {}, {}, {TYPISET_TEST_FONT});
     };
     auto bytes = encode(make("一二三四五六七八\n九。"));
@@ -43,7 +43,7 @@ TEST_CASE("portable Han text, punctuation and short last lines") {
 #ifdef TYPISET_SCRIPT_FONTS
 TEST_CASE("preserve logical clusters and read visual order per line") {
     const std::filesystem::path dir(TYPISET_SCRIPT_FONTS);
-    auto make = [&](std::string text) {
+    auto make = [&](const std::string& text) {
         return decode(encode(compile("@page 260 400 20 1 14\n\n" + text,
                                      {},
                                      {},

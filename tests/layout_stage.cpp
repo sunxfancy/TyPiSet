@@ -203,7 +203,8 @@ TEST_CASE("view: reject invalid selection and geometry without losing rich pagin
 TEST_CASE("view: interleave snapshots and preserve origins after inputs expire") {
     using namespace typiset;
     const auto view = [] {
-        Document a, b;
+        Document a;
+        Document b;
         a.blocks = {{0, "Alpha"}};
         b.blocks = {{0, "0123456789abcdefghij"}};
         a.profiles.push_back({{120, 120}, 24, 1, 12});
@@ -254,7 +255,8 @@ TEST_CASE("structure: skipped levels, peers and root boundaries") {
 TEST_CASE("structure: pinned selections survive catalog lifetime and distinguish moved blocks") {
     using namespace typiset;
     const auto result = [] {
-        Document a, b;
+        Document a;
+        Document b;
         a.blocks = {{1, "Chapter"}, {0, "Old"}, {1, "Next"}};
         b.blocks = {{0, "New"}, {1, "Chapter"}};
         DocumentCatalog catalog;
@@ -307,16 +309,18 @@ TEST_CASE("structure: repeated footnote links retain source spans and math child
     auto doc = decode(encode(compile(
         "@article\n# Notes\n## Analysis\nFirst[^b] and again[^b].\n\n[^b]: Note with $x$.")));
     std::vector<std::string> keys;
-    for (size_t i = 0; i < doc.blocks.size(); ++i)
+    for (size_t i = 0; i < doc.blocks.size(); ++i) {
         keys.push_back(std::to_string(i));
+    }
     DocumentCatalog catalog;
     catalog.add({std::move(doc), "notes", "1", keys});
     auto book = catalog.snapshot({"notes", "1", "0"});
     const auto nodes = book->semantics();
     const auto links = book->relations();
     CHECK(links.size() == 2);
-    if (links.size() != 2)
+    if (links.size() != 2) {
         throw std::runtime_error("expected two note links");
+    }
     auto note = links[0].target.value();
     CHECK(links[1].target.value() == note);
     CHECK(links[0].kind == RelationKind::note);
@@ -454,15 +458,17 @@ TEST_CASE("flow: Han shaping and byte ranges survive variable widths and exclusi
     std::string joined;
     while (!thread.done()) {
         auto before = thread.position();
-        for (auto area : frames)
+        for (const auto& area : frames) {
             for (auto& f : thread.fill(area)) {
                 CHECK(f.begin == joined.size());
                 CHECK(f.line.text == text.substr(f.begin, f.end - f.begin));
                 CHECK(!f.line.runs.empty());
                 joined += f.line.text;
             }
-        if (thread.position() == before)
+        }
+        if (thread.position() == before) {
             throw std::runtime_error("stalled Han flow");
+        }
     }
     CHECK(joined == text);
     auto pages = flow::paginate(view, {160, 120}, frames, 10);
@@ -514,7 +520,8 @@ TEST_CASE("flow: polygon interiors, concave exclusions, ellipse and mask share l
 TEST_CASE(
     "flow: independent anchored stories follow text across pages and preserve fragment identity") {
     using namespace typiset;
-    Document body, aside;
+    Document body;
+    Document aside;
     body.blocks = {{0, "abcdefghij"}, {0, "second"}};
     aside.blocks = {{0, "margin note"}};
     flow::Story main{LogicalView(body), {{{10, 10, 72, 32}, {}}}};
@@ -580,8 +587,9 @@ TEST_CASE("flow: measured table retries, repeats headers and preserves rows") {
     using namespace typiset;
     Document doc;
     doc.blocks.push_back({0, "|Item|Value|", Role::tableHead});
-    for (int i = 0; i < 24; ++i)
+    for (int i = 0; i < 24; ++i) {
         doc.blocks.push_back({0, "|row" + std::to_string(i) + "|value|", Role::tableRow});
+    }
     const LogicalView view(doc);
     flow::Region frames[] = {
         {{5, 0, 40, 95}, {}}, {{190, 24, 160, 110}, {}}, {{5, 10, 108, 130}, {}}};
@@ -596,8 +604,11 @@ TEST_CASE("flow: measured table retries, repeats headers and preserves rows") {
     CHECK(part.status == flow::SplitStatus::next_region);
     auto out = measured.paginate();
     CHECK(out.pages.size() > 1);
-    int rows = 0, headers = 0, narrow = 0, wide = 0;
-    for (auto& page : out.pages)
+    int rows = 0;
+    int headers = 0;
+    int narrow = 0;
+    int wide = 0;
+    for (auto& page : out.pages) {
         for (auto& line : page) {
             if (line.text.starts_with("row")) {
                 CHECK(line.text == "row" + std::to_string(rows));
@@ -605,21 +616,23 @@ TEST_CASE("flow: measured table retries, repeats headers and preserves rows") {
             }
             headers += line.text == "Item";
             if (line.text == "Value") {
-                if (line.x < 190)
+                if (line.x < 190) {
                     narrow = line.x - 5;
-                else
+                } else {
                     wide = line.x - 190;
+                }
             }
         }
+    }
     CHECK(rows == 24);
     CHECK(headers > 2);
     CHECK(narrow > 0);
     CHECK(wide - narrow == 26);
     CHECK(pdf(out) == pdf(flow::paginate(view, {360, 160}, frames)));
     for (int i = 0; i < 2; ++i) {
-        if (i == 0)
+        if (i == 0) {
             frames[0].bounds.width = 1;
-        else {
+        } else {
             frames[0].bounds.width = 40;
             frames[0].exclusions.push_back({5, 0, 0, 4});
         }
@@ -654,8 +667,9 @@ TEST_CASE("flow: paragraph resumes by source byte across changing measures") {
     using namespace typiset;
     Document doc;
     std::string text;
-    for (int i = 0; i < 100; ++i)
+    for (int i = 0; i < 100; ++i) {
         text += "term" + std::to_string(i) + " ";
+    }
     text.pop_back();
     doc.blocks = {{0, text}};
     doc.blocks[0].links = {{0, int(text.size()), "start"}};
@@ -668,22 +682,25 @@ TEST_CASE("flow: paragraph resumes by source byte across changing measures") {
     CHECK(wide.end == measured.split(part.end, 1).end);
     auto layout = measured.paginate();
     std::string actual;
-    size_t narrowMax = 0, wideMax = 0;
+    size_t narrow_max = 0;
+    size_t wide_max = 0;
     int anchors = 0;
-    for (auto& page : layout.pages)
+    for (auto& page : layout.pages) {
         for (auto& line : page) {
-            if (!actual.empty())
+            if (!actual.empty()) {
                 actual += ' ';
+            }
             actual += line.text;
-            auto& longest = line.x < 110 ? narrowMax : wideMax;
+            auto& longest = line.x < 110 ? narrow_max : wide_max;
             longest = std::max(longest, line.text.size());
             anchors += line.anchor == "start";
             CHECK(!line.links.empty());
         }
+    }
     CHECK(actual == text);
     CHECK(anchors == 1);
-    CHECK(narrowMax > 0);
-    CHECK(wideMax > narrowMax * 2);
+    CHECK(narrow_max > 0);
+    CHECK(wide_max > narrow_max * 2);
     CHECK(pdf(layout) == pdf(measured.paginate()));
 }
 
@@ -695,15 +712,20 @@ TEST_CASE("flow: inline math and repeated footnote calls survive width changes")
                        "[^a]: First note.\n\n[^b]: Second note.");
     const flow::Region frames[] = {{{5, 5, 100, 105}, {}}, {{120, 12, 230, 125}, {}}};
     auto out = flow::paginate(LogicalView(doc), {360, 150}, frames);
-    int notes = 0, calls = 0, math = 0;
-    for (auto& page : out.pages)
+    int notes = 0;
+    int calls = 0;
+    int math = 0;
+    for (auto& page : out.pages) {
         for (auto& line : page) {
             notes += line.anchor.starts_with("fn:");
-            for (auto& link : line.links)
+            for (auto& link : line.links) {
                 calls += link.target.starts_with("fn:");
-            for (auto& run : line.runs)
+            }
+            for (auto& run : line.runs) {
                 math += !run.mathSource.empty();
+            }
         }
+    }
     CHECK(notes == 2);
     CHECK(calls == 3);
     CHECK(math == 2);
@@ -713,19 +735,21 @@ TEST_CASE("flow: inline math and repeated footnote calls survive width changes")
 TEST_CASE("flow: shaped rich text resumes at UTF-8 boundaries") {
     using namespace typiset;
     std::string text;
-    for (int i = 0; i < 12; ++i)
+    for (int i = 0; i < 12; ++i) {
         text += "\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b";
+    }
     auto doc = compile(text, {}, {}, {}, {}, {TYPISET_TEST_FONT});
     doc.blocks[0].appearance.color = 0x334455;
     const flow::Region frames[] = {{{0, 0, 40, 39}, {}}, {{55, 5, 80, 39}, {}}};
     auto layout = flow::paginate(LogicalView(doc), {160, 120}, frames, 10);
     std::string joined;
-    for (const auto& page : layout.pages)
+    for (const auto& page : layout.pages) {
         for (const auto& line : page) {
             CHECK(!line.runs.empty());
             CHECK(line.text.size() <= (line.x < 55 ? 12 : 24));
             joined += line.text;
         }
+    }
     CHECK(joined == text);
 }
 
@@ -743,13 +767,14 @@ TEST_CASE("flow: a figure is sized for the selected frame on each probe") {
         auto part = measured.split(0, i);
         CHECK(part.status == flow::SplitStatus::complete);
         int images = 0;
-        for (const auto& line : part.lines)
+        for (const auto& line : part.lines) {
             if (!line.image.rgb.empty()) {
                 ++images;
                 CHECK(line.x == frames[i].bounds.x);
                 CHECK(line.drawWidth == frames[i].bounds.width);
                 CHECK(line.drawHeight * 4 == line.drawWidth);
             }
+        }
         CHECK(images == 1);
         CHECK(measured.split(part.end, i).lines.empty());
     }
@@ -793,12 +818,14 @@ TEST_CASE("flow: object measurement is local, repeatable and independent of plac
     CHECK(last.result.next.position().occurrence == 2);
     CHECK(moved.layout(narrow, last.result.next).lines.empty());
     std::string joined;
-    for (const auto* part : {&first, &last})
+    for (const auto* part : {&first, &last}) {
         for (auto& line : part->lines) {
-            if (!joined.empty())
+            if (!joined.empty()) {
                 joined += ' ';
+            }
             joined += line.text;
         }
+    }
     CHECK(joined == doc.blocks[1].text);
     bool rejected = false;
     try {
@@ -818,8 +845,9 @@ TEST_CASE("flow: typed table tokens and legacy slices share one fitting path") {
     using namespace typiset::flow;
     Document doc;
     doc.blocks = {{0, "|Item|Value|", Role::tableHead}};
-    for (int i = 0; i < 14; ++i)
+    for (int i = 0; i < 14; ++i) {
         doc.blocks.push_back({0, "|item" + std::to_string(i) + "|value|", Role::tableRow});
+    }
     LogicalView view(doc);
     const Region frames[] = {{{0, 0, 120, 90}, {}}, {{130, 0, 180, 120}, {}}};
     LayoutObject table(view, {320, 140}, 0, 12, 120);
@@ -889,10 +917,11 @@ TEST_CASE("flow: frame probes cache only visited objects and preserve tokens aft
     using namespace typiset;
     using namespace typiset::flow;
     Document doc;
-    for (int i = 0; i < 1000; ++i)
+    for (int i = 0; i < 1000; ++i) {
         doc.blocks.push_back({0,
                               "A paragraph with several words that needs multiple lines. More "
                               "words to keep the widest frame busy."});
+    }
     LayoutObject root(LogicalView(doc), {400, 160});
     CHECK(root.stats().measurements == 0);
     const Constraints narrow{{0, 0, 84, 36}};
@@ -905,8 +934,9 @@ TEST_CASE("flow: frame probes cache only visited objects and preserve tokens aft
     CHECK(root.stats().cacheHits == 2);
     auto second = root.layout(narrow, start.next);
     CHECK(root.stats().measurements == 1);
-    for (int width : {100, 120, 140, 160, 180})
+    for (int width : {100, 120, 140, 160, 180}) {
         root.measure({{0, 0, width, 20}});
+    }
     CHECK(root.stats().measurements == 6);
     auto retry = root.layout(narrow, start.next);
     CHECK(root.stats().measurements == 7);
@@ -919,13 +949,16 @@ TEST_CASE("flow: object caching assigns notes once across paragraph boundaries")
     auto doc = compile("@article\n# Test\nFirst[^a].\n\nAgain[^a].\n\n[^a]: One note.");
     const flow::Region frames[] = {{{10, 0, 105, 95}, {}}, {{125, 0, 195, 140}, {}}};
     auto out = flow::paginate(LogicalView(doc), {330, 160}, frames);
-    int notes = 0, calls = 0;
-    for (const auto& page : out.pages)
+    int notes = 0;
+    int calls = 0;
+    for (const auto& page : out.pages) {
         for (const auto& line : page) {
             notes += line.anchor.starts_with("fn:");
-            for (const auto& link : line.links)
+            for (const auto& link : line.links) {
                 calls += link.target.starts_with("fn:");
+            }
         }
+    }
     CHECK(notes == 1);
     CHECK(calls == 2);
 }
@@ -935,21 +968,25 @@ TEST_CASE("flow: one provider schedules both plain and rich stories on changing 
     for (bool rich : {false, true}) {
         Document doc;
         std::string text;
-        for (int i = 0; i < 80; ++i)
+        for (int i = 0; i < 80; ++i) {
             text += "word" + std::to_string(i) + " ";
+        }
         text.pop_back();
         doc.blocks = {{0, text}};
-        if (rich)
+        if (rich) {
             doc.blocks[0].appearance.color = 0x123456;
+        }
         std::vector<flow::Position> starts;
         flow::RegionProvider provider{96, [&](size_t page, flow::Position at) {
                                           CHECK(page == starts.size());
-                                          if (!starts.empty())
+                                          if (!starts.empty()) {
                                               CHECK(at.byte > starts.back().byte);
+                                          }
                                           starts.push_back(at);
-                                          if (page == 0)
+                                          if (page == 0) {
                                               return std::vector<flow::Region>{
                                                   {{10, 10, 80, 52}, {}}};
+                                          }
                                           return flow::columns({{20, 0, 300, 96}, {}}, 2, 16);
                                       }};
         auto layout = flow::paginate(LogicalView(doc), {340, 140}, provider);
@@ -959,8 +996,9 @@ TEST_CASE("flow: one provider schedules both plain and rich stories on changing 
         for (size_t p = 0; p < layout.pages.size(); ++p) {
             CHECK(layout.pages[p].at(0).x == (p ? 20 : 10));
             for (const auto& line : layout.pages[p]) {
-                if (!joined.empty())
+                if (!joined.empty()) {
                     joined += ' ';
+                }
                 joined += line.text;
             }
         }
@@ -990,8 +1028,9 @@ TEST_CASE("flow: nested containers resume inside a paragraph and return to outer
     using namespace typiset::flow;
     Document doc;
     std::string text;
-    for (int i = 0; i < 40; ++i)
+    for (int i = 0; i < 40; ++i) {
         text += "word" + std::to_string(i) + " ";
+    }
     text.pop_back();
     doc.blocks = {{0, "Before"}, {0, "Outer"}, {0, text}, {0, "After"}, {0, "End"}};
     const Container boxes[] = {{1, 4, 12, 8, {{2, 3, 18, 16}}}};
@@ -1017,12 +1056,15 @@ TEST_CASE("flow: nested containers resume inside a paragraph and return to outer
     std::string joined;
     auto add = [&](const auto& part) {
         for (auto& line : part.lines) {
-            if (line.text == "After")
+            if (line.text == "After") {
                 CHECK(line.x == 17);
-            if (line.text == "End")
+            }
+            if (line.text == "End") {
                 CHECK(line.x == 5);
-            if (!joined.empty())
+            }
+            if (!joined.empty()) {
                 joined += ' ';
+            }
             joined += line.text;
         }
     };
@@ -1062,8 +1104,9 @@ TEST_CASE("flow: rich paragraphs wrap around an ellipse and preserve links acros
     using namespace typiset::flow;
     Document doc;
     std::string text;
-    for (int i = 0; i < 70; ++i)
+    for (int i = 0; i < 70; ++i) {
         text += "word" + std::to_string(i) + " ";
+    }
     text.pop_back();
     doc.blocks = {{0, text}};
     doc.blocks[0].links = {{0, int(text.size()), "intro"}};
@@ -1085,8 +1128,9 @@ TEST_CASE("flow: rich paragraphs wrap around an ellipse and preserve links acros
         CHECK(at == band.firstLine);
         shifted |= r.x > 10;
         for (auto obstacle : frame.exclusions) {
-            if (obstacle.y >= r.y + r.height || obstacle.y + obstacle.height <= r.y)
+            if (obstacle.y >= r.y + r.height || obstacle.y + obstacle.height <= r.y) {
                 continue;
+            }
             CHECK(r.x >= obstacle.x + obstacle.width);
         }
         for (; at < band.limit; ++at) {
@@ -1100,12 +1144,14 @@ TEST_CASE("flow: rich paragraphs wrap around an ellipse and preserve links acros
     MeasuredFlow legacy(view, {280, 280}, std::span(&frame, 1));
     CHECK(pdf(pages) == pdf(legacy.paginate()));
     std::string joined;
-    for (auto& page : pages.pages)
+    for (auto& page : pages.pages) {
         for (auto& line : page) {
-            if (!joined.empty())
+            if (!joined.empty()) {
                 joined += ' ';
+            }
             joined += line.text;
         }
+    }
     CHECK(joined == text);
 }
 
@@ -1146,8 +1192,9 @@ TEST_CASE("flow: nested table resumes inside a contour and repeats an inset head
     using namespace typiset::flow;
     Document doc;
     doc.blocks = {{0, "|Item|Value|", Role::tableHead}};
-    for (int i = 0; i < 12; ++i)
+    for (int i = 0; i < 12; ++i) {
         doc.blocks.push_back({0, "|row" + std::to_string(i) + "|data|", Role::tableRow});
+    }
     const Container ranges[] = {{0, 13, 10, 10, {{0, 13, 15, 15}}}};
     LayoutObject root(LogicalView(doc), {320, 180}, {}, 12, 140, ranges);
     const Rect cuts[] = {{0, 0, 80, 70}};
@@ -1156,12 +1203,13 @@ TEST_CASE("flow: nested table resumes inside a contour and repeats an inset head
     CHECK(first.result.next.subrow() > 1);
     CHECK(first.result.next.path().size() == 3);
     int headers = 0;
-    for (const auto& band : first.bands)
+    for (const auto& band : first.bands) {
         for (auto i = band.firstLine; i < band.limit; ++i) {
             auto& line = first.lines[i];
             CHECK(line.x >= band.bounds.x + 25);
             headers += line.text == "Item";
         }
+    }
     CHECK(headers == 2);
     auto next = root.layout({{0, 0, 220, 140}}, first.result.next);
     CHECK(next.result.next != first.result.next);
@@ -1198,13 +1246,16 @@ TEST_CASE("flow: nested notes and their divider follow the inset inside a clippe
     region.clip_polygon(polygon);
     auto part = root.layout({region.bounds, true, region.exclusions});
     CHECK(part.result.status == SplitStatus::complete);
-    int notes = 0, dividers = 0, math = 0;
+    int notes = 0;
+    int dividers = 0;
+    int math = 0;
     for (const auto& line : part.lines) {
         CHECK(line.x >= 90);
         notes += line.anchor.starts_with("fn:");
         dividers += line.size == 1;
-        for (auto& run : line.runs)
+        for (auto& run : line.runs) {
             math += !run.mathSource.empty();
+        }
     }
     CHECK(notes == 1);
     CHECK(dividers == 1);
@@ -1214,7 +1265,8 @@ TEST_CASE("flow: nested notes and their divider follow the inset inside a clippe
 TEST_CASE("flow: rich stories resolve forward anchors at the end of a source block") {
     using namespace typiset;
     using namespace typiset::flow;
-    Document main, margin;
+    Document main;
+    Document margin;
     main.blocks = {{0, "Intro"},
                    {0, "|A|B|", Role::tableHead},
                    {0, "|x|y|", Role::tableRow},
@@ -1226,14 +1278,17 @@ TEST_CASE("flow: rich stories resolve forward anchors at the end of a source blo
                         Anchor{1, 2, AnchorEdge::lastBottom, 5}},
                        {LogicalView(main), {{{5, 5, 165, 140}, {}}}}};
     auto out = compose({300, 160}, stories);
-    int end = 0, start = 0;
+    int end = 0;
+    int start = 0;
     for (size_t p = 0; p < out.fragments.size(); ++p) {
         CHECK(out.fragments[p].size() == out.layout.pages[p].size());
         for (auto& f : out.fragments[p]) {
-            if (f.story == 1 && f.occurrence == 2)
+            if (f.story == 1 && f.occurrence == 2) {
                 end = f.bottom;
-            if (f.story == 0)
+            }
+            if (f.story == 0) {
                 start = f.top;
+            }
         }
     }
     CHECK(end > 0);
@@ -1255,7 +1310,8 @@ TEST_CASE("flow: two articles retain separate math, note destinations and source
                              {LogicalView(doc), {{{190, 5, 170, 160}, {}}}}};
     auto out = flow::compose({370, 180}, stories);
     std::vector<std::string> anchors;
-    int math = 0, calls = 0;
+    int math = 0;
+    int calls = 0;
     for (size_t p = 0; p < out.layout.pages.size(); ++p) {
         CHECK(out.fragments[p].size() == out.layout.pages[p].size());
         for (size_t i = 0; i < out.layout.pages[p].size(); ++i) {
@@ -1265,10 +1321,12 @@ TEST_CASE("flow: two articles retain separate math, note destinations and source
                 anchors.push_back(line.anchor);
                 CHECK(origin.auxiliary);
             }
-            for (auto& run : line.runs)
+            for (auto& run : line.runs) {
                 math += !run.mathSource.empty();
-            for (auto& link : line.links)
+            }
+            for (auto& link : line.links) {
                 calls += link.target.starts_with("fn:");
+            }
         }
     }
     CHECK(anchors.size() == 2);
@@ -1281,7 +1339,8 @@ TEST_CASE("flow: two articles retain separate math, note destinations and source
 TEST_CASE("flow: sync barriers align unequal stories and carry both starts across a page") {
     using namespace typiset;
     using namespace typiset::flow;
-    Document a, b;
+    Document a;
+    Document b;
     a.blocks = {{0, "a"}, {0, "b"}, {0, "c"}};
     b.blocks = {{0, "one two three four five six seven eight nine ten"}, {0, "two"}, {0, "three"}};
     b.blocks[1].appearance.color = 0x112233;
@@ -1292,12 +1351,15 @@ TEST_CASE("flow: sync barriers align unequal stories and carry both starts acros
     size_t matched = 0;
     for (size_t p = 0; p < out.fragments.size(); ++p) {
         for (const auto& left : out.fragments[p]) {
-            if (left.story || left.occurrence == 0)
+            if (left.story || left.occurrence == 0) {
                 continue;
+            }
             CHECK(p >= 1);
-            for (const auto& right : out.fragments[p])
-                if (right.story && right.occurrence == left.occurrence && right.top == left.top)
+            for (const auto& right : out.fragments[p]) {
+                if (right.story && right.occurrence == left.occurrence && right.top == left.top) {
                     ++matched;
+                }
+            }
         }
     }
     CHECK(matched == 2);
@@ -1388,10 +1450,11 @@ TEST_CASE("flow: incremental variable-width pagination agrees with a cold layout
     using namespace typiset;
     using namespace typiset::flow;
     Document doc;
-    for (int i = 0; i < 35; ++i)
+    for (int i = 0; i < 35; ++i) {
         doc.blocks.push_back({0,
                               "Paragraph number " + std::to_string(i) +
                                   " with enough text to wrap into multiple lines."});
+    }
     const Target target{340, 200};
     const RegionProvider pages{155, [](size_t, Position) {
                                    return std::vector<Region>{

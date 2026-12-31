@@ -101,7 +101,8 @@ int add(int a, int b) { return a + b; }
            "invalid table width rejected");
     auto pages = layout(tables, {280, 540});
     expect(!pages.pages.empty(), "table layout");
-    bool note = false, span = false;
+    bool note = false;
+    bool span = false;
     for (const auto& page : pages.pages) {
         for (const auto& line : page) {
             note |= line.text.find("Sample") != std::string::npos;
