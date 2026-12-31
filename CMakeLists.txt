@@ -32,6 +32,7 @@ add_library(typiset_engine STATIC
   src/layout.cpp
   src/localization.cpp
   src/pagination.cpp
+  src/page_decoration.cpp
   src/paragraph.cpp
   src/grid.cpp
   src/text_metrics.cpp
