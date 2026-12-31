@@ -8,6 +8,13 @@
 #include <utility>
 
 namespace typiset {
+// Only the explicit legacy setter changes the per-thread default.
+static thread_local std::filesystem::path default_root;
+
+void set_manuscript_root(const std::filesystem::path& root) {
+    default_root = root;
+}
+
 namespace {
 void validate_source(const Document& doc) {
     // Bound source data before asking the math renderer to allocate paths.
@@ -70,6 +77,18 @@ void apply_profiles(Document& doc, const std::vector<Profile>& styles) {
     }
 }
 
+DocumentIR build_ir(std::string markdown,
+                    const std::string& script,
+                    const Stylesheet& sheet,
+                    const std::vector<PackageSource>& packages,
+                    const std::filesystem::path& root) {
+    normalize_source(markdown);
+    auto ir = transform(markdown, sheet.css, script, packages, root);
+    ir.profiles = sheet.pages;
+    validate_ir(ir);
+    return ir;
+}
+
 Document
 lower_validated(const DocumentIR& ir, const std::filesystem::path& root, FontSources fonts) {
     auto doc = parse_markdown(ir, root);
@@ -90,7 +109,9 @@ Compilation compile_snapshot(std::string markdown,
                              const std::vector<PackageSource>& packages,
                              const std::filesystem::path& root,
                              FontSources fonts) {
-    auto ir = compile_ir(std::move(markdown), script, sheet, packages, root);
+    // A full build has a single explicit root for scripts and embedded resources.
+    // Only the standalone compile_ir API consults the legacy thread default.
+    auto ir = build_ir(std::move(markdown), script, sheet, packages, root);
     auto document = lower_validated(ir, root, fonts);
     return {std::move(ir), std::move(document)};
 }
@@ -118,11 +139,8 @@ DocumentIR compile_ir(std::string markdown,
                       const Stylesheet& sheet,
                       const std::vector<PackageSource>& packages,
                       const std::filesystem::path& root) {
-    normalize_source(markdown);
-    auto ir = transform(markdown, sheet.css, script, packages, root);
-    ir.profiles = sheet.pages;
-    validate_ir(ir);
-    return ir;
+    return build_ir(
+        std::move(markdown), script, sheet, packages, root.empty() ? default_root : root);
 }
 
 Document lower_ir(const DocumentIR& ir,

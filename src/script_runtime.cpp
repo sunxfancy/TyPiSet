@@ -28,13 +28,6 @@ struct ModuleHost {
     std::filesystem::path root;
 };
 
-// Only the explicit legacy setter changes the per-thread default.
-static thread_local std::filesystem::path default_root;
-
-void set_manuscript_root(const std::filesystem::path& root) {
-    default_root = root;
-}
-
 static JSValue js_typiset_read(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
     if (argc < 1) {
         return JS_EXCEPTION;
@@ -438,7 +431,7 @@ DocumentIR transform(const std::string& input,
                      const std::string& script,
                      const std::vector<PackageSource>& packages,
                      const std::filesystem::path& root) {
-    ModuleHost host{&packages, root.empty() ? default_root : root};
+    ModuleHost host{&packages, root};
     std::unique_ptr<JSRuntime, decltype(&JS_FreeRuntime)> rt(JS_NewRuntime(), JS_FreeRuntime);
     if (!rt) {
         throw std::bad_alloc();

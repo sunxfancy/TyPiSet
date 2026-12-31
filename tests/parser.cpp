@@ -398,4 +398,11 @@ TEST_CASE("manuscript access belongs to the current compilation") {
     CHECK(compile_ir("Input", probe).nodes.back().text == "disabled");
     CHECK(compile_ir("Input", probe, {}, {}, TYPISET_EXAMPLES).nodes.back().text == "enabled");
     CHECK(compile_ir("Input", probe).nodes.back().text == "disabled");
+    set_manuscript_root(TYPISET_EXAMPLES);
+    const auto legacy = compile_ir("Input", probe);
+    const auto standalone = compile("Input", probe);
+    set_manuscript_root({});
+    CHECK(legacy.nodes.back().text == "enabled");
+    CHECK(standalone.blocks.front().text == "disabled");
+    CHECK(compile_ir("Input", probe).nodes.back().text == "disabled");
 }
