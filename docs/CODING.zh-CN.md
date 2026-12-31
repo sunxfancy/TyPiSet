@@ -46,3 +46,22 @@ clang-tidy -p build-clang src/shaping.cpp
 新实现放在独立编译的源文件中，在内部头文件声明跨模块接口。公开接口保留现有拼写。私有成员使用下划线后缀，枚举值使用小写下划线，常量使用 `kPascalCase`。
 
 在 CMake 配置时加上 `-DTYPISET_WARNINGS=ON` 可启用项目目标的额外警告。CI 用 clang-format 20.1.8 检查格式，用 clang-tidy 20.1.0 检查选定的排版模块。使用 GCC 生成检查用编译数据库时加上 `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF`，避免将 GCC 专用模块参数传给 Clang。
+
+## 编译、导出与验证
+
+- [编译器](../src/compiler.cpp) 负责源文本规范化和阶段顺序。数学公式隔离后，[链接转换](../src/lower_links.cpp) 先处理脚注，再按最终字节位置生成链接。QuickJS 类型只在脚本适配层使用。
+- [参考文献解析](../src/bibliography.cpp) 生成记录。[格式化](../src/bibliography_format.cpp) 生成条目文本，[引用处理](../src/citation.cpp) 负责正文引用和分组。更改标点或引文显示方式时，保持解析规则独立。
+- [复合块布局](../src/composite_layout.cpp) 返回首个尚未消费的块索引。文章编排器根据整组的最后一块处理分页约束。
+- [PDF 入口](../src/pdf.cpp) 维护对象编号、链接目标和交叉引用表。[文档处理](../src/pdf_document.cpp) 处理页码替换与表单。[页面内容](../src/pdf_content.cpp) 生成绘制指令并报告每页使用的资源。新增对象时同步检查前向链接的编号。
+
+在启用测试的 Release 构建中运行以下命令。多配置生成器的可执行文件通常位于 Release 子目录。
+
+```sh
+ctest --test-dir build -C Release -R architecture --output-on-failure
+cmake --build build --config Release --target typiset_layout_benchmark
+./build/typiset_layout_benchmark 1000 7
+```
+
+[架构检查](../tests/check_architecture.py) 从 CMake 目标源文件和公开头文件追踪字面量包含路径，检查分层约束与循环。宏展开、生成头文件内部和链接符号不在检查范围内。
+
+[基准](../tests/layout_benchmark.cpp) 的参数是段落数和奇数次采样数。每次编辑中间一段，比较增量和完整排版生成的 PDF 字节。耗时为各阶段中位数，增量耗时只含重排。Linux 和 macOS 上的峰值常驻内存覆盖整个进程。比较时使用相同构建选项和输入，空闲时交替运行两个版本。CI 只验证结果一致性。
