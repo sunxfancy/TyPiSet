@@ -53,6 +53,7 @@ jobs:
           cmake_args=(
             -S . -B build
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+            -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
             -DCMAKE_BUILD_TYPE=Release
             -DPython3_EXECUTABLE="$python_exe"
             -DTYPISET_TEST_FONT=test-fonts/NotoSerifSC.ttf
