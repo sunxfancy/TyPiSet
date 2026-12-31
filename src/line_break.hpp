@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <functional>
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -25,7 +26,9 @@ std::vector<size_t> balanced_breaks(std::string_view text,
                                     int space,
                                     Measure measure,
                                     bool pretty = false,
-                                    bool hyphenate = false) {
+                                    bool hyphenate = false,
+                                    const std::function<bool(size_t, int)>& short_tail = {},
+                                    const std::vector<bool>& boundaries = {}) {
     constexpr size_t word_limit = 2048;
     constexpr size_t probe_limit = 200000;
     if (text.empty() || text.size() > 65536 || text.front() == ' ' || first <= 0 || rest <= 0) {
@@ -33,7 +36,7 @@ std::vector<size_t> balanced_breaks(std::string_view text,
     }
 
     struct Word {
-        size_t end;
+        size_t begin, end;
         int width;
         int following;
     };
@@ -44,6 +47,7 @@ std::vector<size_t> balanced_breaks(std::string_view text,
         if (words.size() == word_limit) {
             return {};
         }
+        const auto begin = i;
         int width = 0;
         while (i < text.size() && text[i] != ' ') {
             const int glyph = measure(i++);
@@ -51,19 +55,23 @@ std::vector<size_t> balanced_breaks(std::string_view text,
                 return {};
             }
             width += glyph;
+            if (!boundaries.empty() && boundaries[i]) {
+                break;
+            }
         }
         const auto end = i;
         while (i < text.size() && text[i] == ' ') {
             ++i;
         }
         const auto gap = std::min<std::int64_t>(widest + 1, std::int64_t(i - end) * space);
-        words.push_back({end, width, static_cast<int>(gap)});
+        words.push_back({begin, end, width, static_cast<int>(gap)});
     }
 
     struct Best {
         size_t lines;
         std::int64_t cost;
         size_t next;
+        bool violation = false;
     };
 
     const auto n = words.size();
@@ -95,9 +103,14 @@ std::vector<size_t> balanced_breaks(std::string_view text,
                 }
             }
             const auto cost = tail.cost + penalty;
-            if (tail.lines + 1 < best.lines ||
-                (tail.lines + 1 == best.lines && cost <= best.cost)) {
-                best = {tail.lines + 1, cost, j + 1};
+            // Prefer a feasible tail, retaining the normal plan if none fits.
+            const bool violation = tail.violation ||
+                (i && j + 1 == n && short_tail && short_tail(words[i].begin, rest - slack));
+            if (tail.lines < n &&
+                (best.lines > n || (violation != best.violation ? !violation :
+                 tail.lines + 1 < best.lines ||
+                 (tail.lines + 1 == best.lines && cost <= best.cost)))) {
+                best = {tail.lines + 1, cost, j + 1, violation};
             }
             slack -= words[j].following;
             if (slack < 0) {
@@ -111,7 +124,7 @@ std::vector<size_t> balanced_breaks(std::string_view text,
     std::vector<size_t> ends;
     for (size_t i = 0; i < n; i = plan[i].next) {
         const auto next = plan[i].next;
-        if (pretty && hyphenate && next < n) {
+        if (pretty && hyphenate && next < n && (!short_tail || plan.front().violation)) {
             int slack = i == 0 ? first : rest;
             for (size_t j = i; j < next; ++j) {
                 slack -= words[j].width + (j + 1 < next ? words[j].following : 0);

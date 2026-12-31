@@ -309,7 +309,7 @@ Stylesheet parse(std::string css) {
                 "padding-left",        "padding-right",        "padding-top",
                 "padding-bottom",      "color",                "background",
                 "background-color",    "text-indent",          "line-height",
-                "letter-spacing",      "hyphens",              "text-wrap",
+                "letter-spacing",      "hyphens",              "text-wrap", "min-last-line",
                 "text-align",          "text-decoration",      "text-decoration-line",
                 "column-span",         "typiset-running-head", "typiset-folio",
                 "typiset-numbering",   "typiset-bib-names",    "typiset-bib-style",

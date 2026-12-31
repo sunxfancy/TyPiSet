@@ -530,6 +530,7 @@ const properties = [
   {key:'justifyColumns', inherit:false},
   {key:'sequentialColumns', inherit:false},
   {key:'compactMath', inherit:true},
+  {key:'minLastLine', inherit:true},
   {key:'minMarginTop', name:'min-margin-top', min:0, max:256},
   {key:'maxMarginTop', name:'max-margin-top', min:0, max:256},
   {key:'minMarginBottom', name:'min-margin-bottom', min:0, max:256},
@@ -729,6 +730,11 @@ function declaration(k,v) {
     const mapped = v === 'start' ? 'left' : v === 'end' ? 'right' : v;
     const value = ['auto', 'left', 'center', 'right', 'justify'].indexOf(mapped);
     if (value >= 0) return {key:'alignment',value};
+  }
+  if (k === 'min-last-line') {
+    const percent = Number(v.slice(0,-1));
+    check(/^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(v) && percent <= 100, 'Invalid min-last-line percentage');
+    return {key:'minLastLine',value:Math.round(percent * 100)};
   }
   if (k === 'text-wrap') {
     const value = ['auto', 'balance', 'pretty'].indexOf(v);

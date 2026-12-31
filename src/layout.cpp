@@ -1,3 +1,4 @@
+#include "paragraph_tail.hpp"
 #include "flow_internal.hpp"
 #include "paragraph_spacing.hpp"
 #include "doi.hpp"
@@ -328,6 +329,14 @@ struct Composer {
                                                               f.top,
                                                               f.bottom,
                                                               {}});
+                        }
+                        const auto& block = (view ? view->document(f.source) : doc).blocks[f.block];
+                        if (!block.level && block.role == Role::normal) {
+                            f.line.paragraphRow = true;
+                            f.line.paragraphStart = f.begin == 0;
+                            f.line.paragraphEnd = f.end == block.text.size();
+                            f.line.columnOrigin = bounds.x;
+                            f.line.lastLineTooShort = f.line.paragraphEnd && short_tail(f.line.text);
                         }
                         if (font_base)
                             for (auto& run : f.line.runs)
