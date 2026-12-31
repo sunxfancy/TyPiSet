@@ -5,7 +5,7 @@ reference { typiset-bib-style: acm; typiset-bib-names: full; }
 @page reading { @include conference.page(540pt, 720pt, 48pt 54pt 60pt, 1, 11pt); }
 
 h1, h2, h3 { font-weight: bold; }
-h1 { typiset-folio: none; typiset-paper: acm; font-weight: bold; text-wrap: auto; }
+h1 { typiset-folio: none; font-weight: bold; text-wrap: auto; }
 @media (min-width: 540pt) {
   h1 { typiset-running-head: conference; }
   figure, panels { float: top; }
@@ -36,3 +36,10 @@ label { font-weight: bold; }
 @media (min-width: 595pt) {
   panels { column-span: all; }
 }
+
+h1 { typiset-appendix-position: after-references; font-variant-caps: small-caps; }
+author { typiset-author-columns: 3; typiset-author-min-width: 144pt; }
+abstract { typiset-label: "Abstract  "; }
+keywords { typiset-label: "Keywords  "; }
+@media (min-width: 540pt) { section#app-prompts > * { column-span: all; } }
+h4, h5, h6 { typiset-run-in: auto; font-style: italic; }

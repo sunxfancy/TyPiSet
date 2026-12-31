@@ -181,6 +181,9 @@ TEST_CASE("view: reject invalid selection and geometry without losing rich pagin
     const LogicalView view(doc);
     CHECK(rejected([&] { view.select({}); }));
     CHECK(rejected([&] { view.select({1}); }));
+    CHECK(rejected([&] { view.select_occurrences({}); }));
+    CHECK(rejected([&] { view.select_occurrences({1}); }));
+    CHECK(rejected([&] { view.select_occurrences(std::vector<size_t>(100001)); }));
     CHECK(rejected([&] { view.source_block(1); }));
     CHECK(rejected([&] { continuous(view, {119}); }));
     CHECK(rejected([&] { continuous(view, {120, 55}); }));
@@ -266,6 +269,17 @@ TEST_CASE("structure: pinned selections survive catalog lifetime and distinguish
                                 {{"T", "1", "ch"}},
                                 {{"M", "1", "body"}}});
     }();
+    const auto subset = result.select_occurrences({3, 2, 4}).select_occurrences({1, 0, 1});
+    CHECK(subset.reference(0) == result.reference(2));
+    CHECK(subset.reference(1) == result.reference(3));
+    CHECK(subset.reference(2) == subset.reference(0));
+    CHECK(&subset.view().document(0) == &result.view().document(0));
+    const auto selected = continuous(subset.view(), {320});
+    CHECK(selected.fragments.size() == 3);
+    CHECK(selected.fragments.at(2).occurrence == 2);
+    CHECK(selected.fragments.at(2).source == result.view().origin(2).source);
+    CHECK(paginate(subset.view(), {320, 600}).pages.at(0).at(0).text == "New");
+
     const auto lines = continuous(result.view(), {320});
     CHECK(lines.fragments.size() == 5);
     CHECK(lines.fragments.at(1).line.text == "Old");

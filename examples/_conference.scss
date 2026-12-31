@@ -12,11 +12,11 @@ $indent: 10pt !default;
   font-size: $size;
 }
 
-@mixin paper {
+@mixin paper($margin: $inset) {
   code > code { break-inside: avoid; }
   code > code:first-of-type, code > code:nth-last-of-type(2) { break-after: avoid; }
   code.highlight { color: #174b88; }
-  @page letter { @include page(8.5in, 11in, $inset, 2, $body); }
+  @page letter { @include page(8.5in, 11in, $margin, 2, $body); }
   @page a4 { @include page(210mm, 297mm, 42pt, 2, $body); }
   @page pocket { @include page(280pt, 540pt, 18pt, 1, 11pt); }
 

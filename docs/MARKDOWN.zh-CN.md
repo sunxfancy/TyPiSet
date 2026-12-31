@@ -146,7 +146,7 @@ CommonMark 的列表、引用块、缩进代码、Setext 标题和分隔线都�
 | `node.image(path, caption, options?)` | 插图 |
 | `node.panel(path, caption, options)` | 组合图中的子图 |
 
-包可以 `export const styles`，导出同步回调表。样式表用 `typiset-js: name` 指定回调。回调接收 `tag`、`attrs`、`index`、`ordinal` 和 `text`，返回属性对象。文档用语集中在 [i18n.mjs](../packages/i18n.mjs)。包可以 `import {heading, t} from 'typiset:/packages/i18n.mjs'`。数值、单位、刻度、表格展开、统计和文献内核在 C++ 中实现，并通过 `typiset:native` 导出。
+包可以 `export const styles`，导出同步回调表。样式表用 `typiset-js: name` 指定回调。回调接收 `tag`、`attrs`、`index`、`ordinal` 和 `text`，返回属性对象。文档用语由[翻译包](../packages/locales/)提供。包可以 `import {heading, t} from 'typiset:/packages/i18n.mjs'`。数值、单位、刻度、表格展开、统计和文献内核在 C++ 中实现，并通过 `typiset:native` 导出。
 
 ```js
 export default {
@@ -161,6 +161,43 @@ export default {
 ```
 
 `--script build.js` 是普通脚本。它读取全局字符串 `markdown`，求值结果必须是 Markdown 字符串。它可以调用 `typiset.math`、`typiset.style`、`typiset.configure` 和 `typiset.package`。只加载可信脚本和包。参见[自定义解析器示例](../examples/domains.md)和 [stats.mjs](../examples/stats.mjs)。
+
+### 第三方翻译包
+
+用 `typiset build paper.md paper.typs --package korean.mjs` 注册文件。在文档开头导入后，译文仅对当前文档生效。纯翻译包无需默认导出。请使用覆盖目标语言的字体。
+
+```js
+// korean.mjs
+export const locales = {
+  ko: {Theorem: '정리', Lemma: '보조정리', Proof: '증명', References: '참고문헌'}
+};
+```
+
+```markdown
+@import korean
+@locale ko-KR
+@theorem #bound
+  A ≤ B.
+
+See [#bound].
+```
+
+也可在包中从 `typiset:/packages/i18n.mjs` 导入 `registerLocale`，调用 `registerLocale('ko', {Figure: '그림'})` 动态补充词条。键名参考[英文词表](../packages/locales/en.mjs)，译文必须是字符串。后导入的同语言同名词条优先。查找从地区到基础语言，再回退到英文。可用 `@article ko-KR` 选择文章语言。翻译包只扩展脚本文案，排版使用已有的基础语言编号，未支持的语言使用英文编号。
+
+内置包和第三方包都导出 `locales`，并可导出 `localeOptions`。编译器自动注册[内置清单](../packages/locales/index.mjs)中的模块，再按文档导入顺序注册第三方包。例如，以下包继承德语词条和格式，只替换一个术语和日期格式，并增加别名 `austrian`。
+
+```js
+// regional.mjs
+export const locales = {'de-AT': {Lemma: 'Hilfssatz'}};
+export const localeOptions = {
+  'de-AT': {
+    aliases: ['austrian'],
+    formatDate: (year, month, day) => day + '.' + month + '.' + year
+  }
+};
+```
+
+可选规则包括 `heading`、`academicHeading`、`stepReference`、`joinList`、`pluralize`、`formatDate`、`pageWord`、`pageReference` 和缩写表 `abbreviations`。回调参数见[格式化函数](../packages/format.mjs)。动态注册时可将同一组选项作为 `registerLocale` 的第三个参数。
 
 ## 9. 随编译器提供的命令
 

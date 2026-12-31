@@ -10,6 +10,20 @@ TyPiSet is a C++20 document compiler and layout engine. A `.typs` file carries r
 
 See [CMakeLists.txt](CMakeLists.txt) for build targets and the [module guide](cmake/README.md) for configuration and maintenance. Authoring syntax is specified in [TyPiSet Markdown](docs/MARKDOWN.md). The rest of the manuals live in [docs](docs/README.md).
 
+## Watch files and rebuild incrementally
+
+```sh
+typiset build paper.md paper.typs --watch
+```
+
+Save the Markdown or any explicitly supplied style, script, package, bibliography or font file to rebuild. Errors leave the last successful output in place. Save again to retry. Press Ctrl+C to stop. Indirect inputs such as images and Sass imports do not trigger a rebuild on their own.
+
+Edits to standalone lines of plain prose can update text nodes directly. Eligible lines begin with a Latin letter or common Chinese character and use a limited set of characters and punctuation. Structural changes, markup edits, stylesheet changes, scripts, external packages and complex directives trigger a fresh parse.
+
+The log reports tree reuse (`reused_tree`), distinct reused inline texts and formulas (`reused_paragraphs`, `reused_formulas`) and compressed chunks (`reused_frames`). Articles retain separate measurements and pagination plans per output size, sharing a 32 MiB layout cache budget. The log totals reused measurements (`reused_measurements`) and pagination plans (`reused_plans`) across sizes. Font changes clear the layout cache. Each build resolves references, assembles the pages and writes a complete file. The cache lasts until the process exits.
+
+The log reports `compile_ms` from input processing through TYPS encoding, excluding file watching and output writes. Run `python3 tests/watch_benchmark.py build/typiset` to measure median warm compilation and save-to-output times for two page sizes. The benchmark compares each revision byte for byte with a clean build.
+
 ## CFF outlines and grapheme fallback
 
 The [specimen](examples/outlines.md) pairs Source Han Sans CN with Source Serif 4. Its second e has a dot below and its third adds an acute accent. Source Han Sans lacks that dot, so the base and marks move to Source Serif together. Run from the Windows bundle root.

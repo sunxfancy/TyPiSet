@@ -321,10 +321,16 @@ Stylesheet parse(std::string css) {
                 "table-rule-gap",      "panel-weight",         "panel-columns",
                 "panel-align",         "caption-gap",          "typiset-js",
                 "font-family",         "font",                 "white-space",
+                "list-style-type",
                 "text-transform",      "border",               "border-width",
                 "border-color",        "border-top",           "border-right",
                 "border-bottom",       "border-left",          "word-spacing",
-                "typiset-paper"};
+                "typiset-label",       "typiset-label-display", "typiset-author-columns",
+                "typiset-author-min-width", "typiset-rule-above", "typiset-rule-below",
+                "typiset-rule-above-gap", "typiset-rule-below-gap", "font-variant-caps",
+                "typiset-run-in", "typiset-number-suffix", "typiset-affiliations",
+                "typiset-appendix-position", "typiset-top-float-limit", "typiset-column-align", "column-fill",
+                "typiset-math-leading", "typiset-expansion"};
             while (std::regex_search(fields, m, decl)) {
                 std::string name = m[1];
                 if (!allowed.contains(name)) {
@@ -993,6 +999,10 @@ Stylesheet compile_styles(const fs::path& file) {
     if (css.empty()) {
         return {};
     }
+    // LibSass emits a charset declaration for non-ASCII string literals.
+    constexpr std::string_view charset = "@charset \"UTF-8\";";
+    if (css.starts_with(charset))
+        css.erase(0, charset.size());
     return parse(std::move(css));
 }
 } // namespace typiset
