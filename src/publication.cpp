@@ -11,7 +11,6 @@ std::string encode_reflow(const Document&, size_t);
 namespace {
 using book::require;
 constexpr std::string_view kSignature = "TYPSNAP2", kLegacy = "TYPSNAP1";
-constexpr unsigned kPiece = 256 * 1024, kMetadataLimit = 8 * 1024 * 1024;
 using Identity = std::pair<std::string, std::string>;
 
 // A negative trigram filter skips unrelated segments. Exact hits always come from postings.
@@ -54,7 +53,7 @@ struct Directory {
     }
 
     void read(book::FrameReader& reader, unsigned root) {
-        book::Record record(reader.chunk(root, kMetadataLimit));
+        book::Record record(reader.chunk(root, objects::kMetadataLimit));
         transfer(record, root, reader.format == kLegacy);
     }
 
@@ -147,7 +146,7 @@ struct Directory {
             }
         }
         r.finish();
-        require(r.bytes.size() <= kMetadataLimit, "publication directory too large");
+        require(r.bytes.size() <= objects::kMetadataLimit, "publication directory too large");
     }
 };
 
@@ -174,17 +173,18 @@ struct Store {
                                 : (doc.blocks[i].component.anchor.empty()
                                        ? "block/" + std::to_string(i + 1)
                                        : "anchor/" + doc.blocks[i].component.anchor);
-            require(key.size() <= 1024 && keys.bytes.size() + 4 + key.size() <= kMetadataLimit,
+            require(key.size() <= 1024 &&
+                        keys.bytes.size() + 4 + key.size() <= objects::kMetadataLimit,
                     "publication key limit");
             keys(key);
         }
         p.keys = writer.append(keys.bytes);
         auto manifest = objects::build(doc, [&](std::string_view bytes) {
-            require(bytes.size() <= kPiece);
+            require(bytes.size() <= objects::kFrameBytes);
             p.chunks.push_back(writer.append(bytes, &bodies));
             return static_cast<unsigned>(p.chunks.size() - 1);
         });
-        require(manifest.size() <= kMetadataLimit);
+        require(manifest.size() <= objects::kMetadataLimit);
         p.manifest = writer.append(manifest, &manifests);
         p.filter.resize(kFilterBytes);
         for (const auto& block : doc.blocks) {
@@ -195,9 +195,9 @@ struct Store {
 };
 
 Document materialize(book::FrameReader& reader, const Payload& p) {
-    return objects::load(reader.chunk(p.manifest, kMetadataLimit), [&](unsigned i) {
+    return objects::load(reader.chunk(p.manifest, objects::kMetadataLimit), [&](unsigned i) {
         require(i < p.chunks.size());
-        return reader.chunk(p.chunks[i], kPiece);
+        return reader.chunk(p.chunks[i], objects::kFrameBytes);
     });
 }
 } // namespace
@@ -208,7 +208,7 @@ void book::append_publication(FrameWriter& writer,
                               std::string revision) {
     if (id.empty() || revision.empty()) {
         // Deterministic import fallback. Explicit document IDs preserve identity across edits.
-        const auto encoded = encode_reflow(doc, 256 * 1024 * 1024);
+        const auto encoded = encode_reflow(doc, objects::kPayloadLimit);
         uint64_t hash = 14695981039346656037ULL;
         for (unsigned char c : encoded) {
             hash = (hash ^ c) * 1099511628211ULL;
@@ -274,11 +274,11 @@ std::string merge_publications(std::span<const std::filesystem::path> paths, Boo
         for (size_t i = 0; i < input.entries.size(); ++i) {
             const auto& entry = input.entries[i];
             auto& payload = input.payloads[i];
-            payload.keys = copy(payload.keys, kMetadataLimit, keys);
-            payload.manifest = copy(payload.manifest, kMetadataLimit, manifests);
+            payload.keys = copy(payload.keys, objects::kMetadataLimit, keys);
+            payload.manifest = copy(payload.manifest, objects::kMetadataLimit, manifests);
             payload.segment = copy(payload.segment, book::kMaxChunk, segments);
             for (auto& id : payload.chunks) {
-                id = copy(id, kPiece, bodies);
+                id = copy(id, objects::kFrameBytes, bodies);
             }
             const auto [it, added] =
                 seen.emplace(Identity{entry.document, entry.revision}, result.entries.size());
@@ -334,7 +334,7 @@ struct PublicationReader::Impl {
 
     const std::string& manifest(unsigned id) {
         if (current_manifest != id) {
-            manifest_data = reader.chunk(id, kMetadataLimit);
+            manifest_data = reader.chunk(id, objects::kMetadataLimit);
             current_manifest = id;
         }
         return manifest_data;
@@ -349,7 +349,7 @@ struct PublicationReader::Impl {
         if (cached == id) {
             return table;
         }
-        book::Record record(reader.chunk(id, kMetadataLimit));
+        book::Record record(reader.chunk(id, objects::kMetadataLimit));
         KeyTable next;
         record.list(next.names, 100000, [&](std::string& key) {
             record(key);
@@ -394,8 +394,9 @@ DocumentSnapshot PublicationReader::load(const PublicationEntry& entry) {
     }
     std::string bytes;
     for (size_t j = 0; j < payload.chunks.size(); ++j) {
-        auto data = impl->reader.chunk(payload.chunks[j], kPiece);
-        require(j + 1 == payload.chunks.size() || data.size() == kPiece, "short publication frame");
+        auto data = impl->reader.chunk(payload.chunks[j], objects::kFrameBytes);
+        require(j + 1 == payload.chunks.size() || data.size() == objects::kFrameBytes,
+                "short publication frame");
         bytes += data;
     }
     require(!is_book(bytes), "nested publication book");
@@ -416,7 +417,7 @@ std::vector<FontResource> PublicationReader::fonts(const PublicationEntry& entry
     const auto& payload = impl->dir.payloads[impl->dir.index.at({entry.document, entry.revision})];
     return objects::fonts(impl->manifest(payload.manifest), [&](unsigned i) {
         require(i < payload.chunks.size());
-        return impl->reader.chunk(payload.chunks[i], kPiece);
+        return impl->reader.chunk(payload.chunks[i], objects::kFrameBytes);
     });
 }
 
@@ -429,7 +430,7 @@ Block PublicationReader::block(const ContentRef& ref) {
     const auto& payload = impl->dir.payloads[impl->dir.index.at({ref.document, ref.revision})];
     return objects::block(impl->manifest(payload.manifest), index, [&](unsigned i) {
         require(i < payload.chunks.size());
-        return impl->reader.chunk(payload.chunks[i], kPiece);
+        return impl->reader.chunk(payload.chunks[i], objects::kFrameBytes);
     });
 }
 

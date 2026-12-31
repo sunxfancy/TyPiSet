@@ -55,6 +55,103 @@ static std::vector<Box> display_equation(const Block& b, int width, int base, in
     return rows;
 }
 
+namespace {
+struct LineBreak {
+    size_t end;
+    bool insert;
+};
+
+struct LatinMeasure {
+    const Block& b;
+    const std::vector<unsigned char>& marks;
+    int size;
+    bool liga;
+    int expand;
+    bool kern;
+    int track;
+
+    int glyph_advance(size_t pos, size_t planned, const auto& at) const {
+        const auto& text = b.text;
+        int adv = size * advance(at(pos), text[pos]);
+        if (expand > 0) {
+            adv = adv * (1000 + expand) / 1000;
+        }
+        if (liga && pos + 1 < text.size() && text[pos] == 'f' &&
+            (text[pos + 1] == 'i' || text[pos + 1] == 'l')) {
+            adv = adv * 85 / 100;
+        }
+        if (kern && pos > 0) {
+            const char a = text[pos - 1];
+            const char d = text[pos];
+            if ((a == 'f' && d == 'f') || (a == 'A' && (d == 'V' || d == 'W' || d == 'Y')) ||
+                (a == 'T' && (d == 'o' || d == 'e' || d == 'a')) || (a == 'V' && d == 'a') ||
+                (a == 'W' && d == 'A')) {
+                adv -= size * 40;
+            }
+        }
+        if (track && pos + 1 < planned) {
+            adv += size * track;
+        }
+        return std::max(0, adv);
+    }
+
+    LineBreak fit(size_t start,
+                  size_t planned,
+                  size_t formula_index,
+                  int limit,
+                  const Glue& glue,
+                  const auto& at) const {
+        const auto& text = b.text;
+        HBox h{limit};
+        size_t end = start;
+        size_t preferred = start;
+        size_t separator = start;
+        size_t discretionary = start;
+        size_t probe = formula_index;
+        while (end < planned) {
+            const auto c = text[end];
+            if (!marks.empty() && marks[end] && end >= start + 2 && at(end) == at(end - 1) &&
+                size * advance(at(end - 1), '-') <= limit - h.used) {
+                discretionary = end;
+            }
+            Atom atom{c == 1     ? std::min(limit, size * b.formulas.at(probe++).width)
+                      : c == ' ' ? glue.natural
+                                 : glyph_advance(end, planned, at),
+                      c == ' '};
+            if (end > start) {
+                atom.advance += b.appearance.letterSpacing;
+            }
+            if (!h.append(atom)) {
+                break;
+            }
+            if (atom.space) {
+                preferred = end;
+            } else if (end + 1 < planned && separator_break(c, text[end + 1])) {
+                separator = end + 1;
+            }
+            ++end;
+        }
+        if (end == start) {
+            throw flow::FrameFitError("article column too narrow");
+        }
+        bool insert = false;
+        if (b.appearance.whiteSpace) {
+            end = planned;
+        } else if (end < text.size() && text[end] != ' ') {
+            if (discretionary > preferred && discretionary > separator) {
+                end = discretionary;
+                insert = true;
+            } else if (preferred > start) {
+                end = preferred;
+            } else if (separator > start) {
+                end = separator;
+            }
+        }
+        return {end, insert};
+    }
+};
+} // namespace
+
 std::vector<Box>
 wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool cell) {
     const int ligatures = engine::extra(b.appearance, engine::Extra::ligatures, 0);
@@ -128,6 +225,7 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
             b.appearance.hyphens);
     }
     const auto marks = breaks.empty() ? english::opportunities(b) : std::vector<unsigned char>{};
+    const LatinMeasure measure{b, marks, size, liga, expand, kern != 0, track};
     size_t formula_index = 0;
     size_t link_index = 0;
     for (size_t start = 0; start < text.size();) {
@@ -136,79 +234,11 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
             inset = std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
         }
         int limit = (width - inset) * 1000;
-        HBox h{limit};
         const int space_extra = size * spacing / 10;
         const Glue glue{advance(face, ' ') * size + space_extra, size * 350, size * 60};
-        size_t end = start;
-        size_t preferred = start;
-        size_t separator = start;
-        size_t discretionary = start;
-        size_t probe = formula_index;
         const auto planned =
             b.appearance.whiteSpace || breaks.empty() ? text.size() : breaks.at(rows.size());
-        while (end < planned) {
-            const auto c = text[end];
-            if (!marks.empty() && marks[end] && end >= start + 2 && at(end) == at(end - 1) &&
-                size * advance(at(end - 1), '-') <= limit - h.used) {
-                discretionary = end;
-            }
-            auto glyph_advance = [&](size_t pos) {
-                int adv = size * advance(at(pos), text[pos]);
-                if (expand > 0) {
-                    adv = adv * (1000 + expand) / 1000;
-                }
-                if (liga && pos + 1 < text.size() && text[pos] == 'f' &&
-                    (text[pos + 1] == 'i' || text[pos + 1] == 'l')) {
-                    adv = adv * 85 / 100;
-                }
-                if (kern && pos > 0) {
-                    const char a = text[pos - 1];
-                    const char d = text[pos];
-                    if ((a == 'f' && d == 'f') ||
-                        (a == 'A' && (d == 'V' || d == 'W' || d == 'Y')) ||
-                        (a == 'T' && (d == 'o' || d == 'e' || d == 'a')) ||
-                        (a == 'V' && d == 'a') || (a == 'W' && d == 'A')) {
-                        adv -= size * 40;
-                    }
-                }
-                if (track && pos + 1 < planned) {
-                    adv += size * track;
-                }
-                return std::max(0, adv);
-            };
-            Atom atom{c == 1     ? std::min(limit, size * b.formulas.at(probe++).width)
-                      : c == ' ' ? glue.natural
-                                 : glyph_advance(end),
-                      c == ' '};
-            if (end > start) {
-                atom.advance += b.appearance.letterSpacing;
-            }
-            if (!h.append(atom)) {
-                break;
-            }
-            if (atom.space) {
-                preferred = end;
-            } else if (end + 1 < planned && separator_break(c, text[end + 1])) {
-                separator = end + 1;
-            }
-            ++end;
-        }
-        if (end == start) {
-            throw flow::FrameFitError("article column too narrow");
-        }
-        bool insert = false;
-        if (b.appearance.whiteSpace) {
-            end = planned;
-        } else if (end < text.size() && text[end] != ' ') {
-            if (discretionary > preferred && discretionary > separator) {
-                end = discretionary;
-                insert = true;
-            } else if (preferred > start) {
-                end = preferred;
-            } else if (separator > start) {
-                end = separator;
-            }
-        }
+        const auto [end, insert] = measure.fit(start, planned, formula_index, limit, glue, at);
         size_t offset = start;
         auto s = text.substr(start, end - start);
         if (insert) {
@@ -229,7 +259,7 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
             continue;
         }
         int used = 0;
-        probe = formula_index;
+        size_t probe = formula_index;
         size_t cursor = offset;
         const double bound = expand > 0 ? expand / 1000.0 : 0;
         auto glyph = [&](char c, size_t pos) {

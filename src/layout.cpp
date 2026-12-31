@@ -1,3 +1,4 @@
+#include "page_units.hpp"
 #include "flow_internal.hpp"
 #include "doi.hpp"
 #include <set>
@@ -9,7 +10,7 @@
 
 namespace typiset {
 Profile resolve(const Document& d, Target t) {
-    if (t.width < 120 || t.height < 120 || t.width > 20000 || t.height > 20000) {
+    if (!page_units::valid_dimension(t.width) || !page_units::valid_dimension(t.height)) {
         throw std::runtime_error("target outside 120..20000 pt");
     }
     for (auto p : d.profiles) {
@@ -721,11 +722,11 @@ static int compose_lines(const LogicalView& view, ContinuousRequest request, Emi
         throw std::invalid_argument("continuous layout requires a plain text document");
     }
     const auto [width, margin, size] = request;
-    if (width < 120 || width > 20000 || margin < 0 || margin > width / 2 || size < 6 || size > 48 ||
-        width - 2 * margin < 3 * size) {
+    if (!page_units::valid_continuous(width, margin, size)) {
         throw std::invalid_argument("invalid continuous layout geometry");
     }
-    flow::RegionCursor area({{margin, margin, width - 2 * margin, 1000000000 - margin}, {}});
+    flow::RegionCursor area(
+        {{margin, margin, width - 2 * margin, page_units::kContinuousHeight - margin}, {}});
     flow::Position cursor;
     std::shared_ptr<const flow::ShapedParagraph> cache;
     fill_text(view.document(), &view, cursor, area, size, cache, emit);

@@ -69,7 +69,7 @@ TEST_CASE("float deferral fills a hole but never crosses a forced break") {
     body.float_group(1, 3, 100);
     body.append({{0, 0, 10, "Following"}, 20, 0, false});
     Box next{{0, 0, 10, "Next"}, 10, 0, false};
-    next.breakBefore = 2;
+    next.break_before = 2;
     body.append(std::move(next));
     CHECK(body.fit_column(0, 100) == 2);
     std::vector<typiset::Line> lines;

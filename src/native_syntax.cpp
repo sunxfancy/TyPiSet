@@ -125,7 +125,7 @@ enum class Method {
     header,
     options,
     tag,
-    Inline,
+    inline_text,
     image,
     read_label,
     label,
@@ -196,7 +196,7 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             result.str("imagePath", line.substr(split));
             return result.release();
         }
-        if (method == Inline) {
+        if (method == Method::inline_text) {
             Value parts(c, JS_NewArray(c));
             unsigned index = 0;
             host::inline_parts(cur,
@@ -326,7 +326,7 @@ constexpr Entry kMethods[] = {{"readHeader", 2, Method::header},
                               {"hasEquationLabel", 1, Method::label},
                               {"readEquationLabel", 1, Method::read_label},
                               {"readImage", 2, Method::image},
-                              {"scanInline", 3, Inline}};
+                              {"scanInline", 3, Method::inline_text}};
 } // namespace
 
 int grammar_exports(JSContext* c, JSModuleDef* module, bool declare) {

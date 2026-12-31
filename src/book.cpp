@@ -1,3 +1,4 @@
+#include "page_units.hpp"
 #include "book_frames.hpp"
 #include <algorithm>
 #include <fstream>
@@ -34,7 +35,7 @@ struct Reader : FrameReader {
         std::set<std::pair<int, int>> targets;
         for (const auto& i : info.indexes) {
             const auto [w, hgt] = i.target;
-            require(w >= 120 && w <= 20000 && hgt >= 120 && hgt <= 20000 &&
+            require(page_units::valid_dimension(w) && page_units::valid_dimension(hgt) &&
                     targets.emplace(w, hgt).second && i.first == next && i.count > 0 &&
                     i.count <= kMaxEntries);
             next += i.count;

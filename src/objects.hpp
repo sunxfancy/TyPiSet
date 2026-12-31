@@ -5,6 +5,10 @@
 #include <span>
 
 namespace typiset::objects {
+inline constexpr unsigned kFrameBytes = 256 * 1024;
+inline constexpr unsigned kMetadataLimit = 8 * 1024 * 1024;
+inline constexpr size_t kPayloadLimit = 256 * 1024 * 1024;
+
 // Local frame references survive relocation of the containing publication.
 using Put = std::function<unsigned(std::string_view)>;
 using Get = std::function<std::string(unsigned)>;

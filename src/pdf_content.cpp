@@ -209,6 +209,84 @@ LinkColours link_colours(const Line& line, bool& citation_continues) {
 }
 } // namespace
 
+static bool
+paint_nontext(const Line& line, int page_w, int page_h, std::string& stream, size_t& image_index) {
+    if (line.anchor == "pagesize") {
+        return true;
+    }
+    if (line.anchor == "pagecolor" && line.color >= 0) {
+        std::ostringstream rgb;
+        rgb.imbue(std::locale::classic());
+        rgb << std::fixed << std::setprecision(6);
+        for (int shift : {16, 8, 0}) {
+            rgb << ((line.color >> shift) & 255) / 255.0 << ' ';
+        }
+        stream += "q " + rgb.str() + "rg 0 0 " + to_string(page_w) + " " + to_string(page_h) +
+                  " re f Q\n";
+        return true;
+    }
+    if (line.anchor.starts_with("pl:")) {
+        return true;
+    }
+    if (line.drawWidth) {
+        const int img_w = line.imageDrawWidth ? line.imageDrawWidth : line.drawWidth;
+        const int img_h = line.imageDrawHeight ? line.imageDrawHeight : line.drawHeight;
+        const double frame_y = page_h - line.y - line.drawHeight;
+        stream += "q ";
+        stream += to_string(line.x) + " " + to_string(frame_y) + " " + to_string(line.drawWidth) +
+                  " " + to_string(line.drawHeight) + " re W n ";
+        stream += to_string(img_w) + " 0 0 " + to_string(img_h) + " " +
+                  to_string(line.x + line.imageShiftX) + " " +
+                  to_string(frame_y + line.imageShiftY) + " cm /Im" + to_string(image_index++) +
+                  " Do Q\n";
+        return true;
+    }
+    return false;
+}
+
+static void begin_logical_text(std::string& stream, const Line& line) {
+
+    stream += "/Span << /ActualText <FEFF";
+    for (size_t pos = 0; pos < line.text.size();) {
+        unsigned cp = next_utf8(line.text, pos);
+        pdf_fonts::utf16(stream, cp == 1 ? 0xfffc : cp);
+    }
+    stream += "> >> BDC\n";
+}
+
+static void paint_math_carrier(std::string& stream,
+                               const Line& line,
+                               int page_h,
+                               const FontResources& resources) {
+    const auto& [fonts, coverage, math_font, carrier_advance, carrier_code] =
+        resources; // PDFium can reverse the replacement if it is attached to an
+    // RTL glyph. Give it an independent nonpainting text object.
+    // Match the number of Unicode scalars. Stretching a single
+    // glyph across a column can merge adjacent lines in PDFium.
+    std::string code;
+    size_t count = 0;
+    for (size_t pos = 0; pos < line.text.size();) {
+        next_utf8(line.text, pos);
+        code += carrier_code;
+        ++count;
+    }
+    double extent = 0;
+    for (const auto& part : line.runs) {
+        extent = std::max(extent,
+                          part.offset +
+                              std::max(part.mathWidth, double(part.advance) * line.size / 1000.));
+    }
+    const double stretch =
+        100000. * std::max(1., extent) / (line.size * double(carrier_advance) * double(count));
+    begin_logical_text(stream, line);
+    stream += "q BT /U" + to_string(math_font) + " " + to_string(line.size) + " Tf 3 Tr " +
+              to_string(stretch) + " Tz " + to_string(line.x) + " " + to_string(page_h - line.y) +
+              " Td <" + code + "> Tj ET Q EMC\n";
+    // An empty ActualText span leaks the first painted character
+    // in PDFium. End the logical line with a normal space instead.
+    stream += "/Span << /ActualText <FEFF0020> >> BDC\n";
+}
+
 PageContent
 paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontResources& resources) {
     const auto& [fonts, coverage, math_font, carrier_advance, carrier_code] = resources;
@@ -217,34 +295,7 @@ paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontReso
     size_t image_index = 0;
     bool citation_continues = false;
     for (auto& line : page) {
-        if (line.anchor == "pagesize") {
-            continue;
-        }
-        if (line.anchor == "pagecolor" && line.color >= 0) {
-            std::ostringstream rgb;
-            rgb.imbue(std::locale::classic());
-            rgb << std::fixed << std::setprecision(6);
-            for (int shift : {16, 8, 0}) {
-                rgb << ((line.color >> shift) & 255) / 255.0 << ' ';
-            }
-            stream += "q " + rgb.str() + "rg 0 0 " + to_string(page_w) + " " + to_string(page_h) +
-                      " re f Q\n";
-            continue;
-        }
-        if (line.anchor.starts_with("pl:")) {
-            continue;
-        }
-        if (line.drawWidth) {
-            const int img_w = line.imageDrawWidth ? line.imageDrawWidth : line.drawWidth;
-            const int img_h = line.imageDrawHeight ? line.imageDrawHeight : line.drawHeight;
-            const double frame_y = page_h - line.y - line.drawHeight;
-            stream += "q ";
-            stream += to_string(line.x) + " " + to_string(frame_y) + " " +
-                      to_string(line.drawWidth) + " " + to_string(line.drawHeight) + " re W n ";
-            stream += to_string(img_w) + " 0 0 " + to_string(img_h) + " " +
-                      to_string(line.x + line.imageShiftX) + " " +
-                      to_string(frame_y + line.imageShiftY) + " cm /Im" + to_string(image_index++) +
-                      " Do Q\n";
+        if (paint_nontext(line, page_w, page_h, stream, image_index)) {
             continue;
         }
         // Set both fill and stroke so synthetic bold matches regular text.
@@ -331,45 +382,13 @@ paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontReso
         // A visual RTL line often starts with the logical suffix (e.g. "!").
         // Put the replacement on one cluster that does not match that suffix,
         // preserving paint order and the original ToUnicode fallback.
-        auto begin_logical_text = [&]() {
-            stream += "/Span << /ActualText <FEFF";
-            for (size_t pos = 0; pos < line.text.size();) {
-                unsigned cp = next_utf8(line.text, pos);
-                pdf_fonts::utf16(stream, cp == 1 ? 0xfffc : cp);
-            }
-            stream += "> >> BDC\n";
-        };
+
         auto anchor = line.runs.begin();
         const bool mixed_math =
             line.bidi && !line.text.empty() && math_font >= 0 && line.size > 0 &&
             std::ranges::any_of(line.runs, [](const Run& run) { return !run.mathSource.empty(); });
         if (mixed_math) {
-            // PDFium can reverse the replacement if it is attached to an
-            // RTL glyph. Give it an independent nonpainting text object.
-            // Match the number of Unicode scalars. Stretching a single
-            // glyph across a column can merge adjacent lines in PDFium.
-            std::string code;
-            size_t count = 0;
-            for (size_t pos = 0; pos < line.text.size();) {
-                next_utf8(line.text, pos);
-                code += carrier_code;
-                ++count;
-            }
-            double extent = 0;
-            for (const auto& part : line.runs) {
-                extent = std::max(extent,
-                                  part.offset + std::max(part.mathWidth,
-                                                         double(part.advance) * line.size / 1000.));
-            }
-            const double stretch = 100000. * std::max(1., extent) /
-                                   (line.size * double(carrier_advance) * double(count));
-            begin_logical_text();
-            stream += "q BT /U" + to_string(math_font) + " " + to_string(line.size) + " Tf 3 Tr " +
-                      to_string(stretch) + " Tz " + to_string(line.x) + " " +
-                      to_string(page_h - line.y) + " Td <" + code + "> Tj ET Q EMC\n";
-            // An empty ActualText span leaks the first painted character
-            // in PDFium. End the logical line with a normal space instead.
-            stream += "/Span << /ActualText <FEFF0020> >> BDC\n";
+            paint_math_carrier(stream, line, page_h, resources);
         } else if (line.bidi && !line.runs.empty()) {
             auto candidate = std::find_if(anchor, line.runs.end(), [&](const Run& r) {
                 return r.scale == 0 && r.content.find_first_not_of(" ") != std::string::npos &&
@@ -389,7 +408,7 @@ paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontReso
                 if (it != line.runs.begin()) {
                     stream += "EMC\n";
                 }
-                begin_logical_text();
+                begin_logical_text(stream, line);
             } else if (line.bidi && !mixed_math && it == anchor + 1) {
                 stream += "EMC\n/Span << /ActualText <FEFF> >> BDC\n";
             }

@@ -367,10 +367,7 @@ static bool valid_tracks(std::string_view spec) {
     return false;
 }
 
-static void validate_impl(const Document& d, bool detached) {
-    if (d.blocks.empty() || d.blocks.size() > 100000 || d.profiles.size() > 256) {
-        throw std::runtime_error("invalid block or profile count");
-    }
+static std::set<unsigned> validate_fonts(const Document& d) {
     if (d.fonts.size() > 16) {
         throw std::runtime_error("too many fonts");
     }
@@ -399,6 +396,10 @@ static void validate_impl(const Document& d, bool detached) {
             last = g.codepoint;
         }
     }
+    return coverage;
+}
+
+static void validate_profiles(const Document& d) {
     std::set<std::pair<int, int>> seen;
     for (auto p : d.profiles) {
         auto [w, h] = p.target;
@@ -414,6 +415,134 @@ static void validate_impl(const Document& d, bool detached) {
             throw std::runtime_error("invalid or duplicate page profile");
         }
     }
+}
+
+static void validate_spans(const Block& b) {
+    const auto& c = b.component;
+    const auto& a = b.appearance;
+    if (std::ranges::any_of(
+            a.rules,
+            [table = b.role == Role::tableHead || b.role == Role::tableRow](const StyleRule& r) {
+                if (table && (r.declaration.property == CssDeclaration::size ||
+                              r.declaration.property == CssDeclaration::color)) {
+                    return false;
+                }
+                switch (r.declaration.property) {
+                case CssDeclaration::tableRuleGap:
+                case CssDeclaration::tableRowPadding:
+                case CssDeclaration::panelWeight:
+                case CssDeclaration::panelColumns:
+                case CssDeclaration::panelAlign:
+                case CssDeclaration::captionGap:
+                case CssDeclaration::columnSpan:
+                case CssDeclaration::floating:
+                case CssDeclaration::groupKeep:
+                case CssDeclaration::groupBefore:
+                case CssDeclaration::groupAfter:
+                case CssDeclaration::insetRight:
+                case CssDeclaration::paddingLeft:
+                case CssDeclaration::paddingRight:
+                case CssDeclaration::paddingTop:
+                case CssDeclaration::paddingBottom:
+                case CssDeclaration::background:
+                case CssDeclaration::decoration:
+                case CssDeclaration::letterSpacing:
+                case CssDeclaration::fontFamily:
+                case CssDeclaration::whiteSpace:
+                case CssDeclaration::borderWidth:
+                case CssDeclaration::borderColor:
+                case CssDeclaration::wordSpacing:
+                    return false;
+                default:
+                    return !extra_property(r.declaration);
+                }
+            }) &&
+        (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
+         b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||
+         c.style == NodeStyle::drawing)) {
+        throw std::runtime_error("conditional styles require a text block");
+    }
+    a.validate_style();
+    int prev = 0;
+    for (auto span : a.spans) {
+        if (span.start < prev || span.end <= span.start || span.end > int(b.text.size()) ||
+            span.face < 0 || span.face > 4 || span.color < -1 || span.color > 0xffffff ||
+            span.decoration < 0 || span.decoration > 1) {
+            throw std::runtime_error("invalid inline style");
+        }
+        prev = span.end;
+    }
+    if (b.links.size() > 65536 ||
+        (!b.links.empty() && (c.style == NodeStyle::code || c.style == NodeStyle::drawing ||
+                              (!b.formulas.empty() && b.formulas.front().display)))) {
+        throw std::runtime_error("invalid link container");
+    }
+    prev = 0;
+    for (const auto& link : b.links) {
+        if (link.start < prev || link.end <= link.start || link.end > int(b.text.size()) ||
+            link.target.empty() || (link.target.size() > 96 && !reference_url(link.target))) {
+            throw std::runtime_error("invalid link span");
+        }
+        if (b.role == Role::tableHead || b.role == Role::tableRow) {
+            const auto label = std::string_view(b.text).substr(link.start, link.end - link.start);
+            if (label.find('|') != label.npos || label.front() == ' ' || label.back() == ' ' ||
+                label == "^") {
+                throw std::runtime_error("invalid table cell link");
+            }
+        }
+        prev = link.end;
+    }
+}
+
+static void validate_block_text(const Block& b, bool detached, const std::set<unsigned>& coverage) {
+    const auto& c = b.component;
+    const auto& a = b.appearance;
+    if (static_cast<size_t>(std::count(b.text.begin(), b.text.end(), '\x01')) !=
+        b.formulas.size()) {
+        throw std::runtime_error("missing formula");
+    }
+    for (auto& f : b.formulas) {
+        if (f.display && ((b.text.size() != 1 && c.style != NodeStyle::aligned) || b.level ||
+                          b.role != Role::normal)) {
+            throw std::runtime_error("misplaced display");
+        }
+        validate_formula(f);
+    }
+    const auto validate_text = [&](std::string_view text, bool math) {
+        for (size_t i = 0; i < text.size();) {
+            auto cp = next_utf8(text, i);
+            if ((!math || cp != 1) && ((cp < 32) || (cp >= 127 && cp <= 159))) {
+                throw std::runtime_error("unsupported control character");
+            }
+            if (!detached && cp >= 128 && cp != 0x200b && cp != 0xad && !format_control(cp) &&
+                !coverage.contains(cp)) {
+                throw std::runtime_error("missing embedded glyph for Unicode text");
+            }
+        }
+    };
+    validate_text(b.text, true);
+    validate_text(c.continuation(), false);
+    auto boundary = [&](int i) {
+        return size_t(i) == b.text.size() || (static_cast<unsigned char>(b.text[i]) & 0xc0) != 0x80;
+    };
+    for (auto& span : a.spans) {
+        if (!boundary(span.start) || !boundary(span.end)) {
+            throw std::runtime_error("style splits UTF-8");
+        }
+    }
+    for (auto& link : b.links) {
+        if (!boundary(link.start) || !boundary(link.end)) {
+            throw std::runtime_error("link splits UTF-8");
+        }
+    }
+}
+
+static void validate_impl(const Document& d, bool detached) {
+    if (d.blocks.empty() || d.blocks.size() > 100000 || d.profiles.size() > 256) {
+        throw std::runtime_error("invalid block or profile count");
+    }
+    const auto coverage = validate_fonts(d);
+    validate_profiles(d);
     if (!detached && d.article && d.blocks.front().level != 1) {
         throw std::runtime_error("article requires a title");
     }
@@ -434,80 +563,7 @@ static void validate_impl(const Document& d, bool detached) {
             throw std::runtime_error("too many style rules");
         }
         const bool pipe_table = b.role == Role::tableHead && c.command.empty();
-        if (std::ranges::any_of(a.rules,
-                                [table = b.role == Role::tableHead ||
-                                         b.role == Role::tableRow](const StyleRule& r) {
-                                    if (table &&
-                                        (r.declaration.property == CssDeclaration::size ||
-                                         r.declaration.property == CssDeclaration::color)) {
-                                        return false;
-                                    }
-                                    switch (r.declaration.property) {
-                                    case CssDeclaration::tableRuleGap:
-                                    case CssDeclaration::tableRowPadding:
-                                    case CssDeclaration::panelWeight:
-                                    case CssDeclaration::panelColumns:
-                                    case CssDeclaration::panelAlign:
-                                    case CssDeclaration::captionGap:
-                                    case CssDeclaration::columnSpan:
-                                    case CssDeclaration::floating:
-                                    case CssDeclaration::groupKeep:
-                                    case CssDeclaration::groupBefore:
-                                    case CssDeclaration::groupAfter:
-                                    case CssDeclaration::insetRight:
-                                    case CssDeclaration::paddingLeft:
-                                    case CssDeclaration::paddingRight:
-                                    case CssDeclaration::paddingTop:
-                                    case CssDeclaration::paddingBottom:
-                                    case CssDeclaration::background:
-                                    case CssDeclaration::decoration:
-                                    case CssDeclaration::letterSpacing:
-                                    case CssDeclaration::fontFamily:
-                                    case CssDeclaration::whiteSpace:
-                                    case CssDeclaration::borderWidth:
-                                    case CssDeclaration::borderColor:
-                                    case CssDeclaration::wordSpacing:
-                                        return false;
-                                    default:
-                                        return !extra_property(r.declaration);
-                                    }
-                                }) &&
-            (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
-             b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||
-             c.style == NodeStyle::drawing)) {
-            throw std::runtime_error("conditional styles require a text block");
-        }
-        a.validate_style();
-        int prev = 0;
-        for (auto span : a.spans) {
-            if (span.start < prev || span.end <= span.start || span.end > int(b.text.size()) ||
-                span.face < 0 || span.face > 4 || span.color < -1 || span.color > 0xffffff ||
-                span.decoration < 0 || span.decoration > 1) {
-                throw std::runtime_error("invalid inline style");
-            }
-            prev = span.end;
-        }
-        if (b.links.size() > 65536 ||
-            (!b.links.empty() && (c.style == NodeStyle::code || c.style == NodeStyle::drawing ||
-                                  (!b.formulas.empty() && b.formulas.front().display)))) {
-            throw std::runtime_error("invalid link container");
-        }
-        prev = 0;
-        for (const auto& link : b.links) {
-            if (link.start < prev || link.end <= link.start || link.end > int(b.text.size()) ||
-                link.target.empty() || (link.target.size() > 96 && !reference_url(link.target))) {
-                throw std::runtime_error("invalid link span");
-            }
-            if (b.role == Role::tableHead || b.role == Role::tableRow) {
-                const auto label =
-                    std::string_view(b.text).substr(link.start, link.end - link.start);
-                if (label.find('|') != label.npos || label.front() == ' ' || label.back() == ' ' ||
-                    label == "^") {
-                    throw std::runtime_error("invalid table cell link");
-                }
-            }
-            prev = link.end;
-        }
+        validate_spans(b);
         if (c.widthPercent < 1 || c.widthPercent > 100 || c.captionTop < 0 || c.captionTop > 1 ||
             c.panelIndex < 0 || c.panelCount < 0 || c.panelCount > 12 ||
             ((c.widthPercent != 100 || c.panelIndex || c.panelCount || c.captionTop) &&
@@ -627,45 +683,7 @@ static void validate_impl(const Document& d, bool detached) {
         if (b.level < 0 || b.level > 6 || b.text.empty() || total > 8 * 1024 * 1024) {
             throw std::runtime_error("invalid block or text limit exceeded");
         }
-        if (static_cast<size_t>(std::count(b.text.begin(), b.text.end(), '\x01')) !=
-            b.formulas.size()) {
-            throw std::runtime_error("missing formula");
-        }
-        for (auto& f : b.formulas) {
-            if (f.display && ((b.text.size() != 1 && c.style != NodeStyle::aligned) || b.level ||
-                              b.role != Role::normal)) {
-                throw std::runtime_error("misplaced display");
-            }
-            validate_formula(f);
-        }
-        const auto validate_text = [&](std::string_view text, bool math) {
-            for (size_t i = 0; i < text.size();) {
-                auto cp = next_utf8(text, i);
-                if ((!math || cp != 1) && ((cp < 32) || (cp >= 127 && cp <= 159))) {
-                    throw std::runtime_error("unsupported control character");
-                }
-                if (!detached && cp >= 128 && cp != 0x200b && cp != 0xad && !format_control(cp) &&
-                    !coverage.contains(cp)) {
-                    throw std::runtime_error("missing embedded glyph for Unicode text");
-                }
-            }
-        };
-        validate_text(b.text, true);
-        validate_text(c.continuation(), false);
-        auto boundary = [&](int i) {
-            return size_t(i) == b.text.size() ||
-                   (static_cast<unsigned char>(b.text[i]) & 0xc0) != 0x80;
-        };
-        for (auto& span : a.spans) {
-            if (!boundary(span.start) || !boundary(span.end)) {
-                throw std::runtime_error("style splits UTF-8");
-            }
-        }
-        for (auto& link : b.links) {
-            if (!boundary(link.start) || !boundary(link.end)) {
-                throw std::runtime_error("link splits UTF-8");
-            }
-        }
+        validate_block_text(b, detached, coverage);
     }
     if (pending) {
         throw std::runtime_error("incomplete panel group");

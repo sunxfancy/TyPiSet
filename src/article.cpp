@@ -122,6 +122,198 @@ class SectionNumbers {
 };
 } // namespace
 
+struct SectionRef {
+    std::string number;
+    bool appendix;
+};
+
+static void collapse_authors(std::vector<Block>& result) {
+    std::vector<Block> collapsed;
+    collapsed.reserve(result.size());
+    for (size_t i = 0; i < result.size();) {
+        if (result[i].role != Role::author) {
+            collapsed.push_back(std::move(result[i++]));
+            continue;
+        }
+        std::vector<std::string> names;
+        std::vector<std::string> notes;
+        Appearance author_style = result[i].appearance;
+        while (i < result.size() && result[i].role == Role::author) {
+            names.push_back(result[i].text);
+            ++i;
+            std::vector<std::string> parts;
+            while (i < result.size() && result[i].role == Role::affiliation) {
+                parts.push_back(result[i].text);
+                ++i;
+            }
+            if (parts.empty()) {
+                continue;
+            }
+            const std::string& institution = parts.front();
+            auto found = std::find_if(notes.begin(), notes.end(), [&](const std::string& note) {
+                return note.starts_with(institution);
+            });
+            std::string detail = names.back();
+            for (size_t p = 1; p < parts.size(); ++p) {
+                detail += ", " + parts[p];
+            }
+            if (found == notes.end()) {
+                notes.push_back(institution + ". " + detail);
+            } else {
+                *found += "; " + detail;
+            }
+        }
+        std::string line;
+        for (size_t n = 0; n < names.size(); ++n) {
+            if (n) {
+                line += n + 1 == names.size() ? ", and " : ", ";
+            }
+            line += names[n];
+        }
+        for (size_t n = 0; n < notes.size(); ++n) {
+            line += "[^aff" + std::to_string(n + 1) + "]";
+        }
+        Block author{0, std::move(line), Role::author};
+        author.appearance = author_style;
+        collapsed.push_back(std::move(author));
+        for (size_t n = 0; n < notes.size(); ++n) {
+            collapsed.push_back({0, "[^aff" + std::to_string(n + 1) + "]: " + notes[n]});
+        }
+    }
+    result = std::move(collapsed);
+}
+
+static void resolve_section_links(std::vector<Block>& result,
+                                  const std::map<std::string, SectionRef>& section_refs,
+                                  bool chinese) {
+    // Resolve forward links before inline lowering assigns byte offsets.
+    for (auto& block : result) {
+        auto start = block.text.find('\x0e');
+        if (start == std::string::npos || block.component.style == NodeStyle::code) {
+            continue;
+        }
+        std::string resolved;
+        size_t cursor = 0;
+        // A leading '+' means another link belongs to the same group.
+        // Keep each label inside its own link and leave punctuation outside.
+        auto lookup = [&](size_t pos) {
+            if (pos == std::string::npos || pos + 1 >= block.text.size()) {
+                throw std::runtime_error("missing section reference");
+            }
+            const auto first = pos + 1 + (block.text[pos + 1] == '+');
+            const auto end = block.text.find('\x0f', first);
+            if (end == std::string::npos || end - first > 96) {
+                throw std::runtime_error("invalid section reference");
+            }
+            const auto key = block.text.substr(first, end - first);
+            const auto it = section_refs.find(key);
+            if (it == section_refs.end()) {
+                throw std::runtime_error("expected a numbered section: " + key);
+            }
+            return std::pair{end, &it->second};
+        };
+        bool continued = false;
+        while (start != std::string::npos) {
+            const auto [end, ref] = lookup(start);
+            const bool same =
+                block.text[start + 1] == '+' &&
+                lookup(block.text.find('\x0e', end + 1)).second->appendix == ref->appendix;
+            resolved.append(block.text, cursor, start - cursor);
+            if (chinese) {
+                resolved += (ref->appendix ? "\u9644\u5f55 " : "\u7b2c ") + ref->number +
+                            (ref->appendix ? "" : " \u8282");
+            } else {
+                if (!continued) {
+                    resolved += ref->appendix ? (same ? "Appendices " : "Appendix ")
+                                              : (same ? "Sections " : "Section ");
+                }
+                resolved += ref->number;
+            }
+            continued = same;
+            cursor = end + 1;
+            start = block.text.find('\x0e', cursor);
+        }
+        resolved.append(block.text, cursor);
+        block.text = std::move(resolved);
+    }
+}
+
+static void apply_paper_style(std::vector<Block>& result, int paper) {
+    if (paper == 1) {
+        auto refs_at = std::find_if(result.begin(), result.end(), [](const Block& b) {
+            return b.level == 2 && (b.text == "References" || b.text == "REFERENCES");
+        });
+        auto app_at = std::find_if(result.begin(), result.end(), [](const Block& b) {
+            return b.level == 2 && b.text.starts_with("Appendix ");
+        });
+        if (refs_at != result.end() && app_at != result.end() && app_at < refs_at) {
+            std::vector<Block> appendix(std::make_move_iterator(app_at),
+                                        std::make_move_iterator(refs_at));
+            result.erase(app_at, refs_at);
+            result.insert(result.end(),
+                          std::make_move_iterator(appendix.begin()),
+                          std::make_move_iterator(appendix.end()));
+        }
+        for (auto& block : result) {
+            if (block.role == Role::tableHead || block.role == Role::tableRow ||
+                (block.component.style == NodeStyle::heading &&
+                 block.component.command.find("table") != std::string::npos)) {
+                block.appearance.columnSpan = 2;
+            }
+        }
+        bool prompts = false;
+        for (auto& block : result) {
+            if (block.level == 2 && block.text.find("Prompts") != std::string::npos) {
+                prompts = true;
+            } else if (block.level == 2 && prompts &&
+                       block.text.find("Prompts") == std::string::npos &&
+                       !block.text.starts_with("Appendix ")) {
+                // Later appendix sections keep the prompt listing in one column
+                // until a new top-level appendix heading starts.
+            }
+            if (block.level == 2 && block.text.starts_with("Appendix ") &&
+                block.text.find("Prompts") == std::string::npos && prompts) {
+                prompts = block.text.find("Prompt") != std::string::npos;
+            }
+            if (prompts) {
+                block.appearance.columnSpan = 2;
+            }
+        }
+    }
+    if (paper == 2) {
+        for (auto& block : result) {
+            if (block.component.style == NodeStyle::code || block.level == 1) {
+                continue;
+            }
+            auto replace = [&](std::string_view from, std::string_view to) {
+                size_t at = 0;
+                while ((at = block.text.find(from, at)) != std::string::npos) {
+                    block.text.replace(at, from.size(), to);
+                    at += to.size();
+                }
+            };
+            replace("Figures ", "Figs. ");
+            replace("Figure ", "Fig. ");
+        }
+        bool supplement = false;
+        for (auto& block : result) {
+            if (block.level == 2 && block.appearance.sectionLabel == 4) {
+                supplement = true;
+            }
+            if (supplement && block.role != Role::reference && block.level != 2) {
+                block.appearance.columnSpan = 2;
+            }
+            if (supplement && block.level == 2 && block.text != "References" &&
+                !block.text.starts_with("REFERENCES")) {
+                block.appearance.columnSpan = 2;
+            }
+            if (block.level == 2 && (block.text == "References" || block.text == "REFERENCES")) {
+                supplement = false;
+            }
+        }
+    }
+}
+
 void prepare_article(Document& doc,
                      bool chinese,
                      const Appearance& bibliography_heading,
@@ -184,11 +376,6 @@ void prepare_article(Document& doc,
         }
     }
     SectionNumbers sections;
-
-    struct SectionRef {
-        std::string number;
-        bool appendix;
-    };
 
     std::map<std::string, SectionRef> section_refs;
     std::array<std::string, 7> section_path;
@@ -359,59 +546,7 @@ void prepare_article(Document& doc,
         result.push_back(std::move(b));
     }
     if (paper == 2) {
-        std::vector<Block> collapsed;
-        collapsed.reserve(result.size());
-        for (size_t i = 0; i < result.size();) {
-            if (result[i].role != Role::author) {
-                collapsed.push_back(std::move(result[i++]));
-                continue;
-            }
-            std::vector<std::string> names;
-            std::vector<std::string> notes;
-            Appearance author_style = result[i].appearance;
-            while (i < result.size() && result[i].role == Role::author) {
-                names.push_back(result[i].text);
-                ++i;
-                std::vector<std::string> parts;
-                while (i < result.size() && result[i].role == Role::affiliation) {
-                    parts.push_back(result[i].text);
-                    ++i;
-                }
-                if (parts.empty()) {
-                    continue;
-                }
-                const std::string& institution = parts.front();
-                auto found = std::find_if(notes.begin(), notes.end(), [&](const std::string& note) {
-                    return note.starts_with(institution);
-                });
-                std::string detail = names.back();
-                for (size_t p = 1; p < parts.size(); ++p) {
-                    detail += ", " + parts[p];
-                }
-                if (found == notes.end()) {
-                    notes.push_back(institution + ". " + detail);
-                } else {
-                    *found += "; " + detail;
-                }
-            }
-            std::string line;
-            for (size_t n = 0; n < names.size(); ++n) {
-                if (n) {
-                    line += n + 1 == names.size() ? ", and " : ", ";
-                }
-                line += names[n];
-            }
-            for (size_t n = 0; n < notes.size(); ++n) {
-                line += "[^aff" + std::to_string(n + 1) + "]";
-            }
-            Block author{0, std::move(line), Role::author};
-            author.appearance = author_style;
-            collapsed.push_back(std::move(author));
-            for (size_t n = 0; n < notes.size(); ++n) {
-                collapsed.push_back({0, "[^aff" + std::to_string(n + 1) + "]: " + notes[n]});
-            }
-        }
-        result = std::move(collapsed);
+        collapse_authors(result);
     }
     if (!order.empty()) {
         result.push_back({2,
@@ -438,129 +573,8 @@ void prepare_article(Document& doc,
             result.back().component.anchor = "bib:" + key;
         }
     }
-    // Resolve forward links before inline lowering assigns byte offsets.
-    for (auto& block : result) {
-        auto start = block.text.find('\x0e');
-        if (start == std::string::npos || block.component.style == NodeStyle::code) {
-            continue;
-        }
-        std::string resolved;
-        size_t cursor = 0;
-        // A leading '+' means another link belongs to the same group.
-        // Keep each label inside its own link and leave punctuation outside.
-        auto lookup = [&](size_t pos) {
-            if (pos == std::string::npos || pos + 1 >= block.text.size()) {
-                throw std::runtime_error("missing section reference");
-            }
-            const auto first = pos + 1 + (block.text[pos + 1] == '+');
-            const auto end = block.text.find('\x0f', first);
-            if (end == std::string::npos || end - first > 96) {
-                throw std::runtime_error("invalid section reference");
-            }
-            const auto key = block.text.substr(first, end - first);
-            const auto it = section_refs.find(key);
-            if (it == section_refs.end()) {
-                throw std::runtime_error("expected a numbered section: " + key);
-            }
-            return std::pair{end, &it->second};
-        };
-        bool continued = false;
-        while (start != std::string::npos) {
-            const auto [end, ref] = lookup(start);
-            const bool same =
-                block.text[start + 1] == '+' &&
-                lookup(block.text.find('\x0e', end + 1)).second->appendix == ref->appendix;
-            resolved.append(block.text, cursor, start - cursor);
-            if (chinese) {
-                resolved += (ref->appendix ? "\u9644\u5f55 " : "\u7b2c ") + ref->number +
-                            (ref->appendix ? "" : " \u8282");
-            } else {
-                if (!continued) {
-                    resolved += ref->appendix ? (same ? "Appendices " : "Appendix ")
-                                              : (same ? "Sections " : "Section ");
-                }
-                resolved += ref->number;
-            }
-            continued = same;
-            cursor = end + 1;
-            start = block.text.find('\x0e', cursor);
-        }
-        resolved.append(block.text, cursor);
-        block.text = std::move(resolved);
-    }
-    if (paper == 1) {
-        auto refs_at = std::find_if(result.begin(), result.end(), [](const Block& b) {
-            return b.level == 2 && (b.text == "References" || b.text == "REFERENCES");
-        });
-        auto app_at = std::find_if(result.begin(), result.end(), [](const Block& b) {
-            return b.level == 2 && b.text.starts_with("Appendix ");
-        });
-        if (refs_at != result.end() && app_at != result.end() && app_at < refs_at) {
-            std::vector<Block> appendix(std::make_move_iterator(app_at),
-                                        std::make_move_iterator(refs_at));
-            result.erase(app_at, refs_at);
-            result.insert(result.end(),
-                          std::make_move_iterator(appendix.begin()),
-                          std::make_move_iterator(appendix.end()));
-        }
-        for (auto& block : result) {
-            if (block.role == Role::tableHead || block.role == Role::tableRow ||
-                (block.component.style == NodeStyle::heading &&
-                 block.component.command.find("table") != std::string::npos)) {
-                block.appearance.columnSpan = 2;
-            }
-        }
-        bool prompts = false;
-        for (auto& block : result) {
-            if (block.level == 2 && block.text.find("Prompts") != std::string::npos) {
-                prompts = true;
-            } else if (block.level == 2 && prompts &&
-                       block.text.find("Prompts") == std::string::npos &&
-                       !block.text.starts_with("Appendix ")) {
-                // Later appendix sections keep the prompt listing in one column
-                // until a new top-level appendix heading starts.
-            }
-            if (block.level == 2 && block.text.starts_with("Appendix ") &&
-                block.text.find("Prompts") == std::string::npos && prompts) {
-                prompts = block.text.find("Prompt") != std::string::npos;
-            }
-            if (prompts) {
-                block.appearance.columnSpan = 2;
-            }
-        }
-    }
-    if (paper == 2) {
-        for (auto& block : result) {
-            if (block.component.style == NodeStyle::code || block.level == 1) {
-                continue;
-            }
-            auto replace = [&](std::string_view from, std::string_view to) {
-                size_t at = 0;
-                while ((at = block.text.find(from, at)) != std::string::npos) {
-                    block.text.replace(at, from.size(), to);
-                    at += to.size();
-                }
-            };
-            replace("Figures ", "Figs. ");
-            replace("Figure ", "Fig. ");
-        }
-        bool supplement = false;
-        for (auto& block : result) {
-            if (block.level == 2 && block.appearance.sectionLabel == 4) {
-                supplement = true;
-            }
-            if (supplement && block.role != Role::reference && block.level != 2) {
-                block.appearance.columnSpan = 2;
-            }
-            if (supplement && block.level == 2 && block.text != "References" &&
-                !block.text.starts_with("REFERENCES")) {
-                block.appearance.columnSpan = 2;
-            }
-            if (block.level == 2 && (block.text == "References" || block.text == "REFERENCES")) {
-                supplement = false;
-            }
-        }
-    }
+    resolve_section_links(result, section_refs, chinese);
+    apply_paper_style(result, paper);
     blocks = std::move(result);
 }
 

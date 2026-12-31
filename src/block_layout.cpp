@@ -317,113 +317,39 @@ std::vector<Box> wrap_bibliography_entry(Block reference, int width, int base, c
     return rows;
 }
 
-std::vector<Box>
-make_boxes(const Block& b, int width, int base, int capacity, bool last, const Fonts& fonts) {
-    if (b.component.style == NodeStyle::code) {
-        int inset = std::min(width / 3, b.appearance.inset);
-        const bool framed_line = b.text.size() >= 4 && b.text[0] == '|' && b.text[1] == ' ' &&
-                                 b.text[b.text.size() - 1] == '|' &&
-                                 b.text[b.text.size() - 2] == ' ';
-        const bool frame_rule = b.text.size() >= 2 && b.text.front() == '+' && b.text.back() == '+';
-        if (frame_rule) {
-            int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
-            Line line{inset, 0, size, b.text, Face::mono};
-            line.color = b.appearance.color;
-            return {{line, line_height(b.appearance, size, size + 3, 0), 0, false}};
-        }
-        if (framed_line) {
-            int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
-            if (framed_listing_unicode(b.text)) {
-                auto rows = unicode_wrap(b,
-                                         std::max(width - inset, int(b.text.size()) * size * 2),
-                                         base,
-                                         size,
-                                         Face::mono,
-                                         false,
-                                         false,
-                                         fonts);
-                for (auto& row : rows) {
-                    row.line.x += inset;
-                    isolate_framed_bar_run(row.line);
-                }
-                return rows;
-            }
-            const Face base_face = Face::mono;
-            if (b.appearance.spans.empty()) {
-                Line line{inset, 0, size, b.text, base_face};
-                line.color = b.appearance.color;
-                return {{line, line_height(b.appearance, size, size + 3, 0), 0, false}};
-            }
-            std::vector<Face> faces(b.text.size(), base_face);
-            for (auto span : b.appearance.spans) {
-                if (span.start >= 0 && span.end <= int(b.text.size()) && span.face >= 1 &&
-                    span.face <= 4) {
-                    std::fill(
-                        faces.begin() + span.start, faces.begin() + span.end, Face(span.face));
-                }
-            }
-            auto width_of = [&](size_t from, size_t to) {
-                int units = 0;
-                for (size_t i = from; i < to; ++i) {
-                    units += advance(faces[i], b.text[i]) * size;
-                }
-                return (units + 999) / 1000;
-            };
-            Line line{inset, 0, size, "", base_face};
-            double x = 0;
-            for (size_t i = 0; i < b.text.size();) {
-                size_t j = i + 1;
-                while (j < b.text.size() && faces[j] == faces[i]) {
-                    ++j;
-                }
-                line.runs.push_back({x, 0, b.text.substr(i, j - i), int(faces[i])});
-                x += width_of(i, j);
-                i = j;
-            }
-            line.color = b.appearance.color;
-            isolate_framed_bar_run(line);
-            return {{line, line_height(b.appearance, size, size + 3, 0), 0, false}};
-        }
-        if (non_ascii(b.text)) {
-            int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
-            auto rows =
-                unicode_wrap(b, width - inset, base, size, Face::roman, false, false, fonts);
+static std::vector<Box> code_boxes(const Block& b, int width, int base, const Fonts& fonts) {
+    int inset = std::min(width / 3, b.appearance.inset);
+    const bool framed_line = b.text.size() >= 4 && b.text[0] == '|' && b.text[1] == ' ' &&
+                             b.text[b.text.size() - 1] == '|' && b.text[b.text.size() - 2] == ' ';
+    const bool frame_rule = b.text.size() >= 2 && b.text.front() == '+' && b.text.back() == '+';
+    if (frame_rule) {
+        int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
+        Line line{inset, 0, size, b.text, Face::mono};
+        line.color = b.appearance.color;
+        return {{line, line_height(b.appearance, size, size + 3, 0), 0, false}};
+    }
+    if (framed_line) {
+        int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
+        if (framed_listing_unicode(b.text)) {
+            auto rows = unicode_wrap(b,
+                                     std::max(width - inset, int(b.text.size()) * size * 2),
+                                     base,
+                                     size,
+                                     Face::mono,
+                                     false,
+                                     false,
+                                     fonts);
             for (auto& row : rows) {
                 row.line.x += inset;
+                isolate_framed_bar_run(row.line);
             }
             return rows;
         }
-        int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
-        const Face base_face = b.appearance.face == 1 ? Face::roman : Face::mono;
-        if (b.appearance.spans.empty() && base_face == Face::mono && !b.appearance.letterSpacing) {
-            int chars = (width - inset) * 10 / (size * 6);
-            if (chars < 1) {
-                throw flow::FrameFitError("listing column too narrow");
-            }
-            std::vector<Box> rows;
-            const auto separator = b.text.find("  ", b.text.find_first_not_of(' '));
-            const int gutter = separator < 10 ? static_cast<int>(separator) + 2 : 4;
-            for (size_t pos = 0; pos < b.text.size();) {
-                int hanging = pos ? std::min(gutter, chars / 3) : 0;
-                size_t length = std::min(b.text.size() - pos, size_t(chars - hanging));
-                if (pos + length < b.text.size() && b.text[pos + length] != ' ') {
-                    auto chunk = std::string_view(b.text).substr(pos, length);
-                    const auto space = chunk.rfind(' ');
-                    const auto start = pos ? 0U : std::min(chunk.size(), size_t(gutter));
-                    if (space != chunk.npos && chunk.find_first_not_of(' ', start) < space) {
-                        length = space + 1;
-                    }
-                }
-                auto fragment = b.text.substr(pos, length);
-                pos += fragment.size();
-                rows.push_back(
-                    {{inset + hanging * size * 6 / 10, 0, size, std::move(fragment), Face::mono},
-                     line_height(b.appearance, size, size + 3, rows.size()),
-                     0,
-                     false});
-                rows.back().line.color = b.appearance.color;
-            }
-            return rows;
+        const Face base_face = Face::mono;
+        if (b.appearance.spans.empty()) {
+            Line line{inset, 0, size, b.text, base_face};
+            line.color = b.appearance.color;
+            return {{line, line_height(b.appearance, size, size + 3, 0), 0, false}};
         }
         std::vector<Face> faces(b.text.size(), base_face);
         for (auto span : b.appearance.spans) {
@@ -439,115 +365,123 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
             }
             return (units + 999) / 1000;
         };
+        Line line{inset, 0, size, "", base_face};
+        double x = 0;
+        for (size_t i = 0; i < b.text.size();) {
+            size_t j = i + 1;
+            while (j < b.text.size() && faces[j] == faces[i]) {
+                ++j;
+            }
+            line.runs.push_back({x, 0, b.text.substr(i, j - i), int(faces[i])});
+            x += width_of(i, j);
+            i = j;
+        }
+        line.color = b.appearance.color;
+        isolate_framed_bar_run(line);
+        return {{line, line_height(b.appearance, size, size + 3, 0), 0, false}};
+    }
+    if (non_ascii(b.text)) {
+        int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
+        auto rows = unicode_wrap(b, width - inset, base, size, Face::roman, false, false, fonts);
+        for (auto& row : rows) {
+            row.line.x += inset;
+        }
+        return rows;
+    }
+    int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
+    const Face base_face = b.appearance.face == 1 ? Face::roman : Face::mono;
+    if (b.appearance.spans.empty() && base_face == Face::mono && !b.appearance.letterSpacing) {
+        int chars = (width - inset) * 10 / (size * 6);
+        if (chars < 1) {
+            throw flow::FrameFitError("listing column too narrow");
+        }
         std::vector<Box> rows;
         const auto separator = b.text.find("  ", b.text.find_first_not_of(' '));
         const int gutter = separator < 10 ? static_cast<int>(separator) + 2 : 4;
         for (size_t pos = 0; pos < b.text.size();) {
-            size_t end = pos;
-            int hanging = pos ? std::min(gutter, 8) : 0;
-            while (end < b.text.size() &&
-                   width_of(pos, end + 1) + hanging * size * 6 / 10 <= width - inset) {
-                ++end;
-            }
-            if (end == pos) {
-                ++end;
-            }
-            if (end < b.text.size() && b.text[end] != ' ') {
-                auto space = b.text.rfind(' ', end);
-                if (space != b.text.npos && space > pos) {
-                    end = space + 1;
+            int hanging = pos ? std::min(gutter, chars / 3) : 0;
+            size_t length = std::min(b.text.size() - pos, size_t(chars - hanging));
+            if (pos + length < b.text.size() && b.text[pos + length] != ' ') {
+                auto chunk = std::string_view(b.text).substr(pos, length);
+                const auto space = chunk.rfind(' ');
+                const auto start = pos ? 0U : std::min(chunk.size(), size_t(gutter));
+                if (space != chunk.npos && chunk.find_first_not_of(' ', start) < space) {
+                    length = space + 1;
                 }
             }
-            auto fragment = b.text.substr(pos, end - pos);
-            Line line{inset + hanging * size * 6 / 10, 0, size, fragment, base_face};
-            if (!b.appearance.spans.empty() || base_face != Face::mono ||
-                b.appearance.letterSpacing) {
-                double x = 0;
-                size_t i = pos;
-                while (i < end) {
-                    size_t j = b.appearance.letterSpacing ? i + 1 : i + 1;
-                    while (!b.appearance.letterSpacing && j < end && faces[j] == faces[i]) {
-                        ++j;
-                    }
-                    Run run{x, 0, b.text.substr(i, j - i), int(faces[i])};
-                    line.runs.push_back(std::move(run));
-                    x += width_of(i, j);
-                    if (b.appearance.letterSpacing && j < end) {
-                        x += b.appearance.letterSpacing / 1000.;
-                    }
-                    i = j;
-                }
-                line.text.clear();
-            }
-            pos = end;
-            rows.push_back({std::move(line),
-                            line_height(b.appearance, size, size + 3, rows.size()),
-                            0,
-                            false});
+            auto fragment = b.text.substr(pos, length);
+            pos += fragment.size();
+            rows.push_back(
+                {{inset + hanging * size * 6 / 10, 0, size, std::move(fragment), Face::mono},
+                 line_height(b.appearance, size, size + 3, rows.size()),
+                 0,
+                 false});
             rows.back().line.color = b.appearance.color;
         }
         return rows;
     }
-    if (b.component.style == NodeStyle::drawing) {
-        const int left = left_inset(b.appearance, width);
-        auto box = drawing_box(b, content_width(b.appearance, width), base, capacity, fonts);
-        box.line.x += left;
-        for (auto& child : box.children) {
-            child.x += left;
+    std::vector<Face> faces(b.text.size(), base_face);
+    for (auto span : b.appearance.spans) {
+        if (span.start >= 0 && span.end <= int(b.text.size()) && span.face >= 1 && span.face <= 4) {
+            std::fill(faces.begin() + span.start, faces.begin() + span.end, Face(span.face));
         }
-        return {box};
     }
-    if (b.role == Role::tableRow || b.role == Role::tableHead) {
-        const int left = left_inset(b.appearance, width);
-        const int inner = content_width(b.appearance, width);
-        auto row =
-            grid_row(b, inner, b.appearance.size ? b.appearance.size + 1 : base, last, fonts);
-        row.line.x += left;
-        for (auto& child : row.children) {
-            child.x += left;
+    auto width_of = [&](size_t from, size_t to) {
+        int units = 0;
+        for (size_t i = from; i < to; ++i) {
+            units += advance(faces[i], b.text[i]) * size;
         }
-        return {row};
-    }
-    if (b.role != Role::figure) {
-        int dx = left_inset(b.appearance, width, b.component.indent * base);
-        int inner = content_width(b.appearance, width, b.component.indent * base);
-        auto rows = [&] {
-            const bool bibliography_entry =
-                (b.role == Role::reference && b.component.anchor.starts_with("bib:")) ||
-                b.text.find(kBibParaSep) != std::string::npos;
-            if (bibliography_entry) {
-                return wrap_bibliography_entry(b, width - dx, base, fonts);
+        return (units + 999) / 1000;
+    };
+    std::vector<Box> rows;
+    const auto separator = b.text.find("  ", b.text.find_first_not_of(' '));
+    const int gutter = separator < 10 ? static_cast<int>(separator) + 2 : 4;
+    for (size_t pos = 0; pos < b.text.size();) {
+        size_t end = pos;
+        int hanging = pos ? std::min(gutter, 8) : 0;
+        while (end < b.text.size() &&
+               width_of(pos, end + 1) + hanging * size * 6 / 10 <= width - inset) {
+            ++end;
+        }
+        if (end == pos) {
+            ++end;
+        }
+        if (end < b.text.size() && b.text[end] != ' ') {
+            auto space = b.text.rfind(' ', end);
+            if (space != b.text.npos && space > pos) {
+                end = space + 1;
             }
-            return wrap(b, inner, base, fonts);
-        }();
-        for (auto& row : rows) {
-            row.line.x += dx;
-            // Draw nesting guides as separate vector fragments. Text keeps its own
-            // baseline and reference rectangles, even when a step wraps or moves.
-            if (b.component.command.ends_with(".algorithm") && b.component.indent > 1 &&
-                (b.component.style == NodeStyle::step ||
-                 b.component.style == NodeStyle::emphasis)) {
-                auto& text = row.line;
-                text.y = text.size + row.rise;
-                row.children.push_back(std::move(text));
-                Line guides{0, 0, base, "", Face::roman};
-                for (int depth = 1; depth < b.component.indent; ++depth) {
-                    int x = depth * dx / b.component.indent;
-                    std::string path =
-                        "0.62 0.71 0.75 RG 0.55 w 0 0 m 0 -" + std::to_string(row.height) + " l S";
-                    guides.runs.push_back({double(x), 1, std::move(path)});
+        }
+        auto fragment = b.text.substr(pos, end - pos);
+        Line line{inset + hanging * size * 6 / 10, 0, size, fragment, base_face};
+        if (!b.appearance.spans.empty() || base_face != Face::mono || b.appearance.letterSpacing) {
+            double x = 0;
+            size_t i = pos;
+            while (i < end) {
+                size_t j = b.appearance.letterSpacing ? i + 1 : i + 1;
+                while (!b.appearance.letterSpacing && j < end && faces[j] == faces[i]) {
+                    ++j;
                 }
-                row.children.push_back(std::move(guides));
+                Run run{x, 0, b.text.substr(i, j - i), int(faces[i])};
+                line.runs.push_back(std::move(run));
+                x += width_of(i, j);
+                if (b.appearance.letterSpacing && j < end) {
+                    x += b.appearance.letterSpacing / 1000.;
+                }
+                i = j;
             }
-            if (b.component.style == NodeStyle::heading) {
-                row.avoid_after = true;
-            }
+            line.text.clear();
         }
-        if (!rows.empty() && b.component.style == NodeStyle::heading) {
-            rows.front().gap = base;
-        }
-        return rows;
+        pos = end;
+        rows.push_back(
+            {std::move(line), line_height(b.appearance, size, size + 3, rows.size()), 0, false});
+        rows.back().line.color = b.appearance.color;
     }
+    return rows;
+}
+
+static std::vector<Box>
+figure_boxes(const Block& b, int width, int base, int capacity, const Fonts& fonts) {
     Box box{{}, 0, base / 2, false};
     Block caption_block = b;
     const int caption_align =
@@ -679,6 +613,74 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     std::vector<Box> out;
     out.push_back(std::move(box));
     return out;
+}
+
+std::vector<Box>
+make_boxes(const Block& b, int width, int base, int capacity, bool last, const Fonts& fonts) {
+    if (b.component.style == NodeStyle::code) {
+        return code_boxes(b, width, base, fonts);
+    }
+    if (b.component.style == NodeStyle::drawing) {
+        const int left = left_inset(b.appearance, width);
+        auto box = drawing_box(b, content_width(b.appearance, width), base, capacity, fonts);
+        box.line.x += left;
+        for (auto& child : box.children) {
+            child.x += left;
+        }
+        return {box};
+    }
+    if (b.role == Role::tableRow || b.role == Role::tableHead) {
+        const int left = left_inset(b.appearance, width);
+        const int inner = content_width(b.appearance, width);
+        auto row =
+            grid_row(b, inner, b.appearance.size ? b.appearance.size + 1 : base, last, fonts);
+        row.line.x += left;
+        for (auto& child : row.children) {
+            child.x += left;
+        }
+        return {row};
+    }
+    if (b.role != Role::figure) {
+        int dx = left_inset(b.appearance, width, b.component.indent * base);
+        int inner = content_width(b.appearance, width, b.component.indent * base);
+        auto rows = [&] {
+            const bool bibliography_entry =
+                (b.role == Role::reference && b.component.anchor.starts_with("bib:")) ||
+                b.text.find(kBibParaSep) != std::string::npos;
+            if (bibliography_entry) {
+                return wrap_bibliography_entry(b, width - dx, base, fonts);
+            }
+            return wrap(b, inner, base, fonts);
+        }();
+        for (auto& row : rows) {
+            row.line.x += dx;
+            // Draw nesting guides as separate vector fragments. Text keeps its own
+            // baseline and reference rectangles, even when a step wraps or moves.
+            if (b.component.command.ends_with(".algorithm") && b.component.indent > 1 &&
+                (b.component.style == NodeStyle::step ||
+                 b.component.style == NodeStyle::emphasis)) {
+                auto& text = row.line;
+                text.y = text.size + row.rise;
+                row.children.push_back(std::move(text));
+                Line guides{0, 0, base, "", Face::roman};
+                for (int depth = 1; depth < b.component.indent; ++depth) {
+                    int x = depth * dx / b.component.indent;
+                    std::string path =
+                        "0.62 0.71 0.75 RG 0.55 w 0 0 m 0 -" + std::to_string(row.height) + " l S";
+                    guides.runs.push_back({double(x), 1, std::move(path)});
+                }
+                row.children.push_back(std::move(guides));
+            }
+            if (b.component.style == NodeStyle::heading) {
+                row.avoid_after = true;
+            }
+        }
+        if (!rows.empty() && b.component.style == NodeStyle::heading) {
+            rows.front().gap = base;
+        }
+        return rows;
+    }
+    return figure_boxes(b, width, base, capacity, fonts);
 }
 
 bool ink_line(const Line& line) {

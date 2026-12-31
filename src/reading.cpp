@@ -1,3 +1,4 @@
+#include "page_units.hpp"
 #include <typiset/reading.hpp>
 #include <typiset/flow.hpp>
 #include "boxes.hpp"
@@ -167,8 +168,7 @@ int arrange(const QueryView& view,
             int height,
             ReadingPages& result) {
     const auto [width, margin, size] = request;
-    if (width < 120 || width > 20000 || margin < 0 || margin > width / 2 || size < 6 || size > 48 ||
-        width - 2 * margin < 3 * size) {
+    if (!page_units::valid_continuous(width, margin, size)) {
         throw std::invalid_argument("invalid reading geometry");
     }
     auto& out = result.layout;
@@ -182,7 +182,8 @@ int arrange(const QueryView& view,
     const bool parallel = mode == ReadingMode::compare && sources > 1 &&
                           available >= sources * (12 * size + size) - size;
     const flow::Region frame{
-        {margin, margin, available, (height ? height : 1000000000) - 2 * margin}, {}};
+        {margin, margin, available, (height ? height : page_units::kContinuousHeight) - 2 * margin},
+        {}};
     const auto tracks = flow::columns(frame, parallel ? sources : 1, size);
     const auto measure = tracks.front().bounds.width;
     flow::RegionCursor area(frame);

@@ -6,9 +6,6 @@ namespace typiset::objects {
 namespace {
 using book::put;
 using book::require;
-constexpr size_t kPiece = 256 * 1024;
-constexpr size_t kMetadataLimit = 8 * 1024 * 1024;
-constexpr size_t kPayloadLimit = 256 * 1024 * 1024;
 
 // OB16 or OB18 | article | font count | block count | profile size | profile bytes
 //      | first-frame offsets (one per font and block, plus end) | local frame IDs.
@@ -49,7 +46,7 @@ struct Manifest {
         require(first < end && end <= (data.size() - ids) / 4, "invalid object range");
         for (auto i = first; i < end; ++i) {
             const auto frame = get(book::get(data, ids + 4 * i));
-            require(!frame.empty() && frame.size() <= kPiece &&
+            require(!frame.empty() && frame.size() <= kFrameBytes &&
                         frame.size() <= kPayloadLimit - dest.size(),
                     "invalid publication object size");
             dest += frame;
@@ -106,7 +103,7 @@ std::string build(const Document& doc, const Put& put_frame) {
         while (!field.empty()) {
             require(manifest.size() + offsets.size() + ids.size() + 8 <= kMetadataLimit,
                     "publication object directory too large");
-            const auto bytes = field.substr(0, kPiece);
+            const auto bytes = field.substr(0, kFrameBytes);
             put(ids, put_frame(bytes));
             field.remove_prefix(bytes.size());
         }

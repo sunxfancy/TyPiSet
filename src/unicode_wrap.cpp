@@ -346,6 +346,107 @@ struct ActiveFlow {
     bool stopped = false;
 };
 
+namespace {
+struct UnicodeBreak {
+    size_t next;
+    size_t preferred;
+    size_t fallback;
+};
+
+struct UnicodeMeasure {
+    const std::vector<cjk::Unit>& units;
+    int size;
+    int width;
+    int protrude;
+    bool code;
+    bool justify;
+    bool active_flow;
+    bool single_line;
+    bool preserve;
+
+    UnicodeBreak fit(size_t start,
+                     size_t planned,
+                     double limit,
+                     const auto& tracking,
+                     const auto& measure) const {
+        const auto count = units.size();
+        size_t scan = start;
+        size_t visible = start;
+        size_t preferred = start;
+        size_t separator = start;
+        size_t fallback = start;
+        double used = 0;
+        for (; scan < planned; ++scan) {
+            const auto cp = units[scan].cp;
+            if (cjk::discretionary(cp)) {
+                continue;
+            }
+            if (!code && cp == ' ') {
+                used += tracking(scan) + measure(scan);
+                continue;
+            }
+            if (visible > start) {
+                const auto prev = units[visible - 1].cp;
+                const bool fits_hyphen =
+                    units[scan - 1].cp != 0xad || used + measure(scan - 1) <= limit + 1e-7;
+                if (fits_hyphen && (code || !cjk::prohibited(prev, cp))) {
+                    fallback = scan;
+                    if (!code && visible == scan && separator_break(prev, cp)) {
+                        separator = scan;
+                    } else if (visible < scan || cjk::boundary(prev, cp) || prev == ' ') {
+                        preferred = scan;
+                    }
+                }
+            }
+            used += tracking(scan) + measure(scan);
+            // Allow a fraction of a terminal punctuation's blank side bearing
+            // outside the measure, without changing the ink position or advance.
+            double hang = 0.;
+            if (!active_flow && width >= 8 * size) {
+                if (protrude > 0 && (cjk::hangs(cp) || scan + 1 == planned)) {
+                    hang = std::min(size * (protrude / 1000.), measure(scan) * .5);
+                } else if (justify && cjk::hangs(cp)) {
+                    hang = std::min(size * .35, measure(scan) * .4);
+                }
+            }
+            if (!preserve && used > limit + hang + 1e-7) {
+                break;
+            }
+            visible = scan + 1;
+        }
+        if (single_line && scan < count) {
+            return {};
+        }
+        if (scan == start) {
+            throw flow::FrameFitError("column too narrow for a Unicode character");
+        }
+        size_t next = preserve ? planned : scan;
+        if (!preserve && scan < planned) {
+            if (preferred > start) {
+                next = preferred;
+            } else if (separator > start) {
+                next = separator;
+            } else if (fallback > start) {
+                next = fallback;
+            }
+        }
+        // Avoid leaving a lone Han character (possibly followed by a stop)
+        // on a line of its own. Only borrow a legal adjacent CJK break.
+        if (justify && next >= start + 5 && next < count && count - next <= 2 &&
+            (next + 1 == count || cjk::closing(units.back().cp)) &&
+            cjk::ideograph(units[next].cp) && cjk::ideograph(units[next - 1].cp) &&
+            !cjk::closing(units[next - 1].cp) &&
+            !cjk::prohibited(units[next - 2].cp, units[next - 1].cp) &&
+            cjk::boundary(units[next - 2].cp, units[next - 1].cp) &&
+            measure(next - 1) + measure(next) + (next + 1 < count ? measure(next + 1) : 0.) <=
+                width) {
+            --next;
+        }
+        return {next, preferred, fallback};
+    }
+};
+} // namespace
+
 std::vector<Box> unicode_wrap(const Block& b,
                               int width,
                               int base,
@@ -479,78 +580,20 @@ std::vector<Box> unicode_wrap(const Block& b,
             }
             return u.font < 0 ? std::min(limit, w) : w;
         };
-        size_t scan = start;
-        size_t visible = start;
-        size_t preferred = start;
-        size_t separator = start;
-        size_t fallback = start;
-        double used = 0;
         const auto planned = breaks.empty() ? count : breaks.at(rows.size());
-        for (; scan < planned; ++scan) {
-            const auto cp = units[scan].cp;
-            if (cjk::discretionary(cp)) {
-                continue;
-            }
-            if (!code && cp == ' ') {
-                used += tracking(scan) + measure(scan);
-                continue;
-            }
-            if (visible > start) {
-                const auto prev = units[visible - 1].cp;
-                const bool fits_hyphen =
-                    units[scan - 1].cp != 0xad || used + measure(scan - 1) <= limit + 1e-7;
-                if (fits_hyphen && (code || !cjk::prohibited(prev, cp))) {
-                    fallback = scan;
-                    if (!code && visible == scan && separator_break(prev, cp)) {
-                        separator = scan;
-                    } else if (visible < scan || cjk::boundary(prev, cp) || prev == ' ') {
-                        preferred = scan;
-                    }
-                }
-            }
-            used += tracking(scan) + measure(scan);
-            // Allow a fraction of a terminal punctuation's blank side bearing
-            // outside the measure, without changing the ink position or advance.
-            double hang = 0.;
-            if (!active_flow && width >= 8 * size) {
-                if (protrude > 0 && (cjk::hangs(cp) || scan + 1 == planned)) {
-                    hang = std::min(size * (protrude / 1000.), measure(scan) * .5);
-                } else if (justify && cjk::hangs(cp)) {
-                    hang = std::min(size * .35, measure(scan) * .4);
-                }
-            }
-            if (!b.appearance.whiteSpace && used > limit + hang + 1e-7) {
-                break;
-            }
-            visible = scan + 1;
-        }
-        if (single_line && scan < count) {
+        const UnicodeMeasure breaker{units,
+                                     size,
+                                     width,
+                                     protrude,
+                                     code,
+                                     justify,
+                                     active_flow != nullptr,
+                                     single_line,
+                                     b.appearance.whiteSpace != 0};
+        const auto [next, preferred, fallback] =
+            breaker.fit(start, planned, limit, tracking, measure);
+        if (!next) {
             return {};
-        }
-        if (scan == start) {
-            throw flow::FrameFitError("column too narrow for a Unicode character");
-        }
-        size_t next = b.appearance.whiteSpace ? planned : scan;
-        if (!b.appearance.whiteSpace && scan < planned) {
-            if (preferred > start) {
-                next = preferred;
-            } else if (separator > start) {
-                next = separator;
-            } else if (fallback > start) {
-                next = fallback;
-            }
-        }
-        // Avoid leaving a lone Han character (possibly followed by a stop)
-        // on a line of its own. Only borrow a legal adjacent CJK break.
-        if (justify && next >= start + 5 && next < count && count - next <= 2 &&
-            (next + 1 == count || cjk::closing(units.back().cp)) &&
-            cjk::ideograph(units[next].cp) && cjk::ideograph(units[next - 1].cp) &&
-            !cjk::closing(units[next - 1].cp) &&
-            !cjk::prohibited(units[next - 2].cp, units[next - 1].cp) &&
-            cjk::boundary(units[next - 2].cp, units[next - 1].cp) &&
-            measure(next - 1) + measure(next) + (next + 1 < count ? measure(next + 1) : 0.) <=
-                width) {
-            --next;
         }
         size_t end = next;
         if (!code && b.appearance.whiteSpace != 2) {
@@ -565,7 +608,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             return !(units[i].cp == 0xad && i + 1 == next && next < count &&
                      (next == preferred || next == fallback));
         };
-        used = 0;
+        double used = 0;
         double elasticity = 0;
         for (size_t i = start; i < end; ++i) {
             if (hidden(i)) {

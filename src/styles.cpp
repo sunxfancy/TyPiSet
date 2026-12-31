@@ -272,176 +272,187 @@ struct PageMargins {
     }
 };
 
-Stylesheet parse(std::string css) {
-    Stylesheet sheet;
-    auto& profiles = sheet.pages;
-    const std::regex element(R"(^\s*([^@{}]+)\{([^{}]*)\})");
-    const std::regex rule(R"(^\s*@page(?:\s+[\w-]+)?\s*\{([^{}]*)\})");
-    const std::regex decl(R"(^\s*([\w-]+)\s*:\s*([^;]+?)\s*;\s*)");
+static void validate_element(std::string fields, const std::regex& decl) {
     std::smatch m;
-    const std::regex media(R"(^\s*(@media(?=\s|\()[^{}]+)\{)");
-    const std::regex close(R"(^\s*\})");
-    int depth = 0;
-    while (!css.empty()) {
-        if (std::regex_search(css, m, media)) {
-            if (++depth > 8) {
-                throw std::runtime_error("media nesting too deep");
-            }
-            sheet.css += m[0].str();
-            css = m.suffix();
-            continue;
+    static const std::unordered_set<std::string_view> kAllowed{"font-size",
+                                                               "font-style",
+                                                               "font-weight",
+                                                               "margin",
+                                                               "margin-left",
+                                                               "margin-right",
+                                                               "margin-top",
+                                                               "margin-bottom",
+                                                               "padding",
+                                                               "padding-left",
+                                                               "padding-right",
+                                                               "padding-top",
+                                                               "padding-bottom",
+                                                               "color",
+                                                               "background",
+                                                               "background-color",
+                                                               "text-indent",
+                                                               "line-height",
+                                                               "letter-spacing",
+                                                               "hyphens",
+                                                               "text-wrap",
+                                                               "text-align",
+                                                               "text-decoration",
+                                                               "text-decoration-line",
+                                                               "column-span",
+                                                               "typiset-running-head",
+                                                               "typiset-folio",
+                                                               "typiset-numbering",
+                                                               "typiset-bib-names",
+                                                               "typiset-bib-style",
+                                                               "typiset-bib-order",
+                                                               "typiset-citation-ranges",
+                                                               "typiset-line-numbers",
+                                                               "column-gap",
+                                                               "break-before",
+                                                               "break-inside",
+                                                               "break-after",
+                                                               "page-break-before",
+                                                               "page-break-inside",
+                                                               "page-break-after",
+                                                               "widows",
+                                                               "orphans",
+                                                               "float",
+                                                               "table-row-padding",
+                                                               "table-rule-gap",
+                                                               "panel-weight",
+                                                               "panel-columns",
+                                                               "panel-align",
+                                                               "caption-gap",
+                                                               "typiset-js",
+                                                               "font-family",
+                                                               "font",
+                                                               "white-space",
+                                                               "text-transform",
+                                                               "border",
+                                                               "border-width",
+                                                               "border-color",
+                                                               "border-top",
+                                                               "border-right",
+                                                               "border-bottom",
+                                                               "border-left",
+                                                               "word-spacing",
+                                                               "typiset-paper"};
+    while (std::regex_search(fields, m, decl)) {
+        std::string name = m[1];
+        if (!kAllowed.contains(name)) {
+            throw std::runtime_error("unsupported property " + name);
         }
-        if (depth && std::regex_search(css, m, close)) {
-            --depth;
-            sheet.css += '}';
-            css = m.suffix();
-            continue;
+        fields = m.suffix();
+    }
+    if (!fields.empty()) {
+        throw std::runtime_error("bad style declaration");
+    }
+}
+
+namespace {
+struct PageRule {
+    std::map<std::string, std::string> values;
+    PageMargins margins;
+    size_t margin_count = 0;
+
+    int length_or(const char* key, int fallback) const {
+        return values.contains(key) ? page_length(values.at(key)) : fallback;
+    }
+
+    bool flag(const char* key) const {
+        if (!values.contains(key)) {
+            return false;
         }
-        if (std::regex_search(css, m, element)) {
-            std::string fields = m[2];
-            std::string rule_text = m[0];
-            css = m.suffix();
-            static const std::unordered_set<std::string_view> kAllowed{"font-size",
-                                                                       "font-style",
-                                                                       "font-weight",
-                                                                       "margin",
-                                                                       "margin-left",
-                                                                       "margin-right",
-                                                                       "margin-top",
-                                                                       "margin-bottom",
-                                                                       "padding",
-                                                                       "padding-left",
-                                                                       "padding-right",
-                                                                       "padding-top",
-                                                                       "padding-bottom",
-                                                                       "color",
-                                                                       "background",
-                                                                       "background-color",
-                                                                       "text-indent",
-                                                                       "line-height",
-                                                                       "letter-spacing",
-                                                                       "hyphens",
-                                                                       "text-wrap",
-                                                                       "text-align",
-                                                                       "text-decoration",
-                                                                       "text-decoration-line",
-                                                                       "column-span",
-                                                                       "typiset-running-head",
-                                                                       "typiset-folio",
-                                                                       "typiset-numbering",
-                                                                       "typiset-bib-names",
-                                                                       "typiset-bib-style",
-                                                                       "typiset-bib-order",
-                                                                       "typiset-citation-ranges",
-                                                                       "typiset-line-numbers",
-                                                                       "column-gap",
-                                                                       "break-before",
-                                                                       "break-inside",
-                                                                       "break-after",
-                                                                       "page-break-before",
-                                                                       "page-break-inside",
-                                                                       "page-break-after",
-                                                                       "widows",
-                                                                       "orphans",
-                                                                       "float",
-                                                                       "table-row-padding",
-                                                                       "table-rule-gap",
-                                                                       "panel-weight",
-                                                                       "panel-columns",
-                                                                       "panel-align",
-                                                                       "caption-gap",
-                                                                       "typiset-js",
-                                                                       "font-family",
-                                                                       "font",
-                                                                       "white-space",
-                                                                       "text-transform",
-                                                                       "border",
-                                                                       "border-width",
-                                                                       "border-color",
-                                                                       "border-top",
-                                                                       "border-right",
-                                                                       "border-bottom",
-                                                                       "border-left",
-                                                                       "word-spacing",
-                                                                       "typiset-paper"};
-            while (std::regex_search(fields, m, decl)) {
-                std::string name = m[1];
-                if (!kAllowed.contains(name)) {
-                    throw std::runtime_error("unsupported property " + name);
-                }
-                fields = m.suffix();
-            }
-            if (!fields.empty()) {
-                throw std::runtime_error("bad style declaration");
-            }
-            sheet.css += rule_text;
-            continue;
-        }
-        if (depth || !std::regex_search(css, m, rule)) {
-            break;
-        }
-        std::string fields = m[1];
-        css = m.suffix();
-        std::map<std::string, std::string> values;
-        PageMargins margins;
-        size_t margin_count = 0;
-        while (std::regex_search(fields, m, decl)) {
-            if (!values.emplace(m[1].str(), m[2].str()).second) {
-                throw std::runtime_error("duplicate page declaration");
-            }
-            if (margins.apply(m[1].str(), m[2].str())) {
-                ++margin_count;
-            }
-            fields = m.suffix();
-        }
-        auto length_or = [&](const char* key, int fallback) {
-            return values.contains(key) ? page_length(values.at(key)) : fallback;
-        };
-        auto flag = [&](const char* key) {
-            if (!values.contains(key)) {
+        const auto& v = values.at(key);
+        return v == "true" || v == "1" || v == "yes";
+    }
+
+    void adjust_margins(int page_w, int page_h) {
+        auto ratio_parts = [&](const char* key, int& first, int& second) {
+            if (!values.contains(key) &&
+                !(std::string(key) == "hmarginratio" && values.contains("marginratio")) &&
+                !(std::string(key) == "vmarginratio" && values.contains("marginratio"))) {
                 return false;
             }
-            const auto& v = values.at(key);
-            return v == "true" || v == "1" || v == "yes";
+            std::string spec = values.contains(key) ? values.at(key) : values.at("marginratio");
+            if (!spec.empty() && (spec.front() == '"' || spec.front() == '\'')) {
+                spec = spec.substr(1, spec.size() - 2);
+            }
+            const auto split = spec.find_first_of(":/");
+            if (split == std::string::npos) {
+                throw std::runtime_error("invalid margin ratio");
+            }
+            first = std::stoi(spec.substr(0, split));
+            second = std::stoi(spec.substr(split + 1));
+            if (first <= 0 || second <= 0) {
+                throw std::runtime_error("invalid margin ratio");
+            }
+            return true;
         };
-        if (!fields.empty()) {
-            throw std::runtime_error("expected @page profiles");
+        int ratio_a = 0;
+        int ratio_b = 0;
+        if (ratio_parts("hmarginratio", ratio_a, ratio_b)) {
+            const int body = page_w - margins.edges[3] - margins.edges[1];
+            const int rest = std::max(0, page_w - body);
+            margins.edges[3] = rest * ratio_a / (ratio_a + ratio_b);
+            margins.edges[1] = rest - margins.edges[3];
         }
-        if (!values.contains("size") && values.contains("paperwidth") &&
-            values.contains("paperheight")) {
-            values["size"] = values.at("paperwidth") + " " + values.at("paperheight");
+        if (ratio_parts("vmarginratio", ratio_a, ratio_b)) {
+            const int body = page_h - margins.edges[0] - margins.edges[2];
+            const int rest = std::max(0, page_h - body);
+            margins.edges[0] = rest * ratio_a / (ratio_a + ratio_b);
+            margins.edges[2] = rest - margins.edges[0];
         }
-        if (!values.contains("size") && values.contains("paper")) {
-            values["size"] = values.at("paper");
+        auto divide = [&](const char* key, int paper, int& start, int& end) {
+            if (!values.contains(key)) {
+                return;
+            }
+            std::istringstream input(values.at(key));
+            std::string first;
+            std::string second;
+            std::string third;
+            std::string extra;
+            if (!(input >> first >> second >> third) || (input >> extra)) {
+                throw std::runtime_error("invalid page divide");
+            }
+            start = page_length(first);
+            const int body = page_length(second);
+            end = page_length(third);
+            if (start + body + end != paper) {
+                end = std::max(0, paper - start - body);
+            }
+        };
+        divide("hdivide", page_w, margins.edges[3], margins.edges[1]);
+        divide("vdivide", page_h, margins.edges[0], margins.edges[2]);
+        int hoffset = values.contains("hoffset") || values.contains("offset")
+                          ? page_length(values.contains("hoffset") ? values.at("hoffset")
+                                                                   : values.at("offset"))
+                          : 0;
+        int voffset = values.contains("voffset") || values.contains("offset")
+                          ? page_length(values.contains("voffset") ? values.at("voffset")
+                                                                   : values.at("offset"))
+                          : 0;
+        if (values.contains("layouthoffset") || values.contains("layoutoffset")) {
+            hoffset += page_length(values.contains("layouthoffset") ? values.at("layouthoffset")
+                                                                    : values.at("layoutoffset"));
         }
-        if (!values.contains("size") && values.contains("papersize")) {
-            values["size"] = values.at("papersize");
+        if (values.contains("layoutvoffset") || values.contains("layoutoffset")) {
+            voffset += page_length(values.contains("layoutvoffset") ? values.at("layoutvoffset")
+                                                                    : values.at("layoutoffset"));
         }
-        if (!values.contains("size") && values.contains("layoutwidth") &&
-            values.contains("layoutheight")) {
-            values["size"] = values.at("layoutwidth") + " " + values.at("layoutheight");
+        if (hoffset || voffset) {
+            margins.edges[3] += hoffset;
+            margins.edges[1] = std::max(0, margins.edges[1] - hoffset);
+            margins.edges[0] += voffset;
+            margins.edges[2] = std::max(0, margins.edges[2] - voffset);
         }
-        if (!values.contains("size") && values.contains("screensize")) {
-            values["size"] = values.at("screensize");
+        if (margins.edges[1] + margins.edges[3] >= page_w ||
+            margins.edges[0] + margins.edges[2] >= page_h) {
+            throw std::runtime_error("page margins leave no body");
         }
-        if (!values.contains("size")) {
-            values["size"] = "letter";
-        }
-        if (values.contains("landscape") && flag("landscape")) {
-            values["size"] += " landscape";
-        }
-        auto media = page_size(values.at("size"));
-        if (flag("portrait") && media.width > media.height) {
-            std::swap(media.width, media.height);
-        }
-        int page_w = page_units::points(media.width);
-        int page_h = page_units::points(media.height);
-        const int font = values.contains("font-size") ? page_length(values.at("font-size")) : 11;
-        const int columns =
-            values.contains("column-count") ? std::stoi(values.at("column-count")) : 1;
-        if (columns < 1 || columns > 4 || font < 6 || font > 48) {
-            throw std::runtime_error("invalid page declarations");
-        }
+    }
+
+    int resolve_margins(int page_w, int page_h, int font) {
         int textwidth = length_or("textwidth", length_or("width", -1));
         int textheight = length_or("textheight", length_or("height", -1));
         if (values.contains("lines")) {
@@ -653,88 +664,101 @@ Stylesheet parse(std::string css) {
         if (std::ranges::find(margins.edges, -1) != margins.edges.end()) {
             throw std::runtime_error("unable to complete omitted page dimensions");
         }
-        auto ratio_parts = [&](const char* key, int& first, int& second) {
-            if (!values.contains(key) &&
-                !(std::string(key) == "hmarginratio" && values.contains("marginratio")) &&
-                !(std::string(key) == "vmarginratio" && values.contains("marginratio"))) {
-                return false;
-            }
-            std::string spec = values.contains(key) ? values.at(key) : values.at("marginratio");
-            if (!spec.empty() && (spec.front() == '"' || spec.front() == '\'')) {
-                spec = spec.substr(1, spec.size() - 2);
-            }
-            const auto split = spec.find_first_of(":/");
-            if (split == std::string::npos) {
-                throw std::runtime_error("invalid margin ratio");
-            }
-            first = std::stoi(spec.substr(0, split));
-            second = std::stoi(spec.substr(split + 1));
-            if (first <= 0 || second <= 0) {
-                throw std::runtime_error("invalid margin ratio");
-            }
-            return true;
+        adjust_margins(page_w, page_h);
+        return marginpar;
+    }
+
+    void append_document_style(Stylesheet& sheet, int marginpar) const {
+        std::string inject = "document { ";
+        bool any = false;
+        auto add = [&](const std::string& css) {
+            inject += css;
+            inject += "; ";
+            any = true;
         };
-        int ratio_a = 0;
-        int ratio_b = 0;
-        if (ratio_parts("hmarginratio", ratio_a, ratio_b)) {
-            const int body = page_w - margins.edges[3] - margins.edges[1];
-            const int rest = std::max(0, page_w - body);
-            margins.edges[3] = rest * ratio_a / (ratio_a + ratio_b);
-            margins.edges[1] = rest - margins.edges[3];
+        if (flag("showframe") || flag("showcrop")) {
+            add("typiset-showframe: true");
         }
-        if (ratio_parts("vmarginratio", ratio_a, ratio_b)) {
-            const int body = page_h - margins.edges[0] - margins.edges[2];
-            const int rest = std::max(0, page_h - body);
-            margins.edges[0] = rest * ratio_a / (ratio_a + ratio_b);
-            margins.edges[2] = rest - margins.edges[0];
+        if (flag("showcrop")) {
+            add("typiset-showcrop: true");
         }
-        auto divide = [&](const char* key, int paper, int& start, int& end) {
-            if (!values.contains(key)) {
-                return;
+        if (flag("twoside") && !flag("oneside")) {
+            add("typiset-twoside: true");
+        }
+        if (values.contains("pagecolor") || values.contains("background")) {
+            add("typiset-page-color: " +
+                (values.contains("pagecolor") ? values.at("pagecolor") : values.at("background")));
+        }
+        if (marginpar > 0) {
+            add("typiset-marginpar: " + std::to_string(marginpar) + "pt");
+        }
+        if (flag("reversemp")) {
+            add("typiset-reversemp: true");
+        }
+        if (flag("nomarginpar")) {
+            add("typiset-nomarginpar: true");
+        }
+        if (values.contains("lang") || values.contains("locale")) {
+            add("typiset-locale: " +
+                (values.contains("lang") ? values.at("lang") : values.at("locale")));
+        }
+        if (any) {
+            inject += "}\n";
+            sheet.css += inject;
+        }
+    }
+
+    void append(Stylesheet& sheet, std::string fields, const std::regex& decl) {
+        std::smatch m;
+        auto& profiles = sheet.pages;
+        while (std::regex_search(fields, m, decl)) {
+            if (!values.emplace(m[1].str(), m[2].str()).second) {
+                throw std::runtime_error("duplicate page declaration");
             }
-            std::istringstream input(values.at(key));
-            std::string first;
-            std::string second;
-            std::string third;
-            std::string extra;
-            if (!(input >> first >> second >> third) || (input >> extra)) {
-                throw std::runtime_error("invalid page divide");
+            if (margins.apply(m[1].str(), m[2].str())) {
+                ++margin_count;
             }
-            start = page_length(first);
-            const int body = page_length(second);
-            end = page_length(third);
-            if (start + body + end != paper) {
-                end = std::max(0, paper - start - body);
-            }
-        };
-        divide("hdivide", page_w, margins.edges[3], margins.edges[1]);
-        divide("vdivide", page_h, margins.edges[0], margins.edges[2]);
-        int hoffset = values.contains("hoffset") || values.contains("offset")
-                          ? page_length(values.contains("hoffset") ? values.at("hoffset")
-                                                                   : values.at("offset"))
-                          : 0;
-        int voffset = values.contains("voffset") || values.contains("offset")
-                          ? page_length(values.contains("voffset") ? values.at("voffset")
-                                                                   : values.at("offset"))
-                          : 0;
-        if (values.contains("layouthoffset") || values.contains("layoutoffset")) {
-            hoffset += page_length(values.contains("layouthoffset") ? values.at("layouthoffset")
-                                                                    : values.at("layoutoffset"));
+            fields = m.suffix();
         }
-        if (values.contains("layoutvoffset") || values.contains("layoutoffset")) {
-            voffset += page_length(values.contains("layoutvoffset") ? values.at("layoutvoffset")
-                                                                    : values.at("layoutoffset"));
+        if (!fields.empty()) {
+            throw std::runtime_error("expected @page profiles");
         }
-        if (hoffset || voffset) {
-            margins.edges[3] += hoffset;
-            margins.edges[1] = std::max(0, margins.edges[1] - hoffset);
-            margins.edges[0] += voffset;
-            margins.edges[2] = std::max(0, margins.edges[2] - voffset);
+        if (!values.contains("size") && values.contains("paperwidth") &&
+            values.contains("paperheight")) {
+            values["size"] = values.at("paperwidth") + " " + values.at("paperheight");
         }
-        if (margins.edges[1] + margins.edges[3] >= page_w ||
-            margins.edges[0] + margins.edges[2] >= page_h) {
-            throw std::runtime_error("page margins leave no body");
+        if (!values.contains("size") && values.contains("paper")) {
+            values["size"] = values.at("paper");
         }
+        if (!values.contains("size") && values.contains("papersize")) {
+            values["size"] = values.at("papersize");
+        }
+        if (!values.contains("size") && values.contains("layoutwidth") &&
+            values.contains("layoutheight")) {
+            values["size"] = values.at("layoutwidth") + " " + values.at("layoutheight");
+        }
+        if (!values.contains("size") && values.contains("screensize")) {
+            values["size"] = values.at("screensize");
+        }
+        if (!values.contains("size")) {
+            values["size"] = "letter";
+        }
+        if (values.contains("landscape") && flag("landscape")) {
+            values["size"] += " landscape";
+        }
+        auto media = page_size(values.at("size"));
+        if (flag("portrait") && media.width > media.height) {
+            std::swap(media.width, media.height);
+        }
+        int page_w = page_units::points(media.width);
+        int page_h = page_units::points(media.height);
+        const int font = values.contains("font-size") ? page_length(values.at("font-size")) : 11;
+        const int columns =
+            values.contains("column-count") ? std::stoi(values.at("column-count")) : 1;
+        if (columns < 1 || columns > 4 || font < 6 || font > 48) {
+            throw std::runtime_error("invalid page declarations");
+        }
+        const int marginpar = resolve_margins(page_w, page_h, font);
         profiles.push_back({{page_w, page_h}, margins.edges[0], columns, font});
         auto& profile = profiles.back();
         if (media.width % 1000) {
@@ -799,43 +823,50 @@ Stylesheet parse(std::string css) {
                 }
             }
         }
-        std::string inject = "document { ";
-        bool any = false;
-        auto add = [&](const std::string& css) {
-            inject += css;
-            inject += "; ";
-            any = true;
-        };
-        if (flag("showframe") || flag("showcrop")) {
-            add("typiset-showframe: true");
+        append_document_style(sheet, marginpar);
+    }
+};
+} // namespace
+
+Stylesheet parse(std::string css) {
+    Stylesheet sheet;
+    auto& profiles = sheet.pages;
+    const std::regex element(R"(^\s*([^@{}]+)\{([^{}]*)\})");
+    const std::regex rule(R"(^\s*@page(?:\s+[\w-]+)?\s*\{([^{}]*)\})");
+    const std::regex decl(R"(^\s*([\w-]+)\s*:\s*([^;]+?)\s*;\s*)");
+    std::smatch m;
+    const std::regex media(R"(^\s*(@media(?=\s|\()[^{}]+)\{)");
+    const std::regex close(R"(^\s*\})");
+    int depth = 0;
+    while (!css.empty()) {
+        if (std::regex_search(css, m, media)) {
+            if (++depth > 8) {
+                throw std::runtime_error("media nesting too deep");
+            }
+            sheet.css += m[0].str();
+            css = m.suffix();
+            continue;
         }
-        if (flag("showcrop")) {
-            add("typiset-showcrop: true");
+        if (depth && std::regex_search(css, m, close)) {
+            --depth;
+            sheet.css += '}';
+            css = m.suffix();
+            continue;
         }
-        if (flag("twoside") && !flag("oneside")) {
-            add("typiset-twoside: true");
+        if (std::regex_search(css, m, element)) {
+            std::string fields = m[2];
+            std::string rule_text = m[0];
+            css = m.suffix();
+            validate_element(std::move(fields), decl);
+            sheet.css += rule_text;
+            continue;
         }
-        if (values.contains("pagecolor") || values.contains("background")) {
-            add("typiset-page-color: " +
-                (values.contains("pagecolor") ? values.at("pagecolor") : values.at("background")));
+        if (depth || !std::regex_search(css, m, rule)) {
+            break;
         }
-        if (marginpar > 0) {
-            add("typiset-marginpar: " + std::to_string(marginpar) + "pt");
-        }
-        if (flag("reversemp")) {
-            add("typiset-reversemp: true");
-        }
-        if (flag("nomarginpar")) {
-            add("typiset-nomarginpar: true");
-        }
-        if (values.contains("lang") || values.contains("locale")) {
-            add("typiset-locale: " +
-                (values.contains("lang") ? values.at("lang") : values.at("locale")));
-        }
-        if (any) {
-            inject += "}\n";
-            sheet.css += inject;
-        }
+        std::string fields = m[1];
+        css = m.suffix();
+        PageRule{}.append(sheet, std::move(fields), decl);
     }
     if (depth || (profiles.empty() && sheet.css.empty()) || profiles.size() > 256 ||
         css.find_first_not_of(" \t\r\n") != std::string::npos) {

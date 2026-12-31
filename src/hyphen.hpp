@@ -39,7 +39,7 @@ class Dictionary {
         unsigned node = 0;
         size_t length = 0;
         std::array<unsigned char, 14> weights{};
-        for (char c : std::string_view(kPatterns)) {
+        for (char c : std::string_view(patterns)) {
             if (c == ' ') {
                 // Digits inside the pattern belong to the complete match, not its prefixes.
                 nodes_[node].terminal = true;
@@ -93,7 +93,7 @@ class Dictionary {
         for (size_t i = 2; i + 3 <= word.size(); ++i) {
             output[i] = scores[i + 1] % 2;
         }
-        std::string_view list = kExceptions;
+        std::string_view list = exceptions;
         while (!list.empty()) {
             auto token = list.substr(0, list.find(' '));
             list.remove_prefix(token.size() + 1);

@@ -1,3 +1,4 @@
+#include "page_units.hpp"
 #include "measurements.hpp"
 #include "block_layout.hpp"
 #include "composite_layout.hpp"
@@ -54,7 +55,7 @@ void apply_geometry(Profile& profile, const std::string& text) {
     if (size >= 6 && size <= 48) {
         profile.size = size;
     }
-    if (page_w >= 120 && page_h >= 120 && page_w <= 20000 && page_h <= 20000) {
+    if (page_units::valid_dimension(page_w) && page_units::valid_dimension(page_h)) {
         profile.target = {page_w, page_h};
         profile.media = {};
     }
