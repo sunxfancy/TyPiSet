@@ -23,9 +23,26 @@ struct PreparedBody {
 };
 
 Layout article_base(const Document& doc, Profile profile);
-Layout compose_article(const Document& doc,
-                       Profile profile,
-                       Measurements* cache,
-                       PreparedBody* prepared = nullptr,
-                       flow::Rect measure = {});
+// Full pagination may reuse measurements. Region measurement only fills body.
+Layout compose_article(const Document& doc, Profile profile, Measurements* cache = nullptr);
+void measure_article_body(const Document& doc, Profile profile, Rect bounds, PreparedBody& body);
+
+struct PageGeometry;
+
+// Return the first unconsumed block. An unchanged index means ordinary block layout.
+size_t append_composite(VBox& body,
+                        const Document& doc,
+                        const Block& block,
+                        size_t index,
+                        const PageGeometry& page,
+                        int track_width,
+                        size_t group_start,
+                        size_t& deferred_panel_caption);
+
+void finish_article(Layout& result,
+                    const Document& doc,
+                    const PageGeometry& page,
+                    const Appearance& title,
+                    Target origin,
+                    std::span<const Profile> page_profiles);
 } // namespace typiset::flow

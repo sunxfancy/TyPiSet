@@ -26,9 +26,7 @@
 #include <set>
 namespace fs = std::filesystem;
 #ifndef TYPISET_READER_ONLY
-namespace typiset {
-void init_paper(std::string_view name, const std::filesystem::path& directory);
-}
+#include "compiler_internal.hpp"
 #endif
 
 using typiset::path_utf8;
@@ -304,10 +302,12 @@ static std::string build_command(int argc, const std::vector<fs::path>& argv) {
         sheet.css += "\nh1 { typiset-line-numbers: " + numbering + "; }";
     }
     const auto manuscript_root = fs::absolute(argv[2]).parent_path();
-    typiset::set_manuscript_root(manuscript_root);
-    auto ir = compile_ir(
-        std::move(markdown), script ? read(*script) : "", sheet, packages, manuscript_root);
-    auto doc = lower_ir(ir, manuscript_root, fonts, bold_fonts, italic_fonts, bold_italic_fonts);
+    auto [ir, doc] = compile_snapshot(std::move(markdown),
+                                      script ? read(*script) : "",
+                                      sheet,
+                                      packages,
+                                      manuscript_root,
+                                      {fonts, bold_fonts, italic_fonts, bold_italic_fonts});
     return encode_book(ir, doc, targets, document_id, revision_id);
 }
 #endif

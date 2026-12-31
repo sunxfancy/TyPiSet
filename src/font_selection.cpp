@@ -7,24 +7,15 @@
 #include <utility>
 
 namespace typiset {
-std::vector<FontResource> subset_fonts(const FontPaths&,
-                                       const std::set<unsigned>&,
-                                       int,
-                                       std::set<std::vector<unsigned>>,
-                                       bool = false);
-
-void embed_fonts(Document& doc,
-                 FontPaths paths,
-                 const FontPaths& bold_fonts,
-                 const FontPaths& italic_fonts,
-                 const FontPaths& bold_italic_fonts) {
+void embed_fonts(Document& doc, FontSources fonts) {
+    auto paths = fonts.regular;
     std::set<unsigned> glyphs[6];
-    const FontPaths* sources[] = {&paths, nullptr, &bold_fonts, &italic_fonts, &bold_italic_fonts};
+    const FontPaths* sources[] = {&paths, nullptr, &fonts.bold, &fonts.italic, &fonts.bold_italic};
     auto& points = glyphs[0];
     std::set<std::vector<unsigned>> groups[6];
     bool wants_sans = false;
-    bool required = !paths.empty() || !bold_fonts.empty() || !italic_fonts.empty() ||
-                    !bold_italic_fonts.empty();
+    bool required = !paths.empty() || !fonts.bold.empty() || !fonts.italic.empty() ||
+                    !fonts.bold_italic.empty();
     auto collect = [&](const Block& b) {
         required = required || non_ascii(b.text);
         // Match the typesetter's block defaults, then apply inline byte ranges.
@@ -69,8 +60,8 @@ void embed_fonts(Document& doc,
                 if (style < 2 || style > 4) {
                     return;
                 }
-                if (style == 4 && bold_italic_fonts.empty()) {
-                    style = italic_fonts.empty() ? 2 : 3;
+                if (style == 4 && fonts.bold_italic.empty()) {
+                    style = fonts.italic.empty() ? 2 : 3;
                 }
                 if (!sources[style]->empty()) {
                     selected[style] = true;

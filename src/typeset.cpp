@@ -1,9 +1,7 @@
 #include "page_units.hpp"
 #include "measurements.hpp"
 #include "block_layout.hpp"
-#include "composite_layout.hpp"
 #include "paragraph.hpp"
-#include "page_decoration.hpp"
 #include "style_properties.hpp"
 #include "article_layout.hpp"
 #include <map>
@@ -457,11 +455,11 @@ struct PageFlow {
 };
 } // namespace
 
-Layout flow::compose_article(const Document& doc,
-                             Profile profile,
-                             Measurements* cache,
-                             PreparedBody* prepared,
-                             flow::Rect measure) {
+static Layout compose_impl(const Document& doc,
+                           Profile profile,
+                           Measurements* cache,
+                           PreparedBody* prepared,
+                           flow::Rect measure) {
     // A paper has one title. Its resolved settings govern the entire page sequence.
     const auto title = doc.article && !doc.blocks.empty()
                            ? doc.blocks.front().appearance.resolved(profile.target)
@@ -666,8 +664,15 @@ Layout flow::compose_article(const Document& doc,
     return result;
 }
 
-Layout typeset(const Document& doc, Profile profile) {
-    return compose_article(doc, profile, nullptr);
+Layout flow::compose_article(const Document& doc, Profile profile, Measurements* cache) {
+    return compose_impl(doc, profile, cache, nullptr, {});
+}
+
+void flow::measure_article_body(const Document& doc,
+                                Profile profile,
+                                Rect bounds,
+                                PreparedBody& body) {
+    compose_impl(doc, profile, nullptr, &body, bounds);
 }
 
 } // namespace typiset

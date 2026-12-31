@@ -1,4 +1,5 @@
-#include "page_decoration.hpp"
+#include "article_layout.hpp"
+#include "pagination.hpp"
 #include "block_layout.hpp"
 #include "flow_internal.hpp"
 #include "style_properties.hpp"

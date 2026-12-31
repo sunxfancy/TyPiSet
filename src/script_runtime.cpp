@@ -1,5 +1,5 @@
 #include "document_limits.hpp"
-#include "package_natives.hpp"
+#include "native_module.hpp"
 #include "compiler_internal.hpp"
 #include "scripts.hpp"
 #include "utf8.hpp"
@@ -13,7 +13,6 @@
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
-#include <filesystem>
 #include <typiset/typiset.hpp>
 
 #if defined(TYPISET_WINDOWS_ICU)
@@ -29,10 +28,11 @@ struct ModuleHost {
     std::filesystem::path root;
 };
 
-static thread_local std::filesystem::path manuscript_root;
+// Only the explicit legacy setter changes the per-thread default.
+static thread_local std::filesystem::path default_root;
 
 void set_manuscript_root(const std::filesystem::path& root) {
-    manuscript_root = root;
+    default_root = root;
 }
 
 static JSValue js_typiset_read(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
@@ -46,8 +46,9 @@ static JSValue js_typiset_read(JSContext* ctx, JSValueConst, int argc, JSValueCo
     const auto* host = static_cast<const ModuleHost*>(JS_GetContextOpaque(ctx));
     std::string text;
     try {
-        const auto& root = host && !host->root.empty() ? host->root : manuscript_root;
-        text = !root.empty() ? read_manuscript_file(root, path) : std::string{};
+        if (host && !host->root.empty()) {
+            text = read_manuscript_file(host->root, path);
+        }
         if (text.empty()) {
             throw std::runtime_error("manuscript file unavailable");
         }
@@ -155,8 +156,6 @@ static JSValue eval_module(JSContext* ctx, const char* name, const char* source,
 static JSValue js_render(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv);
 static JSValue js_load_package(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv);
 
-int grammar_exports(JSContext*, JSModuleDef*, bool);
-
 static JSValue js_pinyin_key(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
     if (argc != 1 || !JS_IsString(argv[0])) {
         return JS_ThrowTypeError(ctx, "expected a sort key");
@@ -215,23 +214,16 @@ static JSValue js_pinyin_key(JSContext* ctx, JSValueConst, int argc, JSValueCons
 #endif
 }
 
+static int register_native(const js::Exports& exports) {
+    if (exports.function("pinyinKey", 1, js_pinyin_key) < 0 || js::grammar_exports(exports) < 0 ||
+        js::package_exports(exports) < 0 || exports.function("renderMath", 2, js_render) < 0) {
+        return -1;
+    }
+    return exports.function("loadPackage", 1, js_load_package);
+}
+
 static int native_init(JSContext* ctx, JSModuleDef* module) {
-    if (JS_SetModuleExport(
-            ctx, module, "pinyinKey", JS_NewCFunction(ctx, js_pinyin_key, "pinyinKey", 1)) < 0) {
-        return -1;
-    }
-    if (grammar_exports(ctx, module, false) < 0) {
-        return -1;
-    }
-    if (package_exports(ctx, module, false) < 0) {
-        return -1;
-    }
-    if (JS_SetModuleExport(
-            ctx, module, "renderMath", JS_NewCFunction(ctx, js_render, "renderMath", 2)) < 0) {
-        return -1;
-    }
-    return JS_SetModuleExport(
-        ctx, module, "loadPackage", JS_NewCFunction(ctx, js_load_package, "loadPackage", 1));
+    return register_native({ctx, module, js::ExportPhase::initialize});
 }
 
 static std::string package_id(const std::string& name) {
@@ -446,6 +438,7 @@ DocumentIR transform(const std::string& input,
                      const std::string& script,
                      const std::vector<PackageSource>& packages,
                      const std::filesystem::path& root) {
+    ModuleHost host{&packages, root.empty() ? default_root : root};
     std::unique_ptr<JSRuntime, decltype(&JS_FreeRuntime)> rt(JS_NewRuntime(), JS_FreeRuntime);
     if (!rt) {
         throw std::bad_alloc();
@@ -464,27 +457,17 @@ DocumentIR transform(const std::string& input,
     }
     auto global = JS_GetGlobalObject(c);
     JS_SetPropertyStr(c, global, "markdown", JS_NewStringLen(c, input.data(), input.size()));
-    if (!root.empty() || !manuscript_root.empty()) {
+    if (!host.root.empty()) {
         JS_SetPropertyStr(
             c, global, "typisetRead", JS_NewCFunction(c, js_typiset_read, "typisetRead", 1));
     }
     JS_FreeValue(c, global);
-    ModuleHost host{&packages, root};
     JS_SetContextOpaque(c, &host);
     JS_SetModuleLoaderFunc(rt.get(), nullptr, load_module, &host);
     auto* native = JS_NewCModule(c, "typiset:native", native_init);
-    if (!native) {
+    if (!native || register_native({c, native, js::ExportPhase::declare}) < 0) {
         throw std::bad_alloc();
     }
-    if (grammar_exports(c, native, true) < 0) {
-        throw std::bad_alloc();
-    }
-    if (package_exports(c, native, true) < 0) {
-        throw std::bad_alloc();
-    }
-    JS_AddModuleExport(c, native, "pinyinKey");
-    JS_AddModuleExport(c, native, "renderMath");
-    JS_AddModuleExport(c, native, "loadPackage");
     auto fail = [&](const std::string& origin) {
         auto error = JS_GetException(c);
         auto msg = JS_ToCString(c, error);

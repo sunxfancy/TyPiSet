@@ -1,4 +1,5 @@
-#include "composite_layout.hpp"
+#include "article_layout.hpp"
+#include "pagination.hpp"
 #include "block_layout.hpp"
 #include "grid.hpp"
 #include "paragraph.hpp"

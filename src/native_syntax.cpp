@@ -1,10 +1,9 @@
-#include "js_arguments.hpp"
+#include "native_module.hpp"
 #include "alignment_syntax.hpp"
 #include "equation_syntax.hpp"
 #include "image_syntax.hpp"
 #include "host_grammar.hpp"
 #include <typiset/syntax.hpp>
-#include <quickjs.h>
 #include <memory>
 
 namespace typiset {
@@ -312,55 +311,35 @@ JSValue new_grammar(JSContext* c, JSValueConst, int, JSValueConst*, int id) {
     });
 }
 
-struct Entry {
-    const char* name;
-    int arity;
-    Method method;
-};
-
-constexpr Entry kMethods[] = {{"readHeader", 2, Method::header},
-                              {"readOptions", 3, Method::options},
-                              {"readTag", 3, Method::tag},
-                              {"splitAligned", 1, Method::split_aligned},
-                              {"stripEquationComment", 1, Method::strip_comment},
-                              {"hasEquationLabel", 1, Method::label},
-                              {"readEquationLabel", 1, Method::read_label},
-                              {"readImage", 2, Method::image},
-                              {"scanInline", 3, Method::inline_text}};
+constexpr js::Entry<Method> kMethods[] = {{"readHeader", 2, Method::header},
+                                          {"readOptions", 3, Method::options},
+                                          {"readTag", 3, Method::tag},
+                                          {"splitAligned", 1, Method::split_aligned},
+                                          {"stripEquationComment", 1, Method::strip_comment},
+                                          {"hasEquationLabel", 1, Method::label},
+                                          {"readEquationLabel", 1, Method::read_label},
+                                          {"readImage", 2, Method::image},
+                                          {"scanInline", 3, Method::inline_text}};
 } // namespace
 
-int grammar_exports(JSContext* c, JSModuleDef* module, bool declare) {
-    if (declare) {
-        for (auto m : kMethods) {
-            if (JS_AddModuleExport(c, module, m.name) < 0) {
-                return -1;
-            }
-        }
-        return JS_AddModuleExport(c, module, "newGrammar");
-    }
+int js::grammar_exports(const Exports& exports) {
     JSClassID id = 0;
-    auto rt = JS_GetRuntime(c);
-    JS_NewClassID(rt, &id);
-    JSClassDef def{};
-    def.class_name = "ExpressionGrammar";
-    def.finalizer = [](JSRuntime*, JSValue v) {
-        delete static_cast<syntax::Grammar*>(JS_GetOpaque(v, JS_GetClassID(v)));
-    };
-    if (JS_NewClass(rt, id, &def) < 0) {
-        return -1;
-    }
-    for (auto m : kMethods) {
-        auto value = JS_NewCFunctionMagic(
-            c, host_parse, m.name, m.arity, JS_CFUNC_generic_magic, static_cast<int>(m.method));
-        if (JS_SetModuleExport(c, module, m.name, value) < 0) {
+    if (exports.phase == ExportPhase::initialize) {
+        auto* c = exports.context;
+        auto rt = JS_GetRuntime(c);
+        JS_NewClassID(rt, &id);
+        JSClassDef def{};
+        def.class_name = "ExpressionGrammar";
+        def.finalizer = [](JSRuntime*, JSValue v) {
+            delete static_cast<syntax::Grammar*>(JS_GetOpaque(v, JS_GetClassID(v)));
+        };
+        if (JS_NewClass(rt, id, &def) < 0) {
             return -1;
         }
     }
-    return JS_SetModuleExport(
-        c,
-        module,
-        "newGrammar",
-        JS_NewCFunctionMagic(
-            c, new_grammar, "newGrammar", 0, JS_CFUNC_generic_magic, static_cast<int>(id)));
+    if (exports.methods(kMethods, host_parse) < 0) {
+        return -1;
+    }
+    return exports.magic("newGrammar", 0, new_grammar, static_cast<int>(id));
 }
 } // namespace typiset

@@ -6,7 +6,6 @@
 #include <fstream>
 
 namespace typiset {
-std::string encode_reflow(const Document&, size_t);
 
 namespace {
 using book::require;
@@ -208,7 +207,7 @@ void book::append_publication(FrameWriter& writer,
                               std::string revision) {
     if (id.empty() || revision.empty()) {
         // Deterministic import fallback. Explicit document IDs preserve identity across edits.
-        const auto encoded = encode_reflow(doc, objects::kPayloadLimit);
+        const auto encoded = objects::encode_reflow(doc, objects::kPayloadLimit);
         uint64_t hash = 14695981039346656037ULL;
         for (unsigned char c : encoded) {
             hash = (hash ^ c) * 1099511628211ULL;
@@ -400,7 +399,7 @@ DocumentSnapshot PublicationReader::load(const PublicationEntry& entry) {
         bytes += data;
     }
     require(!is_book(bytes), "nested publication book");
-    auto doc = decode(bytes);
+    auto doc = objects::decode_reflow(bytes);
     require(doc.blocks.size() == keys.names.size(), "publication key count mismatch");
     return {std::move(doc), entry.document, entry.revision, keys.names};
 }

@@ -1,5 +1,4 @@
 #include "document_limits.hpp"
-#include "lower_links.hpp"
 #include "compiler_internal.hpp"
 #include <typiset/book.hpp>
 #include "utf8.hpp"
@@ -70,7 +69,31 @@ void apply_profiles(Document& doc, const std::vector<Profile>& styles) {
         validate(doc);
     }
 }
+
+Document
+lower_validated(const DocumentIR& ir, const std::filesystem::path& root, FontSources fonts) {
+    auto doc = parse_markdown(ir, root);
+    validate_source(doc);
+    prepare_math(doc);
+    lower_links(doc);
+    run_in_paper_headings(doc);
+    embed_fonts(doc, fonts);
+    validate(doc);
+    apply_profiles(doc, ir.profiles);
+    return doc;
+}
 } // namespace
+
+Compilation compile_snapshot(std::string markdown,
+                             const std::string& script,
+                             const Stylesheet& sheet,
+                             const std::vector<PackageSource>& packages,
+                             const std::filesystem::path& root,
+                             FontSources fonts) {
+    auto ir = compile_ir(std::move(markdown), script, sheet, packages, root);
+    auto document = lower_validated(ir, root, fonts);
+    return {std::move(ir), std::move(document)};
+}
 
 Document compile(std::string markdown,
                  const std::string& script,
@@ -81,13 +104,13 @@ Document compile(std::string markdown,
                  const FontPaths& bold_fonts,
                  const FontPaths& italic_fonts,
                  const FontPaths& bold_italic_fonts) {
-    typiset::set_manuscript_root(root);
-    return lower_ir(compile_ir(std::move(markdown), script, sheet, packages, root),
-                    root,
-                    fonts,
-                    bold_fonts,
-                    italic_fonts,
-                    bold_italic_fonts);
+    return compile_snapshot(std::move(markdown),
+                            script,
+                            sheet,
+                            packages,
+                            root,
+                            {fonts, bold_fonts, italic_fonts, bold_italic_fonts})
+        .document;
 }
 
 DocumentIR compile_ir(std::string markdown,
@@ -109,14 +132,6 @@ Document lower_ir(const DocumentIR& ir,
                   const FontPaths& italic_fonts,
                   const FontPaths& bold_italic_fonts) {
     validate_ir(ir);
-    auto doc = parse_markdown(ir, root);
-    validate_source(doc);
-    prepare_math(doc);
-    lower_links(doc);
-    run_in_paper_headings(doc);
-    embed_fonts(doc, fonts, bold_fonts, italic_fonts, bold_italic_fonts);
-    validate(doc);
-    apply_profiles(doc, ir.profiles);
-    return doc;
+    return lower_validated(ir, root, {fonts, bold_fonts, italic_fonts, bold_italic_fonts});
 }
 } // namespace typiset

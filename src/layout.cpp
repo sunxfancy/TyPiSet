@@ -1,3 +1,5 @@
+#include "article_layout.hpp"
+#include "document_features.hpp"
 #include "document_limits.hpp"
 #include "page_units.hpp"
 #include "flow_internal.hpp"
@@ -22,19 +24,12 @@ Profile resolve(const Document& d, Target t) {
     return {t, std::min({36, t.width / 12, t.height / 12}), 1, 12};
 }
 
-bool extended(const Document&);
-bool has_math(const Document&);
-Layout typeset(const Document&, Profile);
-
-static bool rich(const Document& d) {
-    return d.article || has_math(d) || extended(d);
-}
-
 static bool plain_text(const Document& doc) {
-    return !rich(doc) && std::ranges::all_of(doc.blocks, [](const Block& block) {
-        return block.role == Role::normal &&
-               std::ranges::all_of(block.text, [](unsigned char c) { return c < 128; });
-    });
+    return !features::requires_composition(doc) &&
+           std::ranges::all_of(doc.blocks, [](const Block& block) {
+               return block.role == Role::normal &&
+                      std::ranges::all_of(block.text, [](unsigned char c) { return c < 128; });
+           });
 }
 
 LogicalView::LogicalView(Document document) {
@@ -693,8 +688,8 @@ flow::paginate(const LogicalView& view, Target target, const RegionProvider& pro
 
 static Layout pages(const Document& d, const LogicalView* view, Target t) {
     auto p = resolve(d, t);
-    if (rich(d)) {
-        return typeset(d, p);
+    if (features::requires_composition(d)) {
+        return flow::compose_article(d, p);
     }
     const auto frames = flow::columns({{p.left_margin(),
                                         p.margin,

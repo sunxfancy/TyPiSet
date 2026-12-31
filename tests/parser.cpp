@@ -389,3 +389,13 @@ TEST_CASE("IR: invalid ownership, tree edges and style data are rejected") {
     bad.nodes.at(1).text = "extra\nline";
     CHECK(rejected(bad));
 }
+
+TEST_CASE("manuscript access belongs to the current compilation") {
+    using namespace typiset;
+    const std::string probe = "typeof typisetRead === 'function' ? 'enabled' : 'disabled'";
+    const auto rooted = compile("Input", probe, {}, TYPISET_EXAMPLES);
+    CHECK(rooted.blocks.front().text == "enabled");
+    CHECK(compile_ir("Input", probe).nodes.back().text == "disabled");
+    CHECK(compile_ir("Input", probe, {}, {}, TYPISET_EXAMPLES).nodes.back().text == "enabled");
+    CHECK(compile_ir("Input", probe).nodes.back().text == "disabled");
+}

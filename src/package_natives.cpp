@@ -1,5 +1,4 @@
-#include "js_arguments.hpp"
-#include "package_natives.hpp"
+#include "native_module.hpp"
 #include "bibliography.hpp"
 #include "i18n.hpp"
 #include "numeric.hpp"
@@ -552,52 +551,33 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int c
                    [&]() { return NativeCall{c, argc, argv, static_cast<Method>(code)}.invoke(); });
 }
 
-struct Entry {
-    const char* name;
-    int arity;
-    Method method;
-};
-
-constexpr Entry kMethods[] = {{"resolveLocale", 1, Method::resolve_locale},
-                              {"translate", 2, Method::translate},
-                              {"label", 2, Method::label},
-                              {"heading", 2, Method::heading},
-                              {"academicHeading", 2, Method::academic_heading},
-                              {"stepReference", 3, Method::step_reference},
-                              {"joinList", 2, Method::join_list},
-                              {"pluralize", 2, Method::pluralize},
-                              {"authorList", 2, Method::author_list},
-                              {"parseNumber", 1, Method::parse_number},
-                              {"summarize", 1, Method::summarize},
-                              {"linearAxis", 3, Method::linear_axis},
-                              {"logAxis", 3, Method::log_axis},
-                              {"categoryScale", 1, Method::category_scale},
-                              {"expandSpans", 1, Method::expand_spans},
-                              {"parseUnit", 1, Method::parse_unit},
-                              {"formatMeasurement", 1, Method::format_measurement},
-                              {"convertUnits", 1, Method::convert},
-                              {"readRef", 1, Method::read_ref},
-                              {"readBib", 1, Method::read_bib},
-                              {"formatBib", 2, Method::format_bib},
-                              {"readCiteStyle", 1, Method::read_cite_style},
-                              {"cite", 4, Method::cite},
-                              {"groupRefs", 2, Method::group_refs}};
+constexpr js::Entry<Method> kMethods[] = {{"resolveLocale", 1, Method::resolve_locale},
+                                          {"translate", 2, Method::translate},
+                                          {"label", 2, Method::label},
+                                          {"heading", 2, Method::heading},
+                                          {"academicHeading", 2, Method::academic_heading},
+                                          {"stepReference", 3, Method::step_reference},
+                                          {"joinList", 2, Method::join_list},
+                                          {"pluralize", 2, Method::pluralize},
+                                          {"authorList", 2, Method::author_list},
+                                          {"parseNumber", 1, Method::parse_number},
+                                          {"summarize", 1, Method::summarize},
+                                          {"linearAxis", 3, Method::linear_axis},
+                                          {"logAxis", 3, Method::log_axis},
+                                          {"categoryScale", 1, Method::category_scale},
+                                          {"expandSpans", 1, Method::expand_spans},
+                                          {"parseUnit", 1, Method::parse_unit},
+                                          {"formatMeasurement", 1, Method::format_measurement},
+                                          {"convertUnits", 1, Method::convert},
+                                          {"readRef", 1, Method::read_ref},
+                                          {"readBib", 1, Method::read_bib},
+                                          {"formatBib", 2, Method::format_bib},
+                                          {"readCiteStyle", 1, Method::read_cite_style},
+                                          {"cite", 4, Method::cite},
+                                          {"groupRefs", 2, Method::group_refs}};
 } // namespace
 
-int package_exports(JSContext* c, JSModuleDef* module, bool declare) {
-    for (auto m : kMethods) {
-        if (declare) {
-            if (JS_AddModuleExport(c, module, m.name) < 0) {
-                return -1;
-            }
-            continue;
-        }
-        auto value = JS_NewCFunctionMagic(
-            c, dispatch, m.name, m.arity, JS_CFUNC_generic_magic, static_cast<int>(m.method));
-        if (JS_SetModuleExport(c, module, m.name, value) < 0) {
-            return -1;
-        }
-    }
-    return 0;
+int js::package_exports(const Exports& exports) {
+    return exports.methods(kMethods, dispatch);
 }
 } // namespace typiset

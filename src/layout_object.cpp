@@ -226,7 +226,7 @@ struct flow::LayoutObject::Impl {
             if (inner < profile.size * 3) {
                 throw FrameFitError("container too narrow");
             }
-            compose_article(view.document(), profile, nullptr, part.get(), {0, 0, inner, height});
+            measure_article_body(view.document(), profile, {0, 0, inner, height}, *part);
             if (state.left || state.right) {
                 part->boxes.inset(state.left, state.right);
             }

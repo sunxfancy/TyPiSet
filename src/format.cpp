@@ -11,14 +11,9 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
-#include <typiset/book.hpp>
+#include "document_features.hpp"
 
 namespace typiset {
-bool has_math(const Document& d) {
-    return std::any_of(
-        d.blocks.begin(), d.blocks.end(), [](auto& b) { return !b.formulas.empty(); });
-}
-
 // Accept only a bounded sequence of numeric outline operations.
 static void validate_formula(const Formula& f) {
     if (f.display < 0 || f.display > 1 || f.number < 0 || f.number > 100000 ||
@@ -82,30 +77,6 @@ static void validate_formula(const Formula& f) {
     if (open || args || f.paths.back() != 'f') {
         throw std::runtime_error("unfinished outline");
     }
-}
-
-static bool needs_links(const Block& b) {
-    return !b.links.empty() || (b.component.command.empty() && !b.component.anchor.empty());
-}
-
-bool extended(const Document& d) {
-    if (!d.fonts.empty() || std::any_of(d.profiles.begin(), d.profiles.end(), [](auto& p) {
-            return p.gutter != 0 || p.separate_edges() || p.columnGap != 16;
-        })) {
-        return true;
-    }
-    for (auto& b : d.blocks) {
-        if (needs_links(b) || !b.component.command.empty() || b.appearance.active() ||
-            b.role >= Role::tableHead) {
-            return true;
-        }
-        for (auto& f : b.formulas) {
-            if (!f.breaks.empty()) {
-                return true;
-            }
-        }
-    }
-    return false;
 }
 
 namespace {
@@ -802,7 +773,7 @@ static int required_version(const Document& doc) {
                     (block.role == Role::figure || (block.role == Role::tableRow &&
                                                     block.text.find("|^|") != block.text.npos)))) {
             version = std::max(version, 9);
-        } else if (needs_links(block)) {
+        } else if (features::needs_links(block)) {
             version = std::max(version, 8);
         } else if (component.style == NodeStyle::code) {
             version = std::max(version, 7);
@@ -820,10 +791,10 @@ static int required_version(const Document& doc) {
     if (version >= 5) {
         return finish(version);
     }
-    if (extended(doc)) {
+    if (features::extended(doc)) {
         return finish(4);
     }
-    return finish(has_math(doc) ? 3 : version);
+    return finish(features::has_math(doc) ? 3 : version);
 }
 
 static std::string
@@ -1018,7 +989,7 @@ encode_fields(const Document& d, size_t limit, const objects::detail::Sink* sink
     return out;
 }
 
-std::string encode_reflow(const Document& d, size_t limit) {
+std::string objects::encode_reflow(const Document& d, size_t limit) {
     return encode_fields(d, limit, nullptr);
 }
 
@@ -1095,7 +1066,7 @@ class DocumentReader {
         if (version < 10 && b.component.style == NodeStyle::aligned) {
             throw std::runtime_error("unsupported aligned equation");
         }
-        if (version < 8 && needs_links(b)) {
+        if (version < 8 && features::needs_links(b)) {
             throw std::runtime_error("unsupported anchor");
         }
         if (version < 7 && b.component.style == NodeStyle::code) {
@@ -1326,15 +1297,10 @@ objects::detail::read_fields(const std::string& data, std::span<const size_t> en
 }
 
 std::string encode(const Document& d) {
-    return encode_reflow(d, 16 * 1024 * 1024);
+    return objects::encode_reflow(d, 16 * 1024 * 1024);
 }
 
-Document decode_book_document(const std::string&);
-
-Document decode(const std::string& bytes) {
-    if (is_book(bytes)) {
-        return decode_book_document(bytes);
-    }
+Document objects::decode_reflow(const std::string& bytes) {
     return DocumentReader(bytes).read();
 }
 } // namespace typiset

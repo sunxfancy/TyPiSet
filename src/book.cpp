@@ -1,6 +1,7 @@
 #include "document_limits.hpp"
 #include "page_units.hpp"
 #include "book_frames.hpp"
+#include "objects.hpp"
 #include <algorithm>
 #include <fstream>
 #include <list>
@@ -51,10 +52,10 @@ struct Reader : FrameReader {
         }
         std::string bytes;
         for (unsigned i = 0; i < info.doc_count; ++i) {
-            bytes += chunk(info.doc_start + i, 262144);
+            bytes += chunk(info.doc_start + i, objects::kFrameBytes);
         }
         require(!is_book(bytes), "nested TYPS book");
-        return decode(bytes);
+        return objects::decode_reflow(bytes);
     }
 
     std::vector<FlowLine> lines(unsigned group) {
@@ -358,8 +359,8 @@ Layout BookReader::shared_page(Target t, unsigned number) {
             if (!impl->fonts) {
                 auto bytes = reader.chunk(m.fonts, 16 * 1024 * 1024);
                 require(!is_book(bytes));
-                impl->fonts =
-                    std::make_shared<const std::vector<FontResource>>(decode(bytes).fonts);
+                impl->fonts = std::make_shared<const std::vector<FontResource>>(
+                    objects::decode_reflow(bytes).fonts);
             }
             result.shared_fonts = impl->fonts;
         }
@@ -379,7 +380,10 @@ Layout BookReader::shared_page(Target t, unsigned number) {
     throw std::runtime_error("target has no page index");
 }
 
-Document decode_book_document(const std::string& bytes) {
+Document decode(const std::string& bytes) {
+    if (!is_book(bytes)) {
+        return objects::decode_reflow(bytes);
+    }
     std::istringstream stream(bytes);
     return book::Reader(stream).document();
 }
