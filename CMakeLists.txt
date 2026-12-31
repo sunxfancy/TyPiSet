@@ -31,6 +31,7 @@ add_library(typiset_engine STATIC
   src/format.cpp
   src/layout.cpp
   src/localization.cpp
+  src/pagination.cpp
   src/math_render.cpp
   src/flow.cpp
   src/structure.cpp
