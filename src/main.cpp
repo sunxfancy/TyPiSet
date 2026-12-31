@@ -119,6 +119,39 @@ static typiset::LogicalView open_view(const fs::path& file) {
                                               : typiset::decode(read(file)));
 }
 
+static std::string checked_pdf(const typiset::Layout& layout) {
+    // Inspect committed rows only. The fitter can retry several candidate breaks.
+    for (size_t p = 0; p < layout.pages.size(); ++p) {
+        const typiset::Line* previous = nullptr;
+        auto warn = [&](const char* kind, const typiset::Line& line) {
+            std::cerr << "typiset: warning: " << kind << " on page " << p + 1
+                      << " (x=" << line.x << ", y=" << line.y << ")\n";
+        };
+        for (const auto& line : layout.pages[p]) {
+            if (!line.paragraphRow) {
+                continue;
+            }
+            const bool new_column = !previous || previous->columnOrigin != line.columnOrigin;
+            if (previous && new_column && previous->paragraphStart && !previous->paragraphEnd) {
+                warn("orphan", *previous);
+            }
+            if (line.paragraphEnd && !line.paragraphStart) {
+                if (new_column) {
+                    warn("widow", line);
+                }
+                if (line.lastLineTooShort) {
+                    warn("runt", line);
+                }
+            }
+            previous = &line;
+        }
+        if (previous && previous->paragraphStart && !previous->paragraphEnd) {
+            warn("orphan", *previous);
+        }
+    }
+    return typiset::pdf(layout);
+}
+
 // A standalone page PDF cannot link to destinations in omitted pages.
 static std::string single_page(typiset::Layout page) {
     // Keep link rectangles so painted label colour matches the full export.
@@ -159,7 +192,7 @@ int main(int argc, char** args) try {
         if (argc == 9 && argv[7] == "--pdf") {
             if (fs::exists(argv[8]) && fs::equivalent(argv[2], argv[8]))
                 throw std::runtime_error("refusing to overwrite input");
-            auto bytes = pdf(paginate(view, mode, target).layout);
+            auto bytes = checked_pdf(paginate(view, mode, target).layout);
             std::ofstream out(argv[8], std::ios::binary);
             out.exceptions(std::ios::failbit | std::ios::badbit);
             out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
@@ -385,7 +418,7 @@ int main(int argc, char** args) try {
             std::cerr << "chunks=" << io.chunks << " bytes_read=" << io.bytes_read
                       << " bytes_expanded=" << io.bytes_expanded << "\n";
         } else {
-            data = pdf(paginate(open_view(argv[2]), target));
+            data = checked_pdf(paginate(open_view(argv[2]), target));
         }
     } else {
 #ifndef TYPISET_READER_ONLY

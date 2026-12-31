@@ -125,6 +125,9 @@ struct Box {
 
     void place(std::vector<Line>& page, int x, int top) const {
         auto emit = [&](Line item) {
+            if (item.paragraphRow) {
+                item.columnOrigin = x;
+            }
             item.x += x;
             item.y += top;
             page.push_back(std::move(item));

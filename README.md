@@ -68,6 +68,19 @@ typiset export paper.typs print.pdf --target 595x842 --format pdf
 typiset export paper.typs mobile.pdf --target 320x600 --format pdf
 ```
 
+Full PDF exports report paragraph warnings on stderr with page numbers and coordinates. An `orphan` leaves a first line alone at the bottom of a page or column. A `widow` leaves a last line alone at the top. A `runt` ends a multiline paragraph with at most two English words or three Chinese characters. Warnings do not block export. Indexed `--page` exports skip these checks.
+
+Use the following paragraph style to try alternative line breaks before issuing a warning. `text-wrap: pretty` avoids short tails by word or character count. `min-last-line` alone uses the final line’s natural width as a percentage of the available measure (0%–100%). With both properties, both conditions apply. Single-line paragraphs are exempt. If no suitable break is found, export continues with a single `runt` warning for that tail.
+
+```css
+p {
+    orphans: 2;
+    widows: 2;
+    text-wrap: pretty;
+    min-last-line: 20%;
+}
+```
+
 The [sample paper](examples/paper.md) starts with `@page 595 842 42 2 10`. The five integers specify width, height, uniform margin, column count and body size. Lengths use points (72 per inch). A 16 pt gutter separates columns.
 
 | Target | Rule | Result for the sample |

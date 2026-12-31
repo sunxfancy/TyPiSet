@@ -1,3 +1,4 @@
+#include "paragraph_tail.hpp"
 #include "pipe_row.hpp"
 #include <typiset/article_session.hpp>
 #include <map>
@@ -269,7 +270,9 @@ std::vector<Box> wrap(
     };
     const int hanging = continuation_indent(b.appearance, ref, base, width, size);
     std::vector<size_t> breaks;
-    if (b.appearance.balance) {
+    const ParagraphTail tail{extra_of(b.appearance, engine::minLastLine, -1),
+                             b.appearance.balance == 2};
+    if ((b.appearance.balance || tail.minimum > 0) && !b.appearance.whiteSpace) {
         const int indent =
             centered ? 0 : std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
         size_t formula = 0;
@@ -277,13 +280,18 @@ std::vector<Box> wrap(
             text,
             (width - indent) * 1000,
             (width - hanging) * 1000,
-            advance(face, ' ') * size,
+            advance(face, ' ') * size + b.appearance.wordSpacing,
             [&](size_t i) {
                 return text[i] == 1 ? size * b.formulas.at(formula++).width
                                     : size * advance(at(i), text[i]);
             },
-            b.appearance.balance == 2,
-            b.appearance.hyphens);
+            tail.pretty,
+            b.appearance.hyphens,
+            [&](size_t begin, int used) {
+                return (tail.pretty || tail.minimum > 0) &&
+                       tail.too_short(std::string_view(text).substr(begin), used,
+                                      (width - hanging) * 1000);
+            });
     }
     const auto marks = breaks.empty() ? english::opportunities(b) : std::vector<unsigned char>{};
     size_t formula_index = 0;
@@ -351,6 +359,9 @@ std::vector<Box> wrap(
         }
         if (end == start) {
             throw flow::FrameFitError("article column too narrow");
+        }
+        if (end < planned) {
+            breaks.clear();
         }
         bool insert = false;
         if (b.appearance.whiteSpace) {
@@ -443,6 +454,8 @@ std::vector<Box> wrap(
         } else if (b.appearance.alignment == 3) {
             inset += std::max(0, (limit - used) / 1000);
         }
+        const bool short_line = start == text.size() && !rows.empty() &&
+            tail.too_short(s, used * scale + spaces * b.appearance.wordSpacing, limit);
         int gap = rows.empty() ? (b.level ? base : base / 2) : 0;
         // Intersect ordered spans with this line. Count the same glyph advances,
         // justified spaces and scaled inline formula widths as the text renderer.
@@ -565,12 +578,16 @@ std::vector<Box> wrap(
             rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
             rows.back().sourceByte = offset;
             paint_inline_line(rows.back(), b, offset, s, size);
+            (rows.back().children.empty() ? rows.back().line : rows.back().children.front())
+                .lastLineTooShort = short_line;
             continue;
         }
         rows.push_back({{inset, 0, size, s, face, extra}, height, gap, b.level != 0});
         rows.back().sourceByte = offset;
         rows.back().line.links = std::move(areas);
         paint_inline_line(rows.back(), b, offset, s, size);
+        (rows.back().children.empty() ? rows.back().line : rows.back().children.front())
+            .lastLineTooShort = short_line;
     }
     paragraph_breaks(rows, b.appearance);
     return rows;
@@ -2991,11 +3008,14 @@ static Layout compose_article(const Document& doc,
         };
         auto rows = measure();
         if (is_paragraph(block) || block.role == Role::author) {
-            if (title.lineNumbers && is_paragraph(block) &&
+            if (is_paragraph(block) &&
                 (block.formulas.empty() || !block.formulas.front().display)) {
                 for (auto& row : rows) {
                     auto& line = row.children.empty() ? row.line : row.children.front();
-                    line.numberedBodyLine = true;
+                    line.numberedBodyLine = title.lineNumbers != 0;
+                    line.paragraphRow = true;
+                    line.paragraphStart = &row == &rows.front();
+                    line.paragraphEnd = &row == &rows.back();
                 }
             }
             attach_footnotes(rows, notes, doc, page, track_width);

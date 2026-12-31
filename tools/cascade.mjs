@@ -496,7 +496,8 @@ const properties = [
   {key:'figureHeightPercent', inherit:false},
   {key:'captionStyle', inherit:true},
   {key:'figureOriginAlign', inherit:false},
-  {key:'captionFont', inherit:true}
+  {key:'captionFont', inherit:true},
+  {key:'minLastLine', inherit:true}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));
@@ -672,6 +673,11 @@ function declaration(k,v) {
     const mapped = v === 'start' ? 'left' : v === 'end' ? 'right' : v;
     const value = ['auto', 'left', 'center', 'right', 'justify'].indexOf(mapped);
     if (value >= 0) return {key:'alignment',value};
+  }
+  if (k === 'min-last-line') {
+    const percent = Number(v.slice(0,-1));
+    check(/^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(v) && percent <= 100, 'Invalid min-last-line percentage');
+    return {key:'minLastLine',value:Math.round(percent * 100)};
   }
   if (k === 'text-wrap') {
     const value = ['auto', 'balance', 'pretty'].indexOf(v);
