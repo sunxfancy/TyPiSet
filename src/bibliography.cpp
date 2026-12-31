@@ -419,7 +419,9 @@ std::string publication(const Record& record,
                         int style,
                         const std::string& degree,
                         const std::string& editor) {
-    auto sentence_en = [](std::string_view text) { return sentence(text, "."); };
+    auto sentence_en = [](std::string_view text) {
+        return sentence(text, ".");
+    };
     const std::string pages = [&] {
         std::string value = record.field("pages");
         for (size_t at = 0; (at = value.find("--", at)) != std::string::npos;) {
@@ -439,10 +441,10 @@ std::string publication(const Record& record,
     const bool book = record.type == "book";
     if (style == 1) {
         const std::string page_range =
-            pages.empty() ? std::string{}
-                          : std::string(pages.find_first_of(",-") != std::string::npos ? "pp. "
-                                                                                       : "p. ") +
-                                pages;
+            pages.empty()
+                ? std::string{}
+                : std::string(pages.find_first_of(",-") != std::string::npos ? "pp. " : "p. ") +
+                      pages;
         const std::string imprint =
             join_comma({record.field("address"), record.field("publisher")}).empty()
                 ? std::string{}
@@ -459,7 +461,8 @@ std::string publication(const Record& record,
                                            record.field("volume").empty()
                                                ? std::string{}
                                                : "vol. " + record.field("volume"),
-                                           record.field("year"), page_range}));
+                                           record.field("year"),
+                                           page_range}));
         }
         std::string title = record.field("title");
         if (!title.empty() && title.back() != '!' && title.back() != '?') {
@@ -472,7 +475,8 @@ std::string publication(const Record& record,
             return author + ", \"" + title + "\" " +
                    sentence_en(join_comma({"in " + record.field("booktitle"), edition, editor})) +
                    " " +
-                   sentence_en(join_comma({imprint, record.field("year"),
+                   sentence_en(join_comma({imprint,
+                                           record.field("year"),
                                            record.field("chapter").empty()
                                                ? std::string{}
                                                : "ch. " + record.field("chapter"),
@@ -480,32 +484,33 @@ std::string publication(const Record& record,
         }
         if (!degree.empty()) {
             return author + ", \"" + title + "\" " +
-                   sentence_en(join_comma(
-                       {degree,
-                        record.field("school"),
-                        record.field("address"),
-                        record.field("year")}));
+                   sentence_en(join_comma({degree,
+                                           record.field("school"),
+                                           record.field("address"),
+                                           record.field("year")}));
         }
         const std::string venue =
             article ? record.field("journal")
                     : (record.field("booktitle").empty() ? std::string{}
                                                          : "in " + record.field("booktitle"));
         return author + ", \"" + title + "\" " +
-               sentence_en(join_comma({venue, article ? std::string{} : imprint,
-                                       record.field("volume").empty()
-                                           ? std::string{}
-                                           : "vol. " + record.field("volume"),
-                                       record.field("number").empty()
-                                           ? std::string{}
-                                           : "no. " + record.field("number"),
-                                       article ? page_range : std::string{}, record.field("year"),
-                                       article ? std::string{} : page_range}));
+               sentence_en(
+                   join_comma({venue,
+                               article ? std::string{} : imprint,
+                               record.field("volume").empty() ? std::string{}
+                                                              : "vol. " + record.field("volume"),
+                               record.field("number").empty() ? std::string{}
+                                                              : "no. " + record.field("number"),
+                               article ? page_range : std::string{},
+                               record.field("year"),
+                               article ? std::string{} : page_range}));
     }
     std::string head = sentence_en(author) + " " + record.field("year") + ".";
     if (record.type == "incollection") {
         return head + " " + sentence_en(record.field("title")) + " " +
                sentence_en(join_comma({"In " + record.field("booktitle"), edition, editor})) + " " +
-               sentence_en(join_comma({record.field("publisher"), record.field("address"),
+               sentence_en(join_comma({record.field("publisher"),
+                                       record.field("address"),
                                        record.field("chapter").empty()
                                            ? std::string{}
                                            : "Chapter " + record.field("chapter"),
@@ -526,15 +531,15 @@ std::string publication(const Record& record,
                    {journal.empty() ? std::string{} : journal + " (" + record.field("year") + ")",
                     pages}));
     }
-    const std::string title =
-        book && !edition.empty() ? record.field("title") + " (" + edition + ")"
-                                 : record.field("title");
+    const std::string title = book && !edition.empty()
+                                  ? record.field("title") + " (" + edition + ")"
+                                  : record.field("title");
     const std::string proceedings =
         !book && !record.field("booktitle").empty() ? "In " + record.field("booktitle") : "";
-    const std::string imprint =
-        join_comma({record.field("publisher"), record.field("address"),
-                    record.field("volume").empty() ? std::string{}
-                                                   : "Vol. " + record.field("volume")});
+    const std::string imprint = join_comma(
+        {record.field("publisher"),
+         record.field("address"),
+         record.field("volume").empty() ? std::string{} : "Vol. " + record.field("volume")});
     std::string text = head;
     auto append = [&](const std::string& part) {
         if (part.empty()) {
@@ -559,15 +564,22 @@ class Parser {
   public:
     explicit Parser(std::string_view source) : source_(source) {
         if (!source_.empty() && static_cast<unsigned char>(source_[0]) == 0xef &&
-            source_.size() >= 3 &&
-            static_cast<unsigned char>(source_[1]) == 0xbb &&
+            source_.size() >= 3 && static_cast<unsigned char>(source_[1]) == 0xbb &&
             static_cast<unsigned char>(source_[2]) == 0xbf) {
             pos_ = 3;
         }
-        strings_ = {{"jan", "January"}, {"feb", "February"}, {"mar", "March"},
-                    {"apr", "April"},   {"may", "May"},      {"jun", "June"},
-                    {"jul", "July"},    {"aug", "August"},   {"sep", "September"},
-                    {"oct", "October"}, {"nov", "November"}, {"dec", "December"}};
+        strings_ = {{"jan", "January"},
+                    {"feb", "February"},
+                    {"mar", "March"},
+                    {"apr", "April"},
+                    {"may", "May"},
+                    {"jun", "June"},
+                    {"jul", "July"},
+                    {"aug", "August"},
+                    {"sep", "September"},
+                    {"oct", "October"},
+                    {"nov", "November"},
+                    {"dec", "December"}};
     }
 
     std::vector<Record> parse() {
@@ -577,10 +589,18 @@ class Parser {
             const std::string type = lower_copy(token(bib_name_char, "entry type", true));
             static const std::unordered_set<std::string> thesis{
                 "phdthesis", "mastersthesis", "thesis"};
-            static const std::unordered_set<std::string> known{
-                "article",     "book",     "incollection", "inproceedings", "proceedings",
-                "misc",        "software", "dataset",      "online",        "techreport",
-                "unpublished", "string"};
+            static const std::unordered_set<std::string> known{"article",
+                                                               "book",
+                                                               "incollection",
+                                                               "inproceedings",
+                                                               "proceedings",
+                                                               "misc",
+                                                               "software",
+                                                               "dataset",
+                                                               "online",
+                                                               "techreport",
+                                                               "unpublished",
+                                                               "string"};
             if (!thesis.contains(type) && !known.contains(type)) {
                 fail("Unsupported type " + type);
             }
@@ -614,8 +634,7 @@ class Parser {
             entry.type = type;
             entry.location = location;
             while (!take(end)) {
-                const std::string field =
-                    lower_copy(token(field_char, "field name", true));
+                const std::string field = lower_copy(token(field_char, "field name", true));
                 if (entry.fields.contains(field)) {
                     fail("Duplicate field " + field + " in " + key);
                 }
@@ -693,8 +712,7 @@ class Parser {
         }
     }
 
-    template <class Pred>
-    std::string token(Pred pred, const char* what, bool first_special) {
+    template <class Pred> std::string token(Pred pred, const char* what, bool first_special) {
         spaces();
         const size_t start = pos_;
         bool first = true;
@@ -792,19 +810,20 @@ class Parser {
                     }
                     fields[field] = value;
                 };
-                const std::string booktitle =
-                    shared.contains("booktitle") ? shared.at("booktitle")
-                    : shared.contains("title")   ? shared.at("title")
-                                                 : "";
+                const std::string booktitle = shared.contains("booktitle") ? shared.at("booktitle")
+                                              : shared.contains("title")   ? shared.at("title")
+                                                                           : "";
                 inherit("booktitle", booktitle, static_cast<int>(booktitle.size()));
                 if (entry.type == "incollection") {
-                    inherit("edition", shared.contains("edition") ? shared.at("edition") : "",
+                    inherit("edition",
+                            shared.contains("edition") ? shared.at("edition") : "",
                             shared.contains("edition")
                                 ? static_cast<int>(shared.at("edition").size())
                                 : 0);
                     if (!fields.contains("editor") && shared.contains("editor") &&
                         !shared.at("editor").empty()) {
-                        inherit("editor", shared.at("editor"),
+                        inherit("editor",
+                                shared.at("editor"),
                                 static_cast<int>(parent->second.editors.size()));
                         editors = parent->second.editors;
                     }
@@ -818,7 +837,8 @@ class Parser {
                 }
                 for (const char* field :
                      {"publisher", "address", "volume", "number", "series", "month"}) {
-                    inherit(field, shared.contains(field) ? shared.at(field) : "",
+                    inherit(field,
+                            shared.contains(field) ? shared.at(field) : "",
                             shared.contains(field) ? static_cast<int>(shared.at(field).size()) : 0);
                 }
             }
@@ -964,7 +984,8 @@ std::string format_bib(const Record& record, bool chinese, int mode, int style) 
     }
     (void)journal;
     auto role = [&](size_t count) {
-        return chinese ? std::string("编") : (count == 1 ? std::string("Ed.") : std::string("Eds."));
+        return chinese ? std::string("编")
+                       : (count == 1 ? std::string("Ed.") : std::string("Eds."));
     };
     std::string editor;
     if (!record.editor_names.empty()) {
@@ -995,8 +1016,8 @@ std::string format_bib(const Record& record, bool chinese, int mode, int style) 
     } else if (record.type == "book") {
         venue = record.field("publisher");
     } else if (record.type == "incollection") {
-        std::vector<std::string> parts{record.field("booktitle"), editor, record.field("publisher"),
-                                       record.field("address")};
+        std::vector<std::string> parts{
+            record.field("booktitle"), editor, record.field("publisher"), record.field("address")};
         if (!record.field("chapter").empty()) {
             parts.push_back(chinese ? "第" + record.field("chapter") + "章"
                                     : "Chapter " + record.field("chapter"));
@@ -1024,7 +1045,7 @@ std::string format_bib(const Record& record, bool chinese, int mode, int style) 
             venue = record.field("publisher");
         }
     }
-    const std::string kind = record.type == "software"   ? (chinese ? "软件" : "Software")
+    const std::string kind = record.type == "software"  ? (chinese ? "软件" : "Software")
                              : record.type == "dataset" ? (chinese ? "数据集" : "Data set")
                                                         : "";
     const std::string separator = chinese ? "，" : ", ";
@@ -1054,8 +1075,11 @@ std::string format_bib(const Record& record, bool chinese, int mode, int style) 
     }
     std::string doi = record.field("doi");
     const std::string lower_doi = lower_copy(doi);
-    for (const char* prefix : {"https://doi.org/", "http://doi.org/", "https://dx.doi.org/",
-                               "http://dx.doi.org/", "doi:"}) {
+    for (const char* prefix : {"https://doi.org/",
+                               "http://doi.org/",
+                               "https://dx.doi.org/",
+                               "http://dx.doi.org/",
+                               "doi:"}) {
         if (lower_doi.starts_with(prefix)) {
             doi = doi.substr(std::char_traits<char>::length(prefix));
             while (!doi.empty() && doi.front() == ' ') {
@@ -1068,9 +1092,9 @@ std::string format_bib(const Record& record, bool chinese, int mode, int style) 
     if (!doi.empty()) {
         links.push_back("DOI " + doi);
     }
-    const std::string archive =
-        !record.field("archiveprefix").empty() ? record.field("archiveprefix")
-                                               : record.field("eprinttype");
+    const std::string archive = !record.field("archiveprefix").empty()
+                                    ? record.field("archiveprefix")
+                                    : record.field("eprinttype");
     std::string arxiv;
     if (!record.field("eprint").empty() && lower_copy(archive) == "arxiv") {
         arxiv = "https://arxiv.org/abs/" + record.field("eprint");
@@ -1205,8 +1229,8 @@ std::vector<RefGroup> group_references(std::string_view text,
     bool first = true;
     while (start <= body.size()) {
         size_t comma = body.find(',', start);
-        std::string item = trim_copy(body.substr(
-            start, comma == std::string::npos ? std::string::npos : comma - start));
+        std::string item = trim_copy(
+            body.substr(start, comma == std::string::npos ? std::string::npos : comma - start));
         if (!first) {
             if (item.empty() || item[0] != '#') {
                 throw std::runtime_error("Invalid reference group " + std::string(text));
@@ -1252,12 +1276,14 @@ std::vector<RefGroup> group_references(std::string_view text,
         }
         return digits;
     };
+
     struct Item {
         std::string id, label, number, prefix, name;
         std::vector<int> parts;
         int ordinal = 0;
         bool plain = false;
     };
+
     std::vector<std::vector<Item>> collected;
     std::map<std::string, size_t> index;
     for (const auto& id : ids) {

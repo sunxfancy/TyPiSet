@@ -516,8 +516,8 @@ Row measure(const Block& b,
     if (auto rk = meta_value(row_payload, "rk"); !rk.empty()) {
         row.ruleHeavy = rk == "top" || rk == "bottom";
     }
-    row.strut = !meta_value(row_payload, "strut").empty() ||
-                row_payload.find("strut") != std::string::npos;
+    row.strut =
+        !meta_value(row_payload, "strut").empty() || row_payload.find("strut") != std::string::npos;
     if (row.strut) {
         row.height += 3 * size + 4 * vertical;
     }
@@ -572,7 +572,8 @@ Row measure(const Block& b,
             }
             cell.span = 0;
             row.joins = true;
-            if (auto valign = meta_value(row_payload, "va" + std::to_string(col)); !valign.empty()) {
+            if (auto valign = meta_value(row_payload, "va" + std::to_string(col));
+                !valign.empty()) {
                 cell.valign = valign[0];
             }
             continue;
@@ -619,8 +620,7 @@ Row measure(const Block& b,
         for (auto& line : cell.lines) {
             int shift = 0;
             auto& num = numbers[col];
-            const bool decimal_col =
-                align.size() > col && align[col] == 'N';
+            const bool decimal_col = align.size() > col && align[col] == 'N';
             if (!wide && !header && num.eligible && (num.hasSuffix || decimal_col) &&
                 num.before + num.after <= pitch && cell.lines.size() == 1) {
                 const auto number = reading(content.text, size, fonts);
@@ -631,8 +631,8 @@ Row measure(const Block& b,
                         shift = pitch - pad - num.after - (number.left + 500) / 1000;
                     }
                 }
-            } else if (types.empty() && !wide && !groups && b.component.grid != "labels" && col > 0 &&
-                       line.line.runs.empty()) {
+            } else if (types.empty() && !wide && !groups && b.component.grid != "labels" &&
+                       col > 0 && line.line.runs.empty()) {
                 int measure = 0;
                 for (char c : line.line.text) {
                     measure += advance(line.line.face, c) * size;
@@ -894,7 +894,7 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
     if (!cont_head.empty()) {
         auto head = emit_row(cont_head, true, false);
         head.repeat = 0;
-        result.front().gap = result.front().gap; 
+        result.front().gap = result.front().gap;
         // Continuation head travels in the first box's unused rise field? Store
         // it as a following box marked by avoidAfter and a negative gap sentinel.
         head.continuationGap = -1;

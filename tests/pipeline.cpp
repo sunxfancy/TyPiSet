@@ -128,7 +128,9 @@ TEST_CASE("native equation metrics, vector output and QuickJS API") {
     auto tagged = compile(R"(Sub \ref{parta} and \eqref{parta}.
 
 $$u=1 \tag{13a} \label{parta}$$
-)").blocks.front().text;
+)")
+                      .blocks.front()
+                      .text;
     CHECK(tagged == "Sub 13a and (13a).");
     CHECK(d.blocks.back().formulas.at(0).number == 1);
     CHECK(encode(decode(encode(d))) == encode(d));
@@ -787,7 +789,8 @@ def add(a, b):
     bool framed = false;
     for (const auto& page : pages.pages) {
         for (const auto& line : page) {
-            if (line.text.size() >= 4 && line.text.front() == '|' && line.text.find("def") != std::string::npos) {
+            if (line.text.size() >= 4 && line.text.front() == '|' &&
+                line.text.find("def") != std::string::npos) {
                 framed = true;
                 CHECK(line.runs.size() > 1);
                 for (const auto& run : line.runs) {
@@ -1226,19 +1229,22 @@ TEST_CASE("mapped package features: fragments, buses, groups and sources") {
     CHECK(rejects([] { compile("@import circuit\n@circuit\n  A -- S1 shut -- B"); }));
     auto plot = compile("@import plot\n@plot\n  xlabel: time\n  ylabel: gain\n  x");
     CHECK(plot.blocks.at(1).text.find("time") != std::string::npos);
-    auto algo = compile("@algorithm Scan\n  procedure scan(items)\n  for item in items\n    visit(item)");
+    auto algo =
+        compile("@algorithm Scan\n  procedure scan(items)\n  for item in items\n    visit(item)");
     std::string steps;
-    for (auto& block : algo.blocks) steps += block.text;
+    for (auto& block : algo.blocks)
+        steps += block.text;
     CHECK(steps.find("Procedure scan(items)") != std::string::npos);
 }
 
 TEST_CASE("mapped citations and sentence references") {
-    auto refs = compile("# Title\n## Method {#method}\n\n[##method] starts a sentence. See [#method].");
+    auto refs =
+        compile("# Title\n## Method {#method}\n\n[##method] starts a sentence. See [#method].");
     std::string text;
-    for (auto& block : refs.blocks) text += block.text;
+    for (auto& block : refs.blocks)
+        text += block.text;
     CHECK(text.find("Method") != std::string::npos);
 }
-
 
 TEST_CASE("matrix plot emits rgbfill heat cells") {
     const char* md = R"(@import plot
@@ -1435,19 +1441,17 @@ See [language=python] print(add) in text.
 }
 
 TEST_CASE("graphicx width in points") {
-    const std::filesystem::path root =
-        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
-    auto pages = layout(
-        compile(R"(@import figures
+    const std::filesystem::path root = std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    auto pages = layout(compile(R"(@import figures
 @article
 # T
 @figure S
   profile.png | width=120pt
 )",
-                "",
-                {},
-                root),
-        {700, 900});
+                                "",
+                                {},
+                                root),
+                        {700, 900});
     for (const auto& page : pages.pages) {
         for (const auto& line : page) {
             if (line.drawWidth) {
@@ -1487,8 +1491,7 @@ TEST_CASE("named reference prefers section title") {
 }
 
 TEST_CASE("caption-align justified from stylesheet") {
-    const std::filesystem::path root =
-        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    const std::filesystem::path root = std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
     Stylesheet sheet;
     sheet.css = "figure { caption-align: justified; }";
     auto doc = compile(R"(@import figures
@@ -1518,11 +1521,11 @@ TEST_CASE("caption-align justified from stylesheet") {
 }
 
 TEST_CASE("graphicx scale and width percent differ") {
-    const std::filesystem::path root =
-        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    const std::filesystem::path root = std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
     auto measure = [&](std::string_view option) {
-        std::string src = std::string("@import figures\n@article\n# T\n@figure S\n  profile.png | ") +
-                          std::string(option) + "\n";
+        std::string src =
+            std::string("@import figures\n@article\n# T\n@figure S\n  profile.png | ") +
+            std::string(option) + "\n";
         auto pages = layout(compile(src, "", {}, root), {700, 900});
         for (const auto& page : pages.pages) {
             for (const auto& line : page) {
@@ -1541,8 +1544,7 @@ TEST_CASE("graphicx scale and width percent differ") {
 }
 
 TEST_CASE("listing file input and flexible columns") {
-    const std::filesystem::path root =
-        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    const std::filesystem::path root = std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
     auto input = compile(R"(@import listings
 @article
 # T
@@ -1552,9 +1554,10 @@ TEST_CASE("listing file input and flexible columns") {
                          "",
                          {},
                          root);
-  auto find_listing = [&](std::string_view needle) {
+    auto find_listing = [&](std::string_view needle) {
         for (const auto& block : input.blocks) {
-            if (block.component.style == NodeStyle::code && block.text.find(needle) != std::string::npos) {
+            if (block.component.style == NodeStyle::code &&
+                block.text.find(needle) != std::string::npos) {
                 return block.text;
             }
         }
@@ -1563,7 +1566,8 @@ TEST_CASE("listing file input and flexible columns") {
     CHECK(find_listing("loop_once").find("def loop_once") != std::string::npos);
     auto listing_body = [](const Document& doc) {
         for (const auto& block : doc.blocks) {
-            if (block.component.style == NodeStyle::code && block.text.find("def") != std::string::npos) {
+            if (block.component.style == NodeStyle::code &&
+                block.text.find("def") != std::string::npos) {
                 return block.text;
             }
         }
@@ -1593,8 +1597,7 @@ def	loop():
 }
 
 TEST_CASE("figure caption accepts justified alignment") {
-    const std::filesystem::path root =
-        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    const std::filesystem::path root = std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
     auto doc = compile(R"(@import figures
 @article
 # T
@@ -1625,8 +1628,9 @@ TEST_CASE("figure caption accepts justified alignment") {
 TEST_CASE("graphicx height and totalheight size figures in points") {
     const std::filesystem::path root = TYPISET_EXAMPLES;
     auto measure = [&](std::string_view option) {
-        std::string src = std::string("@import figures\n@article\n# T\n@figure S\n  profile.png | ") +
-                          std::string(option) + "\n";
+        std::string src =
+            std::string("@import figures\n@article\n# T\n@figure S\n  profile.png | ") +
+            std::string(option) + "\n";
         auto pages = layout(compile(src, "", {}, root / "coverage-pages"), {700, 900});
         for (const auto& page : pages.pages) {
             for (const auto& line : page) {
@@ -1646,8 +1650,7 @@ TEST_CASE("graphicx height and totalheight size figures in points") {
 }
 
 TEST_CASE("figure rotation origin metadata survives TYPS encode") {
-    const std::filesystem::path root =
-        std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
+    const std::filesystem::path root = std::filesystem::path(TYPISET_EXAMPLES) / "coverage-pages";
     auto doc = compile(R"(@import figures
 @article
 # T

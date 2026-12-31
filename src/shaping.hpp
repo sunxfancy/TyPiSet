@@ -19,8 +19,6 @@ struct Cluster {
 
 // Each call covers one direction and one font. Clusters are in source order
 // with half-open UTF-8 ranges. Glyphs inside a cluster stay in drawing order.
-std::vector<Cluster> shape_text(const FontResource& font,
-                               std::string_view text,
-                               bool rtl,
-                               bool small_caps = false);
+std::vector<Cluster>
+shape_text(const FontResource& font, std::string_view text, bool rtl, bool small_caps = false);
 } // namespace typiset

@@ -230,7 +230,9 @@ class Record {
                 }
                 // Bit 2 is already used by older archives, so encode face 4 in bit 3
                 // and face 5 in bit 5.
-                int flags = (r.face == 4 ? 8 : r.face == 5 ? 32 : r.face) |
+                int flags = (r.face == 4   ? 8
+                             : r.face == 5 ? 32
+                                           : r.face) |
                             (r.discretionaryHyphen ? discretionary : 0) |
                             (r.mathSource.empty() ? 0 : math);
                 (*this)(r.offset, r.scale, r.content, flags, r.font, r.gid, r.rise, r.advance);

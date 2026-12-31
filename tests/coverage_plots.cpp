@@ -52,23 +52,30 @@ TEST_CASE("gantt accepts hour slots nested groups extra links and marks") {
     CHECK(ops.find("Standup") != std::string::npos);
     CHECK(ops.find("03-04") != std::string::npos);
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  group Empty\n  end"); }));
-    CHECK(rejects([] { compile("@import gantt\n@gantt\n  start 2026-03-04\n  A: 1h ss after Missing"); }));
+    CHECK(rejects(
+        [] { compile("@import gantt\n@gantt\n  start 2026-03-04\n  A: 1h ss after Missing"); }));
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  unit fortnight\n  A: 1d"); }));
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  titles decade\n  A: 1d"); }));
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  A: 1d\n  end"); }));
-    auto outline = compile("@import gantt\n@gantt\n  start 2026-03-04\n  style outline\n  Draft: 2d");
+    auto outline =
+        compile("@import gantt\n@gantt\n  start 2026-03-04\n  style outline\n  Draft: 2d");
     CHECK(drawing_of(outline).find("box") != std::string::npos);
     auto filled = compile("@import gantt\n@gantt\n  start 2026-03-04\n  style fill\n  Draft: 2d");
     CHECK(drawing_of(filled).find("fill") != std::string::npos);
-    auto norules = compile("@import gantt\n@gantt\n  start 2026-03-04\n  vrules off\n  titles day\n  Draft: 2d");
+    auto norules = compile(
+        "@import gantt\n@gantt\n  start 2026-03-04\n  vrules off\n  titles day\n  Draft: 2d");
     CHECK(drawing_of(norules).find("Draft") != std::string::npos);
-    auto weeks = compile("@import gantt\n@gantt\n  start 2026-03-04\n  unit day\n  titles month day\n  vrules week\n  Draft: 7d\n  Edit: 7d after Draft");
+    auto weeks = compile("@import gantt\n@gantt\n  start 2026-03-04\n  unit day\n  titles month "
+                         "day\n  vrules week\n  Draft: 7d\n  Edit: 7d after Draft");
     CHECK(drawing_of(weeks).find("Edit") != std::string::npos);
-    auto months = compile("@import gantt\n@gantt\n  start 2026-03-04\n  unit day\n  titles month\n  vrules month\n  Draft: 20d");
+    auto months = compile("@import gantt\n@gantt\n  start 2026-03-04\n  unit day\n  titles month\n "
+                          " vrules month\n  Draft: 20d");
     CHECK(drawing_of(months).find("Draft") != std::string::npos);
-    auto hgrid = compile("@import gantt\n@gantt\n  start 2026-03-04\n  unit day\n  titles month day\n  hgrid on\n  Draft: 2d");
+    auto hgrid = compile("@import gantt\n@gantt\n  start 2026-03-04\n  unit day\n  titles month "
+                         "day\n  hgrid on\n  Draft: 2d");
     CHECK(drawing_of(hgrid).find("Draft") != std::string::npos);
-    auto inline_labels = compile("@import gantt\n@gantt\n  start 2026-03-04\n  unit day\n  titles month day\n  labels inline\n  Draft: 2d");
+    auto inline_labels = compile("@import gantt\n@gantt\n  start 2026-03-04\n  unit day\n  titles "
+                                 "month day\n  labels inline\n  Draft: 2d");
     CHECK(drawing_of(inline_labels).find("Draft") != std::string::npos);
 }
 
@@ -80,7 +87,8 @@ TEST_CASE("gantt week month and alternate date forms") {
     auto months = compile("@import gantt\n@gantt Year\n  start 2026-01-01\n  unit month\n  "
                           "Design: 2m\n  Build: 3m after Design");
     const auto monthOps = drawing_of(months);
-    CHECK((monthOps.find("fill") != std::string::npos || monthOps.find("box") != std::string::npos));
+    CHECK(
+        (monthOps.find("fill") != std::string::npos || monthOps.find("box") != std::string::npos));
     CHECK(rejects([] { compile("@import gantt\n@gantt\n  start 31.02.2026\n  A: 1d"); }));
 }
 
@@ -110,10 +118,11 @@ TEST_CASE("plot types log axes polar smith mesh and interruptions") {
               .find("fill") != std::string::npos);
     CHECK(drawing_of(compile("@import plot\n@plot\n  closed\n  coordinates: (0,0) (1,1) (2,0)"))
               .find("fill") != std::string::npos);
-    CHECK(drawing_of(compile("@import plot\n@plot\n  polar\n  x: 0..6\n  1+cos(x)"))
-              .find("grid") != std::string::npos);
-    CHECK(drawing_of(compile("@import plot\n@plot\n  smith\n  coordinates: (0.5,0.5) (1,1) (2,-0.5)"))
-              .find("grid") != std::string::npos);
+    CHECK(drawing_of(compile("@import plot\n@plot\n  polar\n  x: 0..6\n  1+cos(x)")).find("grid") !=
+          std::string::npos);
+    CHECK(
+        drawing_of(compile("@import plot\n@plot\n  smith\n  coordinates: (0.5,0.5) (1,1) (2,-0.5)"))
+            .find("grid") != std::string::npos);
     CHECK(drawing_of(compile("@import plot\n@plot\n  mesh\n  coordinates: (0,0.2) (1,0.8) (2,0.4)"))
               .find("box") != std::string::npos);
     CHECK(drawing_of(compile("@import plot\n@plot\n  3d\n  x: -1..1\n  y: -1..1\n  x^2+y^2"))
@@ -138,10 +147,11 @@ TEST_CASE("plot expressions file rows matrix quiver histogram and patches") {
     CHECK(rejects([] { compile("@import plot\n@plot\n  file: pts.txt"); }));
     CHECK(rejects([] { compile("@import plot\n@plot\n  file: ../secret.txt"); }));
     const auto examples = std::filesystem::path(__FILE__).parent_path().parent_path() / "examples";
-    auto sidecar = compile("@import plot\n@plot\n  file: pts.txt\n  expression: y\n  xlabel: t\n  ylabel: g",
-                           "",
-                           {},
-                           examples);
+    auto sidecar =
+        compile("@import plot\n@plot\n  file: pts.txt\n  expression: y\n  xlabel: t\n  ylabel: g",
+                "",
+                {},
+                examples);
     CHECK(drawing_of(sidecar).find("line") != std::string::npos);
     auto expr = compile("@import tables\n@import plot\n@table #t Samples\n  X | Y\n  0 | 1\n  "
                         "1 | 2\n@plot\n  from #t: X -> Y\n  expression: y^2");
@@ -167,7 +177,8 @@ TEST_CASE("plot expressions file rows matrix quiver histogram and patches") {
     CHECK(drawing_of(clipped).find("line") != std::string::npos);
     auto logY = compile("@import plot\n@plot\n  log y\n  coordinates: (1,1) (2,10) (3,100)");
     CHECK(drawing_of(logY).find("line") != std::string::npos);
-    auto surf = compile("@import plot\n@plot\n  3d\n  z: 0..8\n  ticks z: 0, 2, 4, 6, 8\n  x^2+y^2");
+    auto surf =
+        compile("@import plot\n@plot\n  3d\n  z: 0..8\n  ticks z: 0, 2, 4, 6, 8\n  x^2+y^2");
     const auto surf_draw = drawing_of(surf);
     CHECK(surf_draw.find(" 8") != std::string::npos);
     CHECK(surf_draw.find(" 0") != std::string::npos);
@@ -228,16 +239,17 @@ TEST_CASE("charts add titles legends ticks extra series and plot families") {
 }
 
 TEST_CASE("compatibility snippets from the plot examples still compile") {
-    CHECK(drawing_of(compile("@import gantt\n@gantt Plan\n  start 2026-05-04\n  Design: 2d\n  "
-                             "Board: 5d\n  Firmware: 4d after Design\n  Test: 3d after Board, Firmware"))
+    CHECK(drawing_of(
+              compile("@import gantt\n@gantt Plan\n  start 2026-05-04\n  Design: 2d\n  "
+                      "Board: 5d\n  Firmware: 4d after Design\n  Test: 3d after Board, Firmware"))
               .find("fill") != std::string::npos);
     CHECK(drawing_of(compile("@import gantt\n@gantt\n  group Review\n  Draft: 3d progress 40\n  "
                              "Edit: 2d after Draft"))
               .find("Review") != std::string::npos);
     CHECK(drawing_of(compile("@import plot\n@plot\n  x: 0..4\n  y: 0..1\n  1/sqrt(1+x^2)"))
               .find("line") != std::string::npos);
-    CHECK(drawing_of(compile("@import charts\n@scatter\n  0 0.1\n  1 0.3\n  2 0.3"))
-              .find("fill") != std::string::npos);
+    CHECK(drawing_of(compile("@import charts\n@scatter\n  0 0.1\n  1 0.3\n  2 0.3")).find("fill") !=
+          std::string::npos);
     CHECK(drawing_of(compile("@import charts\n@scatter\n  scale: log-log\n  100 0.1\n  1000 1\n  "
                              "10000 10"))
               .find("grid") != std::string::npos);

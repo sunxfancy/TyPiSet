@@ -464,7 +464,8 @@ DocumentIR transform(const std::string& input,
     auto global = JS_GetGlobalObject(c);
     JS_SetPropertyStr(c, global, "markdown", JS_NewStringLen(c, input.data(), input.size()));
     if (!root.empty() || !manuscript_root.empty()) {
-        JS_SetPropertyStr(c, global, "typisetRead", JS_NewCFunction(c, js_typiset_read, "typisetRead", 1));
+        JS_SetPropertyStr(
+            c, global, "typisetRead", JS_NewCFunction(c, js_typiset_read, "typisetRead", 1));
     }
     JS_FreeValue(c, global);
     ModuleHost host{&packages, root};

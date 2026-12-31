@@ -180,7 +180,8 @@ void lower_inline_markers(Block& b) {
             face = b.text[++i] - '0';
             begin = int(clean.size());
         } else if (c == 3 && face >= 0) {
-            b.appearance.spans.push_back({begin, int(clean.size()), face, span_color, span_decoration});
+            b.appearance.spans.push_back(
+                {begin, int(clean.size()), face, span_color, span_decoration});
             face = -1;
             span_color = -1;
             span_decoration = 0;
@@ -192,7 +193,8 @@ void lower_inline_markers(Block& b) {
             span_color = hex == "------" ? -1 : std::stoi(hex, nullptr, 16);
             begin = int(clean.size());
         } else if (c == 0x12 && face >= 0) {
-            b.appearance.spans.push_back({begin, int(clean.size()), face, span_color, span_decoration});
+            b.appearance.spans.push_back(
+                {begin, int(clean.size()), face, span_color, span_decoration});
             face = -1;
             span_color = -1;
             span_decoration = 0;

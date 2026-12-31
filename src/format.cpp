@@ -174,12 +174,11 @@ struct ExtraSpec {
 };
 
 constexpr ExtraSpec extra_specs[] = {
-    {54, 0, 1000}, {55, 0, 40}, {56, 0, 500}, {57, 0, 1}, {58, 0, 2},
-    {59, 0, 42}, {60, 0, 0xffffff}, {61, 0, 1}, {62, 0, 1}, {63, 0, 1},
-    {64, 0, 144}, {65, 0, 100}, {66, 0, 1}, {67, 0, 100}, {68, 0, 2000},
-    {69, 0, 2000}, {70, 0, 400}, {71, 0, 256}, {72, 0, 4}, {73, 0, 5},
-    {74, 0, 1}, {75, 0, 0xffffff}, {76, 0, 1}, {77, 0, 1}, {78, 0, 1},
-    {79, 0, 1}, {80, 0, 2000}, {81, 0, 100}, {82, 0, 3}, {83, 1, 3},
+    {54, 0, 1000},     {55, 0, 40},  {56, 0, 500},  {57, 0, 1},        {58, 0, 2},   {59, 0, 42},
+    {60, 0, 0xffffff}, {61, 0, 1},   {62, 0, 1},    {63, 0, 1},        {64, 0, 144}, {65, 0, 100},
+    {66, 0, 1},        {67, 0, 100}, {68, 0, 2000}, {69, 0, 2000},     {70, 0, 400}, {71, 0, 256},
+    {72, 0, 4},        {73, 0, 5},   {74, 0, 1},    {75, 0, 0xffffff}, {76, 0, 1},   {77, 0, 1},
+    {78, 0, 1},        {79, 0, 1},   {80, 0, 2000}, {81, 0, 100},      {82, 0, 3},   {83, 1, 3},
     {84, 0, 3},
 };
 
@@ -351,8 +350,7 @@ static void validate_impl(const Document& d, bool detached) {
     size_t font_bytes = 0;
     for (const auto& f : d.fonts) {
         if ((f.style != 0 && f.style != 2 && f.style != 3 && f.style != 4 && f.style != 5) ||
-            f.name.empty() ||
-            f.name.size() > 128 ||
+            f.name.empty() || f.name.size() > 128 ||
             f.name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrs"
                                      "tuvwxyz0123456789-") != f.name.npos ||
             f.data.size() < 12 || !f.data.starts_with(std::string("\0\1\0\0", 4)) ||
@@ -535,8 +533,7 @@ static void validate_impl(const Document& d, bool detached) {
             }
         }
         in_alignment = c.style == NodeStyle::aligned;
-        if (c.style == NodeStyle::code &&
-            (b.role != Role::normal || !b.formulas.empty())) {
+        if (c.style == NodeStyle::code && (b.role != Role::normal || !b.formulas.empty())) {
             throw std::runtime_error("invalid code block");
         }
         if (c.style == NodeStyle::drawing) {
@@ -662,10 +659,8 @@ static void validate_impl(const Document& d, bool detached) {
                         if (b.role != Role::reference) {
                             return false;
                         }
-                        return std::ranges::any_of(b.links,
-                                                   [&](const LinkSpan& item) {
-                                                       return item.target == target;
-                                                   });
+                        return std::ranges::any_of(
+                            b.links, [&](const LinkSpan& item) { return item.target == target; });
                     });
                     if (listed) {
                         continue;
@@ -697,7 +692,9 @@ void validate(const Document& d) {
 // The decoder reads cumulative fields using the same version thresholds.
 static int required_version(const Document& doc) {
     const int backdrop = drawing_backdrop_version(doc);
-    const auto finish = [&](int version) { return std::max(version, backdrop); };
+    const auto finish = [&](int version) {
+        return std::max(version, backdrop);
+    };
     if (std::ranges::any_of(doc.blocks, [](const Block& b) {
             return b.role == Role::figure &&
                    (b.image.pivotX || b.image.pivotY ||

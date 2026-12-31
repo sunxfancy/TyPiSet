@@ -1321,8 +1321,9 @@ TEST_CASE("flow: revise reuses clean frames and invalidates overflow dependencie
         doc.blocks.back().appearance.breakBefore = i ? 2 : 0;
     }
     const Target target{260, 180};
-    const RegionProvider pages{
-        120, [](size_t, Position) { return std::vector<Region>{{{10, 10, 230, 120}, {}}}; }};
+    const RegionProvider pages{120, [](size_t, Position) {
+                                   return std::vector<Region>{{{10, 10, 230, 120}, {}}};
+                               }};
     LayoutObject root(LogicalView(doc), target, {}, 12, 120);
     auto stale = root.start();
     CHECK(root.reflow(pages).pages.size() == 30);
@@ -1362,8 +1363,9 @@ TEST_CASE("flow: reflow follows changed note definitions and region geometry") {
     using namespace typiset::flow;
     const Target target{300, 200};
     int offset = 10;
-    RegionProvider frames{
-        150, [&](size_t, Position) { return std::vector<Region>{{{offset, 10, 240, 150}, {}}}; }};
+    RegionProvider frames{150, [&](size_t, Position) {
+                              return std::vector<Region>{{{offset, 10, 240, 150}, {}}};
+                          }};
     auto doc = compile("@article\n# Test\nFirst[^a].\n\nSecond.\n\n[^a]: Before.");
     LayoutObject root(LogicalView(doc), target, {}, 12, 150);
     auto before = root.reflow(frames);

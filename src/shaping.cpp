@@ -58,8 +58,8 @@ void shape_run(hb_font_t* font,
         if (feature_count) {
             caps[0] = features[0];
         }
-        caps[feature_count] = {HB_TAG('s', 'm', 'c', 'p'), 1, HB_FEATURE_GLOBAL_START,
-                               HB_FEATURE_GLOBAL_END};
+        caps[feature_count] = {
+            HB_TAG('s', 'm', 'c', 'p'), 1, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END};
         shape_features = caps;
         shape_count = feature_count + 1;
     }
@@ -98,10 +98,8 @@ void shape_run(hb_font_t* font,
 }
 } // namespace
 
-std::vector<Cluster> shape_text(const FontResource& font,
-                               std::string_view text,
-                               bool rtl,
-                               bool small_caps) {
+std::vector<Cluster>
+shape_text(const FontResource& font, std::string_view text, bool rtl, bool small_caps) {
     if (text.empty()) {
         return {};
     }

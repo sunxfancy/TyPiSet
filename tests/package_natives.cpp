@@ -48,7 +48,8 @@ TEST_CASE("native package helpers keep locale, units and bibliography contracts"
     CHECK(bib::format_bib(links[0], false, 0, 0).find("https://openai.com/api/pricing/") !=
           std::string::npos);
     const auto tool = bib::format_bib(links[1], false, 0, 0);
-    CHECK(tool.find("Online tool: https://pdos.csail.mit.edu/archive/scigen/") != std::string::npos);
+    CHECK(tool.find("Online tool: https://pdos.csail.mit.edu/archive/scigen/") !=
+          std::string::npos);
     CHECK(tool.find("https://pdos.csail.mit.edu/archive/scigen/") ==
           tool.rfind("https://pdos.csail.mit.edu/archive/scigen/"));
 }

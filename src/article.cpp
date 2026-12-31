@@ -121,7 +121,10 @@ class SectionNumbers {
 };
 } // namespace
 
-void prepare_article(Document& doc, bool chinese, const Appearance& bibliography_heading, int title_bib_order) {
+void prepare_article(Document& doc,
+                     bool chinese,
+                     const Appearance& bibliography_heading,
+                     int title_bib_order) {
     auto& blocks = doc.blocks;
     bool author_year = !blocks.empty() && blocks.front().text == "@cite-style author-year" &&
                        blocks.front().level == 0;
@@ -229,14 +232,14 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
             }
             b.role = tags.at(tag);
             if (b.role == Role::abstract) {
-                const char* label = chinese ? "摘要："
+                const char* label = chinese      ? "摘要："
                                     : paper == 1 ? "Abstract  "
                                     : paper == 2 ? "Abstract—"
                                                  : "Abstract.  ";
                 b.text = std::string(label) + b.text;
             }
             if (b.role == Role::keywords) {
-                const char* label = chinese ? "关键词："
+                const char* label = chinese      ? "关键词："
                                     : paper == 1 ? "Keywords  "
                                     : paper == 2 ? "Index Terms—"
                                                  : "Keywords: ";
@@ -404,15 +407,16 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
             author.appearance = author_style;
             collapsed.push_back(std::move(author));
             for (size_t n = 0; n < notes.size(); ++n) {
-                collapsed.push_back(
-                    {0, "[^aff" + std::to_string(n + 1) + "]: " + notes[n]});
+                collapsed.push_back({0, "[^aff" + std::to_string(n + 1) + "]: " + notes[n]});
             }
         }
         result = std::move(collapsed);
     }
     if (!order.empty()) {
-        result.push_back({2, chinese ? "参考文献"
-                                     : (roman_headings || paper == 2) ? "REFERENCES" : "References"});
+        result.push_back({2,
+                          chinese                          ? "参考文献"
+                          : (roman_headings || paper == 2) ? "REFERENCES"
+                                                           : "References"});
         result.back().appearance = bibliography_heading;
     }
     for (auto& key : order) {
@@ -612,9 +616,9 @@ void run_in_paper_headings(Document& doc) {
             link.start += shift;
             link.end += shift;
         }
-        next.appearance.spans.insert(next.appearance.spans.begin(),
-                                     {0, static_cast<int>(title.size()),
-                                      static_cast<int>(Face::italic)});
+        next.appearance.spans.insert(
+            next.appearance.spans.begin(),
+            {0, static_cast<int>(title.size()), static_cast<int>(Face::italic)});
         next.text = prefix + next.text;
         next.appearance.firstIndent = 0;
         if (next.component.anchor.empty()) {

@@ -347,17 +347,10 @@ int main(int argc, char** args) try {
         }
         const auto manuscript_root = fs::absolute(argv[2]).parent_path();
         typiset::set_manuscript_root(manuscript_root);
-        auto ir = compile_ir(std::move(markdown),
-                             script ? read(*script) : "",
-                             sheet,
-                             packages,
-                             manuscript_root);
-        auto doc = lower_ir(ir,
-                            manuscript_root,
-                            fonts,
-                            bold_fonts,
-                            italic_fonts,
-                            bold_italic_fonts);
+        auto ir = compile_ir(
+            std::move(markdown), script ? read(*script) : "", sheet, packages, manuscript_root);
+        auto doc =
+            lower_ir(ir, manuscript_root, fonts, bold_fonts, italic_fonts, bold_italic_fonts);
         data = encode_book(ir, doc, targets, document_id, revision_id);
     } else
 #endif

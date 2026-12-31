@@ -385,7 +385,8 @@ class VBox {
                 continue; // continuation head is not drawn on the first page
             }
             if (i > 0) {
-                const int need = table[i].height + (i == data ? first_height : headers.back().height) +
+                const int need = table[i].height +
+                                 (i == data ? first_height : headers.back().height) +
                                  (have_foot ? feet.back().height : 0);
                 if (need > capacity) {
                     throw FrameFitError("table row group and header exceed column height");

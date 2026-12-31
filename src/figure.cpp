@@ -93,8 +93,12 @@ Raster draft_box(int w, int h, size_t& remaining) {
         put(img, img.width - 1, y, 40, 40, 40);
     }
     for (int i = 0; i < std::min(img.width, img.height); i++) {
-        put(img, i * (img.width - 1) / std::max(1, std::min(img.width, img.height) - 1),
-            i * (img.height - 1) / std::max(1, std::min(img.width, img.height) - 1), 120, 120, 120);
+        put(img,
+            i * (img.width - 1) / std::max(1, std::min(img.width, img.height) - 1),
+            i * (img.height - 1) / std::max(1, std::min(img.width, img.height) - 1),
+            120,
+            120,
+            120);
     }
     return img;
 }
@@ -102,14 +106,14 @@ Raster draft_box(int w, int h, size_t& remaining) {
 Raster decode_raster(const std::string& data, size_t& remaining) {
     int w = 0, h = 0, c = 0;
     if (data.empty() ||
-        !stbi_info_from_memory(reinterpret_cast<const unsigned char*>(data.data()), int(data.size()),
-                               &w, &h, &c)) {
+        !stbi_info_from_memory(
+            reinterpret_cast<const unsigned char*>(data.data()), int(data.size()), &w, &h, &c)) {
         throw std::runtime_error("invalid figure or RGB budget exceeded");
     }
     budget_check(w, h, remaining);
     std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> rgba(
-        stbi_load_from_memory(reinterpret_cast<const unsigned char*>(data.data()), int(data.size()),
-                              &w, &h, &c, 4),
+        stbi_load_from_memory(
+            reinterpret_cast<const unsigned char*>(data.data()), int(data.size()), &w, &h, &c, 4),
         stbi_image_free);
     if (!rgba) {
         throw std::runtime_error("cannot decode figure");
@@ -210,8 +214,8 @@ FigureOpts parse_fragment(std::string_view fragment) {
                 if ((n < 3) != (comma != std::string::npos)) {
                     throw std::runtime_error("expected four trim or viewport values");
                 }
-                auto token = storage.substr(start, comma == std::string::npos ? std::string::npos
-                                                                              : comma - start);
+                auto token = storage.substr(
+                    start, comma == std::string::npos ? std::string::npos : comma - start);
                 char* end = nullptr;
                 parts[n] = std::strtod(token.c_str(), &end);
                 if (!end || end == token.c_str() || !std::isfinite(parts[n])) {
@@ -241,9 +245,10 @@ FigureOpts parse_fragment(std::string_view fragment) {
                 if ((n < 3) != (comma != std::string::npos)) {
                     throw std::runtime_error("expected crop=x,y,width,height in source pixels");
                 }
-                auto token = storage.substr(start, comma == std::string::npos ? std::string::npos
-                                                                              : comma - start);
-                parts[n] = parse_int(token, 0, 8192, "expected crop=x,y,width,height in source pixels");
+                auto token = storage.substr(
+                    start, comma == std::string::npos ? std::string::npos : comma - start);
+                parts[n] =
+                    parse_int(token, 0, 8192, "expected crop=x,y,width,height in source pixels");
                 start = comma == std::string::npos ? storage.size() : comma + 1;
             }
             if (!parts[2] || !parts[3]) {
@@ -268,7 +273,8 @@ Raster crop_raster(const Raster& src, int x, int y, int w, int h, size_t& remain
     budget_check(w, h, remaining + src.rgb.size());
     Raster out{w, h, std::string(3ULL * w * h, '\0')};
     for (int row = 0; row < h; row++) {
-        std::copy_n(src.rgb.data() + 3ULL * ((y + row) * src.width + x), 3ULL * w,
+        std::copy_n(src.rgb.data() + 3ULL * ((y + row) * src.width + x),
+                    3ULL * w,
                     out.rgb.data() + 3ULL * row * w);
     }
     remaining += src.rgb.size();
@@ -372,7 +378,11 @@ Raster rotate_raster(const Raster& src, int angle, const std::string& origin, si
                     const int xi = std::min(src.width - 1, std::max(0, int(sx)));
                     const int yi = std::min(src.height - 1, std::max(0, int(sy)));
                     auto i = 3ULL * (yi * src.width + xi);
-                    put(out, x, y, (unsigned char)src.rgb[i], (unsigned char)src.rgb[i + 1],
+                    put(out,
+                        x,
+                        y,
+                        (unsigned char)src.rgb[i],
+                        (unsigned char)src.rgb[i + 1],
                         (unsigned char)src.rgb[i + 2]);
                 }
                 continue;
@@ -546,11 +556,15 @@ Raster decode_svg(const std::string& data, size_t& remaining) {
         auto fill = attr(el, "fill");
         SvgPaint paint = fill.empty() ? SvgPaint{0, 0, 0, false} : parse_color(fill);
         if (el.starts_with("rect")) {
-            fill_rect(img, int(num_attr(el, "x", 0)), int(num_attr(el, "y", 0)),
-                      int(num_attr(el, "width", 0)), int(num_attr(el, "height", 0)), paint);
+            fill_rect(img,
+                      int(num_attr(el, "x", 0)),
+                      int(num_attr(el, "y", 0)),
+                      int(num_attr(el, "width", 0)),
+                      int(num_attr(el, "height", 0)),
+                      paint);
         } else if (el.starts_with("circle")) {
-            fill_circle(img, num_attr(el, "cx", 0), num_attr(el, "cy", 0), num_attr(el, "r", 0),
-                        paint);
+            fill_circle(
+                img, num_attr(el, "cx", 0), num_attr(el, "cy", 0), num_attr(el, "r", 0), paint);
         } else if (el.starts_with("line")) {
             int x1 = int(num_attr(el, "x1", 0)), y1 = int(num_attr(el, "y1", 0));
             int x2 = int(num_attr(el, "x2", 0)), y2 = int(num_attr(el, "y2", 0));
@@ -676,7 +690,8 @@ Raster read_figure(const std::filesystem::path& root, const std::string& name, s
         const int y = std::max(0, out.height - int(std::lround(opt.vp_y1)));
         const int w = std::max(1, int(std::lround(opt.vp_x1 - opt.vp_x0)));
         const int h = std::max(1, int(std::lround(opt.vp_y1 - opt.vp_y0)));
-        out = crop_raster(out, x, y, std::min(w, out.width - x), std::min(h, out.height - y), remaining);
+        out = crop_raster(
+            out, x, y, std::min(w, out.width - x), std::min(h, out.height - y), remaining);
     } else if (opt.has_trim && opt.clip) {
         const int x = std::max(0, int(std::lround(opt.trim_l)));
         const int y = std::max(0, int(std::lround(opt.trim_t)));

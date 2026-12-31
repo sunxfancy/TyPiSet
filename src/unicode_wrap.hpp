@@ -297,8 +297,8 @@ std::vector<Unit> shape(const Block& b, Face face, const Fonts& fonts, bool& rtl
         size_t limit = j < src.size() ? src[j].byte : b.text.size();
         auto text = std::string_view(b.text).substr(a.byte, limit - a.byte);
         size_t k = i;
-        for (auto& c : shape_text(fonts[a.font], text, a.level % 2,
-                                  b.level == 1 && b.appearance.paper == 1)) {
+        for (auto& c : shape_text(
+                 fonts[a.font], text, a.level % 2, b.level == 1 && b.appearance.paper == 1)) {
             while (k + 1 < j && src[k + 1].byte <= a.byte + c.byte) {
                 ++k;
             }
@@ -393,8 +393,8 @@ std::vector<Box> unicode_wrap(const Block& b,
     // discretionary breaks use the language-aware breaker below.
     const int hanging = code ? 0 : continuation_indent(b.appearance, ref, base, width, size);
     std::vector<size_t> breaks;
-    if (!active_flow && b.appearance.balance && !b.appearance.whiteSpace && !code && !single_line && count <= 65536 &&
-        !rtl) {
+    if (!active_flow && b.appearance.balance && !b.appearance.whiteSpace && !code && !single_line &&
+        count <= 65536 && !rtl) {
         std::string markers;
         markers.reserve(count);
         int space = -1;
@@ -426,8 +426,8 @@ std::vector<Box> unicode_wrap(const Block& b,
                 b.appearance.hyphens);
         }
     }
-    if (!active_flow && b.appearance.hyphens && !b.appearance.whiteSpace && !rtl && !single_line && !code &&
-        breaks.empty()) {
+    if (!active_flow && b.appearance.hyphens && !b.appearance.whiteSpace && !rtl && !single_line &&
+        !code && breaks.empty()) {
         const auto marks = english::opportunities(b);
         std::vector<cjk::Unit> expanded;
         expanded.reserve(count);
@@ -447,7 +447,9 @@ std::vector<Box> unicode_wrap(const Block& b,
     size_t link = 0;
     size_t resume = 0;
     if (active_flow) {
-        resume = std::lower_bound(units.begin(), units.end(), active_flow->cursor.byte,
+        resume = std::lower_bound(units.begin(),
+                                  units.end(),
+                                  active_flow->cursor.byte,
                                   [](const auto& u, size_t byte) { return u.byte < byte; }) -
                  units.begin();
     }
@@ -476,17 +478,19 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         const double limit = width - inset;
         const bool justify = !code && justify_text(b, centered, ref);
-        const int track = b.appearance.letterSpacing ? b.appearance.letterSpacing / 100 : cjk::extra_rule(b.appearance, 56, 0);
+        const int track = b.appearance.letterSpacing ? b.appearance.letterSpacing / 100
+                                                     : cjk::extra_rule(b.appearance, 56, 0);
         const bool micro = cjk::extra_rule(b.appearance, 79, 0) != 0;
         const int kern = cjk::extra_rule(b.appearance, 57, micro ? 1 : 0);
         const int protrude = cjk::extra_rule(b.appearance, 54, micro ? 350 : 0);
         const int expand = cjk::extra_rule(b.appearance, 55, micro ? 20 : 0);
-        const int spacing = b.appearance.wordSpacing ? b.appearance.wordSpacing / 100 : (micro ? 40 : 0);
+        const int spacing =
+            b.appearance.wordSpacing ? b.appearance.wordSpacing / 100 : (micro ? 40 : 0);
         const double bound = expand > 0 ? expand / 1000.0 : 0;
         double glyph_scale = 1;
         auto tracking = [&](size_t i) {
-            double extra = i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1
-                                                                                        : 0.;
+            double extra =
+                i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1 : 0.;
             if (!code && i > start && track) {
                 extra += size * track / 1000.;
             }
@@ -735,8 +739,14 @@ std::vector<Box> unicode_wrap(const Block& b,
             line.x += slot->x;
             line.y = slot->y + up;
             state.cursor.byte = offset(next);
-            if (!state.emit({state.cursor.occurrence, state.ref.block, offset(start), offset(end),
-                             slot->y, state.area.bottom(), std::move(line), state.ref.source})) {
+            if (!state.emit({state.cursor.occurrence,
+                             state.ref.block,
+                             offset(start),
+                             offset(end),
+                             slot->y,
+                             state.area.bottom(),
+                             std::move(line),
+                             state.ref.source})) {
                 state.stopped = true;
                 return {};
             }

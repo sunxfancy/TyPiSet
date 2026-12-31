@@ -345,8 +345,8 @@ MathResult render_math(const std::string& source, bool display, int column_width
     }
     const bool multline = display && source.find("\\begin{multline}") != std::string::npos;
     tex::TeXRenderBuilder builder;
-    builder.setTextSize(1000).setTrueValues(true)
-        .setStyle(display ? tex::TexStyle::display : tex::TexStyle::text);
+    builder.setTextSize(1000).setTrueValues(true).setStyle(display ? tex::TexStyle::display
+                                                                   : tex::TexStyle::text);
     if (multline && column_width > 0 && font_size > 0) {
         const float tex_width = float(column_width) * 1000.f / float(font_size);
         builder.setWidth(tex::UnitType::pixel, tex_width, tex::Alignment::center);

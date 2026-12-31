@@ -140,6 +140,7 @@ struct Condition {
         return min_width <= t.width && t.width <= max_width && min_height <= t.height &&
                t.height <= max_height;
     }
+
     bool operator==(const Condition&) const = default;
 };
 
@@ -251,7 +252,7 @@ struct Appearance {
     int tableRowPadding = -1;
     int tableRuleGap = 0;
     int panelWeight = 1;
-    int paper = 0; // 1 ACM proceedings, 2 IEEE journal. Zero keeps the default labels.
+    int paper = 0;          // 1 ACM proceedings, 2 IEEE journal. Zero keeps the default labels.
     int groupKeep = 0;      // 1 keeps this block, 2 also keeps the following sibling.
     int hangingIndent = -1; // Implicit reference indent until text-indent is specified.
     int insetRight = 0;
@@ -274,6 +275,7 @@ struct Appearance {
         return wire_rule_count() != 0 || color != -1 || firstIndent || size || face || inset ||
                !spans.empty();
     }
+
     bool operator==(const Appearance&) const = default;
 };
 

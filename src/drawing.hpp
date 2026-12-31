@@ -73,8 +73,8 @@ struct Drawing {
                 }
                 const auto comma = label.find(',');
                 const auto comma2 = label.find(',', comma == std::string::npos ? 0 : comma + 1);
-                if (comma == std::string::npos || comma2 == std::string::npos || label.find(',', comma2 + 1) !=
-                                                                                  std::string::npos) {
+                if (comma == std::string::npos || comma2 == std::string::npos ||
+                    label.find(',', comma2 + 1) != std::string::npos) {
                     bad();
                 }
                 const size_t channels[] = {0, comma + 1, comma2 + 1};

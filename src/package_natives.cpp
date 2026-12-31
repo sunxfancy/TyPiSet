@@ -300,8 +300,7 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
             need(2);
             return string_value(
                 c,
-                i18n::label(optional_string(c, argc, argv, 0, {}, 32),
-                            string_arg(c, argv[1], 64)));
+                i18n::label(optional_string(c, argc, argv, 0, {}, 32), string_arg(c, argv[1], 64)));
         case Heading:
             need(2);
             return string_value(c,
@@ -323,10 +322,9 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
                                                      integer(c, argv[2])));
         case JoinList:
             need(2);
-            return string_value(
-                c,
-                i18n::join_list(optional_string(c, argc, argv, 0, {}, 32),
-                                string_list(c, argv[1])));
+            return string_value(c,
+                                i18n::join_list(optional_string(c, argc, argv, 0, {}, 32),
+                                                string_list(c, argv[1])));
         case Pluralize:
             need(2);
             return string_value(c,
@@ -358,9 +356,8 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
             JSValue object = JS_NewObject(c);
             JSValue ticks = JS_NewArray(c);
             if (method == LinearAxis) {
-                const auto axis =
-                    numeric::linear_axis(
-                        number_list(c, argv[0]), integer(c, argv[1]), integer(c, argv[2]));
+                const auto axis = numeric::linear_axis(
+                    number_list(c, argv[0]), integer(c, argv[1]), integer(c, argv[2]));
                 JS_SetPropertyStr(c, object, "step", JS_NewFloat64(c, axis.step));
                 JS_SetPropertyStr(c, object, "low", JS_NewInt32(c, axis.low));
                 JS_SetPropertyStr(c, object, "high", JS_NewInt32(c, axis.high));
@@ -371,9 +368,8 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
                     JS_SetPropertyUint32(c, ticks, i, tick);
                 }
             } else {
-                const auto axis =
-                    numeric::log_axis(
-                        number_list(c, argv[0]), integer(c, argv[1]), integer(c, argv[2]));
+                const auto axis = numeric::log_axis(
+                    number_list(c, argv[0]), integer(c, argv[1]), integer(c, argv[2]));
                 JS_SetPropertyStr(c, object, "low", JS_NewFloat64(c, axis.low));
                 JS_SetPropertyStr(c, object, "high", JS_NewFloat64(c, axis.high));
                 JS_SetPropertyStr(c, object, "narrow", JS_NewBool(c, axis.narrow));

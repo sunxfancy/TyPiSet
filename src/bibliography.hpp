@@ -37,9 +37,11 @@ std::string cite(const Record& record,
 struct RefMark {
     std::string id, shown, range_id, range_shown;
 };
+
 struct RefGroup {
     std::vector<RefMark> marks;
 };
+
 std::vector<RefGroup> group_references(std::string_view text,
                                        const std::map<std::string, std::string>& labels,
                                        std::string_view locale,

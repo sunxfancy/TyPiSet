@@ -59,7 +59,8 @@ inline bool ascii_https_host(std::string_view host) {
             label = false;
             continue;
         }
-        const bool alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        const bool alnum =
+            (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
         if (!alnum && c != '-') {
             return false;
         }
@@ -175,8 +176,8 @@ inline bool reference_url(std::string_view url) {
     }
     // Keep the previous host-specific checks for resolver and repository names,
     // including lookalike hosts that only contain those names.
-    constexpr std::string_view reserved[] = {"doi.org", "orcid.org", "github.com", "gitlab.com",
-                                             "zenodo.org", "arxiv.org"};
+    constexpr std::string_view reserved[] = {
+        "doi.org", "orcid.org", "github.com", "gitlab.com", "zenodo.org", "arxiv.org"};
     auto host = url.substr(8);
     host = host.substr(0, host.find_first_of("/?#"));
     for (auto name : reserved) {

@@ -302,29 +302,69 @@ Stylesheet parse(std::string css) {
             std::string fields = m[2];
             std::string rule_text = m[0];
             css = m.suffix();
-            static const std::unordered_set<std::string_view> allowed{
-                "font-size",           "font-style",           "font-weight",
-                "margin",              "margin-left",          "margin-right",
-                "margin-top",          "margin-bottom",        "padding",
-                "padding-left",        "padding-right",        "padding-top",
-                "padding-bottom",      "color",                "background",
-                "background-color",    "text-indent",          "line-height",
-                "letter-spacing",      "hyphens",              "text-wrap",
-                "text-align",          "text-decoration",      "text-decoration-line",
-                "column-span",         "typiset-running-head", "typiset-folio",
-                "typiset-numbering",   "typiset-bib-names",    "typiset-bib-style",
-                "typiset-bib-order",   "typiset-citation-ranges",
-                "typiset-line-numbers","column-gap",           "break-before",
-                "break-inside",        "break-after",          "page-break-before",
-                "page-break-inside",   "page-break-after",     "widows",
-                "orphans",             "float",                "table-row-padding",
-                "table-rule-gap",      "panel-weight",         "panel-columns",
-                "panel-align",         "caption-gap",          "typiset-js",
-                "font-family",         "font",                 "white-space",
-                "text-transform",      "border",               "border-width",
-                "border-color",        "border-top",           "border-right",
-                "border-bottom",       "border-left",          "word-spacing",
-                "typiset-paper"};
+            static const std::unordered_set<std::string_view> allowed{"font-size",
+                                                                      "font-style",
+                                                                      "font-weight",
+                                                                      "margin",
+                                                                      "margin-left",
+                                                                      "margin-right",
+                                                                      "margin-top",
+                                                                      "margin-bottom",
+                                                                      "padding",
+                                                                      "padding-left",
+                                                                      "padding-right",
+                                                                      "padding-top",
+                                                                      "padding-bottom",
+                                                                      "color",
+                                                                      "background",
+                                                                      "background-color",
+                                                                      "text-indent",
+                                                                      "line-height",
+                                                                      "letter-spacing",
+                                                                      "hyphens",
+                                                                      "text-wrap",
+                                                                      "text-align",
+                                                                      "text-decoration",
+                                                                      "text-decoration-line",
+                                                                      "column-span",
+                                                                      "typiset-running-head",
+                                                                      "typiset-folio",
+                                                                      "typiset-numbering",
+                                                                      "typiset-bib-names",
+                                                                      "typiset-bib-style",
+                                                                      "typiset-bib-order",
+                                                                      "typiset-citation-ranges",
+                                                                      "typiset-line-numbers",
+                                                                      "column-gap",
+                                                                      "break-before",
+                                                                      "break-inside",
+                                                                      "break-after",
+                                                                      "page-break-before",
+                                                                      "page-break-inside",
+                                                                      "page-break-after",
+                                                                      "widows",
+                                                                      "orphans",
+                                                                      "float",
+                                                                      "table-row-padding",
+                                                                      "table-rule-gap",
+                                                                      "panel-weight",
+                                                                      "panel-columns",
+                                                                      "panel-align",
+                                                                      "caption-gap",
+                                                                      "typiset-js",
+                                                                      "font-family",
+                                                                      "font",
+                                                                      "white-space",
+                                                                      "text-transform",
+                                                                      "border",
+                                                                      "border-width",
+                                                                      "border-color",
+                                                                      "border-top",
+                                                                      "border-right",
+                                                                      "border-bottom",
+                                                                      "border-left",
+                                                                      "word-spacing",
+                                                                      "typiset-paper"};
             while (std::regex_search(fields, m, decl)) {
                 std::string name = m[1];
                 if (!allowed.contains(name)) {
@@ -414,7 +454,8 @@ Stylesheet parse(std::string css) {
                 std::stod(values.contains("scale") ? values.at("scale") : values.at("ratio")) *
                 1000));
         }
-        if (values.contains("hscale") && !values.contains("textwidth") && !values.contains("width")) {
+        if (values.contains("hscale") && !values.contains("textwidth") &&
+            !values.contains("width")) {
             textwidth = static_cast<int>(std::lround(page_w * std::stod(values.at("hscale"))));
         }
         if (values.contains("vscale") && textheight < 0) {
@@ -447,17 +488,17 @@ Stylesheet parse(std::string css) {
             textheight = textheight * scale / 1000;
             scaled_height = true;
         }
-        const bool centering = flag("centering") || flag("hcentering") || !values.contains("asymmetric");
+        const bool centering =
+            flag("centering") || flag("hcentering") || !values.contains("asymmetric");
         const bool geometry_keys =
             values.contains("textwidth") || values.contains("textheight") ||
             values.contains("width") || values.contains("height") || values.contains("scale") ||
             values.contains("ratio") || values.contains("hscale") || values.contains("vscale") ||
-            values.contains("lines") ||
-            values.contains("includemp") || values.contains("includeall") ||
-            values.contains("includehead") || values.contains("includefoot") ||
-            values.contains("includeheadfoot") || values.contains("centering") ||
-            values.contains("hcentering") || values.contains("vcentering") ||
-            values.contains("asymmetric");
+            values.contains("lines") || values.contains("includemp") ||
+            values.contains("includeall") || values.contains("includehead") ||
+            values.contains("includefoot") || values.contains("includeheadfoot") ||
+            values.contains("centering") || values.contains("hcentering") ||
+            values.contains("vcentering") || values.contains("asymmetric");
         if (scale != 1000 && textwidth < 0) {
             textwidth = page_w * scale / 1000;
         }
@@ -501,19 +542,16 @@ Stylesheet parse(std::string css) {
                 b = std::max(0, paper - body - a);
             }
         };
-        const bool center_h =
-            values.contains("centering") || values.contains("hcentering")
-                ? flag("centering") || flag("hcentering")
-                : !(values.contains("asymmetric") && flag("asymmetric"));
-        const bool center_v =
-            values.contains("centering") || values.contains("vcentering")
-                ? flag("centering") || flag("vcentering")
-                : !(values.contains("asymmetric") && flag("asymmetric"));
+        const bool center_h = values.contains("centering") || values.contains("hcentering")
+                                  ? flag("centering") || flag("hcentering")
+                                  : !(values.contains("asymmetric") && flag("asymmetric"));
+        const bool center_v = values.contains("centering") || values.contains("vcentering")
+                                  ? flag("centering") || flag("vcentering")
+                                  : !(values.contains("asymmetric") && flag("asymmetric"));
         int marginpar = length_or("marginparwidth", 0);
         const int marginsep = length_or("marginparsep", 8);
-        const bool include_notes =
-            (flag("includemp") || flag("includeall") || flag("reversemp")) && !flag("ignoremp") &&
-            !flag("ignoreall");
+        const bool include_notes = (flag("includemp") || flag("includeall") || flag("reversemp")) &&
+                                   !flag("ignoremp") && !flag("ignoreall");
         if (include_notes && marginpar <= 0) {
             marginpar = std::max(36, page_w / 12);
         }
@@ -525,8 +563,11 @@ Stylesheet parse(std::string css) {
                                                         : values.at("bindingoffset"))
                 : 0;
         if (geometry_keys && textwidth > 0) {
-            complete_pair(margins.edges[3], margins.edges[1], page_w,
-                          textwidth + note_span + pair_gutter, center_h);
+            complete_pair(margins.edges[3],
+                          margins.edges[1],
+                          page_w,
+                          textwidth + note_span + pair_gutter,
+                          center_h);
         }
         if (geometry_keys && textheight > 0) {
             complete_pair(margins.edges[0], margins.edges[2], page_h, textheight, center_v);
@@ -614,7 +655,8 @@ Stylesheet parse(std::string css) {
             throw std::runtime_error("unable to complete omitted page dimensions");
         }
         auto ratio_parts = [&](const char* key, int& first, int& second) {
-            if (!values.contains(key) && !(std::string(key) == "hmarginratio" && values.contains("marginratio")) &&
+            if (!values.contains(key) &&
+                !(std::string(key) == "hmarginratio" && values.contains("marginratio")) &&
                 !(std::string(key) == "vmarginratio" && values.contains("marginratio"))) {
                 return false;
             }
@@ -666,19 +708,19 @@ Stylesheet parse(std::string css) {
         divide("vdivide", page_h, margins.edges[0], margins.edges[2]);
         int hoffset = values.contains("hoffset") || values.contains("offset")
                           ? page_length(values.contains("hoffset") ? values.at("hoffset")
-                                                                  : values.at("offset"))
+                                                                   : values.at("offset"))
                           : 0;
         int voffset = values.contains("voffset") || values.contains("offset")
                           ? page_length(values.contains("voffset") ? values.at("voffset")
-                                                                  : values.at("offset"))
+                                                                   : values.at("offset"))
                           : 0;
         if (values.contains("layouthoffset") || values.contains("layoutoffset")) {
             hoffset += page_length(values.contains("layouthoffset") ? values.at("layouthoffset")
-                                                                   : values.at("layoutoffset"));
+                                                                    : values.at("layoutoffset"));
         }
         if (values.contains("layoutvoffset") || values.contains("layoutoffset")) {
             voffset += page_length(values.contains("layoutvoffset") ? values.at("layoutvoffset")
-                                                                   : values.at("layoutoffset"));
+                                                                    : values.at("layoutoffset"));
         }
         if (hoffset || voffset) {
             margins.edges[3] += hoffset;
@@ -709,15 +751,14 @@ Stylesheet parse(std::string css) {
         }
         if (values.contains("column-gap") || values.contains("columnsep")) {
             profile.columnGap = page_length(values.contains("column-gap") ? values.at("column-gap")
-                                                                         : values.at("columnsep"));
+                                                                          : values.at("columnsep"));
             if (profile.columnGap > 72) {
                 throw std::runtime_error("page column gap exceeds 72pt");
             }
         }
         if (values.contains("gutter") || values.contains("bindingoffset")) {
-            profiles.back().gutter =
-                page_length(values.contains("gutter") ? values.at("gutter")
-                                                      : values.at("bindingoffset"));
+            profiles.back().gutter = page_length(
+                values.contains("gutter") ? values.at("gutter") : values.at("bindingoffset"));
         }
         if (flag("oneside") && profiles.back().gutter > 0) {
             auto& sheet = profiles.back();
@@ -803,13 +844,13 @@ Stylesheet parse(std::string css) {
 
 int named_rgb(std::string_view name) {
     static const std::map<std::string, int, std::less<>> colors{
-        {"black", 0},          {"white", 0xffffff},     {"red", 0xff0000},
-        {"green", 0x008000},   {"blue", 0x0000ff},      {"yellow", 0xffff00},
-        {"cyan", 0x00ffff},    {"magenta", 0xff00ff},   {"gray", 0x808080},
-        {"grey", 0x808080},    {"orange", 0xffa500},    {"navy", 0x000080},
-        {"navyblue", 0x006eb8},{"forestgreen", 0x009b55},{"purple", 0x800080},
-        {"brown", 0x792500},   {"pink", 0xffc0cb},      {"olive", 0x808000},
-        {"teal", 0x008080},    {"maroon", 0x800000},    {"lime", 0x00ff00}};
+        {"black", 0},           {"white", 0xffffff},       {"red", 0xff0000},
+        {"green", 0x008000},    {"blue", 0x0000ff},        {"yellow", 0xffff00},
+        {"cyan", 0x00ffff},     {"magenta", 0xff00ff},     {"gray", 0x808080},
+        {"grey", 0x808080},     {"orange", 0xffa500},      {"navy", 0x000080},
+        {"navyblue", 0x006eb8}, {"forestgreen", 0x009b55}, {"purple", 0x800080},
+        {"brown", 0x792500},    {"pink", 0xffc0cb},        {"olive", 0x808000},
+        {"teal", 0x008080},     {"maroon", 0x800000},      {"lime", 0x00ff00}};
     std::string key(name);
     for (char& c : key) {
         if (c >= 'A' && c <= 'Z') {
@@ -884,8 +925,8 @@ std::string resolve_color_expr(std::string spec, const std::map<std::string, std
     size_t bang = spec.find('!');
     while (bang != std::string::npos) {
         const auto next = spec.find('!', bang + 1);
-        const auto pct = spec.substr(bang + 1, next == std::string::npos ? std::string::npos
-                                                                        : next - bang - 1);
+        const auto pct =
+            spec.substr(bang + 1, next == std::string::npos ? std::string::npos : next - bang - 1);
         double percent = 100;
         std::string other = "white";
         const auto split = pct.find_first_not_of("0123456789.");
@@ -895,9 +936,10 @@ std::string resolve_color_expr(std::string spec, const std::map<std::string, std
             percent = std::stod(pct.substr(0, split));
         }
         if (next != std::string::npos) {
-            other = spec.substr(next + 1, spec.find('!', next + 1) == std::string::npos
-                                              ? std::string::npos
-                                              : spec.find('!', next + 1) - next - 1);
+            other = spec.substr(next + 1,
+                                spec.find('!', next + 1) == std::string::npos
+                                    ? std::string::npos
+                                    : spec.find('!', next + 1) - next - 1);
         }
         int rhs = parse_rgb_atom(named.contains(other) ? named.at(other) : other);
         if (rhs < 0) {
@@ -948,8 +990,8 @@ std::string absorb_colors(std::string src) {
         spec = resolve_color_expr(spec, colors);
     }
     for (const auto& [name, spec] : colors) {
-        src = std::regex_replace(src, std::regex("([:\\s])" + name + "([;\\s!}])"),
-                                 "$1" + spec + "$2");
+        src = std::regex_replace(
+            src, std::regex("([:\\s])" + name + "([;\\s!}])"), "$1" + spec + "$2");
     }
     const std::regex mixexpr(R"((?:^|[:\s])(-?[\w#]+(?:![\w.#]+)+))");
     rebuilt.clear();

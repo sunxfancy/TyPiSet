@@ -45,7 +45,8 @@ void check_contains(const std::string& source, const std::string& needle) {
 int main() {
     try {
         check_contains("@import align\n@gather Pair\n  E = m c^2\n  p = m v", "E = m c^2");
-        check_contains("@import align\n@alignat Grid\n  x &= 1 & y &= 2\n  xx &= 3 & yy &= 4", "alignedat");
+        check_contains("@import align\n@alignat Grid\n  x &= 1 & y &= 2\n  xx &= 3 & yy &= 4",
+                       "alignedat");
         check_contains("@import align\n@alignat Grid\n  x &= 1 & y &= 2", "\\qquad");
         check_contains("@import align\n@gather Named\n  a = b \\tag{Sum}", "Sum");
         check_contains("@import align\n@align Row\n  v &= 1 \\tag{M}", "M");
@@ -70,12 +71,15 @@ int main() {
         check_contains("@procedure scan(items)\n  visit(item)", "Procedure");
         check_contains("@function first(items)\n  return items", "Function");
         check_contains("@keywordset english\n@algorithm Walk\n  if ready\n    go\n  endif", "if");
-        check_contains("@algorithm Walk\n  if ready  // keep the item\n    go\n  endif", "Remark. keep the item");
-        check_contains("@theoremstyle note body=emphasis head=emphasis\n@example\n  Custom.", "Custom theorem style note");
+        check_contains("@algorithm Walk\n  if ready  // keep the item\n    go\n  endif",
+                       "Remark. keep the item");
+        check_contains("@theoremstyle note body=emphasis head=emphasis\n@example\n  Custom.",
+                       "Custom theorem style note");
         check_contains("@algorithmstyle ruled\n@algorithm Box\n  step", "Box");
         check_contains("@algorithm One\n  step\n@listofalgorithms", "Algorithm 1");
         check_contains("@keywordset custom visit\n@algorithm Walk\n  visit(item)", "visit");
-        check_contains("@keywordset french\n@algorithm Marche\n  si pret\n    aller\n  finsi", "si");
+        check_contains("@keywordset french\n@algorithm Marche\n  si pret\n    aller\n  finsi",
+                       "si");
         check_contains("@algorithm Math\n  keywords: on\n  set $x=1$", "x=1");
 
         check_contains("@import units\n@measure\n  1.2, 1.4 and 1.5 V", "1.4");
@@ -94,8 +98,9 @@ int main() {
         check_contains("@import units\n@qty 0.5(1) nm", "0.5");
         check_contains("@import chemistry\n@ce e-", "mathrm{e}");
         check_contains("@import align\n@operatorname det A", "\\det");
-        check_contains("@algorithm #boxed Search\n  #gate if ready\n    go\n  endif\n\nSee line [#gate] in [#boxed].",
-                         "line 1");
+        check_contains("@algorithm #boxed Search\n  #gate if ready\n    go\n  endif\n\nSee line "
+                       "[#gate] in [#boxed].",
+                       "line 1");
         check_contains("@import units\n@qty 12.5 %", "\\%");
         check_contains("@import units\n@unit nm", "mathrm");
         check_contains("@corollarystar [Note]\n  Fast.", "Corollary");
@@ -129,7 +134,8 @@ int main() {
         check_contains("@import align\n@operatorname Tr A", "Tr");
         check_contains("@import chemistry\n@ce Ca(OH)2", "Ca");
         check_contains("@algorithm Quiet\n  keywords: off\n  if x\n    y\n  endif", "if");
-        check_contains("@import align\n@align Gap\n  x &= 1\n  \\intertext{therefore}\n  y &= 2", "therefore");
+        check_contains("@import align\n@align Gap\n  x &= 1\n  \\intertext{therefore}\n  y &= 2",
+                       "therefore");
         check_contains("@import align\n@align Row\n  a &= b \\tag*{star}", "star");
         check_contains("@import align\n@operatorname sup = sup nolimits\n  _{x}", "sup");
         check_contains("@import units\n@qty 1.0 Gy", "Gy");
@@ -142,18 +148,26 @@ int main() {
         check_contains("@import align\n@mathfont Font\n  mathbb R", "mathbb");
         check_contains("@import units\n@unit \\gram", "mathrm");
         check_contains("@import units\n@qty 500 g", "500");
-        check_contains("@import chemistry\n@reaction 2 Na + Cl2 ->[spark][heat] 2 NaCl", "xrightarrow");
+        check_contains("@import chemistry\n@reaction 2 Na + Cl2 ->[spark][heat] 2 NaCl",
+                       "xrightarrow");
         check_contains("@import chemistry\n@ce ^{235}U", "235");
         check_contains("@import units\n@measure\n  4.2 V (rms)", "rms");
         check_contains("@import units\n@measure\n  3+4i ohm", "mathrm{i}");
         check_contains("@import units\n@sisetup locale=de\n@measure\n  12.5 V", "12,5");
         check_contains("@import units\n@sisetup output-decimal-marker=,\n@num 1.5", "1,5");
-        check_contains("@import units\n@scol #meter Log\n  columns: l S[round-mode=places,round-precision=1]\n  Step | Value\n  Low | 1.2", "1.2");
-        check_contains("@import units\n@scol #sig Log\n  columns: l S[round-mode=figures,round-precision=2]\n  Row | 12345\n  A | 12345", "1.2");
+        check_contains("@import units\n@scol #meter Log\n  columns: l "
+                       "S[round-mode=places,round-precision=1]\n  Step | Value\n  Low | 1.2",
+                       "1.2");
+        check_contains("@import units\n@scol #sig Log\n  columns: l "
+                       "S[round-mode=figures,round-precision=2]\n  Row | 12345\n  A | 12345",
+                       "1.2");
         check_contains("@import units\n@qty 10 x 30 m", "times");
-        check_contains("@import units\n@scol #fmt\n  columns: l S[table-format=2.1]\n  Row | Value\n  A | 12\n  B | 1.2", "12.0");
+        check_contains("@import units\n@scol #fmt\n  columns: l S[table-format=2.1]\n  Row | "
+                       "Value\n  A | 12\n  B | 1.2",
+                       "12.0");
         check_contains("@import align\n@gather\n  #t a = b \\tag{Sum}", "Sum");
-        check_contains("@import align\nSee \\eqref{e}.\n@gather Pair\n  #e E = m c^2\n  p = m v", "eqref");
+        check_contains("@import align\nSee \\eqref{e}.\n@gather Pair\n  #e E = m c^2\n  p = m v",
+                       "eqref");
         check_contains("@import chemistry\n@ce SO2", "mathrm");
         check_contains("@algorithm Quiet\n  /* note */\n  #s if x\n    y\n  endif", "Remark. note");
         check_contains("@algorithm Box\n  input: data\n  output: path\n  step", "Input");
@@ -167,14 +181,17 @@ int main() {
 
         check_contains("@import chemistry\n@ce Fe^{III}", "III");
         check_contains("@import chemistry\n@ce Fe III", "mathrm{III}");
-        check_contains("@theoremstyle definition\n@definition\n  Upright.", "Theorem style definition");
-        check_contains("@algorithm Walk\n  switch kind\n    case ready\n      go\n  endswitch", "mathbf{case}");
+        check_contains("@theoremstyle definition\n@definition\n  Upright.",
+                       "Theorem style definition");
+        check_contains("@algorithm Walk\n  switch kind\n    case ready\n      go\n  endswitch",
+                       "mathbf{case}");
         check_contains("@import units\n@sisetup retain-explicit-plus=true\n@num +1.5", "+1");
         check_contains("@import units\n@sisetup retain-zero-exponent=false\n@num 2e0", "2");
         check_contains("@import units\n@sisetup locale=fr\n@measure\n  12.5 V", "12,5");
         check_contains("@import units\n@sisetup locale=zh\n@measure\n  12.5 V", "12,5");
         check_contains("@import units\n@measure\n  12.340 \u00b1 0.015 V", "\\pm");
-        check_contains("@set lemma counter=lemma\n## One\n@lemma #a\n  L\n@lemma #b\n  M", "Lemma 1.2");
+        check_contains("@set lemma counter=lemma\n## One\n@lemma #a\n  L\n@lemma #b\n  M",
+                       "Lemma 1.2");
         check_contains("@corollary\n  A corollary.", "Corollary");
         check_contains("@import chemistry\n@ce 1/2 O2", "frac{1}{2}");
         check_contains("@import chemistry\n@ce [Cu(NH3)4]^2+", "[");

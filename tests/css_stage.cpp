@@ -298,8 +298,8 @@ TEST_CASE("css: tables, listings and aligned rows carry box paint into layout") 
         code { letter-spacing: 2pt; background-color: #eef5ff; }
         aligned { margin-left: 10pt; background-color: #eef5ff; text-decoration: underline; }
     )";
-    const auto table = layout(compile("| Left | Right |\n| --- | --- |\n| alpha | beta |", "", sheet),
-                              {360, 640});
+    const auto table =
+        layout(compile("| Left | Right |\n| --- | --- |\n| alpha | beta |", "", sheet), {360, 640});
     bool table_text = false, table_fill = false, table_rule = false;
     int table_x = 1000;
     for (const auto& line : table.pages.front()) {
@@ -333,8 +333,8 @@ TEST_CASE("css: tables, listings and aligned rows carry box paint into layout") 
     CHECK(tracked);
     CHECK(code_fill);
 
-    const auto aligned = layout(
-        compile("@import align\n\n@align\n  a &= b\n", "", sheet), {360, 640});
+    const auto aligned =
+        layout(compile("@import align\n\n@align\n  a &= b\n", "", sheet), {360, 640});
     bool aligned_fill = false, aligned_shift = false;
     for (const auto& line : aligned.pages.front()) {
         if (line.color == 0xeef5ff) {

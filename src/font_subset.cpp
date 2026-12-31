@@ -186,7 +186,8 @@ std::vector<FontResource> subset_fonts(const std::vector<std::filesystem::path>&
                 }
             }
             return name.find("arabic") != std::string::npos ||
-                   name.find("naskh") != std::string::npos || name.find("kufi") != std::string::npos;
+                   name.find("naskh") != std::string::npos ||
+                   name.find("kufi") != std::string::npos;
         };
         const bool script_face = arabic_font(path);
         const bool prefer_script =

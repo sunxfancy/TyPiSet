@@ -76,8 +76,8 @@ int math_rgb(std::string spec) {
     size_t bang = spec.find('!');
     while (bang != std::string::npos) {
         const auto next = spec.find('!', bang + 1);
-        const auto pct = spec.substr(bang + 1, next == std::string::npos ? std::string::npos
-                                                                        : next - bang - 1);
+        const auto pct =
+            spec.substr(bang + 1, next == std::string::npos ? std::string::npos : next - bang - 1);
         double percent = 100;
         std::string other = "white";
         const auto split = pct.find_first_not_of("0123456789.");
@@ -88,9 +88,10 @@ int math_rgb(std::string spec) {
             other = pct.substr(split);
         }
         if (next != std::string::npos) {
-            other = spec.substr(next + 1, spec.find('!', next + 1) == std::string::npos
-                                              ? std::string::npos
-                                              : spec.find('!', next + 1) - next - 1);
+            other = spec.substr(next + 1,
+                                spec.find('!', next + 1) == std::string::npos
+                                    ? std::string::npos
+                                    : spec.find('!', next + 1) - next - 1);
         }
         int rhs = math_atom(other);
         if (rhs < 0) {
@@ -104,6 +105,7 @@ int math_rgb(std::string spec) {
     }
     return current;
 }
+
 struct Equation {
     std::string number;
     Block* block;
@@ -166,7 +168,8 @@ EquationTag take_equation_tag(std::string& tex) {
         throw std::runtime_error("unclosed equation tag");
     }
     tag.text = trim_copy(std::string_view(tex).substr(open + 1, close - open - 1));
-    if (tag.text.empty() || tag.text.size() > 64 || tag.text.find_first_of("$\\\x01") != std::string::npos) {
+    if (tag.text.empty() || tag.text.size() > 64 ||
+        tag.text.find_first_of("$\\\x01") != std::string::npos) {
         throw std::runtime_error("invalid equation tag");
     }
     tex.erase(pos, close - pos + 1);
@@ -269,8 +272,8 @@ void prepare_math(Document& doc) {
             auto right = s.substr(second + 1);
             const auto tag = take_equation_tag(right);
             if (!b.component.anchor.empty()) {
-                register_label(b.component.anchor,
-                               tag.present ? tag.text : std::to_string(number), b);
+                register_label(
+                    b.component.anchor, tag.present ? tag.text : std::to_string(number), b);
             }
             append(apply_tag(right, tag), true, tag.present ? 0 : number);
             s.assign(b.formulas.size(), '\x01');

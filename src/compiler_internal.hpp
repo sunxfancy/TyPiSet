@@ -20,7 +20,10 @@ void embed_fonts(Document& doc,
                  const FontPaths& italic_fonts,
                  const FontPaths& bold_italic_fonts);
 void prepare_math(Document&);
-void prepare_article(Document&, bool chinese, const Appearance& bibliography_heading, int title_bib_order = 0);
+void prepare_article(Document&,
+                     bool chinese,
+                     const Appearance& bibliography_heading,
+                     int title_bib_order = 0);
 std::string read_manuscript_file(const std::filesystem::path&, const std::string&);
 void run_in_paper_headings(Document&);
 Raster read_figure(const std::filesystem::path&, const std::string&, size_t&);

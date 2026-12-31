@@ -80,7 +80,8 @@ int main() {
                "a4paper landscape swaps axes");
         auto geo_layout = layout(geo_doc, geo_doc.profiles[0].target);
         const auto geo_pdf = pdf(geo_layout);
-        expect(geo_pdf.find("re S") != std::string::npos || geo_pdf.find("0.8 0.1 0.1") != std::string::npos,
+        expect(geo_pdf.find("re S") != std::string::npos ||
+                   geo_pdf.find("0.8 0.1 0.1") != std::string::npos,
                "showframe draws a page frame");
         expect(geo_pdf.find(" re f") != std::string::npos, "page colour fills the media box");
 
@@ -102,9 +103,8 @@ int main() {
             h1 { color: cmyk(1,0,0,0); }
             p { color: mix(blue,white,50); background: mix(red,white,20); }
         )"));
-        auto colour_doc =
-            compile("# Colour\nA tinted paragraph.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n", "",
-                    colour);
+        auto colour_doc = compile(
+            "# Colour\nA tinted paragraph.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n", "", colour);
         expect(!colour_doc.blocks.empty(), "stylesheet colour definitions resolve");
         auto colour_layout = layout(colour_doc, {612, 792});
         expect(!pdf(colour_layout).empty(), "coloured document exports PDF");
@@ -126,7 +126,8 @@ int main() {
             @page { size: letter; margin: 54pt; column-count: 1; font-size: 11pt; }
             p { background-color: #fff3bf; }
         )"));
-        auto hex_ir = compile_ir("# Title\nA paragraph that should sit on a coloured box.\n", "", hex);
+        auto hex_ir =
+            compile_ir("# Title\nA paragraph that should sit on a coloured box.\n", "", hex);
         expect(!encode_book(hex_ir, lower_ir(hex_ir), {{612, 792}}).empty(),
                "hex paragraph background exports");
 
@@ -134,11 +135,13 @@ int main() {
             @page { size: letter; margin: 54pt; column-count: 1; font-size: 11pt; lang: de; }
             document { hyphens: auto; typiset-locale: de; }
         )"));
-        auto german = compile("# Titel\n\n"
-                              "<p lang=\"de\">Die Datenverarbeitung in diesem Abschnitt bleibt lesbar.</p>\n\n"
-                              "<date>2026-04-03</date>\n\n"
-                              "<p lang=\"fr\">Bonjour le monde.</p>\n",
-                              "", babel);
+        auto german = compile(
+            "# Titel\n\n"
+            "<p lang=\"de\">Die Datenverarbeitung in diesem Abschnitt bleibt lesbar.</p>\n\n"
+            "<date>2026-04-03</date>\n\n"
+            "<p lang=\"fr\">Bonjour le monde.</p>\n",
+            "",
+            babel);
         bool saw_date = false, saw_switch = false;
         for (const auto& block : german.blocks) {
             if (block.text.find("April") != std::string::npos) {
@@ -167,8 +170,8 @@ int main() {
             }
             h1 { letter-spacing: 0.08em; }
         )"));
-        auto micro_doc =
-            compile("# Tracking\nA justified paragraph with efficient office fixtures.\n", "", micro);
+        auto micro_doc = compile(
+            "# Tracking\nA justified paragraph with efficient office fixtures.\n", "", micro);
         expect(!micro_doc.blocks.back().appearance.rules.empty(),
                "microtype controls survive compilation");
         auto round = decode(encode(micro_doc));
@@ -180,9 +183,9 @@ int main() {
         )"));
         const fs::path face = "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc";
         auto plain = fs::exists(face) ? compile("efficient", "", plain_sheet, {}, {}, {face})
-                                     : compile("efficient", "", plain_sheet);
+                                      : compile("efficient", "", plain_sheet);
         auto tracked = fs::exists(face) ? compile("efficient", "", micro, {}, {}, {face})
-                                       : compile("efficient", "", micro);
+                                        : compile("efficient", "", micro);
         auto plain_layout = layout(plain, {612, 792});
         auto tracked_layout = layout(tracked, {612, 792});
         auto word_span = [](const Layout& laid) {

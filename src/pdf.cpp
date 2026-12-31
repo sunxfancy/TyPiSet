@@ -21,15 +21,18 @@ std::string pdf(const Layout& incoming) {
     using std::to_string;
     Layout resolved = incoming;
     auto roman = [](int value) {
-        static constexpr const char* tens[] = {"", "x", "xx", "xxx", "xl", "l", "lx", "lxx", "lxxx", "xc"};
-        static constexpr const char* ones[] = {"", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"};
+        static constexpr const char* tens[] = {
+            "", "x", "xx", "xxx", "xl", "l", "lx", "lxx", "lxxx", "xc"};
+        static constexpr const char* ones[] = {
+            "", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"};
         if (value < 1 || value > 3999) {
             return std::to_string(value);
         }
         std::string out;
         out += std::string(value / 1000, 'm');
         value %= 1000;
-        static constexpr const char* hundreds[] = {"", "c", "cc", "ccc", "cd", "d", "dc", "dcc", "dccc", "cm"};
+        static constexpr const char* hundreds[] = {
+            "", "c", "cc", "ccc", "cd", "d", "dc", "dcc", "dccc", "cm"};
         out += hundreds[value / 100];
         value %= 100;
         out += tens[value / 10];
@@ -40,7 +43,8 @@ std::string pdf(const Layout& incoming) {
     std::string label_style = "decimal";
     for (size_t page_index = 0; page_index < resolved.pages.size(); ++page_index) {
         for (const auto& line : resolved.pages[page_index]) {
-            if (line.anchor == "pl:roman" || line.anchor == "pl:alpha" || line.anchor == "pl:decimal") {
+            if (line.anchor == "pl:roman" || line.anchor == "pl:alpha" ||
+                line.anchor == "pl:decimal") {
                 label_style = line.anchor.substr(3);
             }
         }
@@ -119,7 +123,8 @@ std::string pdf(const Layout& incoming) {
             std::vector<Run> rewritten;
             for (size_t i = 0; i < line.runs.size();) {
                 auto& run = line.runs[i];
-                const bool starts = run.scale == 0 && run.content.find("\xe2\x80\xb9") != std::string::npos;
+                const bool starts =
+                    run.scale == 0 && run.content.find("\xe2\x80\xb9") != std::string::npos;
                 if (!starts) {
                     rewritten.push_back(run);
                     ++i;
@@ -127,8 +132,8 @@ std::string pdf(const Layout& incoming) {
                 }
                 std::string pending = run.content;
                 size_t last = i;
-                while (pending.find("\xe2\x80\xba") == std::string::npos && last + 1 < line.runs.size() &&
-                       line.runs[last + 1].scale == 0) {
+                while (pending.find("\xe2\x80\xba") == std::string::npos &&
+                       last + 1 < line.runs.size() && line.runs[last + 1].scale == 0) {
                     pending += line.runs[++last].content;
                 }
                 fill_pages(pending);
@@ -139,8 +144,9 @@ std::string pdf(const Layout& incoming) {
                 number.advance = 0;
                 rewritten.push_back(std::move(number));
                 const double start = run.offset;
-                const double end = last + 1 < line.runs.size() ? line.runs[last + 1].offset
-                                                              : start + line.size * 0.6 * pending.size();
+                const double end = last + 1 < line.runs.size()
+                                       ? line.runs[last + 1].offset
+                                       : start + line.size * 0.6 * pending.size();
                 const double digits = std::max<size_t>(1, pending.size());
                 const double shift = (end - start) - line.size * 0.55 * digits;
                 for (size_t j = last + 1; j < line.runs.size(); ++j) {
@@ -413,7 +419,8 @@ std::string pdf(const Layout& incoming) {
                     // citation of the same key, which must not become the target.
                     const auto key = "bib:" + area.target.substr(6);
                     size_t call_page = doc.pages.size();
-                    for (size_t earlier = 0; earlier < doc.pages.size() && call_page == doc.pages.size();
+                    for (size_t earlier = 0;
+                         earlier < doc.pages.size() && call_page == doc.pages.size();
                          ++earlier) {
                         for (const auto& other : doc.pages[earlier]) {
                             for (const auto& call : other.links) {
@@ -545,12 +552,13 @@ std::string pdf(const Layout& incoming) {
                      556, 722, 667, 556, 611, 722, 722, 944, 722, 722, 611, 333, 278, 333, 469, 500,
                      333, 444, 500, 444, 500, 444, 333, 500, 500, 278, 278, 500, 278, 778, 500, 500,
                      500, 500, 333, 389, 278, 500, 500, 722, 500, 500, 444, 480, 200, 480, 541},
-                    {250, 333, 555, 500, 500, 1000, 833, 278, 333, 333, 500, 570, 250, 333, 250, 278,
-                     500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500,
-                     930, 722, 667, 722, 722, 667, 611, 778, 778, 389, 500, 778, 667, 944, 722, 778,
-                     611, 778, 722, 556, 667, 722, 722, 1000, 722, 722, 667, 333, 278, 333, 581, 500,
-                     333, 500, 556, 444, 556, 444, 333, 500, 556, 278, 333, 556, 278, 833, 556, 500,
-                     556, 556, 444, 389, 333, 556, 500, 722, 500, 500, 444, 394, 220, 394, 520},
+                    {250, 333, 555, 500, 500, 1000, 833, 278, 333, 333, 500, 570, 250, 333,
+                     250, 278, 500, 500, 500, 500,  500, 500, 500, 500, 500, 500, 333, 333,
+                     570, 570, 570, 500, 930, 722,  667, 722, 722, 667, 611, 778, 778, 389,
+                     500, 778, 667, 944, 722, 778,  611, 778, 722, 556, 667, 722, 722, 1000,
+                     722, 722, 667, 333, 278, 333,  581, 500, 333, 500, 556, 444, 556, 444,
+                     333, 500, 556, 278, 333, 556,  278, 833, 556, 500, 556, 556, 444, 389,
+                     333, 556, 500, 722, 500, 500,  444, 394, 220, 394, 520},
                     {250, 333, 420, 500, 500, 833, 778, 214, 333, 333, 500, 675, 250, 333, 250, 278,
                      500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 675, 675, 675, 500,
                      920, 611, 611, 667, 722, 611, 611, 722, 722, 333, 444, 667, 556, 833, 667, 722,
@@ -564,12 +572,12 @@ std::string pdf(const Layout& incoming) {
                      333, 500, 500, 444, 500, 444, 333, 500, 556, 278, 278, 500, 278, 778, 556, 500,
                      500, 500, 389, 389, 278, 556, 444, 667, 500, 444, 389, 348, 220, 348, 570}};
                 static constexpr int sans[95] = {
-                    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
-                    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+                    278,  278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+                    556,  556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
                     1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
-                    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
-                    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
-                    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584};
+                    667,  778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+                    333,  556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+                    556,  556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584};
                 if (c < 32 || c > 126) {
                     return 500;
                 }
@@ -591,10 +599,9 @@ std::string pdf(const Layout& incoming) {
                     }
                 }
             }
-            const bool numbered_entry =
-                colour_text.size() > 3 && colour_text[0] == '[' &&
-                std::isdigit(static_cast<unsigned char>(colour_text[1])) &&
-                colour_text.find("] ") != std::string::npos;
+            const bool numbered_entry = colour_text.size() > 3 && colour_text[0] == '[' &&
+                                        std::isdigit(static_cast<unsigned char>(colour_text[1])) &&
+                                        colour_text.find("] ") != std::string::npos;
             auto return_marker = [&](std::string_view target) {
                 return numbered_entry &&
                        (target.starts_with("@bib:") || target.starts_with("@@bib:"));
@@ -615,7 +622,8 @@ std::string pdf(const Layout& incoming) {
                     size_t width_bytes = 1;
                     if (c >= 0xc0) {
                         while (i + width_bytes < colour_text.size() &&
-                               (static_cast<unsigned char>(colour_text[i + width_bytes]) & 0xc0) == 0x80) {
+                               (static_cast<unsigned char>(colour_text[i + width_bytes]) & 0xc0) ==
+                                   0x80) {
                             ++width_bytes;
                         }
                     }
@@ -659,7 +667,8 @@ std::string pdf(const Layout& incoming) {
                                     continue;
                                 }
                                 if (mid + 0.01 >= area.left && mid < area.right) {
-                                    mark_bytes(at + b, at + b + 1,
+                                    mark_bytes(at + b,
+                                               at + b + 1,
                                                reference_url(area.target) ? link_green : link_blue);
                                 }
                             }
@@ -672,8 +681,8 @@ std::string pdf(const Layout& incoming) {
                         size_t width_bytes = 1;
                         if (c >= 0xc0) {
                             while (i + width_bytes < line.text.size() &&
-                                   (static_cast<unsigned char>(line.text[i + width_bytes]) & 0xc0) ==
-                                       0x80) {
+                                   (static_cast<unsigned char>(line.text[i + width_bytes]) &
+                                    0xc0) == 0x80) {
                                 ++width_bytes;
                             }
                         }
@@ -687,7 +696,8 @@ std::string pdf(const Layout& incoming) {
                                 continue;
                             }
                             if (mid + 0.01 >= area.left && mid < area.right) {
-                                mark_bytes(i, i + width_bytes,
+                                mark_bytes(i,
+                                           i + width_bytes,
                                            reference_url(area.target) ? link_green : link_blue);
                             }
                         }
@@ -701,7 +711,8 @@ std::string pdf(const Layout& incoming) {
                     std::regex(R"(https://[^\s]+)"),
                     std::regex(R"(\[[0-9][^\]]*\])"),
                     std::regex(R"([A-Z][A-Za-z.'-]+, [0-9]{4}[a-z]?(?:, pp\.)?)"),
-                    std::regex(R"([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+)?\s+\([0-9]{4}[a-z]?\))"),
+                    std::regex(
+                        R"([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+)?\s+\([0-9]{4}[a-z]?\))"),
                     std::regex(
                         R"((?:Theorems?|Lemmas?|Figures?|Tables?|Equations?|Algorithms?|Charts?|Sections?|Claims?|Steps?)\s+[0-9]+(?:\.[0-9]+)*(?:-[0-9]+(?:\.[0-9]+)*)?)"),
                     std::regex(R"(page [0-9]+)"),
@@ -709,7 +720,8 @@ std::string pdf(const Layout& incoming) {
                 // A standalone page drops jumps to other pages. Keep citation,
                 // URL and page-reference colour on those linkless lines, and
                 // leave bold headings alone when the same words are not links.
-                if (line.links.empty() && line.face != Face::bold && line.face != Face::boldItalic) {
+                if (line.links.empty() && line.face != Face::bold &&
+                    line.face != Face::boldItalic) {
                     // Numeric bibliography lines start with the entry marker.
                     // Author-year text later on that line is not itself a link.
                     const bool bibliography =
@@ -718,36 +730,43 @@ std::string pdf(const Layout& incoming) {
                          line.text.find(']') != std::string::npos) ||
                         [&] {
                             const auto year = line.text.find('(');
-                            return year != std::string::npos &&
-                                   line.text.find(", ") < year &&
-                                   std::regex_search(line.text, std::regex(R"(\([0-9]{4}[a-z]?\))"));
+                            return year != std::string::npos && line.text.find(", ") < year &&
+                                   std::regex_search(line.text,
+                                                     std::regex(R"(\([0-9]{4}[a-z]?\))"));
                         }();
                     const bool author_year_bibliography =
                         std::regex_search(line.text, std::regex(R"(\([0-9]{4}[a-z]?\)\.)")) &&
                         !(line.text.size() > 2 && line.text[0] == '[' &&
                           std::isdigit(static_cast<unsigned char>(line.text[1])));
                     for (size_t p = 0; p < std::size(patterns); ++p) {
-                        if ((bibliography || author_year_bibliography) && (p == 1 || p == 2 || p == 3)) {
+                        if ((bibliography || author_year_bibliography) &&
+                            (p == 1 || p == 2 || p == 3)) {
                             continue;
                         }
-                        for (std::sregex_iterator it(line.text.begin(), line.text.end(), patterns[p]),
+                        for (std::sregex_iterator
+                                 it(line.text.begin(), line.text.end(), patterns[p]),
                              end;
-                             it != end; ++it) {
-                            mark_bytes(size_t(it->position()), size_t(it->position() + it->length()),
+                             it != end;
+                             ++it) {
+                            mark_bytes(size_t(it->position()),
+                                       size_t(it->position() + it->length()),
                                        p == 0 ? link_green : link_blue);
                         }
                     }
                     if (citation_continues) {
                         std::smatch locator;
-                        if (std::regex_search(line.text, locator, std::regex(R"(^[0-9]+(?:-[0-9]+)?)"))) {
+                        if (std::regex_search(
+                                line.text, locator, std::regex(R"(^[0-9]+(?:-[0-9]+)?)"))) {
                             mark_bytes(0, size_t(locator.length()), link_blue);
                         }
                     }
                     if (author_year_bibliography) {
                         static const std::regex year(R"(\(([0-9]{4}[a-z]?)\))");
                         for (std::sregex_iterator it(line.text.begin(), line.text.end(), year), end;
-                             it != end; ++it) {
-                            mark_bytes(size_t(it->position(1)), size_t(it->position(1) + it->length(1)),
+                             it != end;
+                             ++it) {
+                            mark_bytes(size_t(it->position(1)),
+                                       size_t(it->position(1) + it->length(1)),
                                        link_blue);
                         }
                     }
@@ -764,9 +783,9 @@ std::string pdf(const Layout& incoming) {
                 stream += "q " + rgb.str() + "rg " + rgb.str() + "RG\n";
             };
             if (line.runs.empty()) {
-                const bool coloured =
-                    line.color == -1 &&
-                    std::ranges::any_of(tint, [](int color) { return color >= 0; });
+                const bool coloured = line.color == -1 && std::ranges::any_of(tint, [](int color) {
+                                          return color >= 0;
+                                      });
                 if (!coloured) {
                     text(0, line.text);
                 } else {
@@ -828,8 +847,7 @@ std::string pdf(const Layout& incoming) {
                 begin_logical_text();
                 stream += "q BT /U" + to_string(math_font) + " " + to_string(line.size) +
                           " Tf 3 Tr " + to_string(stretch) + " Tz " + to_string(line.x) + " " +
-                          to_string(page_h - line.y) + " Td <" + code +
-                          "> Tj ET Q EMC\n";
+                          to_string(page_h - line.y) + " Td <" + code + "> Tj ET Q EMC\n";
                 // An empty ActualText span leaks the first painted character
                 // in PDFium. End the logical line with a normal space instead.
                 stream += "/Span << /ActualText <FEFF0020> >> BDC\n";
@@ -872,7 +890,8 @@ std::string pdf(const Layout& incoming) {
                             run_at = at;
                             if (at != std::string::npos) {
                                 bool mixed = false;
-                                for (size_t b = at; b < at + run.content.size() && b < tint.size(); ++b) {
+                                for (size_t b = at; b < at + run.content.size() && b < tint.size();
+                                     ++b) {
                                     if (tint[b] >= 0 && color < 0) {
                                         color = tint[b];
                                     } else if (color >= 0 && tint[b] != color) {
@@ -886,9 +905,9 @@ std::string pdf(const Layout& incoming) {
                             }
                         }
                         if (color == -1) {
-                            const double right =
-                                run.advance > 0 ? run.offset + run.advance * line.size / 1000.0
-                                                : run.offset + line.size * 0.5;
+                            const double right = run.advance > 0
+                                                     ? run.offset + run.advance * line.size / 1000.0
+                                                     : run.offset + line.size * 0.5;
                             const double mid = (run.offset + right) / 2;
                             for (const auto& area : line.links) {
                                 if (return_marker(area.target)) {
@@ -935,21 +954,18 @@ std::string pdf(const Layout& incoming) {
                             }
                         }
                     } else {
-                    if (color >= 0) {
-                        push_tint(color);
-                    }
-                    if (run.font >= 0) {
-                        stream += pdf_fonts::show(fonts[run.font],
-                                                  line,
-                                                  run,
-                                                  page_h - line.y,
-                                                  coverage[run.font]);
-                    } else {
-                        text(run.offset, run.content, run.face);
-                    }
-                    if (color >= 0) {
-                        stream += "Q\n";
-                    }
+                        if (color >= 0) {
+                            push_tint(color);
+                        }
+                        if (run.font >= 0) {
+                            stream += pdf_fonts::show(
+                                fonts[run.font], line, run, page_h - line.y, coverage[run.font]);
+                        } else {
+                            text(run.offset, run.content, run.face);
+                        }
+                        if (color >= 0) {
+                            stream += "Q\n";
+                        }
                     }
                     if (omit_hyphen) {
                         stream += "EMC\n";
@@ -1005,8 +1021,7 @@ std::string pdf(const Layout& incoming) {
                 std::ostringstream cm;
                 cm.imbue(std::locale::classic());
                 cm << std::fixed << std::setprecision(9) << "q " << run.scale << " 0 0 "
-                   << run.scale << " " << line.x + run.offset << " " << page_h - line.y
-                   << " cm\n";
+                   << run.scale << " " << line.x + run.offset << " " << page_h - line.y << " cm\n";
                 if (line.anchor == "blend") {
                     const double alpha = std::clamp(line.size, 0, 100) / 100.0;
                     std::ostringstream gs;
@@ -1042,7 +1057,8 @@ std::string pdf(const Layout& incoming) {
                 const int box_w = line.anchor.starts_with("cb:") ? 14 : 140;
                 const char* fill = line.anchor.starts_with("bt:") ? "0.9 0.9 0.9" : "1 1 1";
                 stream += std::string("q ") + fill + " rg 0 0 0 RG 1 w " + to_string(x1) + " " +
-                          to_string(y1) + " " + to_string(box_w) + " " + to_string(box_h) + " re B Q\n";
+                          to_string(y1) + " " + to_string(box_w) + " " + to_string(box_h) +
+                          " re B Q\n";
             }
         }
         objects.push_back("<< /Length " + to_string(stream.size()) + " >>\nstream\n" + stream +
@@ -1053,8 +1069,8 @@ std::string pdf(const Layout& incoming) {
                 base_fonts += " /" + std::string(names[i]) + " " + to_string(i + 3) + " 0 R";
             }
         }
-        objects[page_slot] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + decimal(page_width) + " " +
-                             decimal(page_height) + "] /Resources << /Font << " + base_fonts +
+        objects[page_slot] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + decimal(page_width) +
+                             " " + decimal(page_height) + "] /Resources << /Font << " + base_fonts +
                              unicode_fonts +
                              " >> /ExtGState << /GS << /ca 0.45 /CA 0.45 /BM /Multiply >> ";
         for (const auto& state : blend_states) {
@@ -1062,12 +1078,12 @@ std::string pdf(const Layout& incoming) {
             std::ostringstream gs;
             gs.imbue(std::locale::classic());
             gs << std::fixed << std::setprecision(3) << "/GS" << state.first
-               << (state.second ? "M" : "N") << " << /ca " << alpha << " /CA " << alpha
-               << " /BM /" << (state.second ? "Multiply" : "Normal") << " >> ";
+               << (state.second ? "M" : "N") << " << /ca " << alpha << " /CA " << alpha << " /BM /"
+               << (state.second ? "Multiply" : "Normal") << " >> ";
             objects[page_slot] += gs.str();
         }
-        objects[page_slot] += ">> " + images + ">> /Contents " + to_string(id + 1) + " 0 R" +
-                             annotations + " >>";
+        objects[page_slot] +=
+            ">> " + images + ">> /Contents " + to_string(id + 1) + " 0 R" + annotations + " >>";
         for (auto& image : streams) {
             objects.push_back(std::move(image));
         }
@@ -1130,9 +1146,8 @@ std::string pdf(const Layout& incoming) {
             const int y2 = doc.target.height - line.y + line.size;
             const int y1 = doc.target.height - line.y - 2;
             const int box_h = y2 - y1;
-            std::string appearance =
-                "q 1 1 1 rg 0 0 0 RG 1 w 0.5 0.5 " + to_string(box_w - 1) + " " +
-                to_string(std::max(1, box_h - 1)) + " re B Q\n";
+            std::string appearance = "q 1 1 1 rg 0 0 0 RG 1 w 0.5 0.5 " + to_string(box_w - 1) +
+                                     " " + to_string(std::max(1, box_h - 1)) + " re B Q\n";
             if (button) {
                 appearance = "q 0.9 0.9 0.9 rg 0 0 0 RG 1 w 0.5 0.5 " + to_string(box_w - 1) + " " +
                              to_string(std::max(1, box_h - 1)) + " re B Q\n";
@@ -1142,21 +1157,23 @@ std::string pdf(const Layout& incoming) {
                               to_string(appearance.size()) + " >>\nstream\n" + appearance +
                               "endstream");
             const auto appearance_ref = to_string(objects.size()) + " 0 R";
-            std::string widget = "<< /Type /Annot /Subtype /Widget /T (" + name + ") /Rect [" +
-                                 to_string(x1) + " " + to_string(y1) + " " + to_string(x2) + " " +
-                                 to_string(y2) + "] /F 4 /BS << /W 1 /S /S >> /MK << /BG [1 1 1] /BC [0 0 0] >> /AP << /N " +
-                                 appearance_ref + " >> /P " +
-                                 to_string(page_objects.at(page_index) + 1) + " 0 R";
+            std::string widget =
+                "<< /Type /Annot /Subtype /Widget /T (" + name + ") /Rect [" + to_string(x1) + " " +
+                to_string(y1) + " " + to_string(x2) + " " + to_string(y2) +
+                "] /F 4 /BS << /W 1 /S /S >> /MK << /BG [1 1 1] /BC [0 0 0] >> /AP << /N " +
+                appearance_ref + " >> /P " + to_string(page_objects.at(page_index) + 1) + " 0 R";
             if (text_field) {
                 widget += " /FT /Tx /Ff 0";
             } else if (check_box) {
                 widget += " /FT /Btn /Ff 0 /V /Off /AS /Off";
             } else if (choice) {
-                widget += " /FT /Ch /Ff 131072 /V (" + line.text.substr(0, line.text.find(" / ")) + ")";
+                widget +=
+                    " /FT /Ch /Ff 131072 /V (" + line.text.substr(0, line.text.find(" / ")) + ")";
                 widget += " /Opt [";
                 for (size_t at = 0; at < line.text.size();) {
                     const auto split = line.text.find(" / ", at);
-                    const auto option = line.text.substr(at, split == std::string::npos ? std::string::npos : split - at);
+                    const auto option = line.text.substr(
+                        at, split == std::string::npos ? std::string::npos : split - at);
                     widget += " (" + option + ")";
                     if (split == std::string::npos) {
                         break;
@@ -1190,8 +1207,7 @@ std::string pdf(const Layout& incoming) {
     }
     if (!fields.empty()) {
         objects.front().insert(objects.front().rfind(">>"),
-                               " /AcroForm << /Fields [" + fields +
-                                   "] /NeedAppearances true >> ");
+                               " /AcroForm << /Fields [" + fields + "] /NeedAppearances true >> ");
     }
     const auto info = pdf_detail::emit_metadata(objects, doc.paper);
     objects[1] =

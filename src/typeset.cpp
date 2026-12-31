@@ -54,11 +54,11 @@ constexpr int widths[4][95] = {
 
 // Helvetica WinAnsi advances, thousandths of an em.
 constexpr int sans_widths[95] = {
-    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333,  278, 278, 556, 556, 556,
     556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
-    611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
-    667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
-    222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584};
+    611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667,  611, 722, 667, 944, 667,
+    667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278,  556, 556, 222, 222, 500,
+    222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500,  500, 334, 260, 334, 584};
 
 bool framed_listing_unicode(std::string_view text) {
     for (size_t pos = 0; pos < text.size();) {
@@ -101,9 +101,8 @@ int span_decoration_at(const Appearance& style, size_t pos) {
 }
 
 bool inline_paint(const Appearance& style) {
-    return std::ranges::any_of(style.spans, [](const Span& span) {
-        return span.color >= 0 || span.decoration;
-    });
+    return std::ranges::any_of(style.spans,
+                               [](const Span& span) { return span.color >= 0 || span.decoration; });
 }
 
 void paint_inline_line(Box& row, const Block& b, size_t source, std::string_view text, int size) {
@@ -168,12 +167,14 @@ std::vector<Box> wrap(
     const Block& b, int width, int base, const Fonts& fonts, bool bold = false, bool cell = false) {
     const int ligatures = extra_of(b.appearance, 58, 0);
     engine::set_shape_options(ligatures == 1, engine::locale_tag(extra_of(b.appearance, 59, 1)));
-    const int track = b.appearance.letterSpacing ? b.appearance.letterSpacing / 100 : extra_of(b.appearance, 56, 0);
+    const int track = b.appearance.letterSpacing ? b.appearance.letterSpacing / 100
+                                                 : extra_of(b.appearance, 56, 0);
     const bool micro = extra_of(b.appearance, 79, 0) != 0;
     const int protrude = extra_of(b.appearance, 54, micro ? 350 : 0);
     const int expand = extra_of(b.appearance, 55, micro ? 20 : 0);
     const int kern = extra_of(b.appearance, 57, micro ? 1 : 0);
-    const int spacing = b.appearance.wordSpacing ? b.appearance.wordSpacing / 100 : (micro ? 40 : 0);
+    const int spacing =
+        b.appearance.wordSpacing ? b.appearance.wordSpacing / 100 : (micro ? 40 : 0);
     const bool liga = ligatures == 2;
     const bool loose = ligatures == 1;
     const int fontset = extra_of(b.appearance, 73, 0);
@@ -181,10 +182,10 @@ std::vector<Box> wrap(
                           (!b.appearance.alignment &&
                            (b.level == 1 || b.role == Role::author || b.role == Role::affiliation));
     const bool ref = b.role == Role::reference;
-    const auto face = fontset == 5 ? Face::sans
-                      : b.appearance.face ? Face(b.appearance.face)
-                      : fontset == 2     ? Face::bold
-                      : fontset == 3     ? Face::italic
+    const auto face = fontset == 5                                   ? Face::sans
+                      : b.appearance.face                            ? Face(b.appearance.face)
+                      : fontset == 2                                 ? Face::bold
+                      : fontset == 3                                 ? Face::italic
                       : fontset == 4 || b.appearance.fontFamily == 2 ? Face::mono
                       : (bold || b.level || b.component.style == NodeStyle::heading) ? Face::bold
                       : (b.component.style == NodeStyle::emphasis || b.role == Role::affiliation ||
@@ -302,8 +303,8 @@ std::vector<Box> wrap(
         size_t separator = start;
         size_t discretionary = start;
         size_t probe = formula_index;
-        const auto planned = b.appearance.whiteSpace || breaks.empty() ? text.size()
-                                                                      : breaks.at(rows.size());
+        const auto planned =
+            b.appearance.whiteSpace || breaks.empty() ? text.size() : breaks.at(rows.size());
         while (end < planned) {
             const auto c = text[end];
             if (!marks.empty() && marks[end] && end >= start + 2 && at(end) == at(end - 1) &&
@@ -321,9 +322,10 @@ std::vector<Box> wrap(
                 }
                 if (kern && pos > 0) {
                     const char a = text[pos - 1], d = text[pos];
-                    if ((a == 'f' && d == 'f') || (a == 'A' && (d == 'V' || d == 'W' || d == 'Y')) ||
-                        (a == 'T' && (d == 'o' || d == 'e' || d == 'a')) || (a == 'V' && d == 'a') ||
-                        (a == 'W' && d == 'A')) {
+                    if ((a == 'f' && d == 'f') ||
+                        (a == 'A' && (d == 'V' || d == 'W' || d == 'Y')) ||
+                        (a == 'T' && (d == 'o' || d == 'e' || d == 'a')) ||
+                        (a == 'V' && d == 'a') || (a == 'W' && d == 'A')) {
                         adv -= size * 40;
                     }
                 }
@@ -408,7 +410,8 @@ std::vector<Box> wrap(
             return std::max(0, adv);
         };
         for (char c : s) {
-            used += c == 1 ? std::min(limit, size * b.formulas.at(probe++).width) : glyph(c, cursor);
+            used +=
+                c == 1 ? std::min(limit, size * b.formulas.at(probe++).width) : glyph(c, cursor);
             if (c != ' ' && track && cursor + 1 < offset + s.size()) {
                 used += size * track;
             }
@@ -459,11 +462,12 @@ std::vector<Box> wrap(
                 if (offset + i >= size_t(link.start) && (!i || offset + i == size_t(link.start))) {
                     areas.push_back({x, x, link.target});
                 }
-                x += s[i] == 1
-                         ? std::min(limit, size * b.formulas.at(formula++).width) / 1000.
-                         : advance(at(offset + i), s[i]) * size / 1000. * scale +
-                               (s[i] == ' ' ? extra + spacing / 10.0 : 0) +
-                               (track && s[i] != ' ' && i + 1 < s.size() ? size * track / 1000. : 0);
+                x +=
+                    s[i] == 1
+                        ? std::min(limit, size * b.formulas.at(formula++).width) / 1000.
+                        : advance(at(offset + i), s[i]) * size / 1000. * scale +
+                              (s[i] == ' ' ? extra + spacing / 10.0 : 0) +
+                              (track && s[i] != ' ' && i + 1 < s.size() ? size * track / 1000. : 0);
                 if (offset + i >= size_t(link.start)) {
                     areas.back().right = x;
                 }
@@ -514,8 +518,8 @@ std::vector<Box> wrap(
                                                                             : 0);
                         ++i;
                     }
-                    if (track || scale != 1 || expand > 0 || protrude > 0 || kern || liga || loose ||
-                        spacing > 0) {
+                    if (track || scale != 1 || expand > 0 || protrude > 0 || kern || liga ||
+                        loose || spacing > 0) {
                         double pen = origin;
                         for (size_t k = first; k < i; ++k) {
                             line.runs.push_back({pen, 0, std::string(1, s[k]), int(current)});
@@ -542,9 +546,8 @@ std::vector<Box> wrap(
                                 }
                             }
                             if (protrude > 0 && k == first) {
-                                const double hang =
-                                    cjk::hang_amount(static_cast<unsigned char>(s[k]), adv,
-                                                     protrude, true);
+                                const double hang = cjk::hang_amount(
+                                    static_cast<unsigned char>(s[k]), adv, protrude, true);
                                 line.runs.back().offset -= hang;
                             }
                             pen += adv + (s[k] == ' ' ? extra + spacing / 10.0 : 0) +
@@ -688,8 +691,8 @@ Box grid_row(const Block& b,
         std::ostringstream paint;
         paint.imbue(std::locale::classic());
         paint << std::fixed << std::setprecision(3) << ((fill >> 16) & 255) / 255.0 << ' '
-              << ((fill >> 8) & 255) / 255.0 << ' ' << (fill & 255) / 255.0 << " rg 0 " << -row.height
-              << ' ' << width << ' ' << row.height << " re f";
+              << ((fill >> 8) & 255) / 255.0 << ' ' << (fill & 255) / 255.0 << " rg 0 "
+              << -row.height << ' ' << width << ' ' << row.height << " re f";
         box.runs.push_back({0, 1, paint.str()});
         row.children.insert(row.children.begin(), std::move(box));
     }
@@ -763,11 +766,11 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
             const double g = std::stoi(spec.substr(comma + 1, comma2 - comma - 1)) / 255.;
             const double bch = std::stoi(spec.substr(comma2 + 1)) / 255.;
             if (op == "rgbfill") {
-                path << r << ' ' << g << ' ' << bch << " rg " << x << " " << -v << " " << u - x << " "
-                     << v - y << " re f ";
+                path << r << ' ' << g << ' ' << bch << " rg " << x << " " << -v << " " << u - x
+                     << " " << v - y << " re f ";
             } else {
-                path << r << ' ' << g << ' ' << bch << " RG 1.45 w " << x << " " << -y << " m " << u << " "
-                     << -v << " l S ";
+                path << r << ' ' << g << ' ' << bch << " RG 1.45 w " << x << " " << -y << " m " << u
+                     << " " << -v << " l S ";
             }
             continue;
         }
@@ -794,9 +797,11 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
         } else if (op == "diamond") {
             int mx = (x + u) / 2;
             int my = -(y + v) / 2;
-            path << rgb((b.appearance.background >= 0 ? b.appearance.background : b.appearance.color), "1 0.94 0.78 ") << "rg " << x
-                 << " " << my << " m " << mx << " " << -y << " l " << u << " " << my << " l " << mx
-                 << " " << -v << " l h B ";
+            path << rgb((b.appearance.background >= 0 ? b.appearance.background
+                                                      : b.appearance.color),
+                        "1 0.94 0.78 ")
+                 << "rg " << x << " " << my << " m " << mx << " " << -y << " l " << u << " " << my
+                 << " l " << mx << " " << -v << " l h B ";
         } else {
             path << x << " " << -y << " m " << u << " " << -v << " l S ";
             if (op == "arrow") {
@@ -819,16 +824,16 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
         std::ostringstream frame;
         frame.imbue(std::locale::classic());
         // Inset corners use drawing units; the PDF cm matrix below applies scale once.
-        frame << rgb(b.appearance.color, "0.09 0.24 0.36 ") << "RG 1.45 w " << drawing.frameL
-              << " " << -drawing.frameT << " m " << drawing.frameR << " " << -drawing.frameT
-              << " l " << drawing.frameR << " " << -drawing.frameB << " l " << drawing.frameL
-              << " " << -drawing.frameB << " l " << drawing.frameL << " " << -drawing.frameT
-              << " l S ";
+        frame << rgb(b.appearance.color, "0.09 0.24 0.36 ") << "RG 1.45 w " << drawing.frameL << " "
+              << -drawing.frameT << " m " << drawing.frameR << " " << -drawing.frameT << " l "
+              << drawing.frameR << " " << -drawing.frameB << " l " << drawing.frameL << " "
+              << -drawing.frameB << " l " << drawing.frameL << " " << -drawing.frameT << " l S ";
         path << frame.str();
     }
     Line layer{left, 0, base, "", Face::roman};
     layer.runs.push_back({0, scale, path.str()});
-    result.children.insert(result.children.begin() + (b.image.rgb.empty() ? 0 : 1), std::move(layer));
+    result.children.insert(result.children.begin() + (b.image.rgb.empty() ? 0 : 1),
+                           std::move(layer));
     return result;
 }
 
@@ -874,7 +879,8 @@ static void isolate_framed_bar_run(Line& line) {
     }
     if (last.content.size() >= 1 && last.content.back() == '|') {
         const int pipe_units = advance(Face::mono, '|');
-        const bool with_space = last.content.size() >= 2 && last.content[last.content.size() - 2] == ' ';
+        const bool with_space =
+            last.content.size() >= 2 && last.content[last.content.size() - 2] == ' ';
         if (with_space && last.content.size() == 2) {
             Run bar{last.offset, 0, " |", int(Face::mono)};
             bar.advance = advance(Face::mono, ' ') + pipe_units;
@@ -931,8 +937,7 @@ static double listing_line_width(const Line& line) {
 constexpr std::string_view kBibParaSep = "\xe2\x80\xa9";
 
 std::vector<Box> wrap_bibliography_entry(Block reference, int width, int base, const Fonts& fonts) {
-    auto year =
-        std::ranges::find(reference.links, reference.component.anchor, &LinkSpan::target);
+    auto year = std::ranges::find(reference.links, reference.component.anchor, &LinkSpan::target);
     if (year != reference.links.end()) {
         year->target.insert(0, 1, '@');
     } else {
@@ -994,7 +999,8 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     if (b.component.style == NodeStyle::code) {
         int inset = std::min(width / 3, b.appearance.inset);
         const bool framed_line = b.text.size() >= 4 && b.text[0] == '|' && b.text[1] == ' ' &&
-                                 b.text[b.text.size() - 1] == '|' && b.text[b.text.size() - 2] == ' ';
+                                 b.text[b.text.size() - 1] == '|' &&
+                                 b.text[b.text.size() - 2] == ' ';
         const bool frame_rule = b.text.size() >= 2 && b.text.front() == '+' && b.text.back() == '+';
         if (frame_rule) {
             int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
@@ -1005,9 +1011,14 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         if (framed_line) {
             int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
             if (framed_listing_unicode(b.text)) {
-                auto rows = unicode_wrap(
-                    b, std::max(width - inset, int(b.text.size()) * size * 2), base, size,
-                    Face::mono, false, false, fonts);
+                auto rows = unicode_wrap(b,
+                                         std::max(width - inset, int(b.text.size()) * size * 2),
+                                         base,
+                                         size,
+                                         Face::mono,
+                                         false,
+                                         false,
+                                         fonts);
                 for (auto& row : rows) {
                     row.line.x += inset;
                     isolate_framed_bar_run(row.line);
@@ -1024,7 +1035,8 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
             for (auto span : b.appearance.spans) {
                 if (span.start >= 0 && span.end <= int(b.text.size()) && span.face >= 1 &&
                     span.face <= 4) {
-                    std::fill(faces.begin() + span.start, faces.begin() + span.end, Face(span.face));
+                    std::fill(
+                        faces.begin() + span.start, faces.begin() + span.end, Face(span.face));
                 }
             }
             auto width_of = [&](size_t from, size_t to) {
@@ -1051,7 +1063,8 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         }
         if (non_ascii(b.text)) {
             int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
-            auto rows = unicode_wrap(b, width - inset, base, size, Face::roman, false, false, fonts);
+            auto rows =
+                unicode_wrap(b, width - inset, base, size, Face::roman, false, false, fonts);
             for (auto& row : rows) {
                 row.line.x += inset;
             }
@@ -1091,7 +1104,8 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         }
         std::vector<Face> faces(b.text.size(), baseFace);
         for (auto span : b.appearance.spans) {
-            if (span.start >= 0 && span.end <= int(b.text.size()) && span.face >= 1 && span.face <= 4) {
+            if (span.start >= 0 && span.end <= int(b.text.size()) && span.face >= 1 &&
+                span.face <= 4) {
                 std::fill(faces.begin() + span.start, faces.begin() + span.end, Face(span.face));
             }
         }
@@ -1108,7 +1122,8 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         for (size_t pos = 0; pos < b.text.size();) {
             size_t end = pos;
             int hanging = pos ? std::min(gutter, 8) : 0;
-            while (end < b.text.size() && width_of(pos, end + 1) + hanging * size * 6 / 10 <= width - inset) {
+            while (end < b.text.size() &&
+                   width_of(pos, end + 1) + hanging * size * 6 / 10 <= width - inset) {
                 ++end;
             }
             if (end == pos) {
@@ -1122,7 +1137,8 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
             }
             auto fragment = b.text.substr(pos, end - pos);
             Line line{inset + hanging * size * 6 / 10, 0, size, fragment, baseFace};
-            if (!b.appearance.spans.empty() || baseFace != Face::mono || b.appearance.letterSpacing) {
+            if (!b.appearance.spans.empty() || baseFace != Face::mono ||
+                b.appearance.letterSpacing) {
                 double x = 0;
                 size_t i = pos;
                 while (i < end) {
@@ -1141,7 +1157,10 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
                 line.text.clear();
             }
             pos = end;
-            rows.push_back({std::move(line), line_height(b.appearance, size, size + 3, rows.size()), 0, false});
+            rows.push_back({std::move(line),
+                            line_height(b.appearance, size, size + 3, rows.size()),
+                            0,
+                            false});
             rows.back().line.color = b.appearance.color;
         }
         return rows;
@@ -1158,7 +1177,8 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     if (b.role == Role::tableRow || b.role == Role::tableHead) {
         const int left = left_inset(b.appearance, width);
         const int inner = content_width(b.appearance, width);
-        auto row = grid_row(b, inner, b.appearance.size ? b.appearance.size + 1 : base, last, fonts);
+        auto row =
+            grid_row(b, inner, b.appearance.size ? b.appearance.size + 1 : base, last, fonts);
         row.line.x += left;
         for (auto& child : row.children) {
             child.x += left;
@@ -1227,8 +1247,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     } else if (cap_font == 3) {
         caption_block.appearance.face = int(Face::italic);
     }
-    const int caption_margin =
-        std::max(extra_of(b.appearance, 71, 0), b.appearance.inset);
+    const int caption_margin = std::max(extra_of(b.appearance, 71, 0), b.appearance.inset);
     const int caption_width = std::max(12, width - 2 * caption_margin);
     auto caption = wrap(caption_block, caption_width, caption_base, fonts);
     const int gap = b.appearance.captionGap < 0 ? base / 2 : b.appearance.captionGap;
@@ -1315,8 +1334,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         Box ruled{};
         ruled.height = 2;
         Line rule{0, 0, 1, "", Face::roman};
-        const std::string path =
-            "0 0 0 RG 0.6 w 0 0 m " + std::to_string(caption_width) + " 0 l S";
+        const std::string path = "0 0 0 RG 0.6 w 0 0 m " + std::to_string(caption_width) + " 0 l S";
         rule.runs.push_back({0., 1., path});
         ruled.children.push_back(std::move(rule));
         ruled.place(box.children, caption_margin, box.height);
@@ -1426,19 +1444,20 @@ void decorate_box(Box& row, const Appearance& style, int width, int extra = 0) {
                     std::max(1, row.children.front().size),
                     "",
                     Face::roman};
-        border.color = style.borderColor >= 0 ? style.borderColor
-                                              : (style.color >= 0 ? style.color : 0);
+        border.color =
+            style.borderColor >= 0 ? style.borderColor : (style.color >= 0 ? style.color : 0);
         const auto w = std::to_string((band + 2 * style.borderWidth) * 100);
         const auto h = std::to_string(std::max(1, row.height) * 100);
         const auto t = std::to_string(style.borderWidth * 100);
         border.runs.push_back(
             {0, .01, "0 0 m " + w + " 0 l " + w + " " + t + " l 0 " + t + " l h f"});
         border.runs.push_back(
-            {0, .01, "0 " + h + " m " + w + " " + h + " l " + w + " " +
-                         std::to_string(std::max(1, row.height) * 100 + style.borderWidth * 100) +
-                         " l 0 " +
-                         std::to_string(std::max(1, row.height) * 100 + style.borderWidth * 100) +
-                         " l h f"});
+            {0,
+             .01,
+             "0 " + h + " m " + w + " " + h + " l " + w + " " +
+                 std::to_string(std::max(1, row.height) * 100 + style.borderWidth * 100) + " l 0 " +
+                 std::to_string(std::max(1, row.height) * 100 + style.borderWidth * 100) +
+                 " l h f"});
         row.children.insert(row.children.begin(), std::move(border));
     }
 }
@@ -1480,7 +1499,7 @@ block_boxes(const Block& b, int width, int base, int capacity, bool last, const 
                 child.color = b.appearance.color;
             }
         }
-            const int fill = b.appearance.background;
+        const int fill = b.appearance.background;
         const int mask = extra_of(b.appearance, 75, -1);
         // A mask drops the fill when the colours match. A different mask colour
         // replaces the band so the original fill is no longer painted.
@@ -1490,10 +1509,9 @@ block_boxes(const Block& b, int width, int base, int capacity, bool last, const 
             box.color = painted;
             std::ostringstream paint;
             paint.imbue(std::locale::classic());
-            paint << std::fixed << std::setprecision(3)
-                  << ((painted >> 16) & 255) / 255.0 << ' ' << ((painted >> 8) & 255) / 255.0 << ' '
-                  << (painted & 255) / 255.0 << " rg 0 " << -row.height << ' ' << width << ' '
-                  << row.height << " re f";
+            paint << std::fixed << std::setprecision(3) << ((painted >> 16) & 255) / 255.0 << ' '
+                  << ((painted >> 8) & 255) / 255.0 << ' ' << (painted & 255) / 255.0 << " rg 0 "
+                  << -row.height << ' ' << width << ' ' << row.height << " re f";
             box.runs.push_back({0, 1, paint.str()});
             const int opacity = extra_of(b.appearance, 65, 100);
             const int blend = extra_of(b.appearance, 74, 0);
@@ -2043,8 +2061,13 @@ struct flow::ShapedParagraph {
         : units(cjk::shape(b, face, fonts, rtl)) {}
 };
 
-bool flow::fill_shaped(const Block& block, const Fonts& fonts, Position& cursor, BlockRef ref,
-                       RegionCursor& area, int base, std::shared_ptr<const ShapedParagraph>& cache,
+bool flow::fill_shaped(const Block& block,
+                       const Fonts& fonts,
+                       Position& cursor,
+                       BlockRef ref,
+                       RegionCursor& area,
+                       int base,
+                       std::shared_ptr<const ShapedParagraph>& cache,
                        const FragmentSink& emit) {
     const Face face = block.level ? Face::bold : Face::roman;
     const int size = block.level ? base + (7 - block.level) * base / 8 : base;
@@ -2408,7 +2431,8 @@ static void attach_footnotes(std::vector<Box>& rows,
             for (size_t i = 0; i < count; ++i) {
                 const auto& part = lines[i];
                 if (opening.noteHeight + part.height + opening.height > page.available_height) {
-                    throw flow::FrameFitError("footnote opening and reference exceed column height");
+                    throw flow::FrameFitError(
+                        "footnote opening and reference exceed column height");
                 }
                 part.place(opening.notes, 0, opening.noteHeight);
                 opening.noteHeight += part.height;
@@ -2831,20 +2855,16 @@ static Layout compose_article(const Document& doc,
             const int left = left_inset(style, track_width);
             const int inner = content_width(style, track_width);
             std::vector<Box> table;
-            table.push_back(grid_row(block,
-                                    inner,
-                                    base,
-                                    false,
-                                    doc.fonts,
-                                    block.component.grid,
-                                    &block.appearance));
+            table.push_back(grid_row(
+                block, inner, base, false, doc.fonts, block.component.grid, &block.appearance));
             size_t end = index + 1;
             while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
                    doc.blocks[end].component.command.empty()) {
                 Block row_scratch{};
-                const auto& row_block = resolve_style(doc.blocks[end++], profile.target, row_scratch);
-                const int row_base = row_block.appearance.size ? row_block.appearance.size + 1
-                                                              : page.profile.size;
+                const auto& row_block =
+                    resolve_style(doc.blocks[end++], profile.target, row_scratch);
+                const int row_base =
+                    row_block.appearance.size ? row_block.appearance.size + 1 : page.profile.size;
                 table.push_back(grid_row(row_block,
                                          inner,
                                          row_base,
@@ -2941,8 +2961,8 @@ static Layout compose_article(const Document& doc,
             }
             if (deferred_panel_caption < doc.blocks.size()) {
                 Block caption_scratch{};
-                const Block& caption_block =
-                    resolve_style(doc.blocks[deferred_panel_caption], profile.target, caption_scratch);
+                const Block& caption_block = resolve_style(
+                    doc.blocks[deferred_panel_caption], profile.target, caption_scratch);
                 auto caption_rows = block_boxes(caption_block,
                                                 track_width,
                                                 page.profile.size,
@@ -2972,11 +2992,11 @@ static Layout compose_article(const Document& doc,
                 }
             }
             const int note_width = extra_of(block.appearance, 64, 0);
-            const int box_width = block.component.anchor == "marginpar" && note_width > 0
-                                      ? std::min(front ? page.content_width : track_width, note_width)
-                                      : (front ? page.content_width : track_width);
-            const int box_size =
-                block.component.anchor == "marginpar" ? 7 : page.profile.size;
+            const int box_width =
+                block.component.anchor == "marginpar" && note_width > 0
+                    ? std::min(front ? page.content_width : track_width, note_width)
+                    : (front ? page.content_width : track_width);
+            const int box_size = block.component.anchor == "marginpar" ? 7 : page.profile.size;
             auto rows = block_boxes(block,
                                     box_width,
                                     box_size,
@@ -3080,12 +3100,13 @@ static Layout compose_article(const Document& doc,
             Line box{left, top, 0, "", Face::roman};
             box.anchor = "showframe";
             const int fw = std::min(sheet.target.width - left,
-                                    sheet.target.width - sheet.left_margin() - sheet.right_margin() -
-                                        sheet.gutter + inset * 2);
-            const int fh = std::min(sheet.target.height - top,
-                                    sheet.target.height - sheet.margin - sheet.bottom_margin() +
-                                        inset * 2);
-            box.runs.push_back({0, 1,
+                                    sheet.target.width - sheet.left_margin() -
+                                        sheet.right_margin() - sheet.gutter + inset * 2);
+            const int fh =
+                std::min(sheet.target.height - top,
+                         sheet.target.height - sheet.margin - sheet.bottom_margin() + inset * 2);
+            box.runs.push_back({0,
+                                1,
                                 "0.8 0.1 0.1 RG 0.6 w 0 0 " + std::to_string(fw) + " " +
                                     std::to_string(-fh) + " re S"});
             lines.insert(lines.begin(), std::move(box));
@@ -3100,7 +3121,8 @@ static Layout compose_article(const Document& doc,
                 return std::to_string(x1) + " " + std::to_string(-y1) + " m " + std::to_string(x2) +
                        " " + std::to_string(-y2) + " l S ";
             };
-            crop.runs.push_back({0, 1,
+            crop.runs.push_back({0,
+                                 1,
                                  "0 0 0 RG 0.5 w " + stroke(0, 8, mark, 8) + stroke(8, 0, 8, mark) +
                                      stroke(w - mark, 8, w, 8) + stroke(w - 8, 0, w - 8, mark) +
                                      stroke(0, h - 8, mark, h - 8) + stroke(8, h - mark, 8, h) +
@@ -3711,14 +3733,15 @@ flow::MeasuredFlow::~MeasuredFlow() = default;
 
 flow::Slice flow::MeasuredFlow::split(size_t start, size_t region) {
     const auto& area = impl->frames.at(region);
-    auto fragment = impl->root.layout({area.bounds, true, area.exclusions}, impl->root.token(start));
+    auto fragment =
+        impl->root.layout({area.bounds, true, area.exclusions}, impl->root.token(start));
     return {fragment.result.next.checkpoint, fragment.result.status, std::move(fragment.lines)};
 }
 
 Layout flow::MeasuredFlow::paginate() {
     return impl->root.paginate({impl->root.impl->height, [&](size_t, Position) {
-        return impl->frames;
-    }});
+                                    return impl->frames;
+                                }});
 }
 
 void flow::LayoutObject::revise(const LogicalView& view) {

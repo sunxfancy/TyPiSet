@@ -172,7 +172,8 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
         };
         if (auto height = take("height"); !height.empty()) {
             if (height.ends_with('%')) {
-                engine::set_extra(b.appearance, engine::figureHeightPercent,
+                engine::set_extra(b.appearance,
+                                  engine::figureHeightPercent,
                                   std::max(1, std::atoi(std::string(height).c_str())));
             } else if (int pt = points(height)) {
                 engine::set_extra(b.appearance, engine::figureHeight, pt);
@@ -184,7 +185,8 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
             }
         }
         if (auto scale = take("scale"); !scale.empty()) {
-            const int pct = std::max(1, int(std::lround(std::strtod(std::string(scale).c_str(), nullptr) * 100)));
+            const int pct = std::max(
+                1, int(std::lround(std::strtod(std::string(scale).c_str(), nullptr) * 100)));
             engine::set_extra(b.appearance, engine::figureScale, std::min(400, pct));
         }
         if (auto widthpt = take("widthpt"); !widthpt.empty()) {
@@ -195,14 +197,14 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
             }
         }
         if (auto align = take("capalign"); !align.empty()) {
-            const int value = align == "left" ? 1 : align == "center" ? 2 : align == "right" ? 3 : 4;
+            const int value = align == "left"     ? 1
+                              : align == "center" ? 2
+                              : align == "right"  ? 3
+                                                  : 4;
             engine::set_extra(b.appearance, engine::captionAlign, value);
         }
         if (auto style = take("capstyle"); !style.empty()) {
-            const int value = style == "ruled"   ? 1
-                              : style == "hang"  ? 2
-                              : style == "plain" ? 3
-                                                 : 0;
+            const int value = style == "ruled" ? 1 : style == "hang" ? 2 : style == "plain" ? 3 : 0;
             if (value) {
                 engine::set_extra(b.appearance, engine::captionStyle, value);
             }
@@ -219,7 +221,9 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
         // graphicx origin= is a rotation pivot only; horizontal placement uses capalign=.
         (void)take("origin");
         if (auto margin = take("capmargin"); !margin.empty()) {
-            engine::set_extra(b.appearance, engine::captionMargin, std::max(0, std::atoi(std::string(margin).c_str())));
+            engine::set_extra(b.appearance,
+                              engine::captionMargin,
+                              std::max(0, std::atoi(std::string(margin).c_str())));
         }
     }
     b.image = read_figure(root, path, remaining);
@@ -639,11 +643,12 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                     !(doc.blocks.size() == 1 &&
                       doc.blocks.front().text == "@cite-style author-year")) {
                     auto page = parse_page(line);
-                    Block marker{0, "geometry " + std::to_string(page.margin) + " -1 -1 -1 -1 " +
-                                        std::to_string(page.columns) + " " +
-                                        std::to_string(page.size) + " " +
-                                        std::to_string(page.target.width) + " " +
-                                        std::to_string(page.target.height)};
+                    Block marker{0,
+                                 "geometry " + std::to_string(page.margin) + " -1 -1 -1 -1 " +
+                                     std::to_string(page.columns) + " " +
+                                     std::to_string(page.size) + " " +
+                                     std::to_string(page.target.width) + " " +
+                                     std::to_string(page.target.height)};
                     marker.component.command = "geometry";
                     doc.blocks.push_back(std::move(marker));
                     break;
@@ -657,31 +662,30 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 auto component_look = look;
                 for (auto cur = node.parent; cur;) {
                     const auto& anc = ir.nodes.at(cur);
-                    const int cap_align =
-                        engine::extra(anc.css, engine::captionAlign, 0);
+                    const int cap_align = engine::extra(anc.css, engine::captionAlign, 0);
                     if (cap_align) {
                         engine::set_extra(component_look, engine::captionAlign, cap_align);
                         break;
                     }
                     cur = anc.parent;
                 }
-                doc.blocks.push_back(parse_component(line, component_look, root, remaining, figure));
+                doc.blocks.push_back(
+                    parse_component(line, component_look, root, remaining, figure));
                 apply_environment_breaks(doc.blocks.back(), ir, ir.flow[lines.number - 1].node);
                 break;
             }
             case Kind::image: {
                 const auto split = token.offset;
                 Block image{0,
-                            std::string(engine::caption_word(chinese ? 3 : locale, "figure")) + " " +
-                                std::to_string(++figure) + (chinese ? "  " : ". ") +
+                            std::string(engine::caption_word(chinese ? 3 : locale, "figure")) +
+                                " " + std::to_string(++figure) + (chinese ? "  " : ". ") +
                                 line.substr(2, split - 2),
                             Role::figure};
                 image.appearance = look;
                 if (node.parent) {
                     const auto& parent = ir.nodes.at(node.parent);
                     if (parent.tag == "figure") {
-                        const int cap_align =
-                            engine::extra(parent.css, engine::captionAlign, 0);
+                        const int cap_align = engine::extra(parent.css, engine::captionAlign, 0);
                         if (cap_align) {
                             engine::set_extra(image.appearance, engine::captionAlign, cap_align);
                         }

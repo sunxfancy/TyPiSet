@@ -443,9 +443,8 @@ Target parse_target(const std::string& value) {
     return {std::stoi(value.substr(0, x)), std::stoi(value.substr(x + 1))};
 }
 
-std::string convert_case(const ConvertFile& file,
-                         const ConvertCase& item,
-                         const fs::path& scratch) {
+std::string
+convert_case(const ConvertFile& file, const ConvertCase& item, const fs::path& scratch) {
     try {
         for (const auto& entry : fs::directory_iterator(scratch)) {
             fs::remove(entry.path());

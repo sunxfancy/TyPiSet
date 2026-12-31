@@ -176,43 +176,38 @@ inline Header header(Cursor c) {
                 tag = tag && ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
                               (ch >= '0' && ch <= '9') || ch == '-');
             }
-            if (!tag || (h.args != "de" && h.args != "fr" && h.args != "es" && h.args != "en" &&
-                         h.args != "french" && h.args != "francais" && h.args != "german" &&
-                         h.args != "spanish" && h.args != "english" && h.args != "japanese" &&
-                         h.args != "chinese" && h.args != "american" && h.args != "british" &&
-                         h.args != "it" && h.args != "pt" && h.args != "nl" && h.args != "ru" &&
-                         h.args != "ar" && h.args != "pl" && h.args != "sv" && h.args != "ca" &&
-                         h.args != "cs" && h.args != "da" && h.args != "fi" && h.args != "hu" &&
-                         h.args != "tr" && h.args != "ro" && h.args != "nb" && h.args != "no" &&
-                         h.args != "uk" && h.args != "el" && h.args != "he" &&
-                         h.args != "danish" && h.args != "finnish" && h.args != "hungarian" &&
-                         h.args != "turkish" && h.args != "romanian" && h.args != "norwegian" &&
-                         h.args != "ukrainian" && h.args != "greek" && h.args != "hebrew" &&
-                         h.args != "sk" && h.args != "hr" && h.args != "bg" && h.args != "sl" &&
-                         h.args != "lt" && h.args != "lv" && h.args != "et" && h.args != "is" &&
-                         h.args != "slovak" && h.args != "croatian" && h.args != "bulgarian" &&
-                         h.args != "slovenian" && h.args != "lithuanian" && h.args != "latvian" &&
-                         h.args != "estonian" && h.args != "icelandic" &&
-                         h.args != "id" && h.args != "vi" && h.args != "ga" && h.args != "cy" &&
-                         h.args != "eu" && h.args != "gl" && h.args != "af" && h.args != "sr" &&
-                         h.args != "indonesian" && h.args != "vietnamese" && h.args != "irish" &&
-                         h.args != "welsh" && h.args != "basque" && h.args != "galician" &&
-                         h.args != "afrikaans" && h.args != "serbian" &&
-                         h.args != "de-DE" && h.args != "fr-FR" &&
-                         h.args != "es-ES" && h.args != "it-IT" && h.args != "pt-BR" &&
-                         h.args != "nl-NL" && h.args != "ru-RU" && h.args != "pl-PL" &&
-                         h.args != "sv-SE" && h.args != "ca-ES" && h.args != "cs-CZ" &&
-                         h.args != "da-DK" && h.args != "fi-FI" && h.args != "hu-HU" &&
-                         h.args != "tr-TR" && h.args != "ro-RO" && h.args != "nb-NO" &&
-                         h.args != "uk-UA" && h.args != "el-GR" && h.args != "he-IL" &&
-                         h.args != "sk-SK" && h.args != "hr-HR" && h.args != "bg-BG" &&
-                         h.args != "sl-SI" && h.args != "lt-LT" && h.args != "lv-LV" &&
-                         h.args != "et-EE" && h.args != "is-IS" &&
-                         h.args != "id-ID" && h.args != "vi-VN" && h.args != "ga-IE" &&
-                         h.args != "cy-GB" && h.args != "eu-ES" && h.args != "gl-ES" &&
-                         h.args != "af-ZA" && h.args != "sr-RS" &&
-                         h.args != "en-GB" &&
-                         h.args != "en-US" && h.args != "zh-TW" && h.args != "ja")) {
+            if (!tag ||
+                (h.args != "de" && h.args != "fr" && h.args != "es" && h.args != "en" &&
+                 h.args != "french" && h.args != "francais" && h.args != "german" &&
+                 h.args != "spanish" && h.args != "english" && h.args != "japanese" &&
+                 h.args != "chinese" && h.args != "american" && h.args != "british" &&
+                 h.args != "it" && h.args != "pt" && h.args != "nl" && h.args != "ru" &&
+                 h.args != "ar" && h.args != "pl" && h.args != "sv" && h.args != "ca" &&
+                 h.args != "cs" && h.args != "da" && h.args != "fi" && h.args != "hu" &&
+                 h.args != "tr" && h.args != "ro" && h.args != "nb" && h.args != "no" &&
+                 h.args != "uk" && h.args != "el" && h.args != "he" && h.args != "danish" &&
+                 h.args != "finnish" && h.args != "hungarian" && h.args != "turkish" &&
+                 h.args != "romanian" && h.args != "norwegian" && h.args != "ukrainian" &&
+                 h.args != "greek" && h.args != "hebrew" && h.args != "sk" && h.args != "hr" &&
+                 h.args != "bg" && h.args != "sl" && h.args != "lt" && h.args != "lv" &&
+                 h.args != "et" && h.args != "is" && h.args != "slovak" && h.args != "croatian" &&
+                 h.args != "bulgarian" && h.args != "slovenian" && h.args != "lithuanian" &&
+                 h.args != "latvian" && h.args != "estonian" && h.args != "icelandic" &&
+                 h.args != "id" && h.args != "vi" && h.args != "ga" && h.args != "cy" &&
+                 h.args != "eu" && h.args != "gl" && h.args != "af" && h.args != "sr" &&
+                 h.args != "indonesian" && h.args != "vietnamese" && h.args != "irish" &&
+                 h.args != "welsh" && h.args != "basque" && h.args != "galician" &&
+                 h.args != "afrikaans" && h.args != "serbian" && h.args != "de-DE" &&
+                 h.args != "fr-FR" && h.args != "es-ES" && h.args != "it-IT" && h.args != "pt-BR" &&
+                 h.args != "nl-NL" && h.args != "ru-RU" && h.args != "pl-PL" && h.args != "sv-SE" &&
+                 h.args != "ca-ES" && h.args != "cs-CZ" && h.args != "da-DK" && h.args != "fi-FI" &&
+                 h.args != "hu-HU" && h.args != "tr-TR" && h.args != "ro-RO" && h.args != "nb-NO" &&
+                 h.args != "uk-UA" && h.args != "el-GR" && h.args != "he-IL" && h.args != "sk-SK" &&
+                 h.args != "hr-HR" && h.args != "bg-BG" && h.args != "sl-SI" && h.args != "lt-LT" &&
+                 h.args != "lv-LV" && h.args != "et-EE" && h.args != "is-IS" && h.args != "id-ID" &&
+                 h.args != "vi-VN" && h.args != "ga-IE" && h.args != "cy-GB" && h.args != "eu-ES" &&
+                 h.args != "gl-ES" && h.args != "af-ZA" && h.args != "sr-RS" && h.args != "en-GB" &&
+                 h.args != "en-US" && h.args != "zh-TW" && h.args != "ja")) {
                 c.fail("expected @article [zh-CN]");
             }
         }

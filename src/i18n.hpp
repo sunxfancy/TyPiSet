@@ -7,9 +7,7 @@ namespace typiset::i18n {
 std::string resolve_locale(std::string_view locale);
 std::string translate(std::string_view locale, std::string_view key);
 std::string label(std::string_view locale, std::string_view name);
-std::string heading(std::string_view locale,
-                    std::string_view reference,
-                    std::string_view title);
+std::string heading(std::string_view locale, std::string_view reference, std::string_view title);
 std::string academic_heading(std::string_view locale,
                              std::string_view reference,
                              std::string_view title,
