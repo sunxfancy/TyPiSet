@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
@@ -6,7 +7,7 @@
 #include <vector>
 
 namespace typiset::syntax {
-struct Error : std::runtime_error {
+struct Error : typiset::Error {
     std::size_t offset;
     Error(std::size_t at, const std::string& message);
 };

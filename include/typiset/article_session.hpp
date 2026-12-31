@@ -14,7 +14,8 @@ class ArticleSession {
     ~ArticleSession();
     ArticleSession(ArticleSession&&) noexcept;
     ArticleSession& operator=(ArticleSession&&) noexcept;
-    const Document& document() const;
+    const Document& document() const&;
+    const Document& document() const&& = delete;
     void replace_paragraph(std::size_t index, Block paragraph);
     Layout reflow(Target);
     std::size_t reused_paragraphs() const;

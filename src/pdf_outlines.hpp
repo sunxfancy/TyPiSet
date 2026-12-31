@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include "pdf_fonts.hpp"
 #include <array>
 
@@ -17,7 +18,7 @@ class Outlines {
   public:
     void add(unsigned level, std::string_view title, const std::string& destination) {
         if (level < 1 || level >= levels_.size()) {
-            throw std::runtime_error("invalid bookmark level");
+            throw Error(ErrorCode::pdf, "invalid bookmark level");
         }
         size_t id = entries_.size();
         std::fill(levels_.begin() + level, levels_.end(), 0);

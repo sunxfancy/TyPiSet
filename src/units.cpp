@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "units.hpp"
 #include "numeric.hpp"
 #include <cmath>
@@ -9,7 +10,7 @@
 namespace typiset::units {
 namespace {
 [[noreturn]] void fail(const std::string& message) {
-    throw std::runtime_error(message);
+    throw Error(ErrorCode::script, message);
 }
 
 bool digit(char c) {

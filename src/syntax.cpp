@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include <typiset/syntax.hpp>
 #include <algorithm>
 #include <charconv>
@@ -6,7 +7,7 @@
 
 namespace typiset::syntax {
 Error::Error(std::size_t at, const std::string& message)
-    : std::runtime_error(message), offset(at) {}
+    : typiset::Error(ErrorCode::syntax, message, {.byte_offset = at}), offset(at) {}
 
 namespace {
 using View = std::string_view;
@@ -214,20 +215,20 @@ int Grammar::add(Rule rule) {
     const bool punctuation =
         rule.kind == Kind::infix || rule.kind == Kind::unary || rule.kind == Kind::surround;
     if (definitions.size() >= 128 || !(punctuation ? symbol(rule.symbol) : word(rule.symbol))) {
-        throw std::invalid_argument("Invalid syntax symbol");
+        throw typiset::Error(typiset::ErrorCode::argument, "Invalid syntax symbol");
     }
     if ((rule.kind == Kind::infix || rule.kind == Kind::unary || rule.kind == Kind::call) &&
         (rule.priority < 1 || rule.priority > (rule.kind == Kind::call ? 16 : 64))) {
-        throw std::invalid_argument("Invalid precedence or arity");
+        throw typiset::Error(typiset::ErrorCode::argument, "Invalid precedence or arity");
     }
     if (rule.kind == Kind::prefix) {
         if (rule.pattern.empty() || rule.pattern.size() > 32 ||
             std::ranges::none_of(rule.pattern, [](const auto& s) { return s.empty(); })) {
-            throw std::invalid_argument("Invalid prefix pattern");
+            throw typiset::Error(typiset::ErrorCode::argument, "Invalid prefix pattern");
         }
         for (const auto& part : rule.pattern) {
             if (!part.empty() && !word(part)) {
-                throw std::invalid_argument("Expected delimiter word");
+                throw typiset::Error(typiset::ErrorCode::argument, "Expected delimiter word");
             }
         }
     }
@@ -239,7 +240,8 @@ int Grammar::add(Rule rule) {
             (other.kind == Kind::infix && rule.kind == Kind::unary)) {
             continue;
         }
-        throw std::invalid_argument("Duplicate syntax symbol " + rule.symbol);
+        throw typiset::Error(typiset::ErrorCode::argument,
+                             "Duplicate syntax symbol " + rule.symbol);
     }
     definitions.push_back(std::move(rule));
     return static_cast<int>(definitions.size() - 1);

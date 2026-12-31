@@ -12,7 +12,7 @@
 flowchart TD
   CLI["main.cpp · build"] --> C["compile_snapshot"]
   API["compile"] --> C
-  C --> IR["build_ir → DocumentIR"]
+  C --> IR["compile_ir → DocumentIR"]
   IA["compile_ir"] --> IR
   C --> L["lower_validated → Document"]
   E["lower_ir · 外部 IR"] --> V["validate_ir"] --> L
@@ -36,11 +36,11 @@ flowchart TD
 | --- | --- | --- |
 | 命令行和模板 | main.cpp、paper_init.cpp | 在命令边界处理文件和参数。构建时用同一次编译产生的 IR 和文档写书。 |
 | 编译阶段 | compiler.cpp、xml.cpp | `compile_ir` 规范化输入、运行转换、校验 IR。`dump_xml` 只读 IR。外部编辑 IR 后由 `lower_ir` 重新校验，内部直接消费已验证的快照。 |
-| 脚本与语法 | script_runtime.cpp、native_syntax.cpp、syntax.cpp、package_natives.cpp | 运行时持有本次编译的包和目录。优先显式传入 `root`。兼容入口 `set_manuscript_root` 只为省略目录或传入空路径的 `compile_ir` 设置线程默认目录，传空路径可清除。完整编译仅使用本次传入的目录。语法解析使用 `syntax::Grammar`。QuickJS 声明与初始化共用 [native_module.hpp](../src/native_module.hpp) 的注册接口。 |
+| 脚本与语法 | script_runtime.cpp、native_syntax.cpp、syntax.cpp、package_natives.cpp | 运行时持有本次编译的包和目录。通过 `CompileOptions::root` 显式传入目录。语法解析使用 `syntax::Grammar`。QuickJS 声明与初始化共用 [native_module.hpp](../src/native_module.hpp) 的注册接口。 |
 | 数值和语言 | numeric.cpp、units.cpp、i18n.cpp、localization.cpp | 前三者为脚本包提供数值、单位和词条服务。引擎的语言规则由 localization.cpp 提供，读端可以独立使用。 |
 | 引文 | bibliography.cpp、bibliography_format.cpp、citation.cpp | 分别负责解析记录、显示格式和引用分组。新增文献类型时先确认改动属于记录字段还是显示规则。 |
 | 稿件与样式 | styles.cpp、markdown.cpp、article.cpp、figure.cpp | 样式生成页面配置与 CSS。Markdown 阶段从 IR 生成块，读取图片，论文稿件再处理作者、编号和前向引用。 |
-| 公式、链接与字体 | math.cpp、lower_links.cpp、font_selection.cpp、font_subset.cpp | 先隔离公式，再确定脚注和链接的 UTF-8 字节范围。处理行内标题后收集字形并生成字体子集。`FontSources` 仅在调用期间借用各字形路径。 |
+| 公式、链接与字体 | math.cpp、lower_links.cpp、font_selection.cpp、font_subset.cpp | 先隔离公式，再确定脚注和链接的 UTF-8 字节范围。处理行内标题后收集字形并生成字体子集。`FontSources` 持有各字形的路径列表，编译时按常量引用读取。 |
 
 ## 存储、检索与阅读
 

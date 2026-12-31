@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "document_limits.hpp"
 #include "page_units.hpp"
 #include "book_frames.hpp"
@@ -88,7 +89,7 @@ struct Reader : FrameReader {
 void validate_ir(const DocumentIR& ir) {
     if (ir.nodes.empty() || ir.nodes.size() > limits::kNodes || ir.nodes[0].tag != "document" ||
         ir.nodes[0].parent || ir.flow.size() > limits::kFlowLines) {
-        throw std::runtime_error("invalid IR root or count");
+        throw Error(ErrorCode::ir, "invalid IR root or count");
     }
     std::vector<bool> seen(ir.nodes.size());
     seen[0] = true;
@@ -98,12 +99,12 @@ void validate_ir(const DocumentIR& ir) {
         count += node.css.wire_rule_count();
         if (!seen[i] || node.tag.empty() || node.css.wire_rule_count() > limits::kRulesPerNode ||
             count > limits::kTotalRules) {
-            throw std::runtime_error("invalid IR node or rule count");
+            throw Error(ErrorCode::ir, "invalid IR node or rule count");
         }
         node.css.validate_style();
         for (auto child : node.children) {
             if (child <= i || child >= seen.size() || seen[child] || ir.nodes[child].parent != i) {
-                throw std::runtime_error("invalid IR child");
+                throw Error(ErrorCode::ir, "invalid IR child");
             }
             seen[child] = true;
         }
@@ -111,12 +112,12 @@ void validate_ir(const DocumentIR& ir) {
     size_t remaining = 16 * 1024 * 1024;
     for (const auto& line : ir.flow) {
         if (line.node >= ir.nodes.size() || ir.nodes[line.node].inline_element) {
-            throw std::runtime_error("invalid IR flow node");
+            throw Error(ErrorCode::ir, "invalid IR flow node");
         }
         for (const auto* part : {&line.prefix, &line.content(ir.nodes)}) {
             if (part->size() > remaining || part->find_first_of("\r\n") != part->npos ||
                 part->find('\0') != part->npos) {
-                throw std::runtime_error("invalid IR flow content");
+                throw Error(ErrorCode::ir, "invalid IR flow content");
             }
             remaining -= part->size();
         }
@@ -134,11 +135,12 @@ bool is_book(std::string_view prefix) {
     return entries >= 3 && entries <= book::kMaxEntries;
 }
 
-std::string encode_book(const DocumentIR& ir,
-                        const Document& doc,
-                        std::vector<Target> targets,
-                        std::string id,
-                        std::string revision) {
+std::string encode_book(const Compilation& snapshot, BookOptions options) {
+    return encode_book(snapshot.ir, snapshot.document, std::move(options));
+}
+
+std::string encode_book(const DocumentIR& ir, const Document& doc, BookOptions options) {
+    auto& [targets, id, revision] = options;
     using namespace book;
     validate_ir(ir);
     Manifest m;
@@ -228,7 +230,7 @@ struct BookReader::Impl {
         }
     }
 
-    explicit Impl(const std::filesystem::path& path) : file(path, std::ios::binary), reader(file) {}
+    explicit Impl(const std::filesystem::path& path) : file(book::open_input(path)), reader(file) {}
 };
 
 BookReader::BookReader(const std::filesystem::path& path) : impl(std::make_unique<Impl>(path)) {}
@@ -377,7 +379,7 @@ Layout BookReader::shared_page(Target t, unsigned number) {
         }
         return result;
     }
-    throw std::runtime_error("target has no page index");
+    throw Error(ErrorCode::book, "target has no page index");
 }
 
 Document decode(const std::string& bytes) {

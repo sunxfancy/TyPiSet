@@ -428,7 +428,7 @@ typiset export article.typs mobile.pdf --target 320x600 --format pdf
 
 ## TeX 数学公式与 JavaScript 接口
 
-[Markdown 源稿](examples/math.md) · [QuickJS 示例](examples/math.js) · [C++ 接口](include/typiset/typiset.hpp)
+[Markdown 源稿](examples/math.md) · [QuickJS 示例](examples/math.js) · [C++ 接口](docs/IR.zh-CN.md)
 
 数学排版直接调用 C++ MicroTeX，使用 stb_truetype 从内嵌字体中读取矢量轮廓。支持 MicroTeX 的公式子集，与 MathJax 的命令覆盖和字形度量可能不同。
 
@@ -449,7 +449,7 @@ markdown + "\n\nFor " + inline("a,b>0") + ", see " + ref("mean") +
 
 ```cpp
 #include <typiset/typiset.hpp>
-auto result = typiset::render_math(R"(\sqrt{x^2+1})", true);
+auto result = typiset::render_math(R"(\sqrt{x^2+1})", {.display = true});
 auto svg = result.svg;
 auto width = result.formula.width / 1000.0;
 ```

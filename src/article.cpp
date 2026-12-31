@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include <algorithm>
 #include <array>
 #include <map>
@@ -19,7 +20,7 @@ static std::string alphabetic_section(int n) {
 
 static std::string roman_section(int n) {
     if (n < 1 || n > 3999) {
-        throw std::runtime_error("Roman section number outside 1..3999");
+        throw Error(ErrorCode::source, "Roman section number outside 1..3999");
     }
     std::string result;
     constexpr std::pair<int, const char*> values[] = {{1000, "M"},
@@ -54,7 +55,7 @@ struct Citation {
 Citation read_citation(const std::string& text, size_t start, bool author_year) {
     const auto end = text.find(']', start + 2);
     if (end == text.npos) {
-        throw std::runtime_error("unclosed citation");
+        throw Error(ErrorCode::source, "unclosed citation");
     }
     Citation result{end, text.substr(start + 2, end - start - 2), {}};
     if (!author_year) {
@@ -82,10 +83,10 @@ class SectionNumbers {
 
     std::string next(int level, int style, bool chinese) {
         if (level < 2 || level > 6 || level > last_level_ + 1) {
-            throw std::runtime_error("skipped section level");
+            throw Error(ErrorCode::source, "skipped section level");
         }
         if (style == 4 && level != 2) {
-            throw std::runtime_error("appendix numbering requires h2");
+            throw Error(ErrorCode::source, "appendix numbering requires h2");
         }
         last_level_ = level;
         // Structural nesting remains valid even without a printed counter.
@@ -198,17 +199,17 @@ static void resolve_section_links(std::vector<Block>& result,
         // Keep each label inside its own link and leave punctuation outside.
         auto lookup = [&](size_t pos) {
             if (pos == std::string::npos || pos + 1 >= block.text.size()) {
-                throw std::runtime_error("missing section reference");
+                throw Error(ErrorCode::source, "missing section reference");
             }
             const auto first = pos + 1 + (block.text[pos + 1] == '+');
             const auto end = block.text.find('\x0f', first);
             if (end == std::string::npos || end - first > 96) {
-                throw std::runtime_error("invalid section reference");
+                throw Error(ErrorCode::source, "invalid section reference");
             }
             const auto key = block.text.substr(first, end - first);
             const auto it = section_refs.find(key);
             if (it == section_refs.end()) {
-                throw std::runtime_error("expected a numbered section: " + key);
+                throw Error(ErrorCode::source, "expected a numbered section: " + key);
             }
             return std::pair{end, &it->second};
         };
@@ -255,10 +256,10 @@ static void apply_paper_style(std::vector<Block>& result, int paper) {
                           std::make_move_iterator(appendix.end()));
         }
         for (auto& block : result) {
-            if (block.role == Role::tableHead || block.role == Role::tableRow ||
+            if (block.role == Role::table_head || block.role == Role::table_row ||
                 (block.component.style == NodeStyle::heading &&
                  block.component.command.find("table") != std::string::npos)) {
-                block.appearance.columnSpan = 2;
+                block.appearance.column_span = 2;
             }
         }
         bool prompts = false;
@@ -276,7 +277,7 @@ static void apply_paper_style(std::vector<Block>& result, int paper) {
                 prompts = block.text.find("Prompt") != std::string::npos;
             }
             if (prompts) {
-                block.appearance.columnSpan = 2;
+                block.appearance.column_span = 2;
             }
         }
     }
@@ -297,15 +298,15 @@ static void apply_paper_style(std::vector<Block>& result, int paper) {
         }
         bool supplement = false;
         for (auto& block : result) {
-            if (block.level == 2 && block.appearance.sectionLabel == 4) {
+            if (block.level == 2 && block.appearance.section_label == 4) {
                 supplement = true;
             }
             if (supplement && block.role != Role::reference && block.level != 2) {
-                block.appearance.columnSpan = 2;
+                block.appearance.column_span = 2;
             }
             if (supplement && block.level == 2 && block.text != "References" &&
                 !block.text.starts_with("REFERENCES")) {
-                block.appearance.columnSpan = 2;
+                block.appearance.column_span = 2;
             }
             if (block.level == 2 && (block.text == "References" || block.text == "REFERENCES")) {
                 supplement = false;
@@ -333,7 +334,7 @@ static void resolve_citations(Block& b,
         }
         if (author_year && !(start >= 1 && b.text[start - 1] == '\x05') &&
             !(start >= 3 && b.text[start - 3] == '\x05' && b.text[start - 2] == '\x02')) {
-            throw std::runtime_error("author-year citation requires a prose context");
+            throw Error(ErrorCode::source, "author-year citation requires a prose context");
         }
         const auto [end, key, locator] = read_citation(b.text, start, author_year);
         if (!ids.contains(key)) {
@@ -343,7 +344,7 @@ static void resolve_citations(Block& b,
         resolved.append(b.text, cursor, start - cursor);
         if (!author_year) {
             const int number = ids.at(key);
-            if (b.appearance.citationRanges && locator.empty()) {
+            if (b.appearance.bibliography.citation_ranges && locator.empty()) {
                 const auto prefix = "\x04"
                                     "bib:" +
                                     key + "\x05";
@@ -396,7 +397,7 @@ void prepare_article(Document& doc,
         blocks.erase(blocks.begin());
     }
     if (blocks.empty() || blocks.front().level != 1) {
-        throw std::runtime_error("expected # title after @article");
+        throw Error(ErrorCode::source, "expected # title after @article");
     }
     std::map<std::string, std::string> refs;
     std::map<std::string, Appearance> appearances;
@@ -415,8 +416,9 @@ void prepare_article(Document& doc,
     }
     // For author order the compiler emits reference rows in sorted order.
     // Reserve numbers only for cited keys, before resolving forward links.
-    const int bib_order =
-        blocks.front().appearance.bibOrder ? blocks.front().appearance.bibOrder : title_bib_order;
+    const int bib_order = blocks.front().appearance.bibliography.order
+                              ? blocks.front().appearance.bibliography.order
+                              : title_bib_order;
     if (bib_order != 0) {
         std::set<std::string> cited;
         std::vector<std::string> keys;
@@ -450,7 +452,7 @@ void prepare_article(Document& doc,
 
     std::map<std::string, SectionRef> section_refs;
     std::array<std::string, 7> section_path;
-    const bool roman_headings = bibliography_heading.sectionLabel == 1;
+    const bool roman_headings = bibliography_heading.section_label == 1;
     const int paper = blocks.front().appearance.paper;
     bool body = false;
     std::vector<Block> result;
@@ -460,12 +462,12 @@ void prepare_article(Document& doc,
                                               {"@keywords", Role::keywords}};
     for (auto& b : blocks) {
         if (b.level == 1 && !result.empty()) {
-            throw std::runtime_error("multiple article titles");
+            throw Error(ErrorCode::source, "multiple article titles");
         }
         if (b.component.command.empty() && b.level == 0 && b.text.starts_with('@')) {
             auto sep = b.text.find(' ');
             if (sep == std::string::npos) {
-                throw std::runtime_error("missing article field");
+                throw Error(ErrorCode::source, "missing article field");
             }
             auto tag = b.text.substr(0, sep);
             b.text.erase(0, sep + 1);
@@ -473,21 +475,21 @@ void prepare_article(Document& doc,
                 auto pos = b.text.find(' ');
                 if (pos == 0 || pos == std::string::npos || pos + 1 >= b.text.size() ||
                     !refs.emplace(b.text.substr(0, pos), b.text.substr(pos + 1)).second) {
-                    throw std::runtime_error("invalid or duplicate reference");
+                    throw Error(ErrorCode::source, "invalid or duplicate reference");
                 }
                 appearances[b.text.substr(0, pos)] = b.appearance;
                 continue;
             }
             if (tag == "@running-left" || tag == "@running-right") {
                 if (body || b.text.empty() || b.text.size() > 180) {
-                    throw std::runtime_error("unknown or misplaced front matter: " + tag);
+                    throw Error(ErrorCode::source, "unknown or misplaced front matter: " + tag);
                 }
                 b.component.anchor = tag == "@running-left" ? "run:left" : "run:right";
                 result.push_back(std::move(b));
                 continue;
             }
             if (body || !tags.contains(tag) || b.text.empty()) {
-                throw std::runtime_error("unknown or misplaced front matter: " + tag);
+                throw Error(ErrorCode::source, "unknown or misplaced front matter: " + tag);
             }
             b.role = tags.at(tag);
             if (b.role == Role::abstract) {
@@ -509,7 +511,7 @@ void prepare_article(Document& doc,
                 body = true;
             }
             if (b.level >= 2) {
-                const auto label = sections.next(b.level, b.appearance.sectionLabel, chinese);
+                const auto label = sections.next(b.level, b.appearance.section_label, chinese);
                 std::string number = label;
                 if (number.ends_with('.')) {
                     number.pop_back();
@@ -566,7 +568,7 @@ void prepare_article(Document& doc,
             continue;
         }
         if (!refs.contains(key)) {
-            throw std::runtime_error("undefined citation: " + key);
+            throw Error(ErrorCode::source, "undefined citation: " + key);
         }
         result.push_back({0,
                           (author_year ? std::string{} : "[" + std::to_string(ids.at(key)) + "] ") +
@@ -641,7 +643,7 @@ void run_in_paper_headings(Document& doc) {
             next.appearance.spans.begin(),
             {0, static_cast<int>(title.size()), static_cast<int>(Face::italic)});
         next.text = prefix + next.text;
-        next.appearance.firstIndent = 0;
+        next.appearance.paragraph.first_indent = 0;
         if (next.component.anchor.empty()) {
             next.component.anchor = heading.component.anchor;
         }

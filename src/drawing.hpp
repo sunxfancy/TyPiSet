@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -19,7 +20,7 @@ struct Drawing {
 
     explicit Drawing(const std::string& data) {
         auto bad = []() {
-            throw std::runtime_error("invalid vector drawing");
+            throw Error(ErrorCode::document, "invalid vector drawing");
         };
         if (data.size() > 65536) {
             bad();

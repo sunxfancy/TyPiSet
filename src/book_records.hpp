@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include "page_units.hpp"
 #include <typiset/book.hpp>
 #include "utf8.hpp"
@@ -11,7 +12,7 @@
 namespace typiset::book {
 inline void require(bool ok, const char* reason = "invalid TYPS book record") {
     if (!ok) {
-        throw std::runtime_error(reason);
+        throw Error(ErrorCode::book, reason);
     }
 }
 
@@ -135,7 +136,7 @@ class Record {
         list(n.children, 200000, [&](auto& v) { field(v); });
         list(n.attributes, 1024, [&](auto& a) { (*this)(a.first, a.second); });
         auto& s = n.css;
-        (*this)(s.size, s.face, s.inset, s.color, s.firstIndent);
+        (*this)(s.size, s.face, s.inset, s.color, s.paragraph.first_indent);
         list(s.spans, 65536, [&](Span& v) { (*this)(v.start, v.end, v.face); });
         s.validate_style();
         auto encoded = s.wire_rules();
@@ -179,7 +180,7 @@ class Record {
 
     void profiles(std::vector<Profile>& items) {
         list(items, 256, [&](Profile& p) {
-            int columns = p.columnGap != 16 ? Profile::gap_marker : p.columns;
+            int columns = p.column_gap != 16 ? Profile::gap_marker : p.columns;
             int tag = p.separate_edges() ? Profile::edge_marker : columns;
             dimensions(p.target, p.media);
             (*this)(p.margin, tag);
@@ -197,8 +198,8 @@ class Record {
                 columns = tag;
             }
             if (columns == Profile::gap_marker) {
-                (*this)(p.columnGap, p.columns);
-                require(p.columnGap >= 0 && p.columnGap <= 72);
+                (*this)(p.column_gap, p.columns);
+                require(p.column_gap >= 0 && p.column_gap <= 72);
             } else {
                 p.columns = columns;
             }
@@ -219,8 +220,8 @@ class Record {
                     l.image.width,
                     l.image.height,
                     l.image.rgb,
-                    l.drawWidth,
-                    l.drawHeight,
+                    l.draw_width,
+                    l.draw_height,
                     l.anchor,
                     l.color,
                     l.bidi);
@@ -230,8 +231,8 @@ class Record {
             auto& im = l.image;
             require(im.width >= 0 && im.height >= 0 && im.width <= 8388608 &&
                     im.height <= 8388608 && 3ULL * im.width * im.height == im.rgb.size() &&
-                    l.drawWidth >= 0 && l.drawWidth <= 1000000 && l.drawHeight >= 0 &&
-                    l.drawHeight <= 1000000);
+                    l.draw_width >= 0 && l.draw_width <= 1000000 && l.draw_height >= 0 &&
+                    l.draw_height <= 1000000);
             require(l.color >= -1 && l.color <= 0xffffff);
             list(l.runs, 262144, [&](Run& r) {
                 // Bit 2 of the face word identifies a layout-only hyphen.
@@ -245,14 +246,14 @@ class Record {
                 int flags = (r.face == 4   ? 8
                              : r.face == 5 ? 32
                                            : r.face) |
-                            (r.discretionaryHyphen ? discretionary : 0) |
-                            (r.mathSource.empty() ? 0 : math);
+                            (r.discretionary_hyphen ? discretionary : 0) |
+                            (r.math_source.empty() ? 0 : math);
                 (*this)(r.offset, r.scale, r.content, flags, r.font, r.gid, r.rise, r.advance);
-                r.discretionaryHyphen = (flags & discretionary) != 0;
+                r.discretionary_hyphen = (flags & discretionary) != 0;
                 if (flags & math) {
-                    (*this)(r.mathSource, r.mathWidth);
-                    require(r.scale > 0 && !r.mathSource.empty() && r.mathSource.size() <= 8192 &&
-                            r.mathWidth > 0 && r.mathWidth <= 1000000);
+                    (*this)(r.math_source, r.math_width);
+                    require(r.scale > 0 && !r.math_source.empty() && r.math_source.size() <= 8192 &&
+                            r.math_width > 0 && r.math_width <= 1000000);
                 }
                 r.face = flags & ~(discretionary | math);
                 if (r.face == 8) {
@@ -261,7 +262,7 @@ class Record {
                 if (r.face == 32) {
                     r.face = 5;
                 }
-                require(!r.discretionaryHyphen || (r.scale == 0 && !r.gid && r.content == "-"));
+                require(!r.discretionary_hyphen || (r.scale == 0 && !r.gid && r.content == "-"));
                 require(r.face >= 0 && r.face <= 5 && r.font >= -1 && r.font < 16 &&
                         r.gid <= 65535 && r.advance >= -1000000 && r.advance <= 1000000);
                 // Vector runs are embedded as graphics operators by the PDF backend.

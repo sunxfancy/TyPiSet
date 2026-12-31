@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "compiler_internal.hpp"
 #include "doi.hpp"
 #include <algorithm>
@@ -9,7 +10,7 @@ namespace typiset {
 namespace {
 // Math has already been isolated. Insert the same internal target markers as
 // normal references, so all offsets are computed once after replacements.
-void lower_footnotes(Document& doc) {
+void lower_footnotes(Document& doc, Diagnostics& diagnostics) {
     if (!doc.article) {
         return;
     }
@@ -26,12 +27,12 @@ void lower_footnotes(Document& doc) {
     };
     auto key = [](const std::string& text, size_t start, size_t end) {
         if (end == std::string::npos || end <= start || end - start > 90) {
-            throw std::runtime_error("invalid footnote identifier");
+            throw Error(ErrorCode::link, "invalid footnote identifier");
         }
         auto id = text.substr(start, end - start);
         if (id.find_first_not_of(
                 "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") != id.npos) {
-            throw std::runtime_error("invalid footnote identifier");
+            throw Error(ErrorCode::link, "invalid footnote identifier");
         }
         return id;
     };
@@ -47,13 +48,13 @@ void lower_footnotes(Document& doc) {
         auto id = key(b.text, 2, close);
         auto body = b.text.find_first_not_of(" \t", close + 2);
         if (body == b.text.npos || body == close + 2) {
-            throw std::runtime_error("expected footnote text");
+            throw Error(ErrorCode::link, "expected footnote text");
         }
         if (b.text.find("[^", body) != b.text.npos) {
-            throw std::runtime_error("nested footnote or missing blank line");
+            throw Error(ErrorCode::link, "nested footnote or missing blank line");
         }
         if (!definitions.emplace(id, Note{i}).second) {
-            throw std::runtime_error("duplicate footnote " + id);
+            throw Error(ErrorCode::link, "duplicate footnote " + id);
         }
         b.role = Role::footnote;
         b.component.anchor = "fn:" + id;
@@ -75,7 +76,13 @@ void lower_footnotes(Document& doc) {
             auto id = key(b.text, start + 2, end);
             auto pos = definitions.find(id);
             if (pos == definitions.end()) {
-                throw std::runtime_error("undefined footnote " + id);
+                diagnostics.add({ErrorCode::link,
+                                 "undefined footnote " + id,
+                                 {},
+                                 Severity::error,
+                                 "Define [^" + id + "]: followed by the note text."});
+                start = b.text.find("[^", end + 1);
+                continue;
             }
             auto& info = pos->second;
             if (!info.number) {
@@ -86,7 +93,7 @@ void lower_footnotes(Document& doc) {
                       "fn:" +
                       id + "\x05[" + std::to_string(info.number) + "]\x06";
             if (result.size() > 16 * 1024 * 1024) {
-                throw std::runtime_error("too many footnote references");
+                throw Error(ErrorCode::link, "too many footnote references");
             }
             cursor = end + 1;
             start = b.text.find("[^", cursor);
@@ -96,7 +103,12 @@ void lower_footnotes(Document& doc) {
     }
     for (const auto& [id, info] : definitions) {
         if (!info.number) {
-            throw std::runtime_error("unreferenced footnote " + id);
+            diagnostics.add({ErrorCode::link,
+                             "unreferenced footnote " + id,
+                             {},
+                             Severity::error,
+                             "Reference [^" + id + "] in the article or remove its definition."});
+            continue;
         }
         auto& b = doc.blocks[info.index];
         b.text = "[" + std::to_string(info.number) + "] " + b.text;
@@ -202,28 +214,28 @@ void lower_inline_markers(Block& b) {
                 }
                 face = -1;
             } else {
-                throw std::runtime_error("invalid listing highlight marker");
+                throw Error(ErrorCode::link, "invalid listing highlight marker");
             }
         } else if (c == 4 || c == 7) {
             // Target/key markers are independent of inline face changes.
             const auto end = b.text.find(char(c + 1), i + 1);
             if (end == b.text.npos || end <= i + 1 || end - i - 1 > kMaxReferenceUrlBytes) {
-                throw std::runtime_error("invalid reference target");
+                throw Error(ErrorCode::link, "invalid reference target");
             }
             auto id = b.text.substr(i + 1, end - i - 1);
             if (id.size() > 96 || id.starts_with("https://")) {
                 if (c != 4 || !reference_url(id)) {
-                    throw std::runtime_error("invalid reference target");
+                    throw Error(ErrorCode::link, "invalid reference target");
                 }
             }
             if (c == 7) {
                 if (!b.component.anchor.empty()) {
-                    throw std::runtime_error("multiple block anchors");
+                    throw Error(ErrorCode::link, "multiple block anchors");
                 }
                 b.component.anchor = std::move(id);
             } else {
                 if (link_start >= 0) {
-                    throw std::runtime_error("nested link");
+                    throw Error(ErrorCode::link, "nested link");
                 }
                 target = std::move(id);
                 link_start = int(clean.size());
@@ -231,7 +243,7 @@ void lower_inline_markers(Block& b) {
             i = end;
         } else if (c == 6) {
             if (link_start < 0) {
-                throw std::runtime_error("unexpected link end");
+                throw Error(ErrorCode::link, "unexpected link end");
             }
             b.links.push_back({link_start, int(clean.size()), std::exchange(target, {})});
             link_start = -1;
@@ -240,17 +252,20 @@ void lower_inline_markers(Block& b) {
         }
     }
     if (link_start >= 0) {
-        throw std::runtime_error("unclosed link");
+        throw Error(ErrorCode::link, "unclosed link");
     }
     if (face >= 0) {
-        throw std::runtime_error("unclosed inline style");
+        throw Error(ErrorCode::link, "unclosed inline style");
     }
     b.text = std::move(clean);
 }
 } // namespace
 
-void lower_links(Document& doc) {
-    lower_footnotes(doc);
+void lower_links(Document& doc, Diagnostics& diagnostics) {
+    lower_footnotes(doc, diagnostics);
+    if (diagnostics.failed()) {
+        return;
+    }
     for (auto& block : doc.blocks) {
         lower_inline_markers(block);
         if (block.role == Role::reference) {

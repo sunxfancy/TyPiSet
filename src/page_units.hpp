@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include <typiset/typiset.hpp>
 #include <stdexcept>
 
@@ -33,7 +34,7 @@ inline bool valid(int nominal, int milli) {
 
 inline int encode(int nominal, int milli) {
     if (!valid(nominal, milli)) {
-        throw std::runtime_error("invalid physical page dimension");
+        throw Error(ErrorCode::layout, "invalid physical page dimension");
     }
     return milli && milli % kMillipoints ? kMarker + milli : nominal;
 }
@@ -42,11 +43,11 @@ inline int decode(int wire, int& milli) {
     milli = wire >= kMarker ? wire - kMarker : 0;
     if (wire >= kMarker && (milli < kMinPoints * kMillipoints ||
                             milli > kMaxPoints * kMillipoints || milli % kMillipoints == 0)) {
-        throw std::runtime_error("invalid fractional page dimension");
+        throw Error(ErrorCode::layout, "invalid fractional page dimension");
     }
     const auto value = milli ? points(milli) : wire;
     if (!valid(value, milli)) {
-        throw std::runtime_error("invalid page dimension");
+        throw Error(ErrorCode::layout, "invalid page dimension");
     }
     return value;
 }

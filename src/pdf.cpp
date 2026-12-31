@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "page_units.hpp"
 #include "doi.hpp"
 #include "pdf_fonts.hpp"
@@ -48,7 +49,7 @@ Destinations index_pages(const Layout& doc, size_t page_id, pdf_detail::Outlines
             if (line.anchor == "pagesize") {
                 continue;
             }
-            if (line.drawWidth) {
+            if (line.draw_width) {
                 ++images;
             }
             auto position = [&](int x) {
@@ -69,19 +70,19 @@ Destinations index_pages(const Layout& doc, size_t page_id, pdf_detail::Outlines
                 line.anchor == "pagesize" || line.anchor == "blend") {
                 continue;
             }
-            if (line.anchor.empty() && !line.headingLevel) {
+            if (line.anchor.empty() && !line.heading_level) {
                 continue;
             }
             auto destination = position(line.x);
-            if (line.headingLevel) {
-                outlines.add(line.headingLevel, line.headingText, destination);
+            if (line.heading_level) {
+                outlines.add(line.heading_level, line.heading_text, destination);
             } else if (line.anchor.size() > 3 && line.anchor.starts_with("bm") &&
                        line.anchor[2] >= '1' && line.anchor[2] <= '6') {
                 outlines.add(unsigned(line.anchor[2] - '0'), line.text, destination);
             }
             if (!line.anchor.empty() &&
                 !destinations.emplace(line.anchor, std::move(destination)).second) {
-                throw std::runtime_error("duplicate PDF destination");
+                throw Error(ErrorCode::pdf, "duplicate PDF destination");
             }
         }
         page_id += 2 + images;
@@ -196,13 +197,13 @@ serialize(const std::vector<std::string>& objects, const std::string& info, bool
 }
 } // namespace
 
-std::string pdf(const Layout& incoming) {
+std::string pdf(const Layout& incoming, PdfOptions options) {
     using std::to_string;
     const auto [page_styles, resolved] = pdf_detail::resolve_labels(incoming);
     const Layout& doc = resolved ? *resolved : incoming;
     if (!page_units::valid(doc.target.width, doc.media.width) ||
         !page_units::valid(doc.target.height, doc.media.height)) {
-        throw std::runtime_error("invalid PDF page dimensions");
+        throw Error(ErrorCode::pdf, "invalid PDF page dimensions");
     }
     const int width = doc.media.width ? doc.media.width : doc.target.width * 1000;
     const int height = doc.media.height ? doc.media.height : doc.target.height * 1000;
@@ -241,12 +242,12 @@ std::string pdf(const Layout& incoming) {
     for (const auto& page : doc.pages) {
         for (const auto& line : page) {
             for (const auto& run : line.runs) {
-                if (!run.mathSource.empty() && math_font >= 0) {
+                if (!run.math_source.empty() && math_font >= 0) {
                     auto& nominal = coverage[math_font].nominal;
                     nominal.try_emplace(carrier_index, 0);
                     if (!line.bidi) {
-                        for (size_t pos = 0; pos < run.mathSource.size();) {
-                            auto cp = next_utf8(run.mathSource, pos);
+                        for (size_t pos = 0; pos < run.math_source.size();) {
+                            auto cp = next_utf8(run.math_source, pos);
                             nominal.try_emplace(pdf_fonts::Coverage::lookup(
                                                     fonts[math_font], cp < 32 ? ' ' : cp, true),
                                                 0);
@@ -254,13 +255,13 @@ std::string pdf(const Layout& incoming) {
                     }
                 }
                 if (run.gid && run.font < 0) {
-                    throw std::runtime_error("missing PDF font for shaped glyph");
+                    throw Error(ErrorCode::pdf, "missing PDF font for shaped glyph");
                 }
                 if (run.font < 0) {
                     continue;
                 }
                 if (size_t(run.font) >= fonts.size() || run.scale != 0) {
-                    throw std::runtime_error("invalid PDF text run");
+                    throw Error(ErrorCode::pdf, "invalid PDF text run");
                 }
                 auto& used = coverage[run.font];
                 if (run.gid) {
@@ -313,7 +314,7 @@ std::string pdf(const Layout& incoming) {
             if (l.anchor == "pagesize") {
                 continue;
             }
-            if (l.drawWidth) {
+            if (l.draw_width) {
                 images += "/Im" + to_string(streams.size()) + " " +
                           to_string(id + 2 + streams.size()) + " 0 R ";
                 streams.push_back(
@@ -370,7 +371,9 @@ std::string pdf(const Layout& incoming) {
             objects[2 + i] = "null";
         }
     }
-    outlines.emit(objects);
+    if (options.include_outlines) {
+        outlines.emit(objects);
+    }
     if (!doc.pages.empty()) {
         std::string labels = " /PageLabels << /Nums [";
         std::string previous;
@@ -388,7 +391,8 @@ std::string pdf(const Layout& incoming) {
         objects.front().insert(objects.front().rfind(">>"), labels);
     }
     pdf_detail::emit_forms(doc, objects, page_objects);
-    const auto info = pdf_detail::emit_metadata(objects, doc.paper);
+    const auto info =
+        options.include_metadata ? pdf_detail::emit_metadata(objects, doc.paper) : std::string{};
     objects[1] =
         "<< /Type /Pages /Kids [" + kids + "] /Count " + to_string(doc.pages.size()) + " >>";
     return serialize(objects, info, !fonts.empty());

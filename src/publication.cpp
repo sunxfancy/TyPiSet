@@ -24,6 +24,15 @@ struct Directory {
     std::vector<Shelf> shelves;
     std::map<Identity, size_t> index;
 
+    size_t lookup(const Identity& identity) const {
+        const auto found = index.find(identity);
+        if (found == index.end()) {
+            throw Error(ErrorCode::range,
+                        "unknown publication revision: " + identity.first + "@" + identity.second);
+        }
+        return found->second;
+    }
+
     void append_root(book::FrameWriter& writer) {
         book::Record root;
         transfer(root, writer.next());
@@ -220,7 +229,7 @@ std::string encode_publication(std::span<const DocumentSnapshot> snapshots) {
     return writer.seal(kSignature);
 }
 
-std::string merge_publications(std::span<const std::filesystem::path> paths, BookIO* io) {
+MergeResult merge_publications(std::span<const std::filesystem::path> paths) {
     book::FrameWriter writer;
     book::FrameWriter::Candidates keys;
     book::FrameWriter::Candidates bodies;
@@ -232,7 +241,7 @@ std::string merge_publications(std::span<const std::filesystem::path> paths, Boo
     std::map<Identity, size_t> seen;
     BookIO stats{};
     for (const auto& path : paths) {
-        std::ifstream file(path, std::ios::binary);
+        auto file = book::open_input(path);
         book::FrameReader reader(file, {kSignature, book::kCurrent});
         Directory input;
         input.open(reader);
@@ -286,11 +295,7 @@ std::string merge_publications(std::span<const std::filesystem::path> paths, Boo
     }
     result.shelves.push_back(std::move(parent));
     result.append_root(writer);
-    auto bytes = writer.seal(kSignature);
-    if (io) {
-        *io = stats;
-    }
-    return bytes;
+    return {writer.seal(kSignature), stats};
 }
 
 struct PublicationReader::Impl {
@@ -317,7 +322,7 @@ struct PublicationReader::Impl {
     }
 
     explicit Impl(const std::filesystem::path& path)
-        : file(path, std::ios::binary), reader(file, {kSignature, book::kCurrent, kLegacy}) {
+        : file(book::open_input(path)), reader(file, {kSignature, book::kCurrent, kLegacy}) {
         dir.open(reader);
     }
 
@@ -345,6 +350,8 @@ PublicationReader::PublicationReader(const std::filesystem::path& path)
     : impl(std::make_unique<Impl>(path)) {}
 
 PublicationReader::~PublicationReader() = default;
+PublicationReader::PublicationReader(PublicationReader&&) noexcept = default;
+PublicationReader& PublicationReader::operator=(PublicationReader&&) noexcept = default;
 
 std::span<const PublicationEntry> PublicationReader::entries() const& {
     return impl->dir.entries;
@@ -355,12 +362,17 @@ BookIO PublicationReader::stats() const {
 }
 
 size_t PublicationReader::locate(const ContentRef& ref) {
-    const auto i = impl->dir.index.at({ref.document, ref.revision});
-    return impl->keys(impl->dir.payloads[i].keys).positions.at(ref.node);
+    const auto i = impl->dir.lookup({ref.document, ref.revision});
+    const auto& positions = impl->keys(impl->dir.payloads[i].keys).positions;
+    const auto found = positions.find(ref.node);
+    if (found == positions.end()) {
+        throw Error(ErrorCode::range, "unknown publication node: " + ref.node);
+    }
+    return found->second;
 }
 
 DocumentSnapshot PublicationReader::load(const PublicationEntry& entry) {
-    const auto i = impl->dir.index.at({entry.document, entry.revision});
+    const auto i = impl->dir.lookup({entry.document, entry.revision});
     const auto& payload = impl->dir.payloads[i];
     const auto& keys = impl->keys(payload.keys);
     if (impl->reader.format != kLegacy) {
@@ -390,7 +402,7 @@ std::vector<FontResource> PublicationReader::fonts(const PublicationEntry& entry
         auto snapshot = load(entry);
         return snapshot.view().document().fonts;
     }
-    const auto& payload = impl->dir.payloads[impl->dir.index.at({entry.document, entry.revision})];
+    const auto& payload = impl->dir.payloads[impl->dir.lookup({entry.document, entry.revision})];
     return objects::fonts(impl->manifest(payload.manifest), [&](unsigned i) {
         require(i < payload.chunks.size());
         return impl->reader.chunk(payload.chunks[i], objects::kFrameBytes);
@@ -403,7 +415,7 @@ Block PublicationReader::block(const ContentRef& ref) {
         auto snapshot = load({ref.document, ref.revision});
         return snapshot.view().document().blocks.at(index);
     }
-    const auto& payload = impl->dir.payloads[impl->dir.index.at({ref.document, ref.revision})];
+    const auto& payload = impl->dir.payloads[impl->dir.lookup({ref.document, ref.revision})];
     return objects::block(impl->manifest(payload.manifest), index, [&](unsigned i) {
         require(i < payload.chunks.size());
         return impl->reader.chunk(payload.chunks[i], objects::kFrameBytes);

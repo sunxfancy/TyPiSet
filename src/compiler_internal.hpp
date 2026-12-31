@@ -11,26 +11,6 @@ DocumentIR transform(const std::string& input,
                      const std::vector<PackageSource>& packages,
                      const std::filesystem::path& root = {});
 
-// Borrowed for the duration of one compilation.
-struct FontSources {
-    const FontPaths& regular;
-    const FontPaths& bold;
-    const FontPaths& italic;
-    const FontPaths& bold_italic;
-};
-
-struct Compilation {
-    DocumentIR ir;
-    Document document;
-};
-
-// Keep the saved IR and its lowered document tied to one script evaluation.
-Compilation compile_snapshot(std::string markdown,
-                             const std::string& script,
-                             const Stylesheet& sheet,
-                             const std::vector<PackageSource>& packages,
-                             const std::filesystem::path& root,
-                             FontSources fonts);
 void init_paper(std::string_view name, const std::filesystem::path& directory);
 
 Document parse_markdown(const DocumentIR& source, const std::filesystem::path& root);
@@ -40,10 +20,31 @@ std::vector<FontResource> subset_fonts(const FontPaths&,
                                        std::set<std::vector<unsigned>>,
                                        bool = false);
 
-void embed_fonts(Document& doc, FontSources fonts);
-void prepare_math(Document&);
+void embed_fonts(Document& doc, const FontSources& fonts);
+
+// A null destination preserves fail-fast behavior for the throwing API.
+class Diagnostics {
+    std::vector<Diagnostic>* output_;
+    size_t errors_ = 0;
+    size_t warnings_ = 0;
+
+  public:
+    explicit Diagnostics(std::vector<Diagnostic>* output = nullptr) : output_(output) {}
+
+    void add(Diagnostic diagnostic);
+
+    bool failed() const {
+        return errors_ != 0;
+    }
+
+    bool collecting() const {
+        return output_ != nullptr;
+    }
+};
+
+void prepare_math(Document&, Diagnostics&);
 // Requires isolated formulas. All spans in the resulting document use final byte offsets.
-void lower_links(Document& doc);
+void lower_links(Document& doc, Diagnostics&);
 
 void prepare_article(Document&,
                      bool chinese,

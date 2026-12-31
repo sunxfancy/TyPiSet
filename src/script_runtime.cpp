@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "document_limits.hpp"
 #include "native_module.hpp"
 #include "compiler_internal.hpp"
@@ -43,8 +44,12 @@ static JSValue js_typiset_read(JSContext* ctx, JSValueConst, int argc, JSValueCo
             text = read_manuscript_file(host->root, path);
         }
         if (text.empty()) {
-            throw std::runtime_error("manuscript file unavailable");
+            throw Error(ErrorCode::io, "manuscript file unavailable", {.source = path});
         }
+    } catch (const typiset::Error& e) {
+        JS_FreeCString(ctx, path);
+        JS_ThrowTypeError(ctx, "%s", e.what());
+        return js::NativeFailure::remember(ctx);
     } catch (const std::exception& e) {
         JS_FreeCString(ctx, path);
         return JS_ThrowTypeError(ctx, "%s", e.what());
@@ -67,7 +72,7 @@ static const PackageSource* user_module(const ModuleHost* host, std::string_view
         return nullptr;
     }
     for (const auto& package : *host->packages) {
-        if (!package.bibliography && name == package.name) {
+        if (package.kind == PackageKind::module && name == package.name) {
             return &package;
         }
     }
@@ -221,13 +226,13 @@ static int native_init(JSContext* ctx, JSModuleDef* module) {
 
 static std::string package_id(const std::string& name) {
     if (!name.ends_with(".mjs")) {
-        throw std::runtime_error(name + ": expected a .mjs package");
+        throw Error(ErrorCode::script, name + ": expected a .mjs package");
     }
     auto slash = name.find_last_of("/\\");
     auto file = slash == name.npos ? name : name.substr(slash + 1);
     auto stem = file.substr(0, file.size() - 4);
     if (stem.empty()) {
-        throw std::runtime_error(name + ": expected a .mjs package");
+        throw Error(ErrorCode::script, name + ": expected a .mjs package");
     }
     return stem;
 }
@@ -243,9 +248,10 @@ static JSValue js_render(JSContext* ctx, JSValueConst, int argc, JSValueConst* a
     }
     try {
         if (len > 65536) {
-            throw std::runtime_error("oversized math request");
+            throw Error(ErrorCode::limit, "oversized math request");
         }
-        auto output = render_math(std::string(data, len), JS_ToBool(ctx, argv[1]) == 1);
+        auto output =
+            render_math(std::string(data, len), {.display = JS_ToBool(ctx, argv[1]) == 1});
         JS_FreeCString(ctx, data);
         auto obj = JS_NewObject(ctx);
         auto& f = output.formula;
@@ -255,6 +261,10 @@ static JSValue js_render(JSContext* ctx, JSValueConst, int argc, JSValueConst* a
         JS_SetPropertyStr(ctx, obj, "svg", JS_NewString(ctx, output.svg.c_str()));
         JS_SetPropertyStr(ctx, obj, "paths", JS_NewString(ctx, f.paths.c_str()));
         return obj;
+    } catch (const typiset::Error& e) {
+        JS_FreeCString(ctx, data);
+        JS_ThrowInternalError(ctx, "%s", e.what());
+        return js::NativeFailure::remember(ctx);
     } catch (const std::exception& e) {
         JS_FreeCString(ctx, data);
         return JS_ThrowInternalError(ctx, "%s", e.what());
@@ -309,6 +319,10 @@ class Field {
         JS_FreeValue(ctx_, value_);
     }
 
+    JSValueConst get() const {
+        return value_;
+    }
+
     Field operator[](unsigned i) const {
         return Field(ctx_, JS_GetPropertyUint32(ctx_, value_, i));
     }
@@ -318,25 +332,25 @@ class Field {
         double raw = 0;
         if (!JS_IsNumber(value_) || JS_ToInt32(ctx_, &v, value_) < 0 ||
             JS_ToFloat64(ctx_, &raw, value_) < 0 || raw != v) {
-            throw std::runtime_error("invalid IR integer");
+            throw Error(ErrorCode::ir, "invalid IR integer");
         }
         return v;
     }
 
     unsigned count(unsigned limit) const {
         if (!JS_IsArray(value_)) {
-            throw std::runtime_error("expected IR array");
+            throw Error(ErrorCode::ir, "expected IR array");
         }
         int n = Field(ctx_, JS_GetPropertyStr(ctx_, value_, "length")).integer();
         if (n < 0 || static_cast<unsigned>(n) > limit) {
-            throw std::runtime_error("invalid IR array length");
+            throw Error(ErrorCode::ir, "invalid IR array length");
         }
         return static_cast<unsigned>(n);
     }
 
     std::string text(size_t& remaining) const {
         if (!JS_IsString(value_)) {
-            throw std::runtime_error("expected IR string");
+            throw Error(ErrorCode::ir, "expected IR string");
         }
         size_t len = 0;
         const char* data = JS_ToCStringLen(ctx_, &len, value_);
@@ -348,7 +362,7 @@ class Field {
         };
         std::unique_ptr<const char, decltype(release)> owner(data, release);
         if (len > remaining) {
-            throw std::runtime_error("expanded document exceeds IR budget");
+            throw Error(ErrorCode::limit, "expanded document exceeds IR budget");
         }
         remaining -= len;
         return std::string(data, len);
@@ -358,7 +372,7 @@ class Field {
 Appearance read_style(const Field& fields, unsigned& budget) {
     const unsigned count = fields.count(5 + 6 * 256);
     if (count < 5 || (count - 5) % 6 || (count - 5) / 6 > budget) {
-        throw std::runtime_error("invalid IR style");
+        throw Error(ErrorCode::ir, "invalid IR style");
     }
     budget -= (count - 5) / 6;
     Appearance css;
@@ -366,7 +380,7 @@ Appearance read_style(const Field& fields, unsigned& budget) {
     css.face = fields[1].integer();
     css.inset = fields[2].integer();
     css.color = fields[3].integer();
-    css.firstIndent = fields[4].integer();
+    css.paragraph.first_indent = fields[4].integer();
     for (unsigned i = 5; i < count; i += 6) {
         css.append_rule({{fields[i].integer(),
                           fields[i + 1].integer(),
@@ -391,7 +405,7 @@ DocumentIR read_ir(const Field& result) {
         node.parent = static_cast<NodeId>(fields[0].integer());
         if (i) {
             if (node.parent >= i) {
-                throw std::runtime_error("invalid IR parent");
+                throw Error(ErrorCode::ir, "invalid IR parent");
             }
             ir.nodes[node.parent].children.push_back(i);
         }
@@ -401,7 +415,7 @@ DocumentIR read_ir(const Field& result) {
         auto attrs = fields[4];
         const unsigned n = attrs.count(2048);
         if (n % 2) {
-            throw std::runtime_error("invalid IR attribute");
+            throw Error(ErrorCode::ir, "invalid IR attribute");
         }
         for (unsigned j = 0; j < n; j += 2) {
             node.attributes.emplace_back(attrs[j].text(remaining), attrs[j + 1].text(remaining));
@@ -455,6 +469,7 @@ DocumentIR transform(const std::string& input,
             c, global, "typisetRead", JS_NewCFunction(c, js_typiset_read, "typisetRead", 1));
     }
     JS_FreeValue(c, global);
+    js::NativeFailure native_failure(c);
     JS_SetContextOpaque(c, &host);
     JS_SetModuleLoaderFunc(rt.get(), nullptr, load_module, &host);
     auto* native = JS_NewCModule(c, "typiset:native", native_init);
@@ -463,40 +478,37 @@ DocumentIR transform(const std::string& input,
     }
     auto fail = [&](const std::string& origin) {
         auto error = JS_GetException(c);
+        native_failure.restore(error);
         auto msg = JS_ToCString(c, error);
         std::string reason = msg ? msg : "script error";
         if (msg) {
             JS_FreeCString(c, msg);
         }
         JS_FreeValue(c, error);
-        throw std::runtime_error(origin + ": " + reason);
+        throw Error(ErrorCode::script, reason, {.source = origin});
     };
     const char* entry = embedded_source("typiset:/tools/dsl.mjs");
     if (!entry) {
-        throw std::runtime_error("cannot initialize math API");
+        throw Error(ErrorCode::script, "cannot initialize math API");
     }
-    auto dsl = eval_module(c, "typiset:/tools/dsl.mjs", entry, std::strlen(entry));
-    if (JS_IsException(dsl)) {
+    Field dsl(c, eval_module(c, "typiset:/tools/dsl.mjs", entry, std::strlen(entry)));
+    if (JS_IsException(dsl.get())) {
         fail("dsl.mjs");
     }
-    auto define = JS_GetPropertyStr(c, dsl, "definePackage");
-    auto add = JS_GetPropertyStr(c, dsl, "addBibliography");
-    auto expand = JS_GetPropertyStr(c, dsl, "expandDocument");
-    if (JS_IsException(define) || JS_IsException(add) || JS_IsException(expand)) {
-        JS_FreeValue(c, define);
-        JS_FreeValue(c, add);
-        JS_FreeValue(c, expand);
-        JS_FreeValue(c, dsl);
+    Field define(c, JS_GetPropertyStr(c, dsl.get(), "definePackage"));
+    Field add(c, JS_GetPropertyStr(c, dsl.get(), "addBibliography"));
+    Field expand(c, JS_GetPropertyStr(c, dsl.get(), "expandDocument"));
+    if (JS_IsException(define.get()) || JS_IsException(add.get()) || JS_IsException(expand.get())) {
         fail("dsl.mjs");
     }
     for (auto& package : packages) {
-        if (package.bibliography) {
+        if (package.kind == PackageKind::bibliography) {
             // The bibliography is data. Never evaluate its contents as package code.
             auto text = JS_NewStringLen(c, package.code.data(), package.code.size());
             if (JS_IsException(text)) {
                 fail(package.name);
             }
-            auto value = JS_Call(c, add, JS_UNDEFINED, 1, &text);
+            auto value = JS_Call(c, add.get(), JS_UNDEFINED, 1, &text);
             JS_FreeValue(c, text);
             if (JS_IsException(value)) {
                 fail(package.name);
@@ -506,7 +518,7 @@ DocumentIR transform(const std::string& input,
         }
         auto id = package_id(package.name);
         JSValue args[] = {JS_NewString(c, id.c_str()), JS_NewString(c, package.name.c_str())};
-        auto registered = JS_Call(c, define, JS_UNDEFINED, 2, args);
+        auto registered = JS_Call(c, define.get(), JS_UNDEFINED, 2, args);
         JS_FreeValue(c, args[0]);
         JS_FreeValue(c, args[1]);
         if (JS_IsException(registered)) {
@@ -521,12 +533,8 @@ DocumentIR transform(const std::string& input,
         fail("build.js");
     }
     JSValue args[] = {raw, JS_NewStringLen(c, css.data(), css.size())};
-    auto result = JS_Call(c, expand, JS_UNDEFINED, 2, args);
+    auto result = JS_Call(c, expand.get(), JS_UNDEFINED, 2, args);
     JS_FreeValue(c, args[1]);
-    JS_FreeValue(c, expand);
-    JS_FreeValue(c, define);
-    JS_FreeValue(c, add);
-    JS_FreeValue(c, dsl);
     JS_FreeValue(c, raw);
     if (JS_IsException(result)) {
         fail("document");

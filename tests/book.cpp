@@ -38,11 +38,12 @@ TEST_CASE("book: exact IR round trip, isolated chunks and target-specific page l
     sheet.pages.push_back({{320, 480}, 24, 1, 12});
     sheet.css =
         "note {color:navy;} @media (max-width: 360pt){p{font-size:10pt;}} term{font-style:italic;}";
-    auto ir = compile_ir(
-        "## Head {#a}\n<note class='entry'>\nA <term>word</term>.\n</note>\n\nTail.", "", sheet);
+    auto ir =
+        compile_ir("## Head {#a}\n<note class='entry'>\nA <term>word</term>.\n</note>\n\nTail.",
+                   {.styles = sheet});
     const auto doc = lower_ir(ir);
     const std::vector<Target> sizes = {{320, 480}, {595, 842}};
-    auto bytes = encode_book(ir, doc, sizes);
+    auto bytes = encode_book(ir, doc, {.targets = sizes});
     CHECK(is_book(bytes));
     CHECK(encode(decode(bytes)) == encode(doc));
     Sample tmp{"book-ir.typs"};
@@ -63,7 +64,7 @@ TEST_CASE("book: exact IR round trip, isolated chunks and target-specific page l
     auto restored = book.ir();
     CHECK(restored.nodes.at(4).css.rules.at(0).condition.max_width == 360);
     CHECK(restored.nodes.at(5).inline_element);
-    CHECK(encode_book(restored, lower_ir(restored), sizes) == bytes);
+    CHECK(encode_book(restored, lower_ir(restored), {.targets = sizes}) == bytes);
     for (auto t : sizes) {
         CHECK(pdf(book.page(t, 1)) == pdf(layout(doc, t)));
     }
@@ -71,7 +72,7 @@ TEST_CASE("book: exact IR round trip, isolated chunks and target-specific page l
     CHECK(rejected([&] { book.page(sizes[0], 2); }));
     CHECK(rejected([&] { book.page({321, 480}, 1); }));
     CHECK(rejected([&] { book.node(9999); }));
-    CHECK(rejected([&] { encode_book(ir, doc, {sizes[0], sizes[0]}); }));
+    CHECK(rejected([&] { encode_book(ir, doc, {.targets = {sizes[0], sizes[0]}}); }));
 }
 
 TEST_CASE("book: corrupt XML does not force a page read to touch XML") {
@@ -112,7 +113,7 @@ TEST_CASE("book: thousands of pages seek directly and match sequential layout") 
     const auto n = static_cast<unsigned>(full.pages.size());
     CHECK(n >= 3000);
     Sample file{"book-long.typs"};
-    auto bytes = encode_book(ir, doc, {target});
+    auto bytes = encode_book(ir, doc, {.targets = {target}});
     file.save(bytes);
     for (unsigned i : {1U, 2345U, n}) {
         BookReader book(file.path);
@@ -215,8 +216,8 @@ TEST_CASE("publication: merge compressed revisions, remove sources and merge aga
         a.save(encode_publication(left));
         b.save(encode_publication(right));
         const std::filesystem::path paths[] = {a.path, b.path};
-        BookIO io;
-        merged.save(merge_publications(paths, &io));
+        const auto [bytes, io] = merge_publications(paths);
+        merged.save(bytes);
         CHECK(io.chunks == 2);
         const DocumentSnapshot conflict[] = {{report, "M", "1", {"a"}}};
         b.save(encode_publication(conflict));
@@ -228,7 +229,7 @@ TEST_CASE("publication: merge compressed revisions, remove sources and merge aga
     }
     Sample repeated{"remerged.typsnap"};
     const std::filesystem::path paths[] = {merged.path, merged.path};
-    repeated.save(merge_publications(paths));
+    repeated.save(merge_publications(paths).bytes);
     PublicationReader reader(repeated.path);
     CHECK(reader.entries().size() == 3);
     CHECK(reader.shelves().size() == 7);
@@ -263,13 +264,13 @@ TEST_CASE("publication: v17 builds search immediately after merge without body r
     Sample merged{"indexed-merged.typs"};
     const auto ir = compile_ir("Heading\n\nBanana and BANANA.\n\nTail");
     const auto doc = lower_ir(ir);
-    auto a = encode_book(ir, doc, {}, "A", "1");
+    auto a = encode_book(ir, doc, {.document_id = "A", .revision = "1"});
     CHECK(static_cast<unsigned char>(a.at(4)) == 17);
     first.save(a);
-    second.save(encode_book(ir, doc, {}, "B", "1"));
+    second.save(encode_book(ir, doc, {.document_id = "B", .revision = "1"}));
     const std::filesystem::path paths[] = {first.path, second.path, first.path};
-    BookIO io;
-    merged.save(merge_publications(paths, &io));
+    const auto [bytes, io] = merge_publications(paths);
+    merged.save(bytes);
     CHECK(io.chunks == 6); // book and publication directories only
     PublicationReader reader(merged.path);
     CHECK(reader.entries().size() == 2);
@@ -391,7 +392,7 @@ TEST_CASE("reading: evidence keeps link provenance and projects inline formulas"
     auto ir = compile_ir("See $x$ here.");
     auto doc = lower_ir(ir);
     doc.blocks[0].links = {{0, 3, "https://github.com/example/repo"}};
-    file.save(encode_book(ir, doc, {}, "math", "1"));
+    file.save(encode_book(ir, doc, {.document_id = "math", .revision = "1"}));
     PublicationReader reader(file.path);
     QueryView view(reader, "see");
     CHECK(view.passages()[0].block.formulas.size() == 1);
@@ -407,10 +408,10 @@ TEST_CASE("publication: distinguish v17 image documents from books and retain im
     doc.blocks = {{0, "Image", Role::figure}};
     auto& img = doc.blocks[0].image;
     img = {2, 1, "abcdef"};
-    img.pivotX = -2;
-    img.pivotY = 4;
-    img.refWidth = 5;
-    img.refHeight = 3;
+    img.pivot_x = -2;
+    img.pivot_y = 4;
+    img.ref_width = 5;
+    img.ref_height = 3;
     auto raw = encode(doc);
     CHECK(raw.at(4) == 17);
     CHECK(!is_book(raw));
@@ -420,4 +421,30 @@ TEST_CASE("publication: distinguish v17 image documents from books and retain im
     PublicationReader reader(file.path);
     auto loaded = reader.load({"image", "one"});
     CHECK(encode(loaded.view().document()) == raw);
+}
+
+TEST_CASE(
+    "book: a reusable configuration produces matching snapshots and independent PDF exports") {
+    const CompileOptions options{.styles = {.css = "p {text-align:right; white-space:nowrap;}"}};
+    const std::string source = "@article\n# Sample\n\n## Heading\n\nA paragraph.";
+    const auto snapshot = compile_snapshot(source, options);
+    const auto expected = encode(snapshot.document);
+    CHECK(encode(compile(source, options)) == expected);
+    CHECK(encode(lower_ir(snapshot.ir, options)) == expected);
+    const auto bytes =
+        encode_book(snapshot, {.targets = {{320, 480}}, .document_id = "sample", .revision = "v1"});
+    const auto restored = decode(bytes);
+    CHECK(encode(restored) == expected);
+    const auto& paragraph = restored.blocks.back().appearance.paragraph;
+    CHECK(paragraph.alignment == TextAlign::right);
+    CHECK(paragraph.white_space == WhiteSpace::nowrap);
+
+    auto pages = layout(restored, {320, 480});
+    pages.paper.title = "Sample";
+    const auto plain = pdf(pages, {.include_outlines = false, .include_metadata = false});
+    CHECK(plain.find("/Outlines") == std::string::npos);
+    CHECK(plain.find("/Info ") == std::string::npos);
+    const auto full = pdf(pages);
+    CHECK(full.find("/Outlines") != std::string::npos);
+    CHECK(full.find("/Info ") != std::string::npos);
 }

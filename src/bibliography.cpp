@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "bibliography.hpp"
 #include "bib_text.hpp"
 #include "utf8.hpp"
@@ -15,7 +16,7 @@ std::string Record::field(std::string_view name) const {
 
 namespace {
 [[noreturn]] void fail_ref() {
-    throw std::runtime_error("expected @ref key text");
+    throw Error(ErrorCode::bibliography, "expected @ref key text");
 }
 
 bool space(char c) {
@@ -112,7 +113,7 @@ std::string plain_text(std::string_view text) {
         const unsigned cp = next_utf8(result, i);
         if (cp < 0x20 || (cp >= 0x7f && cp <= 0x9f) || (cp >= 0x202a && cp <= 0x202e) ||
             (cp >= 0x2066 && cp <= 0x2069)) {
-            throw std::runtime_error("Unexpected control character in field");
+            throw Error(ErrorCode::bibliography, "Unexpected control character in field");
         }
     }
     return result;
@@ -368,7 +369,9 @@ class Parser {
                 ++line;
             }
         }
-        throw std::runtime_error("BibTeX line " + std::to_string(line) + ": " + message);
+        throw Error(ErrorCode::bibliography,
+                    message,
+                    {.source = "BibTeX", .line = static_cast<size_t>(line)});
     }
 
     void spaces() {

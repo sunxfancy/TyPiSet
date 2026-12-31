@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include <typiset/flow.hpp>
 #include <algorithm>
 #include <cmath>
@@ -9,7 +10,7 @@ namespace {
 void validate_rect(Rect r) {
     if (r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0 || r.width > 20000 ||
         r.x > 20000 - r.width || r.height > 1000000000 || r.y > 1000000000 - r.height) {
-        throw std::invalid_argument("invalid flow rectangle");
+        throw Error(ErrorCode::argument, "invalid flow rectangle");
     }
 }
 
@@ -31,14 +32,14 @@ void strip(std::vector<Rect>& out, int x, int right, int y) {
 void polygon(Region& region, std::span<const Point> vertices, bool clip) {
     validate_rect(region.bounds);
     if (vertices.size() < 3 || vertices.size() > 4096) {
-        throw std::invalid_argument("invalid contour size");
+        throw Error(ErrorCode::argument, "invalid contour size");
     }
     const auto [x, top, width, height] = region.bounds;
     int first = top + height;
     int last = top;
     for (auto v : vertices) {
         if (v.x < 0 || v.x > 20000 || v.y < 0 || v.y > 1000000000) {
-            throw std::invalid_argument("invalid contour vertex");
+            throw Error(ErrorCode::argument, "invalid contour vertex");
         }
         first = std::min(first, v.y);
         last = std::max(last, v.y);
@@ -53,7 +54,7 @@ void polygon(Region& region, std::span<const Point> vertices, bool clip) {
             region.exclusions.push_back(region.bounds);
             return;
         }
-        throw std::invalid_argument("contour exceeds 20000 point scan height");
+        throw Error(ErrorCode::argument, "contour exceeds 20000 point scan height");
     }
     std::vector<Rect> out;
     if (clip && first > top) {
@@ -125,7 +126,7 @@ void Region::clip_polygon(std::span<const Point> v) {
 void Region::exclude_ellipse(Rect r) {
     validate_rect(r);
     if (r.height > 20000) {
-        throw std::invalid_argument("ellipse exceeds scan height");
+        throw Error(ErrorCode::argument, "ellipse exceeds scan height");
     }
     const double rx = r.width / 2.;
     const double ry = r.height / 2.;
@@ -139,7 +140,7 @@ void Region::exclude_ellipse(Rect r) {
 void Region::exclude_mask(Rect r, std::span<const unsigned char> mask) {
     validate_rect(r);
     if (uint64_t(r.width) * r.height != mask.size()) {
-        throw std::invalid_argument("wrong mask size");
+        throw Error(ErrorCode::argument, "wrong mask size");
     }
     size_t at = 0;
     for (int y = r.y; y < r.y + r.height; ++y) {
@@ -165,7 +166,7 @@ std::vector<Region> columns(const Region& area, int count, int gap) {
     validate_rect(area.bounds);
     if (count < 1 || count > width || gap < 0 ||
         (count > 1 && gap > (width - count) / (count - 1))) {
-        throw std::invalid_argument("columns do not fit region");
+        throw Error(ErrorCode::argument, "columns do not fit region");
     }
     const int measure = (width - gap * (count - 1)) / count;
     std::vector<Region> result;
@@ -223,7 +224,7 @@ Rect RegionCursor::widest(int start, int height, int& next) const {
 Rect RegionCursor::band(int top, int height) const {
     const auto r = region.bounds;
     if (height <= 0 || top < r.y || top > r.y + r.height - height) {
-        throw std::invalid_argument("band outside region");
+        throw Error(ErrorCode::argument, "band outside region");
     }
     int next;
     return widest(top, height, next);
@@ -231,7 +232,7 @@ Rect RegionCursor::band(int top, int height) const {
 
 std::optional<Rect> RegionCursor::probe(int height, int minimum_width, int gap) const {
     if (height <= 0 || minimum_width <= 0 || gap < 0) {
-        throw std::invalid_argument("invalid line band");
+        throw Error(ErrorCode::argument, "invalid line band");
     }
     const auto [x, top, width, depth] = region.bounds;
     const int bottom = top + depth;

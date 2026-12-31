@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "search_segment.hpp"
 #include "page_units.hpp"
 #include <typiset/reading.hpp>
@@ -33,13 +34,13 @@ QueryView::QueryView(PublicationReader& reader, std::string_view query) {
     size_t hits = 0;
     auto account = [&](size_t bytes) {
         if (bytes > assets) {
-            throw std::length_error("reading asset budget exceeded");
+            throw Error(ErrorCode::limit, "reading asset budget exceeded");
         }
         assets -= bytes;
     };
     reader.visit_hits(query, [&](const SearchHit& hit) {
         if (++hits > search::kMaxHits) {
-            throw std::length_error("too many matches for a reading view");
+            throw Error(ErrorCode::limit, "too many matches for a reading view");
         }
         if (selected.empty() || selected.back().ref != hit.ref) {
             if (selected.empty() || selected.back().ref.document != hit.ref.document ||
@@ -51,11 +52,11 @@ QueryView::QueryView(PublicationReader& reader, std::string_view query) {
             }
             auto block = reader.block(hit.ref);
             if (block.text.size() > remaining) {
-                throw std::length_error("reading text budget exceeded");
+                throw Error(ErrorCode::limit, "reading text budget exceeded");
             }
             remaining -= block.text.size();
             if (non_ascii(block.text) && resources.back().empty()) {
-                throw std::runtime_error("missing fonts for query passage");
+                throw Error(ErrorCode::reading, "missing fonts for query passage");
             }
             account(hit.ref.document.size() + hit.ref.revision.size() + hit.ref.node.size());
             for (const auto& link : block.links) {
@@ -72,7 +73,7 @@ QueryView::QueryView(PublicationReader& reader, std::string_view query) {
             hit.begin >= hit.end ||
             !search::matches(std::string_view(p.block.text).substr(hit.begin, hit.end - hit.begin),
                              query)) {
-            throw std::runtime_error("search result does not match source");
+            throw Error(ErrorCode::reading, "search result does not match source");
         }
         p.matches.push_back({hit.begin, hit.end});
         return true;
@@ -135,7 +136,7 @@ Cell compose_cell(
     Cell cell{i, {}, 0};
     if (!title.empty()) {
         Block label{0, std::move(title)};
-        label.appearance.alignment = 1;
+        label.appearance.paragraph.alignment = TextAlign::left;
         label.appearance.face = int(Face::bold);
         cell.boxes = flow::reading_lines(label, width, std::max(6, size - 1), {});
         cell.labels = cell.boxes.size();
@@ -144,7 +145,7 @@ Cell compose_cell(
     // links, layout constraints and figure payload remain on the pinned passage.
     Block text{0, b.text};
     text.formulas = b.formulas;
-    text.appearance.alignment = 1;
+    text.appearance.paragraph.alignment = TextAlign::left;
     if (b.level) {
         text.appearance.face = int(Face::bold);
     }
@@ -164,7 +165,7 @@ int arrange(const QueryView& view,
             ReadingPages& result) {
     const auto [width, margin, size] = request;
     if (!page_units::valid_continuous(width, margin, size)) {
-        throw std::invalid_argument("invalid reading geometry");
+        throw Error(ErrorCode::argument, "invalid reading geometry");
     }
     auto& out = result.layout;
     std::vector<int> offsets;
@@ -242,7 +243,7 @@ int arrange(const QueryView& view,
                     slot = area.take(band, available);
                 }
                 if (!slot) {
-                    throw std::length_error("reading line exceeds region");
+                    throw Error(ErrorCode::limit, "reading line exceeds region");
                 }
                 const auto y = slot->y;
                 for (auto& c : cells) {

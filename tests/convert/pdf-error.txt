@@ -5,15 +5,15 @@
 | --- | --- |
 | 1 |
 >>>
-! expanded line 3: table row has wrong column count
+! [source] expanded line 3: table row has wrong column count
 
 <<<
 See [#missing].
 >>>
-! document: Error: line 1: unknown anchor missing
+! [source] line 1: unknown anchor missing
 
 <<<
 <note>
 unclosed
 >>>
-! document: Error: line 1: unclosed XML element note
+! [source] line 1: unclosed XML element note

@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -49,7 +50,7 @@ void write_open(std::string& out, const XmlNode& node) {
 
 void write_node(std::string& out, const DocumentIR& ir, NodeId id, int depth) {
     if (id >= ir.nodes.size()) {
-        throw std::runtime_error("xml dump node outside document");
+        throw Error(ErrorCode::ir, "xml dump node outside document");
     }
     const auto& node = ir.nodes[id];
     append_indent(out, depth);
@@ -84,7 +85,7 @@ void write_node(std::string& out, const DocumentIR& ir, NodeId id, int depth) {
 
 std::string dump_xml(const DocumentIR& ir) {
     if (ir.nodes.empty()) {
-        throw std::runtime_error("xml dump requires a document root");
+        throw Error(ErrorCode::ir, "xml dump requires a document root");
     }
     std::string out;
     write_node(out, ir, 0, 0);

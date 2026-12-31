@@ -13,10 +13,9 @@ TEST_CASE("conference: title policy, column abstract and centered Roman section"
     auto doc = decode(encode(
         compile("@article\n# Paper\n@abstract A longer abstract for a narrow column with enough "
                 "words to require a line break in this paper.\n@keywords test\n## Heading\nBody",
-                "",
-                sheet)));
-    CHECK(doc.blocks.front().appearance.balance == 1);
-    CHECK(doc.blocks.front().appearance.columnGap == 18);
+                {.styles = sheet})));
+    CHECK(doc.blocks.front().appearance.paragraph.balance == 1);
+    CHECK(doc.blocks.front().appearance.column_gap == 18);
     auto page = layout(doc, {612, 792}).pages.front();
     CHECK(page.back().text != "1");
     CHECK(page.at(1).text.size() < doc.blocks.at(1).text.size());
@@ -37,7 +36,8 @@ TEST_CASE("manuscript page and column starts survive reflow without blank pages"
     sheet.css = R"(p:nth-of-type(2){break-before:column;}
                  p:nth-of-type(3){break-before:page;break-after:avoid;}
                  p:nth-of-type(4){break-inside:avoid;})";
-    auto d = decode(encode(compile("@article\n# Paper\nOne\n\nTwo\n\nThree\n\nFour", "", sheet)));
+    auto d = decode(
+        encode(compile("@article\n# Paper\nOne\n\nTwo\n\nThree\n\nFour", {.styles = sheet})));
     auto paper = layout(d, {612, 792});
     CHECK(paper.pages.size() == 2);
     CHECK(paper.pages.at(0).at(2).text == "Two");
@@ -65,8 +65,7 @@ TEST_CASE("spanning table balances preceding columns and resumes the body below 
     styles.css = "@media (min-width: 600pt){table {column-span:all;}}";
     auto doc = decode(encode(compile("@import tables\n@article\n# Test\n## "
                                      "Analysis\nBefore\n\n@table #t Results\n  A|B\n  1|2\n\nAfter",
-                                     "",
-                                     styles)));
+                                     {.styles = styles})));
     const auto out = layout(doc, {612, 792});
     CHECK(out.pages.size() == 1);
     int before = 0;
@@ -111,15 +110,16 @@ TEST_CASE("running heads: first section on page, continuation, and narrow-screen
     sheet.css = R"(h1 {typiset-running-head: section; typiset-folio:none;}
       h2, p:nth-of-type(2) {break-before:page;}
       @media(max-width:300pt) { h1 {typiset-running-head:none;} })";
-    auto doc = decode(encode(compile(
-        "@article\n# Paper\nIntro\n\n## Methods\nOne\n\nTwo\n\n## Results\nThree", "", sheet)));
+    auto doc = decode(
+        encode(compile("@article\n# Paper\nIntro\n\n## Methods\nOne\n\nTwo\n\n## Results\nThree",
+                       {.styles = sheet})));
     auto result = layout(doc, {420, 360});
     CHECK(result.pages.size() == 4);
     CHECK(result.pages.front().front().y >= 36);
     for (size_t i = 1; i < result.pages.size(); ++i) {
         auto& head = result.pages[i].front();
         CHECK(head.y < 36);
-        CHECK(head.headingLevel == 0);
+        CHECK(head.heading_level == 0);
         CHECK(head.anchor.empty());
         CHECK(head.text.find(i == 3 ? "Results" : "Methods") != std::string::npos);
     }
@@ -128,7 +128,7 @@ TEST_CASE("running heads: first section on page, continuation, and narrow-screen
     for (auto& page : phone.pages) {
         CHECK(page.front().y >= 24);
     }
-    doc.blocks.front().appearance.runningHead = 1;
+    doc.blocks.front().appearance.running_head = 1;
     auto titled = layout(doc, {420, 360});
     CHECK(titled.pages.at(1).front().text == "Paper");
     CHECK(titled.pages.at(1).at(1).y == result.pages.at(1).at(1).y);
@@ -139,7 +139,7 @@ TEST_CASE("page margins: content, mirrored binding, running heads and folios fol
     Stylesheet sheet;
     sheet.pages.push_back({{420, 360}, 48, 1, 10, 12, 32, 54, 60});
     sheet.css = "h1 { typiset-running-head: title; } p:nth-of-type(2) { break-before:page; }";
-    auto doc = decode(encode(compile("@article\n# Paper\nFirst\n\nSecond", "", sheet)));
+    auto doc = decode(encode(compile("@article\n# Paper\nFirst\n\nSecond", {.styles = sheet})));
     auto p = resolve(doc, {420, 360});
     CHECK(p.left_margin() == 60);
     CHECK(p.bottom_margin() == 54);
@@ -158,14 +158,14 @@ TEST_CASE("page gap: each target chooses a gap unless the title overrides it") {
     using namespace typiset;
     Stylesheet sheet;
     sheet.pages.push_back({{420, 360}, 36, 2, 10});
-    sheet.pages.back().columnGap = 24;
+    sheet.pages.back().column_gap = 24;
     sheet.pages.push_back({{400, 360}, 36, 2, 10});
-    sheet.pages.back().columnGap = 0;
+    sheet.pages.back().column_gap = 0;
     sheet.css = "p:nth-of-type(2){break-before:column;}";
-    auto doc = decode(encode(compile("@article\n# Paper\nOne\n\nTwo", "", sheet)));
+    auto doc = decode(encode(compile("@article\n# Paper\nOne\n\nTwo", {.styles = sheet})));
     CHECK(layout(doc, {420, 360}).pages.at(0).at(2).x == 222);
     CHECK(layout(doc, {400, 360}).pages.at(0).at(2).x == 200);
-    doc.blocks.front().appearance.columnGap = 12;
+    doc.blocks.front().appearance.column_gap = 12;
     CHECK(layout(doc, {420, 360}).pages.at(0).at(2).x == 216);
 }
 
@@ -178,8 +178,8 @@ TEST_CASE("forced after breaks: combine with before rules, cross spans and omit 
                  p:nth-of-type(3){break-before:column;column-span:all;break-after:page;}
                  p:nth-of-type(4){break-before:page;break-after:page;}
                  @media(max-width:300pt){p{break-after:auto!important;break-before:auto!important;}})";
-    auto doc =
-        decode(encode(compile("@article\n# Test\nFirst\n\nSecond\n\nWide\n\nLast", "", sheet)));
+    auto doc = decode(
+        encode(compile("@article\n# Test\nFirst\n\nSecond\n\nWide\n\nLast", {.styles = sheet})));
     auto result = layout(doc, {420, 360});
     CHECK(result.pages.size() == 3);
     CHECK(result.pages.front().at(1).text == "First");
@@ -315,7 +315,7 @@ See [#wide-trace] and [#detail].
   profile.png
 
 Return to [#wide-trace].)";
-    auto doc = decode(encode(compile(source, "", sheet, TYPISET_EXAMPLES)));
+    auto doc = decode(encode(compile(source, {.styles = sheet, .root = TYPISET_EXAMPLES})));
     CHECK(doc.blocks.at(1).text == "See Figure 2 and Figure 3.");
     CHECK(doc.blocks.at(1).links.at(0).target == "wide-trace");
     const auto pages = layout(doc, {612, 792}).pages;
@@ -323,7 +323,7 @@ Return to [#wide-trace].)";
     int found = 0;
     for (const auto& line : pages.at(1)) {
         if (line.anchor == "wide-trace") {
-            CHECK(line.drawWidth == 522);
+            CHECK(line.draw_width == 522);
             ++found;
         }
         if (line.text == "Figure 2. Trace") {
@@ -333,7 +333,8 @@ Return to [#wide-trace].)";
     CHECK(found == 2);
     bool duplicate = false;
     try {
-        compile(source + "\n\n![Again](profile.png) {#detail}", "", sheet, TYPISET_EXAMPLES);
+        compile(source + "\n\n![Again](profile.png) {#detail}",
+                {.styles = sheet, .root = TYPISET_EXAMPLES});
     } catch (const std::runtime_error&) {
         duplicate = true;
     }
@@ -351,9 +352,7 @@ TEST_CASE("Markdown figures: style captions and span columns only on wide target
                    })";
     auto doc = decode(encode(compile("@article\n# Study\n## Results\n\n![Full](profile.png)\n\n"
                                      "Discussion.\n\n![Detail](profile.png)\n\nEnd.",
-                                     "",
-                                     sheet,
-                                     TYPISET_EXAMPLES)));
+                                     {.styles = sheet, .root = TYPISET_EXAMPLES})));
     for (int width : {612, 280}) {
         const bool wide = width == 612;
         const auto pages = layout(doc, {width, wide ? 792 : 540}).pages;
@@ -361,7 +360,7 @@ TEST_CASE("Markdown figures: style captions and span columns only on wide target
         for (const auto& page : pages) {
             const Line* image = nullptr;
             for (const auto& line : page) {
-                if (line.drawWidth) {
+                if (line.draw_width) {
                     image = &line;
                 }
                 if (!line.text.starts_with("Figure ")) {
@@ -372,10 +371,10 @@ TEST_CASE("Markdown figures: style captions and span columns only on wide target
                     continue;
                 }
                 const bool full = line.text == "Figure 1. Full";
-                CHECK(image->drawWidth == (wide ? (full ? 522 : 253) : 244));
+                CHECK(image->draw_width == (wide ? (full ? 522 : 253) : 244));
                 CHECK(line.size == (wide && full ? 8 : 11));
                 CHECK(line.x > image->x + 40);
-                CHECK(line.y >= image->y + image->drawHeight);
+                CHECK(line.y >= image->y + image->draw_height);
                 ++figures;
                 image = nullptr;
             }
@@ -395,7 +394,7 @@ TEST_CASE("Markdown pipe tables: target styles and continuation headers survive 
     for (int i = 0; i < 80; ++i) {
         source += "| S" + std::to_string(i) + " | 42 |\n";
     }
-    auto doc = decode(encode(compile(source, "", sheet)));
+    auto doc = decode(encode(compile(source, {.styles = sheet})));
     for (int width : {280, 612}) {
         const auto pages = layout(doc, {width, 360}).pages;
         CHECK(pages.size() > 2);
@@ -435,7 +434,8 @@ TEST_CASE("narrow bylines: keep each contact with its author across page boundar
             source += "@author Researcher" + id + "\n@affiliation Institute" + id +
                       "\n@affiliation user" + id + "@example.org\n";
         }
-        auto pages = layout(decode(encode(compile(source, "", sheet))), {280, height}).pages;
+        auto pages =
+            layout(decode(encode(compile(source, {.styles = sheet}))), {280, height}).pages;
         CHECK(pages.size() > 1);
         int seen = 0;
         for (const auto& page : pages) {
@@ -459,7 +459,8 @@ TEST_CASE("forced after breaks: a byline boundary survives author grouping") {
     Stylesheet sheet;
     sheet.pages.push_back({{612, 792}, 45, 2, 10});
     sheet.css = "author:nth-of-type(2){break-after:page;}";
-    auto doc = compile("@article\n# Paper\n@author Alice\n@author Bob\n## Method\nText", "", sheet);
+    auto doc = compile("@article\n# Paper\n@author Alice\n@author Bob\n## Method\nText",
+                       {.styles = sheet});
     auto pages = layout(doc, {612, 792}).pages;
     CHECK(pages.size() == 2);
     CHECK(pages.front().at(2).text == "Bob");
@@ -472,8 +473,7 @@ TEST_CASE("paper citations: groups preserve numbering, links and per-key emphasi
     sheet.css = R"(ref[target="a"]{font-weight:bold;})";
     auto doc = decode(encode(compile("@article\n# Title\nSee [@b; @a; @b] and [@a,@c].\n"
                                      "@ref a Alpha\n@ref b Beta\n@ref c Gamma",
-                                     "",
-                                     sheet)));
+                                     {.styles = sheet})));
     const auto& line = doc.blocks.at(1);
     CHECK(line.text == "See [1], [2] and [2], [3].");
     CHECK(line.links.size() == 4);
@@ -491,9 +491,9 @@ TEST_CASE("paper citations: grouped author-year labels have independent link spa
     PackageSource bib{"work.bib",
                       "@book{a,author={Knuth, Donald E.},title={Alpha},year=1984}\n"
                       "@book{b,author={Hopper, Grace},title={Beta},year=1952}",
-                      true};
-    auto doc = compile(
-        "@article\n@cite-style author-year\n# Test\nSee [@a; @b] and [@b].", "", {}, {}, {bib});
+                      typiset::PackageKind::bibliography};
+    auto doc = compile("@article\n@cite-style author-year\n# Test\nSee [@a; @b] and [@b].",
+                       {.packages = {bib}});
     const auto& line = doc.blocks.at(1);
     CHECK(line.text == "See (Knuth, 1984; Hopper, 1952) and (Hopper, 1952).");
     CHECK(line.links.size() == 3);
@@ -503,10 +503,7 @@ TEST_CASE("paper citations: grouped author-year labels have independent link spa
         bool failed = false;
         try {
             compile(std::string("@article\n@cite-style author-year\n# Test\n") + bad,
-                    "",
-                    {},
-                    {},
-                    {bib});
+                    {.packages = {bib}});
         } catch (const std::runtime_error&) {
             failed = true;
         }
@@ -519,9 +516,9 @@ TEST_CASE("citations: page locators preserve identity and individual linked labe
     PackageSource bib{"work.bib",
                       "@book{a,author={Knuth, Donald E.},title={Alpha},year=1984}\n"
                       "@book{b,author={Hopper, Grace},title={Beta},year=1952}",
-                      true};
+                      typiset::PackageKind::bibliography};
     const std::string prose = "See [@a, p.7; @b, pp. 8 - 12; @a, p. 7; @a, p. 9].";
-    auto doc = decode(encode(compile("@article\n# Test\n" + prose, "", {}, {}, {bib})));
+    auto doc = decode(encode(compile("@article\n# Test\n" + prose, {.packages = {bib}})));
     const auto& line = doc.blocks.at(1);
     CHECK(line.text == "See [1, p. 7], [2, pp. 8-12], [1, p. 9].");
     CHECK(line.links.size() == 3);
@@ -529,10 +526,7 @@ TEST_CASE("citations: page locators preserve identity and individual linked labe
     CHECK(doc.blocks.size() == 5);
     auto year =
         compile("@article\n@cite-style author-year\n# Test\n" + prose + " Also [+@a, p. 3].",
-                "",
-                {},
-                {},
-                {bib});
+                {.packages = {bib}});
     const auto& y = year.blocks.at(1);
     CHECK(y.text == "See (Knuth, 1984, p. 7; Hopper, 1952, pp. 8-12; Knuth, 1984, p. 9). Also "
                     "Knuth (1984, p. 3).");
@@ -541,7 +535,7 @@ TEST_CASE("citations: page locators preserve identity and individual linked labe
     for (auto bad : {"[@a, p. 0]", "[@a, pp. 5-2]", "[@a, pp. 2]", "[@a, p. 1-2]", "[@a, p. 7x]"}) {
         bool failed = false;
         try {
-            compile(std::string("@article\n# Title\n") + bad, "", {}, {}, {bib});
+            compile(std::string("@article\n# Title\n") + bad, {.packages = {bib}});
         } catch (const std::runtime_error&) {
             failed = true;
         }
@@ -556,8 +550,7 @@ TEST_CASE("compact citation ranges retain endpoints and all bibliography entries
     auto doc = decode(
         encode(compile("@article\n# Title\nSee [@a;@b;@c;@d] then [@d;@c;@b] and [@a;@b,p. 8;@c].\n"
                        "@ref a Alpha\n@ref b Beta\n@ref c Gamma\n@ref d Delta",
-                       "",
-                       sheet)));
+                       {.styles = sheet})));
     const auto& line = doc.blocks.at(1);
     CHECK(line.text == "See [1]-[4] then [4], [3], [2] and [1], [2, p. 8], [3].");
     CHECK(line.links.size() == 8);
@@ -577,8 +570,7 @@ TEST_CASE("appendices and unnumbered sections keep structural depth and independ
         "@article\n# Title\n## Main\n## Thanks {#thanks}\n### Support\n"
         "## Method {#app}\n## Data {#app-data}\n### Samples\n## More\n## Proof {#app-proof}\n"
         "See [#app-data] and [#thanks].",
-        "",
-        sheet)));
+        {.styles = sheet})));
     const auto& b = doc.blocks;
     CHECK(b.at(2).text == "Thanks");
     CHECK(b.at(3).text == "Support");
@@ -600,7 +592,7 @@ TEST_CASE("review numbers restart at each page without changing measured lines")
         md += "A sentence with enough words to wrap on a small page.\n\n";
     }
     auto plain = layout(compile(md), {320, 360});
-    auto numbered = layout(decode(encode(compile(md, "", sheet))), {320, 360});
+    auto numbered = layout(decode(encode(compile(md, {.styles = sheet}))), {320, 360});
     CHECK(plain.pages.size() > 1);
     CHECK(plain.pages.size() == numbered.pages.size());
     for (size_t n = 0; n < plain.pages.size(); ++n) {
@@ -677,9 +669,9 @@ TEST_CASE("BibTeX: software, data and preprints preserve artifact identifiers") 
         doi={doi:10.1234/b},url={https://doi.org/10.1234/b}}
         @misc{m,author={B. Chen},title={Notes},year=2021,archivePrefix={arXiv},
         eprint={2101.12345v2},url={https://arxiv.org/abs/2101.12345v2}})",
-                      true};
+                      typiset::PackageKind::bibliography};
     auto doc = decode(encode(compile(
-        "@article\n@cite-style author-year\n# Study\nSee [@tool; @d; @m].", "", {}, {}, {bib})));
+        "@article\n@cite-style author-year\n# Study\nSee [@tool; @d; @m].", {.packages = {bib}})));
     const auto& b = doc.blocks;
     CHECK(b.at(1).text == "See (Tools and Data, 2024; Tester, 2023; Chen, 2021).");
     CHECK(b.at(3).text.find("Software, version 2.0") != std::string::npos);
@@ -700,8 +692,8 @@ TEST_CASE("bibliography url commands print as plain links") {
         @misc{tool,author={Jeremy Stribling},title={SCIgen},year=2005,
         howpublished={Online tool: \url{https://pdos.csail.mit.edu/archive/scigen/}},
         url={https://pdos.csail.mit.edu/archive/scigen/}})",
-                      true};
-    auto ir = compile_ir("@article\n# Test\nSee [@pricing; @tool].", "", {}, {bib});
+                      typiset::PackageKind::bibliography};
+    auto ir = compile_ir("@article\n# Test\nSee [@pricing; @tool].", {.packages = {bib}});
     int found = 0;
     for (const auto& n : ir.nodes) {
         if (n.tag != "reference") {
@@ -726,13 +718,11 @@ TEST_CASE("bibliography fields follow manuscript language without rewriting sour
                       R"(@software{sample,organization={研究小组},title={Software version 3?},
         year=2025,version={2.1},urldate={2025-12-31},url={https://github.com/a/b}}
         @dataset{corpus,author={{数据中心}},title={样本。},year=2023})",
-                      true};
+                      typiset::PackageKind::bibliography};
     for (bool zh : {false, true}) {
         auto ir = compile_ir(std::string(zh ? "@article zh-CN" : "@article") +
                                  "\n# Test\nSee [@sample; @corpus].",
-                             "",
-                             {},
-                             {bib});
+                             {.packages = {bib}});
         int found = 0;
         for (const auto& n : ir.nodes) {
             if (n.tag != "reference") {
@@ -761,13 +751,10 @@ TEST_CASE("author-year disambiguation uses visible labels and first citation ord
         @book{b,author={A. Lee},title={Second},year=2024}
         @book{a,author={A. Lee},title={First 2024},year=2024}
         @book{c,author={A. Lee},title={Third},year=2023})",
-                      true};
+                      typiset::PackageKind::bibliography};
     auto doc = decode(encode(compile("@article\n@cite-style author-year\n# Title\n[+@a, p. 2024] "
                                      "and [@b; @a, pp. 7-9] then [@c] and [@b].",
-                                     "",
-                                     {},
-                                     {},
-                                     {bib})));
+                                     {.packages = {bib}})));
     const auto& b = doc.blocks;
     CHECK(b.at(1).text == "Lee (2024a, p. 2024) and (Lee, 2024b; Lee, 2024a, pp. 7-9) then (Lee, "
                           "2023) and (Lee, 2024b).");
@@ -777,7 +764,7 @@ TEST_CASE("author-year disambiguation uses visible labels and first citation ord
     CHECK(b.at(4).text == "A. Lee (2024b). Second.");
     CHECK(b.at(5).text == "A. Lee (2023). Third.");
     auto single =
-        compile("@article\n@cite-style author-year\n# Title\nSee [@a].", "", {}, {}, {bib});
+        compile("@article\n@cite-style author-year\n# Title\nSee [@a].", {.packages = {bib}});
     CHECK(single.blocks.at(1).text == "See (Lee, 2024).");
 }
 
@@ -787,13 +774,14 @@ TEST_CASE("bibliography names: particles, initials, suffixes and literal organiz
         "team.bib",
         R"(@book{a,author={Jean-Paul de La Cruz and Smith, Jr., Anna Maria and {Research and Design, Inc.}},title={Study},year=2025}
         @book{b,author={de La Cruz, Jean-Paul and Smith, Anna and J. Jones},title={Report},year=2025})",
-        true};
+        typiset::PackageKind::bibliography};
     for (bool compact : {false, true}) {
         Stylesheet sheet;
         sheet.css = compact ? "reference {typiset-bib-names:initials;}"
                             : "reference {typiset-bib-names:full;}";
-        auto doc = decode(encode(compile(
-            "@article\n@cite-style author-year\n# Title\nSee [@a; @b].", "", sheet, {}, {bib})));
+        auto doc =
+            decode(encode(compile("@article\n@cite-style author-year\n# Title\nSee [@a; @b].",
+                                  {.styles = sheet, .packages = {bib}})));
         CHECK(doc.blocks.at(1).text == "See (de La Cruz et al., 2025a; de La Cruz et al., 2025b).");
         CHECK(doc.blocks.at(3).text == (compact ? "J.-P. de La Cruz, A. M. Smith, Jr., and "
                                                   "Research and Design, Inc. (2025a). Study."
@@ -810,13 +798,13 @@ TEST_CASE("conference bibliography presets retain DOI targets and omit absent fi
         R"(@article{a,author={Ada Lee},title={A test.},year=2024,journal={Reports},volume=5,number=2,pages={11--20},doi={10.1234/test}}
         @book{b,author={Ben Li},title={Models},publisher={Press},address={Paris},edition={2nd},year=2020}
         @inproceedings{c,author={Cam Yu},title={Study},booktitle={Proceedings},year=2021,pages={9}})",
-        true};
+        typiset::PackageKind::bibliography};
     for (bool ieee : {true, false}) {
         Stylesheet sheet;
         sheet.css =
             ieee ? "reference{typiset-bib-style:ieee;}" : "reference{typiset-bib-style:acm;}";
-        auto doc =
-            decode(encode(compile("@article\n# Paper\nSee [@a; @b; @c].", "", sheet, {}, {bib})));
+        auto doc = decode(encode(
+            compile("@article\n# Paper\nSee [@a; @b; @c].", {.styles = sheet, .packages = {bib}})));
         const auto& b = doc.blocks;
         CHECK(b.at(3).text ==
               (ieee ? "[1] Ada Lee, \"A test,\" Reports, vol. 5, no. 2, pp. 11-20, 2024. DOI "
@@ -837,13 +825,13 @@ TEST_CASE("author ordering assigns dense numeric references independently of sou
         @book{unused,author={A. Adams},title={Unused},year=2023}
         @book{l,author={Z. Lee},title={Later},year=2024}
         @book{e,author={Z. Lee},title={Earlier},year=2021})",
-                      true};
+                      typiset::PackageKind::bibliography};
     Stylesheet sheet;
     sheet.css = "h1{typiset-bib-order:author;} p{typiset-citation-ranges:compact;}";
     for (bool year : {false, true}) {
         std::string source = year ? "@article\n@cite-style author-year\n" : "@article\n";
         source += "# Title\nSee [@z, p. 9] and [@e; @l; @z].";
-        auto doc = decode(encode(compile(source, "", sheet, {}, {bib})));
+        auto doc = decode(encode(compile(source, {.styles = sheet, .packages = {bib}})));
         const auto& b = doc.blocks;
         CHECK(b.size() == 6);
         CHECK(b.at(1).text ==
@@ -863,12 +851,12 @@ TEST_CASE("bibliography sort keys preserve the original names and citation years
         @book{shan,author={单宁},sortname={Shan Ning},title={乙},year=2022}
         @book{chen,author={陈雨},title={丙},year=2023}
         @book{li,author={李华},title={丁},year=2024})",
-                      true};
+                      typiset::PackageKind::bibliography};
     Stylesheet sheet;
     sheet.css = "h1 {typiset-bib-order:pinyin;}";
     const std::string md = "@article zh-CN\n# Test\nSee [@zhang; @shan; @chen; @li].";
 #ifdef TYPISET_TEST_PINYIN
-    auto ir = compile_ir(md, "", sheet, {bib});
+    auto ir = compile_ir(md, {.styles = sheet, .packages = {bib}});
     std::vector<std::string> refs;
     for (const auto& row : ir.flow) {
         if (!row.prefix.starts_with("@ref ")) {
@@ -888,7 +876,7 @@ TEST_CASE("bibliography sort keys preserve the original names and citation years
 #else
     bool rejected = false;
     try {
-        compile_ir(md, "", sheet, {bib});
+        compile_ir(md, {.styles = sheet, .packages = {bib}});
     } catch (const std::exception& e) {
         rejected = std::string(e.what()).find("ICU") != std::string::npos;
     }
@@ -902,12 +890,12 @@ TEST_CASE("environment keeps cover sibling paragraphs only on matching targets")
     sheet.css = R"(proof{break-inside:avoid;} @media(max-width:240pt){proof{break-inside:auto;}})";
     const std::string proof =
         "\n\n@proof\n  First argument.\n\n  Second argument.\n\n  Final argument.\n\nAfter";
-    auto doc = decode(encode(compile("@article\n# Title\nIntro" + proof, "", sheet)));
-    CHECK(doc.blocks.at(2).appearance.resolved({320, 240}).groupKeep == 2);
-    CHECK(doc.blocks.at(4).appearance.resolved({320, 240}).groupKeep == 2);
-    CHECK(doc.blocks.at(5).appearance.resolved({320, 240}).groupKeep == 1);
-    CHECK(doc.blocks.at(5).appearance.resolved({220, 240}).groupKeep == 0);
-    CHECK(doc.blocks.at(6).appearance.groupKeep == 0);
+    auto doc = decode(encode(compile("@article\n# Title\nIntro" + proof, {.styles = sheet})));
+    CHECK(doc.blocks.at(2).appearance.resolved({320, 240}).group.keep == 2);
+    CHECK(doc.blocks.at(4).appearance.resolved({320, 240}).group.keep == 2);
+    CHECK(doc.blocks.at(5).appearance.resolved({320, 240}).group.keep == 1);
+    CHECK(doc.blocks.at(5).appearance.resolved({220, 240}).group.keep == 0);
+    CHECK(doc.blocks.at(6).appearance.group.keep == 0);
     auto pages = [](const Layout& layout) {
         std::vector<size_t> locations;
         for (size_t n = 0; n < layout.pages.size(); ++n) {
@@ -924,7 +912,7 @@ TEST_CASE("environment keeps cover sibling paragraphs only on matching targets")
     for (int height = 160; height <= 320; height += 5) {
         auto original = doc;
         for (auto& block : original.blocks) {
-            block.appearance.groupKeep = 0;
+            block.appearance.group.keep = 0;
         }
         const auto before = pages(layout(original, {320, height}));
         const auto after = pages(layout(doc, {320, height}));
@@ -947,7 +935,7 @@ TEST_CASE("explicit page breaks override environment keeps and long proofs still
         md += "\n\n  Repeated argument.";
     }
     md += "\n\n  End.\n\nConclusion.";
-    auto doc = decode(encode(compile(md, "", sheet)));
+    auto doc = decode(encode(compile(md, {.styles = sheet})));
     auto proof = layout(doc, {320, 260});
     size_t first = proof.pages.size();
     size_t second = first;
@@ -980,22 +968,22 @@ TEST_CASE("environment boundaries apply once, respect child page breaks and igno
     const std::string md =
         "@article\n@page 612 792 45 2 10\n@page 280 540 20 1 11\n# Title\nIntro\n\n"
         "@theorem #one Bound\n  Claim.\n\n  Detail.\n\n@proof\n  Justification.\n\nAfter";
-    auto doc = decode(encode(compile(md, "", sheet)));
-    CHECK(doc.blocks.at(2).appearance.resolved({612, 792}).groupBefore == 1);
-    CHECK(doc.blocks.at(3).appearance.groupBefore == 0);
-    CHECK(doc.blocks.at(3).appearance.groupAfter == 0);
-    CHECK(doc.blocks.at(4).appearance.groupAfter == 1);
-    CHECK(doc.blocks.at(5).appearance.groupAfter == 0);
-    CHECK(doc.blocks.at(6).appearance.resolved({612, 792}).groupAfter == 3);
+    auto doc = decode(encode(compile(md, {.styles = sheet})));
+    CHECK(doc.blocks.at(2).appearance.resolved({612, 792}).group.before == 1);
+    CHECK(doc.blocks.at(3).appearance.group.before == 0);
+    CHECK(doc.blocks.at(3).appearance.group.after == 0);
+    CHECK(doc.blocks.at(4).appearance.group.after == 1);
+    CHECK(doc.blocks.at(5).appearance.group.after == 0);
+    CHECK(doc.blocks.at(6).appearance.resolved({612, 792}).group.after == 3);
     auto paper = layout(doc, {612, 792});
     CHECK(paper.pages.size() == 2);
     CHECK(paper.pages.front().at(2).x > 306);
     CHECK(paper.pages.back().front().text == "After");
     CHECK(layout(doc, {280, 540}).pages.size() == 1);
-    auto last = compile(md.substr(0, md.find("\n\nAfter")), "", sheet);
+    auto last = compile(md.substr(0, md.find("\n\nAfter")), {.styles = sheet});
     CHECK(layout(last, {612, 792}).pages.size() == 1);
     sheet.css += "theorem > heading {break-before:page;}";
-    auto forced = layout(compile(md, "", sheet), {612, 792});
+    auto forced = layout(compile(md, {.styles = sheet}), {612, 792});
     CHECK(forced.pages.size() == 3);
     CHECK(forced.pages.at(1).front().x < 306);
 }
@@ -1006,7 +994,7 @@ TEST_CASE("theorem end can stay with the opening of the next proof") {
     sheet.css = "theorem{break-after:avoid;}";
     std::string md = "@article\n# Title\nIntro\n\nMore text.\n\n@theorem #one Bound\n  "
                      "Claim.\n\n@proof\n  Reason.\n\nEnd.";
-    auto doc = decode(encode(compile(md, "", sheet)));
+    auto doc = decode(encode(compile(md, {.styles = sheet})));
     auto plain = compile(md);
     auto positions = [](const Layout& layout) {
         std::vector<size_t> pages;
@@ -1041,17 +1029,16 @@ TEST_CASE("package column spans reach direct rows only and allow narrower child 
     const auto doc = decode(encode(compile(
         "@article\n# Title\n## Section\nBefore\n\n"
         "@theorem #wide Example\n  One paragraph.\n\n  $$x+y=z$$\n\n  Another paragraph.\n\nAfter",
-        "",
-        sheet)));
+        {.styles = sheet})));
     CHECK(doc.blocks.size() == 8);
     for (size_t i = 0; i < doc.blocks.size(); ++i) {
         const auto& b = doc.blocks[i];
         const bool inside = i >= 3 && i <= 6;
-        CHECK(b.appearance.resolved({280, 540}).columnSpan == 0);
-        CHECK(b.appearance.resolved({612, 792}).columnSpan == (inside ? 2 : 0));
-        CHECK(b.appearance.resolved({720, 920}).columnSpan == ((i == 4 || i == 6) ? 1
-                                                               : inside           ? 2
-                                                                                  : 0));
+        CHECK(b.appearance.resolved({280, 540}).column_span == 0);
+        CHECK(b.appearance.resolved({612, 792}).column_span == (inside ? 2 : 0));
+        CHECK(b.appearance.resolved({720, 920}).column_span == ((i == 4 || i == 6) ? 1
+                                                                : inside           ? 2
+                                                                                   : 0));
     }
 }
 
@@ -1065,19 +1052,19 @@ TEST_CASE("conference: contributions form selectable list items with stable numb
         "@article\n# Paper\nContributions:\n9. First step\n"
         "   continued here\n1. Second step compares accuracy across repeated trials with "
         "independent samples.\n- Baseline\n- Results\n\nConclusion.";
-    const auto ir = compile_ir(source, "", sheet);
+    const auto ir = compile_ir(source, {.styles = sheet});
     int items = 0;
     for (const auto& n : ir.nodes) {
         items += n.tag == "li";
     }
     CHECK(items == 4);
-    const auto doc = decode(encode(compile(source, "", sheet)));
+    const auto doc = decode(encode(compile(source, {.styles = sheet})));
     REQUIRE(doc.blocks.size() == 7);
     CHECK(doc.blocks[2].text == "9. First step continued here");
     CHECK(doc.blocks[3].text.starts_with("10. Second step"));
-    CHECK(doc.blocks[3].appearance.hangingIndent == 16);
-    CHECK(doc.blocks[4].appearance.hangingIndent == 10);
-    CHECK(doc.blocks[6].appearance.hangingIndent == -1);
+    CHECK(doc.blocks[3].appearance.paragraph.hanging_indent == 16);
+    CHECK(doc.blocks[4].appearance.paragraph.hanging_indent == 10);
+    CHECK(doc.blocks[6].appearance.paragraph.hanging_indent == -1);
     const auto result = layout(doc, {280, 540});
     int start = -1;
     bool wrapped = false;
@@ -1100,8 +1087,7 @@ TEST_CASE("conference: mixed nested lists resume counters and resolve target mar
     const auto doc = decode(
         encode(compile("@article\n# Test\n3. Prepare\n   - Train\n     7) Run\n     1) Score\n"
                        "   - Evaluate\n1. Publish\n\n1. Restart",
-                       "",
-                       sheet)));
+                       {.styles = sheet})));
     REQUIRE(doc.blocks.size() == 8);
     CHECK(doc.blocks[3].text == "7) Run");
     CHECK(doc.blocks[4].text == "8) Score");
@@ -1136,7 +1122,7 @@ TEST_CASE("conference: mixed nested lists resume counters and resolve target mar
           "- a\n - b\n  - c\n   - d\n    - e\n     - f\n      - g\n       - h\n        - i"}) {
         bool rejected = false;
         try {
-            (void)compile(bad, "", sheet);
+            (void)compile(bad, {.styles = sheet});
         } catch (const std::exception& e) {
             rejected = std::string(e.what()).find("list ") != std::string::npos;
         }
@@ -1155,7 +1141,7 @@ TEST_CASE("conference: step references follow insertion, nested counters and PDF
         }
         source += "1. Prepare {#prepare}\n   3) Measure {#measure}\n1. Report {#report}\n\nSee "
                   "[#prepare, #report].";
-        const auto doc = decode(encode(compile(source, "", sheet)));
+        const auto doc = decode(encode(compile(source, {.styles = sheet})));
         const auto& intro = doc.blocks.at(1);
         CHECK(intro.text ==
               (insert ? "Repeat Step 2.3 after Step 2." : "Repeat Step 1.3 after Step 1."));
@@ -1174,8 +1160,7 @@ TEST_CASE("conference: step references follow insertion, nested counters and PDF
         CHECK(found);
         CHECK(pdf(out).find("/Dest ") != std::string::npos);
     }
-    const auto zh =
-        compile_ir("@article zh-CN\n# Test\n4. Setup {#setup}\n\nSee [#setup].", "", {});
+    const auto zh = compile_ir("@article zh-CN\n# Test\n4. Setup {#setup}\n\nSee [#setup].");
     bool localized = false;
     for (const auto& node : zh.nodes) {
         localized |= node.tag == "ref" && node.text == "\xe6\xad\xa5\xe9\xaa\xa4 4";
@@ -1192,12 +1177,12 @@ TEST_CASE("conference: a parent list item stays with its first child at column b
         md += "1. Lead\n";
     }
     md += "1. Prepare\n   - Sample\n   - Record\n1. Repeat\n   1) Check\n1. End";
-    const auto plain = compile(md, "", sheet);
+    const auto plain = compile(md, {.styles = sheet});
     sheet.css = "li:has(> ol, > ul){break-after:avoid;} li {break-after:auto;}";
-    const auto doc = decode(encode(compile(md, "", sheet)));
-    CHECK(doc.blocks.at(26).appearance.breakAfter == 1);
-    CHECK(doc.blocks.at(27).appearance.breakAfter == 0);
-    CHECK(doc.blocks.at(29).appearance.breakAfter == 1);
+    const auto doc = decode(encode(compile(md, {.styles = sheet})));
+    CHECK(doc.blocks.at(26).appearance.breaks.after == 1);
+    CHECK(doc.blocks.at(27).appearance.breaks.after == 0);
+    CHECK(doc.blocks.at(29).appearance.breaks.after == 1);
     auto split = [&](const Layout& out) {
         int parent_column = -1;
         int child_column = -1;
@@ -1239,15 +1224,15 @@ TEST_CASE("conference: bibliography heading has independent CSS even without sec
         @media (max-width:300pt){h2.bibliography {font-size:12pt;}})";
     for (const auto& section : {"", "## Intro {#intro}\n"}) {
         auto source = std::string("@article\n# Paper\n") + section + "See [@a].\n@ref a Example.";
-        auto doc = decode(encode(compile(source, "", sheet)));
+        auto doc = decode(encode(compile(source, {.styles = sheet})));
         const auto& title = doc.blocks.at(doc.blocks.size() - 2);
         CHECK(title.text == "REFERENCES");
         CHECK(title.appearance.size == 10);
-        CHECK(title.appearance.marginTop == 5);
-        CHECK(title.appearance.breakBefore == 0);
+        CHECK(title.appearance.paragraph.margin_top == 5);
+        CHECK(title.appearance.breaks.before == 0);
         CHECK(title.appearance.resolved({280, 540}).size == 12);
     }
-    auto unused = compile("@article\n# Paper\nText.\n@ref a Unused.", "", sheet);
+    auto unused = compile("@article\n# Paper\nText.\n@ref a Unused.", {.styles = sheet});
     CHECK(unused.blocks.back().text == "Text.");
 }
 
@@ -1259,17 +1244,16 @@ TEST_CASE("conference: user XML cannot replace the generated reference title") {
         document:has(> h2) > h1 {margin-top:15pt;})";
     auto doc = decode(encode(compile("@article\n# Test\n<h2 class=\"bibliography\">Overview</h2>\n"
                                      "See [@a].\n@ref a Book.",
-                                     "",
-                                     sheet)));
+                                     {.styles = sheet})));
     REQUIRE(doc.blocks.size() == 5);
     CHECK(doc.blocks.at(1).appearance.size == 19);
     CHECK(doc.blocks.at(3).text == "References");
     CHECK(doc.blocks.at(3).appearance.size == 12);
-    auto unused = compile_ir("@article\n# Test\nText.\n@ref a Unused.", "", sheet);
+    auto unused = compile_ir("@article\n# Test\nText.\n@ref a Unused.", {.styles = sheet});
     for (const auto& node : unused.nodes) {
         CHECK(node.tag != "h2");
         if (node.tag == "h1") {
-            CHECK(node.css.marginTop != 15);
+            CHECK(node.css.paragraph.margin_top != 15);
         }
     }
 }
@@ -1283,8 +1267,7 @@ TEST_CASE("conference: numbered section links follow heading styles and forward 
         decode(encode(compile("@article\n# Test\nSee [\xc2\xa7method], [\xc2\xa7part], [\xc2\xa7"
                               "app] and [#method].\n\n"
                               "## Start\n## Method {#method}\n### Part {#part}\n## Extra {#app}\n",
-                              "",
-                              sheet)));
+                              {.styles = sheet})));
     CHECK(doc.blocks.at(1).text == "See Section II, Section II-A, Appendix A and Method.");
     REQUIRE(doc.blocks.at(1).links.size() == 4);
     CHECK(doc.blocks.at(1).links[1].target == "part");
@@ -1301,7 +1284,7 @@ TEST_CASE("conference: numbered section links follow heading styles and forward 
     sheet.css = "h2{typiset-numbering:none;}";
     bool rejected = false;
     try {
-        (void)compile("@article\n# Test\n## Thanks {#thanks}\nSee [§thanks].", "", sheet);
+        (void)compile("@article\n# Test\n## Thanks {#thanks}\nSee [§thanks].", {.styles = sheet});
     } catch (const std::exception& e) {
         rejected = std::string(e.what()).find("numbered section") != std::string::npos;
     }
@@ -1316,8 +1299,7 @@ TEST_CASE("conference: grouped section links preserve order, labels and individu
     const auto doc = decode(encode(compile(
         "@article\n# Test\nSee [§two, §one, §two] and [§app1, §app2]. Also [§one, §app1].\n\n"
         "## First {#one}\n## Second {#two}\n## Data {#app1}\n## Proof {#app2}",
-        "",
-        sheet)));
+        {.styles = sheet})));
     const auto& line = doc.blocks.at(1);
     CHECK(line.text ==
           "See Sections II and I and Appendices A and B. Also Section I and Appendix A.");
@@ -1348,7 +1330,7 @@ TEST_CASE("conference: Markdown links retain labels, style and validated destina
     auto source =
         "@article\n# Links\nRead [the full source of the lexical analyzer and its examples](" +
         url + ") and [paper](https://doi.org/10.1234/test(1)). See [@a].\n@ref a Example.";
-    const auto doc = decode(encode(compile(source, "", style)));
+    const auto doc = decode(encode(compile(source, {.styles = style})));
     const auto& block = doc.blocks.at(1);
     REQUIRE(block.links.size() == 3);
     CHECK(block.links[0].target == url);
@@ -1368,7 +1350,8 @@ TEST_CASE("conference: Markdown links retain labels, style and validated destina
     }
     CHECK(fragments >= 2);
     CHECK(pdf(out).find("/S /URI") != std::string::npos);
-    auto xml = compile(R"(<a href="https://github.com/elite-lang/Lex">Lexer</a>)", "", style);
+    auto xml =
+        compile(R"(<a href="https://github.com/elite-lang/Lex">Lexer</a>)", {.styles = style});
     REQUIRE(xml.blocks.front().links.size() == 1);
     CHECK(xml.blocks.front().links.front().target == "https://github.com/elite-lang/Lex");
     CHECK(xml.blocks.front().text == "Lexer");
@@ -1395,8 +1378,7 @@ TEST_CASE("conference: custom internal link labels resolve to sections, tables a
         "[measurements](#step).\n\n"
         "## Method {#method}\n1. Measure {#step}\n\n@table #t Counts\n  Name|Rank\n  A|1\n\n"
         "<a href=\"#method\">Back to the method</a>",
-        "",
-        sheet)));
+        {.styles = sheet})));
     const auto& intro = doc.blocks.at(1);
     CHECK(intro.text == "See our method, counts and measurements.");
     REQUIRE(intro.links.size() == 3);

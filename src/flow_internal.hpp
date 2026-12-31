@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include <typiset/flow.hpp>
 #include <functional>
 #include <stdexcept>
@@ -13,21 +14,21 @@ void schedule(Layout& out,
               int size,
               PositionOf position,
               Fill fill) {
-    if (!provider.page || provider.maxHeight <= 0 || provider.maxHeight > out.target.height) {
-        throw std::invalid_argument("invalid region provider");
+    if (!provider.page || provider.max_height <= 0 || provider.max_height > out.target.height) {
+        throw Error(ErrorCode::argument, "invalid region provider");
     }
     out.pages.clear();
     for (size_t page = 0;; ++page) {
         auto frames = provider.page(page, position());
         if (frames.empty()) {
-            throw std::invalid_argument("empty flow template");
+            throw Error(ErrorCode::argument, "empty flow template");
         }
         for (const auto& frame : frames) {
             const auto r = frame.bounds;
-            if (r.width <= 0 || r.height <= 0 || r.height > provider.maxHeight || r.x < 0 ||
+            if (r.width <= 0 || r.height <= 0 || r.height > provider.max_height || r.x < 0 ||
                 r.y < 0 || r.x > out.target.width - r.width || r.y > out.target.height - r.height ||
                 (rich && r.width < size * 3)) {
-                throw std::invalid_argument("invalid region for flow");
+                throw Error(ErrorCode::argument, "invalid region for flow");
             }
             if (!frame.exclusions.empty()) {
                 (void)RegionCursor(frame);
@@ -46,7 +47,7 @@ void schedule(Layout& out,
             }
         }
         if (!advanced) {
-            throw std::runtime_error("no region fits remaining content");
+            throw Error(ErrorCode::layout, "no region fits remaining content");
         }
     }
 }

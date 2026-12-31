@@ -41,7 +41,7 @@ section p {
 <<<
 p { font-size: }
 >>>
-! Error: Invalid CSS after "p { font-size:": expected expression (e.g. 1px, bold), was "}"
+! [style] sheet.scss line 1, column 15: Error: Invalid CSS after "p { font-size:": expected expression (e.g. 1px, bold), was "}"
         on line 1:15 of sheet.scss
 >> p { font-size: }
 

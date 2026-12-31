@@ -1,6 +1,6 @@
 import {bibSortFamily, formatBib} from '../packages/bibliography.mjs';
 import {cite as citationLabel} from '../packages/citations.mjs';
-import {readImage, readTag, scanInline, pinyinKey} from 'typiset:native';
+import {failAt, readImage, readTag, scanInline, pinyinKey} from 'typiset:native';
 // Build-time element tree. Text and executable callbacks never share a parser.
 import {readRef} from '../packages/bibliography.mjs';
 import {expandInline as expandCitations} from '../packages/citations.mjs';
@@ -23,7 +23,13 @@ function safeHttps(href) {
 import {compute, rules, styleFields} from './cascade.mjs';
 export {style} from './cascade.mjs';
 
-function check(ok,msg){if(!ok)throw Error(msg);}
+function check(ok, message) {
+  if (!ok) throw Error(message);
+}
+
+export function checkAt(ok, line, message) {
+  if (!ok) failAt(line, message);
+}
 export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,options={}){
   const locale=resolveLocale(options.locale || (chinese?'zh-CN':'en'));
   const titles=options.titles || new Map();
@@ -37,7 +43,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
   for(const part of parts){
     if(!part.equationId)continue;
     const id=part.equationId;
-    check(!labels.has(id),'line '+part.at+': duplicate equation label: '+id);
+    checkAt(!labels.has(id),part.at, 'duplicate equation label: '+id);
     labels.set(id,(chinese?'\u516c\u5f0f ':'Equation ')+part.equationNumber);
   }
   const rows=[], ids=new Set(labels.keys()), literalTitles=new Set(), kinds=new Map();
@@ -174,15 +180,15 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       const previous=lists.at(-1);
       while(lists.length && lists.at(-1).indent>indent)lists.pop();
       let level=lists.at(-1);
-      check(!previous || indent>=previous.indent || level?.indent===indent,
-            'line '+at+': list indentation does not match an outer item');
+      checkAt(!previous || indent>=previous.indent || level?.indent===indent,
+            at, 'list indentation does not match an outer item');
       const delimiter=token.at(-1);
       if(level?.indent===indent && level.delimiter!==delimiter){
         lists.pop();
         level=null;
       }
       if(level?.indent!==indent){
-        check(lists.length<8,'line '+at+': list nesting exceeds eight levels');
+        checkAt(lists.length<8,at, 'list nesting exceeds eight levels');
         const attrs=number?{start:String(Number(number))}:{};
         const container=add(lists.at(-1)?.last || parent,number?'ol':'ul',attrs);
         container.listDelimiter=delimiter;
@@ -206,10 +212,10 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     if(para?.parent?.listDelimiter && /^[ \t]/.test(text))text=text.trimStart();
     const start=text.search(/\S/);
     const element=readTag(text,at,start);
-    if(!element && text.startsWith('</',start))throw Error('line '+at+': malformed XML close');
+    if(!element && text.startsWith('</',start))failAt(at, 'malformed XML close');
     if(element?.close){
-      check(!text.slice(element.end).trim() && stack.at(-1)?.tag===element.name,
-            'line '+at+': mismatched XML close '+element.name);
+      checkAt(!text.slice(element.end).trim() && stack.at(-1)?.tag===element.name,
+            at, 'mismatched XML close '+element.name);
       parent=stack.pop().parent;para=null;rows.push({raw:''});continue;
     }
     if(element && element.name!=='ref' && !(element.name==='a'&&Object.hasOwn(element.attributes,'href'))){
@@ -226,7 +232,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         if(a.id)n.target=destination(n);
         if(tail){n.target=n.target||destination(n);rows.push({n,at});}
         else if(!single){
-          check(stack.length<64,'line '+at+': XML nesting too deep');
+          checkAt(stack.length<64,at, 'XML nesting too deep');
           n.line=at;stack.push(n);parent=n;
         }else if(tag==='geometry'||tag==='newgeometry'||tag==='restoregeometry'){
           rows.push({n,at});
@@ -282,7 +288,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     }
     para=null;rows.push({n,prefix,at});
   }
-  check(!stack.length,'line '+stack.at(-1)?.line+': unclosed XML element '+stack.at(-1)?.tag);
+  checkAt(!stack.length,stack.at(-1)?.line, 'unclosed XML element '+stack.at(-1)?.tag);
   // Construct and validate inline children before any style hook can run.
   // Collect only actual inline citations. Opaque code and uncited database
   // records must not affect the visible year of another work.
@@ -312,8 +318,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     let groupedYear=false, locator='';
     function render(id,value,tag='ref',args='',key=id) {
       if(!id && args && Object.hasOwn(args,'id')) {
-        check(/^[-\w:.]{1,96}$/.test(args.id),'line '+at+': Invalid XML id');
-        check(!ids.has(args.id),'line '+at+': Duplicate anchor '+args.id);
+        checkAt(/^[-\w:.]{1,96}$/.test(args.id),at, 'Invalid XML id');
+        checkAt(!ids.has(args.id),at, 'Duplicate anchor '+args.id);
         ids.add(args.id);
       }
       // The year ends before the closing parenthesis. Grouped labels also
@@ -322,7 +328,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       if(key==='bib:'+id && (groupedYear || locator)) {
         const prefix='[@'+id+']';
         if(groupedYear) {
-          check(value.startsWith(prefix+'(')&&value.endsWith(')'), 'line '+at+': invalid citation label');
+          checkAt(value.startsWith(prefix+'(')&&value.endsWith(')'), at, 'invalid citation label');
           value=prefix+value.slice(prefix.length+1,-1)+locator;
         } else if(citationStyle==='author-year') {
           value=value.slice(0,-1)+locator+')';
@@ -341,12 +347,12 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     }
     function sectionNumbers(source){
       const items=source.slice(1,-1).split(',').map(item=>item.trim());
-      check(items.length<=256,'line '+at+': too many section references');
+      checkAt(items.length<=256,at, 'too many section references');
       const unique=[...new Set(items)];
       return unique.map((item,i)=>{
-        check(/^\u00a7[\w:.-]{1,96}$/.test(item),'line '+at+': invalid section reference');
+        checkAt(/^\u00a7[\w:.-]{1,96}$/.test(item),at, 'invalid section reference');
         const id=item.slice(1);
-        check(article&&destinations.has(id),'line '+at+': unknown section '+id);
+        checkAt(article&&destinations.has(id),at, 'unknown section '+id);
         const token=render(id,'['+item+']');
         const span=spans.at(-1);
         span.child.attrs.format='number';
@@ -358,7 +364,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       }).join('');
     }
     function reference(id){
-      check(labels.has(id),'line '+at+': unknown anchor '+id);
+      checkAt(labels.has(id),at, 'unknown anchor '+id);
       return render(id,labels.get(id),'ref');
     }
     const prose = source => {
@@ -367,7 +373,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
           if(math)return span;
           span=span.replace(/\[\u00a7[^\[\]]*\]/g,sectionNumbers);
           span = span.replace(/\\url\{(https:\/\/[^{}]+)\}/g, (_, href) => {
-            check(safeHttps(href), 'line '+at+': invalid external link');
+            checkAt(safeHttps(href), at, 'invalid external link');
             return hyperlink(href, {href});
           }).replace(/\\href\{(https:\/\/[^{}]+|#|#[\w:.-]{1,96})\}\{([^{}]+)\}/g, (_, href, label) =>
             hyperlink(label, {href: href === '#' ? href : href}));
@@ -376,12 +382,12 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
           return expandCitations(span, {
             citationStyle, bibliography, locale, render, options: citeOptions, aliases, seen,
             seenNarrative, seenShorten,
-            check(ok, msg) { if (!ok) throw Error('line '+at+': '+msg); }
+            check(ok, msg) { if (!ok) failAt(at, msg); }
           });
         }).join('');
       } catch (error) {
-        if (String(error.message).startsWith('line ')) throw error;
-        throw Error('line '+at+': '+error.message);
+        if (error.sourceLine) throw error;
+        failAt(at, error.message);
       }
     };
     // Delegate each item to the ordinary citation renderer. This preserves
@@ -397,19 +403,19 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         const prenote=(match[1]||'').trim();
         const items=inner.split(/;|,(?=\s*@)/);
         const narrative=inner.startsWith('+@');
-        check(items.length<=256 && (!narrative || items.length===1),
-              'line '+at+': invalid citation group');
+        checkAt(items.length<=256 && (!narrative || items.length===1),
+              at, 'invalid citation group');
         out+=prose(source.slice(cursor,match.index));
         const seen=new Set(), labels=[];
         groupedYear=citationStyle==='author-year' && !narrative;
         for(const item of items) {
           const trimmed=item.trim();
           const entry=/^(\+?@[\w:.-]{1,92})(?:\s*,\s*(p{1,2})\.\s*([1-9]\d{0,6})(?:\s*[-\u2013]\s*([1-9]\d{0,6}))?)?$/.exec(trimmed);
-          check(entry && (entry[1][0]==='+')===narrative, 'line '+at+': invalid citation group');
+          checkAt(entry && (entry[1][0]==='+')===narrative, at, 'invalid citation group');
           const [,key,unit,first,last]=entry;
           if(unit) {
-            check(last ? unit==='pp' && +last>+first : unit==='p',
-                  'line '+at+': invalid page locator for '+key);
+            checkAt(last ? unit==='pp' && +last>+first : unit==='p',
+                  at, 'invalid page locator for '+key);
           }
           const suffix=unit?', '+unit+'. '+first+(last?'-'+last:''):'';
           if(seen.has(key+suffix))continue;
@@ -428,20 +434,20 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     }
     function hyperlink(label,attrs){
       const href=attrs.href;
-      check(label.trim()&&typeof href==='string','line '+at+': invalid link');
+      checkAt(label.trim()&&typeof href==='string',at, 'invalid link');
       if(href.startsWith('#')){
         const id=href.slice(1);
         const ref=bookmarkAliases.get(id)||id;
-        check(/^[\w:.-]{1,96}$/.test(id)&&(destinations.has(id)||labels.has(id)),
-              'line '+at+': unknown internal link '+href);
+        checkAt(/^[\w:.-]{1,96}$/.test(id)&&(destinations.has(id)||labels.has(id)),
+              at, 'unknown internal link '+href);
         return render('',label,'a',{...attrs,target:ref,ref},ref);
       }
-      check(safeHttps(href),'line '+at+': invalid external link');
+      checkAt(safeHttps(href),at, 'invalid external link');
       return render('',label,'a',attrs,href);
     }
     function linkedProse(source){
       if(!source.includes(']('))return groupedProse(source);
-      check(!/\]\((?:http:|javascript:)/i.test(source),'line '+at+': invalid external link');
+      checkAt(!/\]\((?:http:|javascript:)/i.test(source),at, 'invalid external link');
       // Scan only plain runs. Bound the target scan and retain balanced
       // parentheses in DOI suffixes. Native lowering validates the URL.
       let from=0, out='', open=-1;
@@ -453,13 +459,13 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         if(source[start-1]==='!'||
            !(source.startsWith('](https://',i)||source.startsWith('](#',i)))continue;
         const label=source.slice(start+1,i);
-        check(label.trim()&&!/^[#@]/.test(label),'line '+at+': invalid link label');
+        checkAt(label.trim()&&!/^[#@]/.test(label),at, 'invalid link label');
         let end=i+2, depth=1;
         for(;end<source.length&&end-i<=514;++end){
           if(source[end]==='(')++depth;
           if(source[end]===')'&&!--depth)break;
         }
-        check(!depth,'line '+at+': unclosed or oversized link');
+        checkAt(!depth,at, 'unclosed or oversized link');
         const href=source.slice(i+2,end);
         out+=groupedProse(source.slice(from,start))+hyperlink(label,{href});
         i=end;

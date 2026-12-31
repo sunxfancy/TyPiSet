@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "document_limits.hpp"
 #include <typiset/structure.hpp>
 #include <stdexcept>
@@ -10,14 +11,15 @@ DocumentSnapshot::DocumentSnapshot(Document document,
     : original(std::move(document)), document_id(std::move(id)), revision_id(std::move(revision)),
       keys(std::move(node_keys)) {
     if (document_id.empty() || revision_id.empty() || keys.size() != original.size()) {
-        throw std::invalid_argument("expected document and revision IDs and one key per block");
+        throw Error(ErrorCode::argument,
+                    "expected document and revision IDs and one key per block");
     }
     const auto& blocks = original.document().blocks;
     std::vector<size_t> headings;
     extents.reserve(keys.size());
     for (size_t i = 0; i < keys.size(); ++i) {
         if (keys[i].empty() || !positions.emplace(keys[i], i).second) {
-            throw std::invalid_argument("empty or duplicate node key");
+            throw Error(ErrorCode::argument, "empty or duplicate node key");
         }
         const auto level = blocks[i].level;
         while (level && !headings.empty() && blocks[headings.back()].level >= level) {
@@ -28,9 +30,9 @@ DocumentSnapshot::DocumentSnapshot(Document document,
         if (!headings.empty()) {
             node.parent = headings.back();
         }
-        if (blocks[i].role == Role::tableRow) {
+        if (blocks[i].role == Role::table_row) {
             const auto table =
-                blocks[i - 1].role == Role::tableHead ? i - 1 : extents.back().parent.value();
+                blocks[i - 1].role == Role::table_head ? i - 1 : extents.back().parent.value();
             node.parent = table;
             extents[table].end = i + 1;
         }
@@ -50,15 +52,15 @@ static SemanticKind classify(const Block& block) {
     case Role::affiliation:
         return K::affiliation;
     case Role::abstract:
-        return K::abstractText;
+        return K::abstract_text;
     case Role::keywords:
         return K::keywords;
     case Role::reference:
-        return K::bibliographyEntry;
-    case Role::tableHead:
+        return K::bibliography_entry;
+    case Role::table_head:
         return K::table;
-    case Role::tableRow:
-        return K::tableRow;
+    case Role::table_row:
+        return K::table_row;
     case Role::figure:
         return K::figure;
     case Role::footnote:
@@ -69,7 +71,7 @@ static SemanticKind classify(const Block& block) {
         }
         return block.component.style == NodeStyle::code ? K::code : K::paragraph;
     }
-    throw std::logic_error("unknown semantic role");
+    throw Error(ErrorCode::internal, "unknown semantic role");
 }
 
 void DocumentSnapshot::index_semantics() {
@@ -106,7 +108,7 @@ void DocumentSnapshot::index_semantics() {
                 if (dest.kind == SemanticKind::footnote) {
                     edge.kind = RelationKind::note;
                 }
-                if (dest.kind == SemanticKind::bibliographyEntry) {
+                if (dest.kind == SemanticKind::bibliography_entry) {
                     edge.kind = RelationKind::citation;
                 }
                 dest.incoming.push_back(edges.size());
@@ -122,14 +124,18 @@ void DocumentSnapshot::index_semantics() {
 }
 
 ContentRef DocumentSnapshot::reference(size_t block) const {
-    return {document_id, revision_id, keys.at(block)};
+    return {document_id, revision_id, key(block)};
 }
 
 size_t DocumentSnapshot::resolve(const ContentRef& ref) const {
     if (ref.document != document_id || ref.revision != revision_id) {
-        throw std::out_of_range("reference belongs to a different document revision");
+        throw Error(ErrorCode::range, "reference belongs to a different document revision");
     }
-    return positions.at(ref.node);
+    const auto found = positions.find(ref.node);
+    if (found == positions.end()) {
+        throw Error(ErrorCode::range, "unknown node: " + ref.node);
+    }
+    return found->second;
 }
 
 ContentRef ResolvedView::reference(size_t occurrence) const {
@@ -142,12 +148,16 @@ void DocumentCatalog::add(DocumentSnapshot snapshot) {
     if (!snapshots
              .emplace(std::move(key), std::make_shared<const DocumentSnapshot>(std::move(snapshot)))
              .second) {
-        throw std::invalid_argument("duplicate document revision");
+        throw Error(ErrorCode::argument, "duplicate document revision");
     }
 }
 
 std::shared_ptr<const DocumentSnapshot> DocumentCatalog::snapshot(const ContentRef& ref) const {
-    const auto& result = snapshots.at({ref.document, ref.revision});
+    const auto found = snapshots.find({ref.document, ref.revision});
+    if (found == snapshots.end()) {
+        throw Error(ErrorCode::range, "unknown revision: " + ref.document + "@" + ref.revision);
+    }
+    const auto& result = found->second;
     result->resolve(ref);
     return result;
 }
@@ -159,12 +169,12 @@ ResolvedView DocumentCatalog::compose(const std::vector<Selection>& selections) 
     std::vector<BlockRef> order;
     for (const auto& selection : selections) {
         const auto& ref = selection.ref;
-        const auto& snapshot = snapshots.at({ref.document, ref.revision});
+        const auto snapshot = this->snapshot(ref);
         const auto first = snapshot->resolve(ref);
         const auto end =
             selection.scope == Scope::subtree ? snapshot->extent(first).end : first + 1;
         if (end - first > limits::kBlocks - order.size()) {
-            throw std::invalid_argument("expanded selection exceeds view block budget");
+            throw Error(ErrorCode::argument, "expanded selection exceeds view block budget");
         }
         auto [slot, added] = slots.emplace(snapshot.get(), sources.size());
         if (added) {

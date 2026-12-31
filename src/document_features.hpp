@@ -16,13 +16,13 @@ inline bool needs_links(const Block& b) {
 
 inline bool extended(const Document& d) {
     if (!d.fonts.empty() || std::any_of(d.profiles.begin(), d.profiles.end(), [](auto& p) {
-            return p.gutter != 0 || p.separate_edges() || p.columnGap != 16;
+            return p.gutter != 0 || p.separate_edges() || p.column_gap != 16;
         })) {
         return true;
     }
     for (auto& b : d.blocks) {
         if (needs_links(b) || !b.component.command.empty() || b.appearance.active() ||
-            b.role >= Role::tableHead) {
+            b.role >= Role::table_head) {
             return true;
         }
         for (auto& f : b.formulas) {

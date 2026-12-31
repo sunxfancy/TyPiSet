@@ -7,7 +7,7 @@ namespace typiset::flow {
 inline bool is_paragraph(const Block& block) {
     return block.level == 0 && block.role == Role::normal && block.component.command.empty() &&
            block.component.style == NodeStyle::text && block.image.rgb.empty() &&
-           !block.component.panelCount;
+           !block.component.panel_count;
 }
 
 class Measurements;

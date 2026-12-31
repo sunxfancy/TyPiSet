@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -42,7 +43,7 @@ std::string slurp(const std::filesystem::path& path) {
 void budget_check(int w, int h, size_t remaining) {
     if (w < 1 || h < 1 || w > 8192 || h > 8192 || 3ULL * w * h > 8388608 ||
         3ULL * w * h > remaining) {
-        throw std::runtime_error("invalid figure or RGB budget exceeded");
+        throw Error(ErrorCode::source, "invalid figure or RGB budget exceeded");
     }
 }
 
@@ -110,7 +111,7 @@ Raster decode_raster(const std::string& data, size_t& remaining) {
     if (data.empty() ||
         !stbi_info_from_memory(
             reinterpret_cast<const unsigned char*>(data.data()), int(data.size()), &w, &h, &c)) {
-        throw std::runtime_error("invalid figure or RGB budget exceeded");
+        throw Error(ErrorCode::source, "invalid figure or RGB budget exceeded");
     }
     budget_check(w, h, remaining);
     std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> rgba(
@@ -118,7 +119,7 @@ Raster decode_raster(const std::string& data, size_t& remaining) {
             reinterpret_cast<const unsigned char*>(data.data()), int(data.size()), &w, &h, &c, 4),
         stbi_image_free);
     if (!rgba) {
-        throw std::runtime_error("cannot decode figure");
+        throw Error(ErrorCode::source, "cannot decode figure");
     }
     return from_rgba(rgba.get(), w, h, remaining);
 }
@@ -139,7 +140,7 @@ std::string lower_ext(const std::string& name) {
 
 int parse_int(std::string_view text, int lo, int hi, const char* what) {
     if (text.empty() || text.size() > 8) {
-        throw std::runtime_error(what);
+        throw Error(ErrorCode::source, what);
     }
     int sign = 1;
     size_t i = 0;
@@ -148,21 +149,21 @@ int parse_int(std::string_view text, int lo, int hi, const char* what) {
         i = 1;
     }
     if (i == text.size()) {
-        throw std::runtime_error(what);
+        throw Error(ErrorCode::source, what);
     }
     long v = 0;
     for (; i < text.size(); i++) {
         if (text[i] < '0' || text[i] > '9') {
-            throw std::runtime_error(what);
+            throw Error(ErrorCode::source, what);
         }
         v = v * 10 + (text[i] - '0');
         if (v > 100000) {
-            throw std::runtime_error(what);
+            throw Error(ErrorCode::source, what);
         }
     }
     v *= sign;
     if (v < lo || v > hi) {
-        throw std::runtime_error(what);
+        throw Error(ErrorCode::source, what);
     }
     return int(v);
 }
@@ -174,17 +175,17 @@ FigureOpts parse_fragment(std::string_view fragment) {
         auto item = fragment.substr(0, sep);
         fragment = sep == fragment.npos ? std::string_view{} : fragment.substr(sep + 1);
         if (item.empty()) {
-            throw std::runtime_error("invalid figure option");
+            throw Error(ErrorCode::source, "invalid figure option");
         }
         auto eq = item.find('=');
         if (eq == item.npos) {
-            throw std::runtime_error("invalid figure option");
+            throw Error(ErrorCode::source, "invalid figure option");
         }
         auto key = item.substr(0, eq);
         auto value = item.substr(eq + 1);
         if (key == "draft") {
             if (value != "0" && value != "1") {
-                throw std::runtime_error("expected draft=0 or draft=1");
+                throw Error(ErrorCode::source, "expected draft=0 or draft=1");
             }
             opt.draft = value == "1";
         } else if (key == "page") {
@@ -195,7 +196,7 @@ FigureOpts parse_fragment(std::string_view fragment) {
             if (value != "c" && value != "l" && value != "r" && value != "t" && value != "b" &&
                 value != "lt" && value != "lb" && value != "rt" && value != "rb" && value != "tl" &&
                 value != "bl" && value != "tr" && value != "br") {
-                throw std::runtime_error("invalid rotation origin");
+                throw Error(ErrorCode::source, "invalid rotation origin");
             }
             opt.origin = std::string(value);
         } else if (key == "height" || key == "totalheight" || key == "scale" || key == "widthpt" ||
@@ -204,7 +205,7 @@ FigureOpts parse_fragment(std::string_view fragment) {
             // Layout keys travel with the figure path and are applied after decode.
         } else if (key == "clip") {
             if (value != "0" && value != "1") {
-                throw std::runtime_error("expected clip=0 or clip=1");
+                throw Error(ErrorCode::source, "expected clip=0 or clip=1");
             }
             opt.clip = value == "1";
         } else if (key == "trim" || key == "viewport") {
@@ -214,14 +215,14 @@ FigureOpts parse_fragment(std::string_view fragment) {
             for (int n = 0; n < 4; n++) {
                 auto comma = storage.find(',', start);
                 if ((n < 3) != (comma != std::string::npos)) {
-                    throw std::runtime_error("expected four trim or viewport values");
+                    throw Error(ErrorCode::source, "expected four trim or viewport values");
                 }
                 auto token = storage.substr(
                     start, comma == std::string::npos ? std::string::npos : comma - start);
                 char* end = nullptr;
                 parts[n] = std::strtod(token.c_str(), &end);
                 if (!end || end == token.c_str() || !std::isfinite(parts[n])) {
-                    throw std::runtime_error("expected four trim or viewport values");
+                    throw Error(ErrorCode::source, "expected four trim or viewport values");
                 }
                 start = comma == std::string::npos ? storage.size() : comma + 1;
             }
@@ -245,7 +246,8 @@ FigureOpts parse_fragment(std::string_view fragment) {
             for (int n = 0; n < 4; n++) {
                 auto comma = storage.find(',', start);
                 if ((n < 3) != (comma != std::string::npos)) {
-                    throw std::runtime_error("expected crop=x,y,width,height in source pixels");
+                    throw Error(ErrorCode::source,
+                                "expected crop=x,y,width,height in source pixels");
                 }
                 auto token = storage.substr(
                     start, comma == std::string::npos ? std::string::npos : comma - start);
@@ -254,7 +256,7 @@ FigureOpts parse_fragment(std::string_view fragment) {
                 start = comma == std::string::npos ? storage.size() : comma + 1;
             }
             if (!parts[2] || !parts[3]) {
-                throw std::runtime_error("Crop dimensions must be positive");
+                throw Error(ErrorCode::source, "Crop dimensions must be positive");
             }
             opt.has_crop = true;
             opt.crop_x = parts[0];
@@ -262,7 +264,7 @@ FigureOpts parse_fragment(std::string_view fragment) {
             opt.crop_w = parts[2];
             opt.crop_h = parts[3];
         } else {
-            throw std::runtime_error("invalid figure option");
+            throw Error(ErrorCode::source, "invalid figure option");
         }
     }
     return opt;
@@ -270,7 +272,7 @@ FigureOpts parse_fragment(std::string_view fragment) {
 
 Raster crop_raster(const Raster& src, int x, int y, int w, int h, size_t& remaining) {
     if (x < 0 || y < 0 || w < 1 || h < 1 || x > src.width - w || y > src.height - h) {
-        throw std::runtime_error("crop exceeds source dimensions");
+        throw Error(ErrorCode::source, "crop exceeds source dimensions");
     }
     budget_check(w, h, remaining + src.rgb.size());
     Raster out{w, h, std::string(3ULL * w * h, '\0')};
@@ -373,10 +375,10 @@ Raster rotate_raster(const Raster& src, int angle, const std::string& origin, si
     const double bottom_c = std::max(double(src.height), maxy_c);
     budget_check(w, h, remaining + src.rgb.size());
     Raster out{w, h, std::string(3ULL * w * h, char(255))};
-    out.pivotX = int(std::lround(left - left_c));
-    out.pivotY = int(std::lround(top - top_c));
-    out.refWidth = std::max(1, int(std::ceil(right_c - left_c)));
-    out.refHeight = std::max(1, int(std::ceil(bottom_c - top_c)));
+    out.pivot_x = int(std::lround(left - left_c));
+    out.pivot_y = int(std::lround(top - top_c));
+    out.ref_width = std::max(1, int(std::ceil(right_c - left_c)));
+    out.ref_height = std::max(1, int(std::ceil(bottom_c - top_c)));
     remaining += src.rgb.size();
     remaining -= out.rgb.size();
     for (int y = 0; y < h; y++) {
@@ -454,14 +456,14 @@ SvgPaint parse_color(std::string_view text) {
             if (c >= 'A' && c <= 'F') {
                 return c - 'A' + 10;
             }
-            throw std::runtime_error("invalid SVG colour");
+            throw Error(ErrorCode::source, "invalid SVG colour");
         };
         p.r = hex(text[1]) * 16 + hex(text[2]);
         p.g = hex(text[3]) * 16 + hex(text[4]);
         p.b = hex(text[5]) * 16 + hex(text[6]);
         return p;
     }
-    throw std::runtime_error("unsupported SVG colour");
+    throw Error(ErrorCode::source, "unsupported SVG colour");
 }
 
 std::string attr(std::string_view tag, std::string_view key) {
@@ -472,12 +474,12 @@ std::string attr(std::string_view tag, std::string_view key) {
     }
     pos += pat.size();
     if (pos >= tag.size() || (tag[pos] != '"' && tag[pos] != '\'')) {
-        throw std::runtime_error("invalid SVG attribute");
+        throw Error(ErrorCode::source, "invalid SVG attribute");
     }
     char q = tag[pos++];
     auto end = tag.find(q, pos);
     if (end == tag.npos) {
-        throw std::runtime_error("unclosed SVG attribute");
+        throw Error(ErrorCode::source, "unclosed SVG attribute");
     }
     return std::string(tag.substr(pos, end - pos));
 }
@@ -490,7 +492,7 @@ double num_attr(std::string_view tag, std::string_view key, double fallback) {
     char* end = nullptr;
     double n = std::strtod(v.c_str(), &end);
     if (!end || end == v.c_str() || !std::isfinite(n) || n < -8192 || n > 8192) {
-        throw std::runtime_error("invalid SVG number");
+        throw Error(ErrorCode::source, "invalid SVG number");
     }
     return n;
 }
@@ -527,12 +529,12 @@ void fill_circle(Raster& img, double cx, double cy, double r, SvgPaint p) {
 
 Raster decode_svg(const std::string& data, size_t& remaining) {
     if (data.size() > 1024 * 1024 || data.find("<svg") == std::string::npos) {
-        throw std::runtime_error("invalid SVG figure");
+        throw Error(ErrorCode::source, "invalid SVG figure");
     }
     auto open = data.find("<svg");
     auto close = data.find('>', open);
     if (close == std::string::npos) {
-        throw std::runtime_error("invalid SVG figure");
+        throw Error(ErrorCode::source, "invalid SVG figure");
     }
     auto tag = std::string_view(data).substr(open, close - open);
     int w = int(num_attr(tag, "width", 0));
@@ -545,7 +547,7 @@ Raster decode_svg(const std::string& data, size_t& remaining) {
         double vw;
         double vh;
         if (!(in >> a >> b >> vw >> vh) || vw < 1 || vh < 1) {
-            throw std::runtime_error("invalid SVG viewBox");
+            throw Error(ErrorCode::source, "invalid SVG viewBox");
         }
         w = int(vw);
         h = int(vh);
@@ -566,7 +568,7 @@ Raster decode_svg(const std::string& data, size_t& remaining) {
         }
         auto gt = data.find('>', lt);
         if (gt == std::string::npos) {
-            throw std::runtime_error("unclosed SVG tag");
+            throw Error(ErrorCode::source, "unclosed SVG tag");
         }
         auto el = std::string_view(data).substr(lt + 1, gt - lt - 1);
         pos = gt + 1;
@@ -574,7 +576,7 @@ Raster decode_svg(const std::string& data, size_t& remaining) {
             continue;
         }
         if (++shapes > 256) {
-            throw std::runtime_error("SVG figure has too many shapes");
+            throw Error(ErrorCode::source, "SVG figure has too many shapes");
         }
         auto fill = attr(el, "fill");
         SvgPaint paint = fill.empty() ? SvgPaint{0, 0, 0, false} : parse_color(fill);
@@ -602,7 +604,7 @@ Raster decode_svg(const std::string& data, size_t& remaining) {
                 put(img, x, y, (unsigned char)ink.r, (unsigned char)ink.g, (unsigned char)ink.b);
             }
         } else {
-            throw std::runtime_error("unsupported SVG element");
+            throw Error(ErrorCode::source, "unsupported SVG element");
         }
     }
     return img;
@@ -621,7 +623,7 @@ Raster decode_pdf(const std::filesystem::path& path, int page, size_t& remaining
         << "'" << path.string() << "' " << page << " '" << tmp.string() << "'";
     // Paths are canonical and contain no quotes after the checks below.
     if (path.string().find('\'') != std::string::npos) {
-        throw std::runtime_error("invalid figure path or size");
+        throw Error(ErrorCode::source, "invalid figure path or size");
     }
     int rc = std::system(cmd.str().c_str());
     std::string data;
@@ -633,7 +635,7 @@ Raster decode_pdf(const std::filesystem::path& path, int page, size_t& remaining
         throw;
     }
     if (rc != 0 || data.empty()) {
-        throw std::runtime_error("cannot decode PDF figure");
+        throw Error(ErrorCode::source, "cannot decode PDF figure");
     }
     return decode_raster(data, remaining);
 }
@@ -644,17 +646,18 @@ std::string read_manuscript_file(const std::filesystem::path& root, const std::s
     namespace fs = std::filesystem;
     if (root.empty() || name.empty() || fs::path(name).has_root_path() ||
         name.find(':') != std::string::npos || name.find("..") != std::string::npos) {
-        throw std::runtime_error("manuscript file requires a relative path and document root");
+        throw Error(ErrorCode::source,
+                    "manuscript file requires a relative path and document root");
     }
     auto base = fs::canonical(root);
     auto path = fs::canonical(base / name);
     auto relative = path.lexically_relative(base);
     if (relative.empty() || *relative.begin() == ".." || !fs::is_regular_file(path)) {
-        throw std::runtime_error("invalid manuscript file path");
+        throw Error(ErrorCode::source, "invalid manuscript file path");
     }
     const auto size = fs::file_size(path);
     if (size > 1024 * 1024) {
-        throw std::runtime_error("manuscript file exceeds 1 MiB");
+        throw Error(ErrorCode::source, "manuscript file exceeds 1 MiB");
     }
     return slurp(path);
 }
@@ -663,7 +666,7 @@ Raster read_figure(const std::filesystem::path& root, const std::string& name, s
     namespace fs = std::filesystem;
     if (root.empty() || name.empty() || fs::path(name).has_root_path() ||
         name.find(':') != name.npos) {
-        throw std::runtime_error("figure requires a relative path and document root");
+        throw Error(ErrorCode::source, "figure requires a relative path and document root");
     }
     std::string file = name;
     FigureOpts opt;
@@ -672,7 +675,7 @@ Raster read_figure(const std::filesystem::path& root, const std::string& name, s
         file = name.substr(0, hash);
         opt = parse_fragment(name.substr(hash + 1));
         if (file.empty()) {
-            throw std::runtime_error("figure requires a relative path and document root");
+            throw Error(ErrorCode::source, "figure requires a relative path and document root");
         }
     }
     auto base = fs::canonical(root);
@@ -680,7 +683,7 @@ Raster read_figure(const std::filesystem::path& root, const std::string& name, s
     auto relative = path.lexically_relative(base);
     if (relative.empty() || *relative.begin() == ".." || !fs::is_regular_file(path) ||
         fs::file_size(path) > 16 * 1024 * 1024) {
-        throw std::runtime_error("invalid figure path or size");
+        throw Error(ErrorCode::source, "invalid figure path or size");
     }
     auto ext = lower_ext(file);
     Raster out;
@@ -703,7 +706,7 @@ Raster read_figure(const std::filesystem::path& root, const std::string& name, s
         }
     } else {
         if (opt.page != 1) {
-            throw std::runtime_error("page= applies only to PDF figures");
+            throw Error(ErrorCode::source, "page= applies only to PDF figures");
         }
         out = decode_raster(slurp(path), remaining);
     }

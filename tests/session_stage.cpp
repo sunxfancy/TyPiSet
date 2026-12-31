@@ -49,7 +49,7 @@ TEST_CASE("incremental plans: changed text, inserted lines and convergence at a 
             " gives several observations about the experiment and checks the number of samples.\n";
     }
     auto doc = compile(source);
-    doc.blocks.at(92).appearance.breakBefore = 2;
+    doc.blocks.at(92).appearance.breaks.before = 2;
     ArticleSession session(doc);
     const Target target{360, 280};
     auto first = session.reflow(target);
@@ -88,9 +88,9 @@ TEST_CASE("incremental plans: mixed page constraints and edits match clean PDF o
         auto b = session.document().blocks.at(index);
         b.text = std::string(1 + seed % 160, 'a');
         b.appearance.size = 8 + int(seed % 6);
-        b.appearance.breakBefore = (seed >> 8) % 8 < 2 ? 1 + int(seed % 2) : 0;
-        b.appearance.breakInside = int((seed >> 10) % 2);
-        b.appearance.columnSpan = (seed >> 15) % 9 == 0 ? 2 : 0;
+        b.appearance.breaks.before = (seed >> 8) % 8 < 2 ? 1 + int(seed % 2) : 0;
+        b.appearance.breaks.inside = int((seed >> 10) % 2);
+        b.appearance.column_span = (seed >> 15) % 9 == 0 ? 2 : 0;
         session.replace_paragraph(index, b);
         const Target t{420, 280};
         const auto fresh = pdf(layout(session.document(), t));

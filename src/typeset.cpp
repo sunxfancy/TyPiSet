@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "page_units.hpp"
 #include "measurements.hpp"
 #include "block_layout.hpp"
@@ -106,8 +107,8 @@ static size_t author_row(const Document& doc,
             Block scratch{};
             const auto& block = resolve_style(blocks[i], page.profile.target, scratch);
             // A grouped byline cannot express an internal forced boundary.
-            if (block.appearance.breakBefore || block.appearance.breakAfter >= 2 ||
-                block.appearance.groupBefore || block.appearance.groupAfter >= 2) {
+            if (block.appearance.breaks.before || block.appearance.breaks.after >= 2 ||
+                block.appearance.group.before || block.appearance.group.after >= 2) {
                 return first;
             }
             auto rows = block_boxes(
@@ -165,11 +166,11 @@ static void attach_footnotes(std::vector<Box>& rows,
             const auto size =
                 note.appearance.size ? note.appearance.size : std::max(6, page.profile.size - 2);
             note.appearance.size = size;
-            note.appearance.balance = 0;
+            note.appearance.paragraph.balance = 0;
             add_return_link(note);
             auto lines = wrap(note, width, size, doc.fonts);
             if (lines.empty()) {
-                throw std::runtime_error("empty footnote");
+                throw Error(ErrorCode::layout, "empty footnote");
             }
             lines.front().line.anchor = area.target;
             // Keep short notes atomic. For longer notes, expose measured line
@@ -208,7 +209,7 @@ static void attach_footnotes(std::vector<Box>& rows,
             for (size_t i = count; i < lines.size(); ++i) {
                 const auto& part = lines[i];
                 if (size + part.height > page.available_height) {
-                    throw std::runtime_error("footnote line exceeds column height");
+                    throw Error(ErrorCode::layout, "footnote line exceeds column height");
                 }
                 Box fragment{};
                 fragment.continuation_gap = size;
@@ -261,7 +262,8 @@ resume_paragraph(Block& block, size_t byte, std::map<std::string, const Block*>&
     trim(block.appearance.spans);
     block.text.erase(0, byte);
     block.component.anchor.clear();
-    block.appearance.firstIndent = std::max(0, block.appearance.hangingIndent);
+    block.appearance.paragraph.first_indent =
+        std::max(0, block.appearance.paragraph.hanging_indent);
 }
 
 Layout flow::article_base(const Document& doc, Profile profile) {
@@ -322,7 +324,7 @@ static std::vector<Box> measure_block(const Document& doc,
                     box_width,
                     box_size,
                     page.available_height,
-                    index + 1 == doc.blocks.size() || doc.blocks[index + 1].role != Role::tableRow,
+                    index + 1 == doc.blocks.size() || doc.blocks[index + 1].role != Role::table_row,
                     doc.fonts);
     if (memoize) {
         cache->remember(index, rows);
@@ -399,7 +401,7 @@ struct PageFlow {
             profile = saved_profiles.back();
             saved_profiles.pop_back();
         }
-        page = PageGeometry(profile, gap < 0 ? profile.columnGap : gap);
+        page = PageGeometry(profile, gap < 0 ? profile.column_gap : gap);
         auto wide_profile = profile;
         wide_profile.columns = 1;
         wide = PageGeometry(wide_profile, 0);
@@ -428,7 +430,7 @@ struct PageFlow {
         const auto& style = block.appearance;
         if (!rows.empty()) {
             const bool keep_inside =
-                block.appearance.breakInside &&
+                block.appearance.breaks.inside &&
                 (!is_paragraph(block) || flow::fits_fresh_column(rows, page.available_height));
             if (keep_inside) {
                 for (size_t r = 1; r < rows.size(); ++r) {
@@ -439,8 +441,8 @@ struct PageFlow {
                 rows.back().avoid_after = true;
             }
         }
-        if (!body.size() && !rows.empty() && block.appearance.marginTop >= 0) {
-            body_gap = block.appearance.marginTop;
+        if (!body.size() && !rows.empty() && block.appearance.paragraph.margin_top >= 0) {
+            body_gap = block.appearance.paragraph.margin_top;
         }
         for (auto& row : rows) {
             body.append(std::move(row));
@@ -448,8 +450,8 @@ struct PageFlow {
         if (block.role == Role::figure || block.component.style == NodeStyle::drawing) {
             body.float_group(group_start, block.appearance.floating, page.available_height);
         }
-        if (style.groupKeep) {
-            body.group_breaks(group_start, true, style.groupKeep == 2, false);
+        if (style.group.keep) {
+            body.group_breaks(group_start, true, style.group.keep == 2, false);
         }
     }
 };
@@ -466,8 +468,9 @@ static Layout compose_impl(const Document& doc,
                            : Appearance{};
 
     auto page =
-        prepared ? PageGeometry(profile, measure)
-                 : PageGeometry(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
+        prepared
+            ? PageGeometry(profile, measure)
+            : PageGeometry(profile, title.column_gap < 0 ? profile.column_gap : title.column_gap);
     Layout result = prepared ? Layout{} : article_base(doc, profile);
     if (prepared) {
         result.pages.emplace_back();
@@ -522,7 +525,7 @@ static Layout compose_impl(const Document& doc,
             continue;
         }
         if (block.component.command == "geometry" || block.component.command == "restoregeometry") {
-            pages.change_geometry(block, title.columnGap);
+            pages.change_geometry(block, title.column_gap);
             continue;
         }
         if (prepared) {
@@ -532,8 +535,8 @@ static Layout compose_impl(const Document& doc,
         // creates no page, and a page request subsumes a column request.
         // At a shared boundary, page outranks column, then avoid and auto.
         const auto& style = block.appearance;
-        const int boundary = std::max({previous_break, style.breakBefore, style.groupBefore});
-        const int after_policy = std::max(style.breakAfter, style.groupAfter);
+        const int boundary = std::max({previous_break, style.breaks.before, style.group.before});
+        const int after_policy = std::max(style.breaks.after, style.group.after);
         previous_break = std::max(0, after_policy - 1);
         if (!prepared && block.role == Role::author && !body.size() && !boundary &&
             !previous_break) {
@@ -547,7 +550,7 @@ static Layout compose_impl(const Document& doc,
         bool front =
             block.level == 1 || (block.role > Role::normal && block.role < Role::reference);
         if (block.role == Role::abstract || block.role == Role::keywords) {
-            if (block.appearance.columnSpan == 1) {
+            if (block.appearance.column_span == 1) {
                 front = false;
             }
             // Never reorder a full-width keyword line ahead of an in-column abstract.
@@ -558,15 +561,15 @@ static Layout compose_impl(const Document& doc,
         if (prepared) {
             front = false;
         }
-        bool full_width = !front && profile.columns > 1 && block.appearance.columnSpan == 2;
+        bool full_width = !front && profile.columns > 1 && block.appearance.column_span == 2;
         // A heading immediately introducing a wide object belongs with it.
         // Measure it at that width before balancing the preceding columns.
-        if (!front && profile.columns > 1 && !block.appearance.columnSpan &&
+        if (!front && profile.columns > 1 && !block.appearance.column_span &&
             (block.level || block.component.style == NodeStyle::heading) &&
             index + 1 < doc.blocks.size()) {
             const auto& next = doc.blocks[index + 1].appearance;
-            full_width = (next.rules.empty() ? next.columnSpan
-                                             : next.resolved(profile.target).columnSpan) == 2;
+            full_width = (next.rules.empty() ? next.column_span
+                                             : next.resolved(profile.target).column_span) == 2;
         }
         pages.set_span(full_width);
         if (!front) {
@@ -577,7 +580,7 @@ static Layout compose_impl(const Document& doc,
             pages.after = 0;
         }
         if (block.component.style == NodeStyle::heading && index + 1 < limit &&
-            doc.blocks[index + 1].component.panelCount &&
+            doc.blocks[index + 1].component.panel_count &&
             block.component.command == doc.blocks[index + 1].component.command) {
             deferred_panel_caption = index;
             caption = body.size();
@@ -600,11 +603,11 @@ static Layout compose_impl(const Document& doc,
             Block tail_scratch{};
             const auto& tail =
                 resolve_style(doc.blocks[last], profile.target, tail_scratch).appearance;
-            const int policy = std::max({after_policy, tail.breakAfter, tail.groupAfter});
+            const int policy = std::max({after_policy, tail.breaks.after, tail.group.after});
             previous_break = std::max(0, policy - 1);
             body.group_breaks(group_start,
-                              block.component.style == NodeStyle::aligned || style.groupKeep != 0,
-                              tail.groupKeep == 2,
+                              block.component.style == NodeStyle::aligned || style.group.keep != 0,
+                              tail.group.keep == 2,
                               policy == 1);
             index = last;
         };
@@ -618,11 +621,11 @@ static Layout compose_impl(const Document& doc,
         auto rows =
             measure_block(doc, index, block, page, front ? page.content_width : track_width, cache);
         if (is_paragraph(block) || block.role == Role::author) {
-            if (title.lineNumbers && is_paragraph(block) &&
+            if (title.line_numbers && is_paragraph(block) &&
                 (block.formulas.empty() || !block.formulas.front().display)) {
                 for (auto& row : rows) {
                     auto& line = row.children.empty() ? row.line : row.children.front();
-                    line.numberedBodyLine = true;
+                    line.numbered_body_line = true;
                 }
             }
             attach_footnotes(rows, notes, doc, page, track_width);
@@ -630,13 +633,13 @@ static Layout compose_impl(const Document& doc,
         if (doc.article && block.level >= 2 && !rows.empty()) {
             auto& first = rows.front();
             auto& line = first.children.empty() ? first.line : first.children.front();
-            line.headingLevel = block.level - 1;
-            line.headingText = block.text;
-            line.headingSource = index;
+            line.heading_level = block.level - 1;
+            line.heading_text = block.text;
+            line.heading_source = index;
         }
         if (!block.component.anchor.empty()) {
             if (rows.empty()) {
-                throw std::runtime_error("empty anchor destination");
+                throw Error(ErrorCode::layout, "empty anchor destination");
             }
             auto& first = rows.front();
             auto& item = first.children.empty() ? first.line : first.children.front();
@@ -652,7 +655,7 @@ static Layout compose_impl(const Document& doc,
         pages.flush();
     }
     if (!prepared && !notes.empty()) {
-        throw std::runtime_error("unplaced footnote");
+        throw Error(ErrorCode::layout, "unplaced footnote");
     }
     if (prepared) {
         body.resolve_groups(page.available_height);

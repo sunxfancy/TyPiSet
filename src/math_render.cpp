@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "core/formula.h"
 #include "core/parser.h"
 #include "latex.h"
@@ -23,7 +24,7 @@ struct OutlineFont final : Font {
 
     OutlineFont(const std::string& p, float s) : size(s), path(p) {
         if (!stbtt_InitFont(&info, font_data(std::filesystem::path(p).filename().string()), 0)) {
-            throw std::runtime_error("cannot load math font " + p);
+            throw typiset::Error(typiset::ErrorCode::math, "cannot load math font " + p);
         }
         unit = stbtt_ScaleForMappingEmToPixels(&info, s);
     }
@@ -133,7 +134,7 @@ struct Canvas final : Graphics2D {
     }
 
     void rotate(float) override {
-        throw std::runtime_error("rotated TeX unsupported");
+        throw typiset::Error(typiset::ErrorCode::math, "rotated TeX unsupported");
     }
 
     void rotate(float angle, float, float) override {
@@ -157,7 +158,7 @@ struct Canvas final : Graphics2D {
         auto px = tx + x * ax;
         auto py = ty + y * ay;
         if (!(std::abs(px) < 2000000 && std::abs(py) < 2000000) || path.size() > 8388500) {
-            throw std::runtime_error("math geometry too large");
+            throw typiset::Error(typiset::ErrorCode::math, "math geometry too large");
         }
         auto pair = std::to_string(std::lround(px)) + " " + std::to_string(-std::lround(py)) + " ";
         path += pair;
@@ -210,7 +211,8 @@ struct Canvas final : Graphics2D {
             if (code == ' ') {
                 return;
             }
-            throw std::runtime_error("missing math glyph " + std::to_string(code));
+            throw typiset::Error(typiset::ErrorCode::math,
+                                 "missing math glyph " + std::to_string(code));
         }
         double last_x = 0;
         double last_y = 0;
@@ -309,9 +311,10 @@ sptr<TextLayout> TextLayout::create(const std::wstring& text, const sptr<Font>& 
 } // namespace tex
 
 namespace typiset {
-MathResult render_math(const std::string& source, bool display, int column_width, int font_size) {
+MathResult render_math(const std::string& source, MathOptions options) {
+    const auto [display, column_width, font_size] = options;
     if (source.size() > 8192 || source.find_first_not_of(" \t\r\n") == std::string::npos) {
-        throw std::runtime_error("expected 1..8192 characters of TeX");
+        throw typiset::Error(typiset::ErrorCode::math, "expected 1..8192 characters of TeX");
     }
     // Bound literal groups before entering the recursive TeX parser.
     int depth = 0;
@@ -320,14 +323,14 @@ MathResult render_math(const std::string& source, bool display, int column_width
             ++pos;
         } else if (source[pos] == '{') {
             if (++depth > 64) {
-                throw std::runtime_error("TeX groups nested too deeply");
+                throw typiset::Error(typiset::ErrorCode::math, "TeX groups nested too deeply");
             }
         } else if (source[pos] == '}' && --depth < 0) {
-            throw std::runtime_error("unexpected closing TeX brace");
+            throw typiset::Error(typiset::ErrorCode::math, "unexpected closing TeX brace");
         }
     }
     if (depth != 0) {
-        throw std::runtime_error("unclosed TeX group");
+        throw typiset::Error(typiset::ErrorCode::math, "unclosed TeX group");
     }
     static std::mutex mutex;
     std::lock_guard lock(mutex);
@@ -341,7 +344,7 @@ MathResult render_math(const std::string& source, bool display, int column_width
         tex::TeXParser parser(false, std::wstring(source.begin(), source.end()), &formula);
         parser.parse();
     } catch (const tex::ex_tex& e) {
-        throw std::runtime_error(e.what());
+        throw typiset::Error(typiset::ErrorCode::math, e.what());
     }
     const bool multline = display && source.find("\\begin{multline}") != std::string::npos;
     tex::TeXRenderBuilder builder;
@@ -363,7 +366,7 @@ MathResult render_math(const std::string& source, bool display, int column_width
     }
     render->draw(canvas, 0, -up);
     if (canvas.path.empty() || width <= 0) {
-        throw std::runtime_error("empty equation");
+        throw typiset::Error(typiset::ErrorCode::math, "empty equation");
     }
     canvas.path.pop_back();
     while (!canvas.breaks.empty() &&

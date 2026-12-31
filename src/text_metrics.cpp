@@ -92,10 +92,10 @@ void paint_inline_line(Box& row, const Block& b, size_t source, std::string_view
         for (size_t k = 0; k < part.text.size(); ++k) {
             width += advance(part.face, part.text[k]) * size / 1000.;
             if (k) {
-                width += b.appearance.letterSpacing / 1000.;
+                width += b.appearance.font.letter_spacing / 1000.;
             }
             if (part.text[k] == ' ') {
-                width += b.appearance.wordSpacing / 1000.;
+                width += b.appearance.font.word_spacing / 1000.;
             }
         }
         if (deco == 1) {

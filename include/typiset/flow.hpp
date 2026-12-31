@@ -59,9 +59,9 @@ struct Position {
 };
 
 // Requested once per page, starting at zero. Position is the next source
-// occurrence and byte, not a resumable token. maxHeight bounds all frames.
+// occurrence and byte, not a resumable token. max_height bounds all frames.
 struct RegionProvider {
-    int maxHeight;
+    int max_height;
     std::function<std::vector<Region>(size_t, Position)> page;
 };
 
@@ -90,11 +90,11 @@ class TextFlow {
 };
 
 // Resolve references in dependency order. Offsets are minimum distances in points.
-enum class AnchorEdge { firstTop, lastBottom };
+enum class AnchorEdge { first_top, last_bottom };
 
 struct Anchor {
     size_t story, occurrence;
-    AnchorEdge edge = AnchorEdge::firstTop;
+    AnchorEdge edge = AnchorEdge::first_top;
     int offset = 0;
 };
 
@@ -150,11 +150,11 @@ enum class SplitStatus { no_fit, next_region, next_page, complete };
 // Absolute available space. Keeps may only be relaxed in a fresh full-height frame.
 struct Constraints {
     Rect available;
-    bool relaxKeeps = true;
+    bool relax_keeps = true;
     // Borrowed for the duration of the layout or measurement call.
     std::span<const Rect> exclusions{};
     // Pause before this group so a synchronized story can catch up.
-    std::optional<size_t> stopBefore;
+    std::optional<size_t> stop_before;
 };
 
 // A default token starts an object. All other tokens belong to one object,
@@ -203,7 +203,7 @@ struct Measurement {
 // bottom notes and floats. Lines use the same absolute coordinates.
 struct FragmentBand {
     Rect bounds;
-    size_t firstLine, limit;
+    size_t first_line, limit;
 };
 
 // Auxiliary marks (repeated heads, note separators and notes) map to
@@ -238,12 +238,12 @@ struct LayoutNode {
     std::vector<LayoutNode> children;
     NodeKind kind = NodeKind::group;
     int left = 0, right = 0;
-    size_t groupIndex = 0; // Reading-order index for NodeKind::group.
+    size_t group_index = 0; // Reading-order index for NodeKind::group.
 };
 
 struct LayoutStats {
-    size_t measurements = 0, cacheHits = 0, rejected = 0;
-    size_t transferredGroups = 0, reusedFrames = 0, computedFrames = 0;
+    size_t measurements = 0, cache_hits = 0, rejected = 0;
+    size_t transferred_groups = 0, reused_frames = 0, computed_frames = 0;
 };
 
 class LayoutObject {
@@ -269,7 +269,7 @@ class LayoutObject {
                  Target,
                  std::optional<size_t> block = {},
                  int size = 12,
-                 int maxHeight = 0,
+                 int max_height = 0,
                  std::span<const Container> containers = {});
     ~LayoutObject();
     LayoutObject(LayoutObject&&) noexcept;

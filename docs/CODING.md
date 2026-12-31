@@ -9,7 +9,7 @@ Apply these rules to project C++ in `include/`, `src/`, `tests/` and `examples/`
 - [clang-format](../.clang-format) uses four spaces, 100 columns, LF and attached braces. Leave a blank line between definitions. Bind pointers and references to the type, as in `const Document& document`. Preserve include order because some internal headers depend on their inclusion context.
 - Use `PascalCase` for types and `snake_case` for namespaces, functions, parameters and local variables. Declare one variable per statement. Brace conditional and loop bodies. Preserve existing public names when applying style fixes.
 - [clang-tidy](../.clang-tidy) checks dangling handles, use after move, narrowing, unnecessary copies and readability. Review control flow and value ranges before changing code. Linux CI treats project warnings as errors.
-- [Internal naming rules](../src/.clang-tidy) use `snake_case` for members and enumerators, a trailing `_` for private members and `kPascalCase` for global and static constants. Keep public API spelling stable.
+- [Internal naming rules](../src/.clang-tidy) use `snake_case` for members and enumerators, a trailing `_` for private members and `kPascalCase` for global and static constants. Use snake_case for public fields and enumerators too.
 - Share [document limits](../src/document_limits.hpp) across compilation, storage and indexing. Split long functions by responsibility, for example by separating line break selection from glyph and link generation.
 
 ## Compilation database
@@ -56,7 +56,7 @@ All compatibility probes are compiled and analyzed. CTest runs `coverage_layout`
 | Pages | [Pagination](../src/pagination.cpp), [decoration](../src/page_decoration.cpp) | Apply space constraints before pagination. Position running heads, folios and margin notes afterwards. |
 | Incremental layout | [Layout objects](../src/layout_object.cpp), [article sessions](../src/article_session.cpp), [measurements](../src/measurements.cpp) | Layout objects own region checkpoints. Sessions handle edits. Compare incremental output with a fresh layout when changing cache behavior. |
 
-Keep related logic together. Separate files when callers, reuse or build dependencies justify it. Declare shared interfaces in internal headers. Keep public spelling stable. Use trailing underscores for private fields, snake_case for enumerators and `kPascalCase` for constants.
+Keep related logic together. Separate files when callers, reuse or build dependencies justify it. Declare shared interfaces in internal headers. Use trailing underscores for private fields, snake_case for enumerators and `kPascalCase` for constants.
 
 Configure CMake with `-DTYPISET_WARNINGS=ON` for extra diagnostics on project targets. CI runs clang-format 20.1.8 and checks every project translation unit with clang-tidy 20.1.0. When generating an analysis database with GCC, use `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF` to keep GCC-specific module options out of Clang invocations.
 

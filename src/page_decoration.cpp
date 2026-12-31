@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "article_layout.hpp"
 #include "pagination.hpp"
 #include "block_layout.hpp"
@@ -70,10 +71,10 @@ void add_running_heads(Layout& result,
         bool found = false;
         if (mode == 2) {
             for (const auto& line : lines) {
-                if (line.headingLevel != 1) {
+                if (line.heading_level != 1) {
                     continue;
                 }
-                current = line.headingSource;
+                current = line.heading_source;
                 if (!found) {
                     source = current;
                 }
@@ -89,7 +90,7 @@ void add_running_heads(Layout& result,
             Block label{};
             label.text = doc.blocks.at(source).text;
             label.formulas = doc.blocks[source].formulas;
-            label.appearance.alignment = 2;
+            label.appearance.paragraph.alignment = TextAlign::center;
             // Keep the entire title legible. Leave a tight margin empty
             // instead of overlapping content or cutting a shaping cluster.
             for (int size = std::clamp(p.size - 2, 6, 10); size >= 6; --size) {
@@ -141,7 +142,7 @@ static void embed_labels(Layout& layout) {
             return;
         }
         const auto face = run.face ? static_cast<Face>(run.face) : base;
-        if (face < Face::mono || face > Face::boldItalic) {
+        if (face < Face::mono || face > Face::bold_italic) {
             return;
         }
         // Listing keywords and comments paint styled spans on a mono line.
@@ -185,7 +186,7 @@ static void embed_labels(Layout& layout) {
     };
     for (auto& page : layout.pages) {
         for (auto& line : page) {
-            if (line.runs.empty() && !line.text.empty() && !line.drawWidth) {
+            if (line.runs.empty() && !line.text.empty() && !line.draw_width) {
                 Run run{0, 0, line.text};
                 select(run, line.face);
                 if (run.font >= 0) {
@@ -231,7 +232,7 @@ static void bind_reference_returns(Layout& result) {
 // the order of the original lines changes, including on cached reflows.
 static void add_line_numbers(Layout& layout, const PageGeometry& page, int mode) {
     if (page.profile.columns > 2) {
-        throw std::runtime_error("line numbers require one or two columns");
+        throw Error(ErrorCode::layout, "line numbers require one or two columns");
     }
     size_t number = 0;
     for (size_t i = 0; i < layout.pages.size(); ++i) {
@@ -244,7 +245,7 @@ static void add_line_numbers(Layout& layout, const PageGeometry& page, int mode)
         const auto count = lines.size();
         for (size_t j = 0; j < count; ++j) {
             const auto& row = lines[j];
-            if (!row.numberedBodyLine) {
+            if (!row.numbered_body_line) {
                 continue;
             }
             const bool second =
@@ -253,7 +254,7 @@ static void add_line_numbers(Layout& layout, const PageGeometry& page, int mode)
             const int width = 4 * static_cast<int>(digits.size());
             const int x = second ? right + 4 : left - 4 - width;
             if (x < 0 || x + width > page.profile.target.width) {
-                throw std::runtime_error("increase page margins for line numbers");
+                throw Error(ErrorCode::layout, "increase page margins for line numbers");
             }
             Line label{x, row.y, 6, std::move(digits), Face::mono};
             label.color = 0x666666;
@@ -276,10 +277,10 @@ void finish_article(Layout& result,
                     Target origin,
                     std::span<const Profile> page_profiles) {
     const auto& profile = page.profile;
-    if (title.lineNumbers) {
-        add_line_numbers(result, page, title.lineNumbers);
+    if (title.line_numbers) {
+        add_line_numbers(result, page, title.line_numbers);
     }
-    add_running_heads(result, doc, page, title.runningHead);
+    add_running_heads(result, doc, page, title.running_head);
     if (!title.folio) {
         add_page_numbers(result, profile);
     }

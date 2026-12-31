@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "style_properties.hpp"
 #include "compiler_internal.hpp"
 #include "grapheme.hpp"
@@ -7,7 +8,7 @@
 #include <utility>
 
 namespace typiset {
-void embed_fonts(Document& doc, FontSources fonts) {
+void embed_fonts(Document& doc, const FontSources& fonts) {
     auto paths = fonts.regular;
     std::set<unsigned> glyphs[6];
     const FontPaths* sources[] = {&paths, nullptr, &fonts.bold, &fonts.italic, &fonts.bold_italic};
@@ -21,7 +22,7 @@ void embed_fonts(Document& doc, FontSources fonts) {
         // Match the typesetter's block defaults, then apply inline byte ranges.
         const auto base =
             b.appearance.face ? Face(b.appearance.face)
-            : (b.role == Role::tableHead || b.level || b.component.style == NodeStyle::heading)
+            : (b.role == Role::table_head || b.level || b.component.style == NodeStyle::heading)
                 ? Face::bold
             : (b.component.style == NodeStyle::emphasis || b.role == Role::affiliation ||
                b.role == Role::keywords)
@@ -150,7 +151,7 @@ void embed_fonts(Document& doc, FontSources fonts) {
         }
     }
     if (paths.empty()) {
-        throw std::runtime_error("Unicode text needs --font FILE.ttf or TYPISET_FONT");
+        throw Error(ErrorCode::font, "Unicode text needs --font FILE.ttf or TYPISET_FONT");
     }
     doc.fonts = subset_fonts(paths, points, 0, std::move(groups[0]), doc.article);
     for (int style = 2; style <= 4; ++style) {

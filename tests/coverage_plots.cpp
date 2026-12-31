@@ -150,9 +150,7 @@ TEST_CASE("plot expressions file rows matrix quiver histogram and patches") {
     const auto examples = std::filesystem::path(__FILE__).parent_path().parent_path() / "examples";
     auto sidecar =
         compile("@import plot\n@plot\n  file: pts.txt\n  expression: y\n  xlabel: t\n  ylabel: g",
-                "",
-                {},
-                examples);
+                {.root = examples});
     CHECK(drawing_of(sidecar).find("line") != std::string::npos);
     auto expr = compile("@import tables\n@import plot\n@table #t Samples\n  X | Y\n  0 | 1\n  "
                         "1 | 2\n@plot\n  from #t: X -> Y\n  expression: y^2");

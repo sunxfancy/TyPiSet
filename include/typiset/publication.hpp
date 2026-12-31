@@ -22,8 +22,13 @@ struct PublicationEntry {
 std::string encode_publication(std::span<const DocumentSnapshot> snapshots);
 
 // Nested shelves with a unique revision table in first-seen order. Equal identities require identical stored frames.
-// Optional counters include directory decoding and compressed frame reads.
-std::string merge_publications(std::span<const std::filesystem::path> paths, BookIO* io = nullptr);
+// Counters include directory decoding and compressed frame reads.
+struct MergeResult {
+    std::string bytes;
+    BookIO stats;
+};
+
+MergeResult merge_publications(std::span<const std::filesystem::path> paths);
 
 class PublicationReader {
     struct Impl;
@@ -32,6 +37,8 @@ class PublicationReader {
   public:
     explicit PublicationReader(const std::filesystem::path& path);
     ~PublicationReader();
+    PublicationReader(PublicationReader&&) noexcept;
+    PublicationReader& operator=(PublicationReader&&) noexcept;
     std::span<const PublicationEntry> entries() const&;
     std::span<const PublicationEntry> entries() const&& = delete;
     BookIO stats() const;

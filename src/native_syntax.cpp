@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "native_module.hpp"
 #include "alignment_syntax.hpp"
 #include "equation_syntax.hpp"
@@ -62,12 +63,21 @@ JSValue protect(JSContext* c, auto fn) {
     } catch (const Pending&) {
         return JS_EXCEPTION;
     } catch (const syntax::Error& e) {
-        JS_ThrowSyntaxError(c, "%s at byte %zu", e.what(), e.offset);
+        JS_ThrowSyntaxError(c, "%s at byte %zu", e.diagnostic().message.c_str(), e.offset);
         auto error = JS_GetException(c);
         JS_SetPropertyStr(c, error, "offset", JS_NewInt32(c, static_cast<int>(e.offset)));
-        return JS_Throw(c, error);
+        JS_Throw(c, error);
+        return js::NativeFailure::remember(c);
     } catch (const std::bad_alloc&) {
         return JS_ThrowOutOfMemory(c);
+    } catch (const typiset::Error& e) {
+        JS_ThrowSyntaxError(c, "%s", e.what());
+        if (auto line = e.diagnostic().location.line) {
+            auto error = JS_GetException(c);
+            JS_SetPropertyStr(c, error, "sourceLine", JS_NewInt64(c, static_cast<int64_t>(*line)));
+            JS_Throw(c, error);
+        }
+        return js::NativeFailure::remember(c);
     } catch (const std::exception& e) {
         return JS_ThrowSyntaxError(c, "%s", e.what());
     }
@@ -137,7 +147,7 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
     return protect(c, [&]() -> JSValue {
         if (method == Method::split_aligned) {
             if (!argc) {
-                throw std::invalid_argument("Missing aligned expression");
+                throw Error(ErrorCode::argument, "Missing aligned expression");
             }
             const auto input = string_arg(c, argv[0], 32768);
             const auto row = host::split_aligned(input);
@@ -152,7 +162,7 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
         }
         if (method == Method::strip_comment) {
             if (!argc) {
-                throw std::invalid_argument("Missing equation line");
+                throw Error(ErrorCode::argument, "Missing equation line");
             }
             const auto input = string_arg(c, argv[0]);
             const auto text = equation_line(input);
@@ -160,7 +170,7 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
         }
         if (method == Method::label || method == Method::read_label) {
             if (!argc) {
-                throw std::invalid_argument("Missing equation source");
+                throw Error(ErrorCode::argument, "Missing equation source");
             }
             const auto input = string_arg(c, argv[0]);
             const auto pos = equation_command(input, "label");
@@ -174,7 +184,7 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             return JS_NewStringLen(c, name.data(), name.size());
         }
         if (argc < ((method == Method::header || method == Method::image) ? 2 : 3)) {
-            throw std::invalid_argument("Missing host arguments");
+            throw Error(ErrorCode::argument, "Missing host arguments");
         }
         auto input = string_arg(c, argv[0]);
         host::Cursor cur{input, integer(c, argv[1])};
@@ -258,11 +268,11 @@ JSValue add_rule(JSContext* c, JSValueConst self, int argc, JSValueConst* argv, 
             throw Pending{};
         }
         if (argc < 4 || argc > 36) {
-            throw std::invalid_argument("Invalid rule");
+            throw Error(ErrorCode::argument, "Invalid rule");
         }
         int kind = integer(c, argv[0]);
         if (kind < 0 || kind > static_cast<int>(syntax::Kind::atom)) {
-            throw std::invalid_argument("Unknown rule kind");
+            throw Error(ErrorCode::argument, "Unknown rule kind");
         }
         syntax::Rule rule{static_cast<syntax::Kind>(kind),
                           string_arg(c, argv[1], 64),
@@ -282,7 +292,7 @@ JSValue parse_expression(JSContext* c, JSValueConst self, int argc, JSValueConst
             throw Pending{};
         }
         if (argc != 1) {
-            throw std::invalid_argument("Expected one expression");
+            throw Error(ErrorCode::argument, "Expected one expression");
         }
         auto terms = g->parse(string_arg(c, argv[0], 8192));
         Value result(c, JS_NewArray(c));
@@ -308,6 +318,19 @@ JSValue new_grammar(JSContext* c, JSValueConst, int, JSValueConst*, int id) {
         obj.set("parse",
                 JS_NewCFunctionMagic(c, parse_expression, "parse", 1, JS_CFUNC_generic_magic, id));
         return obj.release();
+    });
+}
+
+JSValue fail_at(JSContext* c, JSValueConst, int argc, JSValueConst* argv) {
+    return protect(c, [&]() -> JSValue {
+        if (argc != 2) {
+            throw Error(ErrorCode::argument, "expected a source line and message");
+        }
+        const int line = integer(c, argv[0]);
+        if (line < 1) {
+            throw Error(ErrorCode::argument, "invalid source line");
+        }
+        throw Error(ErrorCode::source, string_arg(c, argv[1]), {.line = static_cast<size_t>(line)});
     });
 }
 
@@ -337,7 +360,7 @@ int js::grammar_exports(const Exports& exports) {
             return -1;
         }
     }
-    if (exports.methods(kMethods, host_parse) < 0) {
+    if (exports.function("failAt", 2, fail_at) < 0 || exports.methods(kMethods, host_parse) < 0) {
         return -1;
     }
     return exports.magic("newGrammar", 0, new_grammar, static_cast<int>(id));

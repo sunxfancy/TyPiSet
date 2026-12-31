@@ -9,7 +9,7 @@
 - [clang-format](../.clang-format) 使用 4 空格缩进、100 列、LF，左花括号跟在声明后。函数定义之间留空行。指针和引用贴类型，例如 `const Document& document`。保留头文件顺序，部分内部头文件依赖包含位置。
 - 类型使用 `PascalCase`，命名空间、函数、参数和局部变量使用 `snake_case`。每条语句声明一个变量。条件和循环使用花括号。避免为了消除命名告警批量重命名已有公开接口。
 - [clang-tidy](../.clang-tidy) 检查悬空引用、移动后使用、窄化转换、无效复制和可读性。先检查控制流和取值范围，再决定如何修改。Linux CI 将项目告警视为错误。
-- [内部命名规则](../src/.clang-tidy)要求成员和枚举值使用 `snake_case`，私有成员以 `_` 结尾，全局和静态常量使用 `kPascalCase`。公开接口保留已有拼写。
+- [内部命名规则](../src/.clang-tidy)要求成员和枚举值使用 `snake_case`，私有成员以 `_` 结尾，全局和静态常量使用 `kPascalCase`。公开成员和枚举值同样使用 `snake_case`。
 - 编译、读写和索引共用[文档上限](../src/document_limits.hpp)。拆分长函数时按职责划分，例如先确定断行位置，再生成字形和链接。
 
 ## 编译数据库
@@ -56,7 +56,7 @@ python tools/check_cpp.py --build build-clang --jobs 4
 | 分页和页面修饰 | [分页](../src/pagination.cpp)、[页面修饰](../src/page_decoration.cpp) | 影响可用空间的约束在分页前处理。页眉、页码和边注在分页后定位。 |
 | 增量排版 | [布局对象](../src/layout_object.cpp)、[文章会话](../src/article_session.cpp)、[测量缓存](../src/measurements.cpp) | 布局对象管理区域断点，会话维护文章编辑。更改缓存时比较增量输出与完整重排。 |
 
-同一职责的代码尽量放在一起。只有调用边界、复用或编译依赖需要时才分文件，在内部头文件声明共享接口。公开接口保留现有拼写。私有成员使用下划线后缀，枚举值使用小写下划线，常量使用 `kPascalCase`。
+同一职责的代码尽量放在一起。只有调用边界、复用或编译依赖需要时才分文件，在内部头文件声明共享接口。私有成员使用下划线后缀，枚举值使用小写下划线，常量使用 `kPascalCase`。
 
 在 CMake 配置时加上 `-DTYPISET_WARNINGS=ON` 可启用项目目标的额外警告。CI 用 clang-format 20.1.8 检查格式，用 clang-tidy 20.1.0 检查所有自有 C++ 编译单元。使用 GCC 生成检查用编译数据库时加上 `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF`，避免将 GCC 专用模块参数传给 Clang。
 

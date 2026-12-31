@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "shaping.hpp"
 #include "utf8.hpp"
 #include <typiset/typiset.hpp>
@@ -54,7 +55,7 @@ void shape_run(hb_font_t* font,
     if (!hb_buffer_allocation_successful(buf) ||
         !hb_shape_full(font, buf, shape_features, shape_count, nullptr) ||
         !hb_buffer_allocation_successful(buf)) {
-        throw std::runtime_error("HarfBuzz shaping failed");
+        throw Error(ErrorCode::layout, "HarfBuzz shaping failed");
     }
 
     unsigned count = 0;
@@ -63,8 +64,8 @@ void shape_run(hb_font_t* font,
     const auto first = out.size();
     for (unsigned i = 0; i < count; ++i) {
         if (!info[i].codepoint) {
-            throw std::runtime_error("missing shaped glyph at UTF-8 byte " +
-                                     std::to_string(info[i].cluster));
+            throw Error(ErrorCode::layout,
+                        "missing shaped glyph at UTF-8 byte " + std::to_string(info[i].cluster));
         }
         if (i == 0 || info[i].cluster != info[i - 1].cluster) {
             out.push_back({info[i].cluster, end, {}});
@@ -92,7 +93,7 @@ shape_text(const FontResource& font, std::string_view text, bool rtl, ShapingOpt
         return {};
     }
     if (text.size() > INT_MAX || font.data.size() > UINT_MAX) {
-        throw std::runtime_error("shaping input too large");
+        throw Error(ErrorCode::layout, "shaping input too large");
     }
     std::unique_ptr<hb_blob_t, decltype(&hb_blob_destroy)> blob(
         hb_blob_create_or_fail(font.data.data(),
@@ -104,7 +105,7 @@ shape_text(const FontResource& font, std::string_view text, bool rtl, ShapingOpt
     std::unique_ptr<hb_face_t, decltype(&hb_face_destroy)> face(
         blob ? hb_face_create_or_fail(blob.get(), 0) : nullptr, hb_face_destroy);
     if (!face || !hb_face_get_glyph_count(face.get())) {
-        throw std::runtime_error("invalid embedded font for shaping");
+        throw Error(ErrorCode::layout, "invalid embedded font for shaping");
     }
     std::unique_ptr<hb_font_t, decltype(&hb_font_destroy)> f(hb_font_create(face.get()),
                                                              hb_font_destroy);

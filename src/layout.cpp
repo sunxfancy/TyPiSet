@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "article_layout.hpp"
 #include "document_features.hpp"
 #include "document_limits.hpp"
@@ -14,7 +15,7 @@
 namespace typiset {
 Profile resolve(const Document& d, Target t) {
     if (!page_units::valid_dimension(t.width) || !page_units::valid_dimension(t.height)) {
-        throw std::runtime_error("target outside 120..20000 pt");
+        throw Error(ErrorCode::layout, "target outside 120..20000 pt");
     }
     for (auto p : d.profiles) {
         if (p.target == t) {
@@ -43,16 +44,14 @@ size_t LogicalView::source_block(size_t occurrence) const {
 
 BlockRef LogicalView::origin(size_t occurrence) const {
     if (occurrence >= size()) {
-        throw std::out_of_range("view occurrence out of range");
+        throw Error(ErrorCode::range, "view occurrence out of range");
     }
     return original() ? BlockRef{0, occurrence} : order[occurrence];
 }
 
-// Keep the exported by-value overload compatible with existing readers.
-// NOLINTNEXTLINE(performance-unnecessary-value-param)
-LogicalView LogicalView::select(std::vector<size_t> blocks) const {
+LogicalView LogicalView::select(const std::vector<size_t>& blocks) const {
     if (sources.size() != 1 || blocks.size() > limits::kBlocks) {
-        throw std::invalid_argument("select requires at most 100000 blocks from one source");
+        throw Error(ErrorCode::argument, "select requires at most 100000 blocks from one source");
     }
     std::vector<BlockRef> refs;
     refs.reserve(blocks.size());
@@ -65,13 +64,13 @@ LogicalView LogicalView::select(std::vector<size_t> blocks) const {
 LogicalView LogicalView::compose(const std::vector<LogicalView>& inputs,
                                  std::vector<BlockRef> blocks) {
     if (inputs.empty()) {
-        throw std::invalid_argument("missing view sources");
+        throw Error(ErrorCode::argument, "missing view sources");
     }
     auto result = inputs.front();
     result.sources.clear();
     for (const auto& input : inputs) {
         if (!input.original()) {
-            throw std::invalid_argument("compose requires original views");
+            throw Error(ErrorCode::argument, "compose requires original views");
         }
         result.sources.push_back(input.sources.front());
     }
@@ -81,18 +80,22 @@ LogicalView LogicalView::compose(const std::vector<LogicalView>& inputs,
 LogicalView LogicalView::reorder(std::vector<BlockRef> blocks) const {
     for (const auto& source : sources) {
         if (!plain_text(*source)) {
-            throw std::invalid_argument("block selection requires plain text documents");
+            throw Error(ErrorCode::argument, "block selection requires plain text documents");
         }
     }
     if (blocks.empty() || blocks.size() > limits::kBlocks) {
-        throw std::invalid_argument("invalid view block count");
+        throw Error(ErrorCode::argument, "invalid view block count");
     }
     // Repetition must not amplify an otherwise valid input past the text budget.
     size_t remaining = 8 * 1024 * 1024;
     for (auto [source, block] : blocks) {
-        const auto bytes = document(source).blocks.at(block).text.size();
+        const auto& content = document(source).blocks;
+        if (block >= content.size()) {
+            throw Error(ErrorCode::range, "view block out of range");
+        }
+        const auto bytes = content[block].text.size();
         if (bytes > remaining) {
-            throw std::invalid_argument("view exceeds text budget");
+            throw Error(ErrorCode::argument, "view exceeds text budget");
         }
         remaining -= bytes;
     }
@@ -169,7 +172,7 @@ static void fill_text(const Document& doc,
 flow::TextFlow::TextFlow(LogicalView source, int base_size)
     : view(std::move(source)), size(base_size) {
     if (size < 6 || size > 48 || !flow_text(view.document())) {
-        throw std::invalid_argument("text flow requires simple text and a size of 6..48 pt");
+        throw Error(ErrorCode::argument, "text flow requires simple text and a size of 6..48 pt");
     }
 }
 
@@ -229,7 +232,7 @@ struct Composer {
                 std::span<const Float> floats = {},
                 const Floors& floors = {}) {
         if (frames.empty() || size < 6 || size > 48) {
-            throw std::invalid_argument("invalid flow template");
+            throw Error(ErrorCode::argument, "invalid flow template");
         }
         auto& out = result.layout;
         std::vector<RegionCursor> areas;
@@ -237,7 +240,7 @@ struct Composer {
             areas.emplace_back(frame);
             const auto& r = frame.bounds;
             if (r.x + r.width > out.target.width || r.y + r.height > out.target.height) {
-                throw std::invalid_argument("flow region outside page");
+                throw Error(ErrorCode::argument, "flow region outside page");
             }
         }
         const auto count = view ? view->size() : doc.blocks.size();
@@ -248,7 +251,7 @@ struct Composer {
                 f.padding < 0 || f.padding > 20000 || f.image.width <= 0 || f.image.height <= 0 ||
                 f.image.width > 8192 || f.image.height > 8192 ||
                 uint64_t(f.image.width) * f.image.height * 3 != f.image.rgb.size()) {
-                throw std::invalid_argument("invalid floating image or anchor order");
+                throw Error(ErrorCode::argument, "invalid floating image or anchor order");
             }
         }
         const int font_base = static_cast<int>(out.fonts.size());
@@ -285,8 +288,8 @@ struct Composer {
                         area.exclude({x, slot->y, w, h});
                         Line image{x + f.padding, slot->y + f.padding, 1, {}};
                         image.image = f.image;
-                        image.drawWidth = f.width;
-                        image.drawHeight = f.height;
+                        image.draw_width = f.width;
+                        image.draw_height = f.height;
                         result.fragments[page].push_back({story,
                                                           region,
                                                           f.occurrence,
@@ -358,7 +361,7 @@ struct Composer {
                 }
             }
             if (cursor == before && pending == placed && !floor && !waiting) {
-                throw std::runtime_error("no region can fit the next flow item");
+                throw Error(ErrorCode::layout, "no region can fit the next flow item");
             }
         }
     }
@@ -405,7 +408,7 @@ struct Composer {
                     Constraints area{
                         {r.x, y, r.width, r.y + r.height - y}, true, region.exclusions};
                     if (limit != floors.end()) {
-                        area.stopBefore = limit->first;
+                        area.stop_before = limit->first;
                     }
                     auto part = object.layout(area, cursor);
                     for (const auto& mark : part.origins) {
@@ -436,7 +439,7 @@ struct Composer {
                 }
             }
             if (!done && cursor == before && !delayed) {
-                throw std::runtime_error("no region fits rich story");
+                throw Error(ErrorCode::layout, "no region fits rich story");
             }
         }
         finish_story(local);
@@ -486,7 +489,7 @@ std::vector<size_t> dependency_order(std::span<const Story> stories) {
         } else {
             if (a->story >= stories.size() || a->occurrence >= stories[a->story].view.size() ||
                 a->offset < 0 || a->offset > 20000) {
-                throw std::invalid_argument("invalid story anchor");
+                throw Error(ErrorCode::argument, "invalid story anchor");
             }
             children[a->story].push_back(id);
         }
@@ -501,7 +504,7 @@ std::vector<size_t> dependency_order(std::span<const Story> stories) {
         }
     }
     if (order.size() != stories.size()) {
-        throw std::invalid_argument("cyclic story anchors");
+        throw Error(ErrorCode::argument, "cyclic story anchors");
     }
     return order;
 }
@@ -510,7 +513,7 @@ std::vector<size_t> dependency_order(std::span<const Story> stories) {
 flow::Composition
 flow::compose(Target target, std::span<const Story> stories, std::span<const SyncPoint> sync) {
     if (stories.empty()) {
-        throw std::invalid_argument("no stories");
+        throw Error(ErrorCode::argument, "no stories");
     }
     const auto media = resolve(stories.front().view.document(), target).media;
     const auto order = dependency_order(stories);
@@ -518,14 +521,14 @@ flow::compose(Target target, std::span<const Story> stories, std::span<const Syn
     std::vector<std::unique_ptr<LayoutObject>> objects(stories.size());
     for (const auto& point : sync) {
         if (point.members.size() < 2) {
-            throw std::invalid_argument("incomplete sync point");
+            throw Error(ErrorCode::argument, "incomplete sync point");
         }
         std::set<size_t> participants;
         for (auto [id, occurrence] : point.members) {
             if (id >= stories.size() || occurrence >= stories[id].view.size() ||
                 !participants.insert(id).second ||
                 (!floors[id].empty() && occurrence <= floors[id].rbegin()->first)) {
-                throw std::invalid_argument("invalid or unordered sync point");
+                throw Error(ErrorCode::argument, "invalid or unordered sync point");
             }
             floors[id].emplace(occurrence, Start{});
         }
@@ -533,20 +536,20 @@ flow::compose(Target target, std::span<const Story> stories, std::span<const Syn
     for (auto id : order) {
         const auto& s = stories[id];
         if (s.regions.empty()) {
-            throw std::invalid_argument("empty story template");
+            throw Error(ErrorCode::argument, "empty story template");
         }
         if (flow_text(s.view.document())) {
             continue;
         }
         if (!s.floats.empty()) {
-            throw std::invalid_argument("use figure blocks in rich stories");
+            throw Error(ErrorCode::argument, "use figure blocks in rich stories");
         }
         int height = 0;
         for (auto& region : s.regions) {
             (void)RegionCursor(region);
             auto r = region.bounds;
             if (r.x + r.width > target.width || r.y + r.height > target.height) {
-                throw std::invalid_argument("region outside target");
+                throw Error(ErrorCode::argument, "region outside target");
             }
             height = std::max(height, r.height);
         }
@@ -554,7 +557,7 @@ flow::compose(Target target, std::span<const Story> stories, std::span<const Syn
         const auto& groups = objects[id]->tree().children;
         for (auto [index, floor] : floors[id]) {
             if (!std::ranges::binary_search(groups, index, {}, &LayoutNode::first)) {
-                throw std::invalid_argument("sync point splits a layout group");
+                throw Error(ErrorCode::argument, "sync point splits a layout group");
             }
         }
     }
@@ -567,10 +570,10 @@ flow::compose(Target target, std::span<const Story> stories, std::span<const Syn
             if (s.start) {
                 auto a = *s.start;
                 const auto& positions =
-                    a.edge == AnchorEdge::lastBottom ? composer.ends : composer.anchors;
+                    a.edge == AnchorEdge::last_bottom ? composer.ends : composer.anchors;
                 auto it = positions.find({a.story, a.occurrence});
                 if (it == positions.end()) {
-                    throw std::invalid_argument("unresolved story anchor");
+                    throw Error(ErrorCode::argument, "unresolved story anchor");
                 }
                 start = it->second;
                 start.top += a.offset;
@@ -596,7 +599,7 @@ flow::compose(Target target, std::span<const Story> stories, std::span<const Syn
             for (auto [id, index] : point.members) {
                 auto it = composer.anchors.find({id, index});
                 if (it == composer.anchors.end()) {
-                    throw std::invalid_argument("unresolved sync point");
+                    throw Error(ErrorCode::argument, "unresolved sync point");
                 }
                 actual.push_back(it->second);
             }
@@ -608,7 +611,7 @@ flow::compose(Target target, std::span<const Story> stories, std::span<const Syn
                 pos.page -= low.page;
             }
             if (!seen.insert(actual).second) {
-                throw std::runtime_error("no common position for synchronized stories");
+                throw Error(ErrorCode::layout, "no common position for synchronized stories");
             }
             for (auto [id, index] : point.members) {
                 floors[id][index] = high;
@@ -622,7 +625,7 @@ flow::compose(Target target, std::span<const Story> stories, std::span<const Syn
         const auto expected = composer.anchors.at({first.story, first.occurrence});
         for (auto [id, index] : point.members) {
             if (composer.anchors.at({id, index}) != expected) {
-                throw std::runtime_error("conflicting anchor and sync constraints");
+                throw Error(ErrorCode::layout, "conflicting anchor and sync constraints");
             }
         }
     }
@@ -642,7 +645,7 @@ static Layout repeat_frames(const Document& doc,
 Layout
 flow::paginate(const LogicalView& view, Target target, std::span<const Region> frames, int size) {
     if (frames.empty()) {
-        throw std::invalid_argument("empty flow template");
+        throw Error(ErrorCode::argument, "empty flow template");
     }
     int height = 0;
     for (const auto& frame : frames) {
@@ -661,7 +664,7 @@ flow::paginate(const LogicalView& view, Target target, std::span<const Region> f
 Layout
 flow::paginate(const LogicalView& view, Target target, const RegionProvider& provider, int size) {
     if (!flow_text(view.document())) {
-        return LayoutObject(view, target, {}, size, provider.maxHeight).paginate(provider);
+        return LayoutObject(view, target, {}, size, provider.max_height).paginate(provider);
     }
     const auto profile = resolve(view.document(), target);
     Layout out{target, {}, view.document().fonts};
@@ -697,7 +700,7 @@ static Layout pages(const Document& d, const LogicalView* view, Target t) {
                                         t.height - p.margin - p.bottom_margin()},
                                        {}},
                                       p.columns,
-                                      p.columnGap);
+                                      p.column_gap);
     auto out = repeat_frames(d, view, t, frames, p.size);
     out.media = p.media;
     return out;
@@ -715,11 +718,11 @@ Layout paginate(const LogicalView& view, Target target) {
 template <class Emit>
 static int compose_lines(const LogicalView& view, ContinuousRequest request, Emit emit) {
     if (!flow_text(view.document())) {
-        throw std::invalid_argument("continuous layout requires a plain text document");
+        throw Error(ErrorCode::argument, "continuous layout requires a plain text document");
     }
     const auto [width, margin, size] = request;
     if (!page_units::valid_continuous(width, margin, size)) {
-        throw std::invalid_argument("invalid continuous layout geometry");
+        throw Error(ErrorCode::argument, "invalid continuous layout geometry");
     }
     flow::RegionCursor area(
         {{margin, margin, width - 2 * margin, page_units::kContinuousHeight - margin}, {}});

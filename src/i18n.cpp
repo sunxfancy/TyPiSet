@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "i18n.hpp"
 #include <stdexcept>
 #include <string>
@@ -88,7 +89,7 @@ std::string translate(std::string_view locale, std::string_view key) {
     if (auto found = kEnglish.find(std::string(key)); found != kEnglish.end()) {
         return found->second;
     }
-    throw std::runtime_error("Missing translation " + std::string(key));
+    throw Error(ErrorCode::script, "Missing translation " + std::string(key));
 }
 
 std::string label(std::string_view locale, std::string_view name) {

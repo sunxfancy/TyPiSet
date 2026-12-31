@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "native_module.hpp"
 #include "bibliography.hpp"
 #include "i18n.hpp"
@@ -18,7 +19,7 @@ using js::string_arg;
 double number(JSContext* c, JSValueConst v) {
     double raw = 0;
     if (!JS_IsNumber(v) || JS_ToFloat64(c, &raw, v) < 0) {
-        throw std::invalid_argument("Expected number");
+        throw Error(ErrorCode::argument, "Expected number");
     }
     return raw;
 }
@@ -51,6 +52,9 @@ JSValue protect(JSContext* c, auto fn) {
         return JS_EXCEPTION;
     } catch (const std::bad_alloc&) {
         return JS_ThrowOutOfMemory(c);
+    } catch (const typiset::Error& e) {
+        JS_ThrowSyntaxError(c, "%s", e.what());
+        return js::NativeFailure::remember(c);
     } catch (const std::exception& e) {
         return JS_ThrowSyntaxError(c, "%s", e.what());
     }
@@ -62,13 +66,13 @@ JSValue string_value(JSContext* c, std::string_view text) {
 
 std::vector<std::string> string_list(JSContext* c, JSValueConst v) {
     if (!JS_IsArray(v)) {
-        throw std::invalid_argument("Expected string array");
+        throw Error(ErrorCode::argument, "Expected string array");
     }
     JSValue length = JS_GetPropertyStr(c, v, "length");
     const int n = integer(c, length);
     JS_FreeValue(c, length);
     if (n < 0 || n > 100000) {
-        throw std::invalid_argument("Invalid array length");
+        throw Error(ErrorCode::argument, "Invalid array length");
     }
     std::vector<std::string> out;
     out.reserve(static_cast<size_t>(n));
@@ -87,7 +91,7 @@ std::vector<std::string> string_list(JSContext* c, JSValueConst v) {
 
 std::vector<double> number_list(JSContext* c, JSValueConst v) {
     if (!JS_IsArray(v)) {
-        throw std::invalid_argument("Expected number array");
+        throw Error(ErrorCode::argument, "Expected number array");
     }
     JSValue length = JS_GetPropertyStr(c, v, "length");
     const int n = integer(c, length);
@@ -131,7 +135,7 @@ std::vector<bib::Person> people_arg(JSContext* c, JSValueConst object, const cha
     }
     if (!JS_IsArray(value)) {
         JS_FreeValue(c, value);
-        throw std::invalid_argument("Expected people array");
+        throw Error(ErrorCode::argument, "Expected people array");
     }
     JSValue length = JS_GetPropertyStr(c, value, "length");
     const int n = integer(c, length);
@@ -151,7 +155,7 @@ std::vector<bib::Person> people_arg(JSContext* c, JSValueConst object, const cha
 
 bib::Record record_arg(JSContext* c, JSValueConst object) {
     if (!JS_IsObject(object)) {
-        throw std::invalid_argument("Expected bibliography record");
+        throw Error(ErrorCode::argument, "Expected bibliography record");
     }
     bib::Record record;
     record.type = property_string(c, object, "type");
@@ -263,7 +267,7 @@ struct NativeCall {
 
     void need(int n) const {
         if (argc < n) {
-            throw std::invalid_argument("Missing arguments");
+            throw Error(ErrorCode::argument, "Missing arguments");
         }
     }
 
@@ -328,7 +332,7 @@ struct NativeCall {
     JSValue call_expand_spans() const {
         need(1);
         if (!JS_IsArray(argv[0])) {
-            throw std::invalid_argument("Expected table rows");
+            throw Error(ErrorCode::argument, "Expected table rows");
         }
         JSValue length = JS_GetPropertyStr(c, argv[0], "length");
         const int rows = integer(c, length);
@@ -419,7 +423,7 @@ struct NativeCall {
         need(2);
         std::map<std::string, std::string> labels;
         if (!JS_IsObject(argv[1])) {
-            throw std::invalid_argument("Expected labels");
+            throw Error(ErrorCode::argument, "Expected labels");
         }
         JSPropertyEnum* props = nullptr;
         uint32_t count = 0;
@@ -542,7 +546,7 @@ struct NativeCall {
         case Method::group_refs:
             return call_group_refs();
         }
-        throw std::invalid_argument("Unknown native method");
+        throw Error(ErrorCode::argument, "Unknown native method");
     }
 };
 

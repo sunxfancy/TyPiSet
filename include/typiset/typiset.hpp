@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -9,7 +10,7 @@
 
 namespace typiset {
 struct Target {
-    int width, height;
+    int width = 0, height = 0;
     bool operator==(const Target&) const = default;
 };
 
@@ -22,12 +23,12 @@ struct MediaSize {
 
 struct Profile {
     Target target;
-    int margin, columns, size;
+    int margin = 0, columns = 1, size = 12;
     int gutter = 0;
     // margin is the top and the fallback for unspecified edges.
     int right = -1, bottom = -1, left = -1;
     MediaSize media;
-    int columnGap = 16;
+    int column_gap = 16;
 
     int right_margin() const {
         return right < 0 ? margin : right;
@@ -57,22 +58,22 @@ enum class Role {
     abstract,
     keywords,
     reference,
-    tableHead,
-    tableRow,
+    table_head,
+    table_row,
     figure,
     footnote
 };
 
 // Vector geometry in thousandths of an em, measured from the baseline.
 struct MathBreak {
-    int x;      // Original horizontal offset in thousandths of an em
-    int offset; // Byte position of the next complete vector path
-    int penalty;
+    int x = 0;      // Original horizontal offset in thousandths of an em
+    int offset = 0; // Byte position of the next complete vector path
+    int penalty = 0;
     bool operator==(const MathBreak&) const = default;
 };
 
 struct Formula {
-    int display, number, width, ascent, descent;
+    int display = 0, number = 0, width = 0, ascent = 0, descent = 0;
     std::string tex, paths;
     std::vector<MathBreak> breaks;
     bool operator==(const Formula&) const = default;
@@ -83,18 +84,21 @@ struct MathResult {
     std::string svg;
 };
 
-MathResult render_math(const std::string& source,
-                       bool display = false,
-                       int column_width = 0,
-                       int font_size = 0);
+struct MathOptions {
+    bool display = false;
+    int column_width = 0;
+    int font_size = 0;
+};
+
+MathResult render_math(const std::string& source, MathOptions options = {});
 
 struct Raster {
     int width = 0, height = 0;
     std::string rgb;
-    int pivotX = 0;
-    int pivotY = 0;
-    int refWidth = 0;
-    int refHeight = 0;
+    int pivot_x = 0;
+    int pivot_y = 0;
+    int ref_width = 0;
+    int ref_height = 0;
     bool operator==(const Raster&) const = default;
 };
 enum class NodeStyle { text, heading, emphasis, step, equation, drawing, code, aligned };
@@ -116,17 +120,19 @@ struct Component {
         return split == grid.npos ? std::string_view{} : std::string_view(grid).substr(split + 1);
     }
 
-    int widthPercent = 100, captionTop = 0, panelIndex = 0, panelCount = 0;
+    int width_percent = 100, caption_top = 0, panel_index = 0, panel_count = 0;
     bool operator==(const Component&) const = default;
 };
 
+enum class PackageKind { module, bibliography };
+
 struct PackageSource {
     std::string name, code;
-    bool bibliography = false;
+    PackageKind kind = PackageKind::module;
 };
 
 struct Span {
-    int start, end, face;
+    int start = 0, end = 0, face = 0;
     int color = -1;
     int decoration = 0;
     bool operator==(const Span&) const = default;
@@ -156,53 +162,53 @@ struct CssDeclaration {
         margin_bottom,
         balance,
         alignment,
-        columnSpan,
+        column_span,
         folio,
-        sectionLabel,
-        columnGap,
-        breakBefore,
-        breakInside,
-        breakAfter,
+        section_label,
+        column_gap,
+        break_before,
+        break_inside,
+        break_after,
         floating,
         hyphens,
-        runningHead,
+        running_head,
         weight,
         slant,
         orphans,
         widows,
-        citationRanges,
-        lineNumbers,
-        hangingIndent,
-        bibNames,
-        bibStyle,
-        bibOrder,
-        groupKeep,
-        groupBefore,
-        groupAfter,
-        captionGap,
-        panelColumns,
-        panelAlign,
-        tableRowPadding,
-        tableRuleGap,
-        panelWeight,
-        insetRight,
-        paddingLeft,
-        paddingRight,
-        paddingTop,
-        paddingBottom,
+        citation_ranges,
+        line_numbers,
+        hanging_indent,
+        bib_names,
+        bib_style,
+        bib_order,
+        group_keep,
+        group_before,
+        group_after,
+        caption_gap,
+        panel_columns,
+        panel_align,
+        table_row_padding,
+        table_rule_gap,
+        panel_weight,
+        inset_right,
+        padding_left,
+        padding_right,
+        padding_top,
+        padding_bottom,
         background,
         decoration,
-        letterSpacing,
-        fontFamily,
-        whiteSpace,
-        borderWidth,
-        borderColor,
-        wordSpacing,
+        letter_spacing,
+        font_family,
+        white_space,
+        border_width,
+        border_color,
+        word_spacing,
         paper
     };
 
-    Property property;
-    int value;
+    Property property = size;
+    int value = 0;
     bool operator==(const CssDeclaration&) const = default;
 };
 
@@ -212,59 +218,104 @@ struct StyleRule {
     bool operator==(const StyleRule&) const = default;
 };
 
-struct Appearance {
-    int size = 0, face = 0, inset = 0;
-    std::vector<Span> spans;
-    int color = -1, firstIndent = 0;
+enum class TextAlign { automatic, left, center, right, justify };
+enum class WhiteSpace { normal, nowrap, pre };
 
-    std::vector<StyleRule> rules;
-
-    // Whole points. -1 keeps automatic leading and block spacing.
-    // -1 is unset, 0 resets inherited leading, 1..256 are whole points.
-    // Higher values encode a unitless multiplier in thousandths above 256.
-    static constexpr int fixedLeadingLimit = 256;
-    static constexpr int maxLeading = fixedLeadingLimit + 8000;
-    int lineHeight = -1, marginTop = -1, marginBottom = -1;
-
+struct ParagraphStyle {
+    int first_indent = 0;
+    int hanging_indent = -1;
+    // -1 inherits, 0 resets, 1..256 are points. Larger values encode
+    // a unitless multiplier in thousandths plus 256.
+    int line_height = -1;
+    int margin_top = -1;
+    int margin_bottom = -1;
     int balance = 0;
-    int alignment = 0;
-    int columnSpan = 0;
-    int folio = 0;
-    int sectionLabel = 0;
-    int columnGap = -1;
-
-    int breakBefore = 0;
-    int breakInside = 0;
-    int breakAfter = 0;
-    int floating = 0;
+    TextAlign alignment = TextAlign::automatic;
     int hyphens = 0;
-    int runningHead = 0;
-    int weight = -1, slant = -1;
-    int orphans = 2, widows = 2;
-    int citationRanges = 0;
-    int lineNumbers = 0;
-    int bibNames = 0;
-    int bibStyle = 0;
-    int bibOrder = 0;
-    int groupBefore = 0, groupAfter = 0;
-    int captionGap = -1;
-    int panelColumns = 0, panelAlign = 0;
-    int tableRowPadding = -1;
-    int tableRuleGap = 0;
-    int panelWeight = 1;
-    int paper = 0;          // 1 ACM proceedings, 2 IEEE journal. Zero keeps the default labels.
-    int groupKeep = 0;      // 1 keeps this block, 2 also keeps the following sibling.
-    int hangingIndent = -1; // Implicit reference indent until text-indent is specified.
-    int insetRight = 0;
-    int paddingLeft = -1, paddingRight = -1, paddingTop = -1, paddingBottom = -1;
-    int background = -1;
-    int decoration = 0;
-    int letterSpacing = 0; // Thousandths of a point between glyphs.
-    int fontFamily = 0;    // 0 default, 1 serif, 2 monospace, 3 sans-serif
-    int whiteSpace = 0;    // 0 normal, 1 nowrap, 2 pre
-    int borderWidth = 0;
-    int borderColor = -1;
-    int wordSpacing = 0; // Extra thousandths of a point added to each space.
+    WhiteSpace white_space = WhiteSpace::normal;
+    bool operator==(const ParagraphStyle&) const = default;
+};
+
+struct BreakStyle {
+    int before = 0;
+    int inside = 0;
+    int after = 0;
+    int orphans = 2;
+    int widows = 2;
+    bool operator==(const BreakStyle&) const = default;
+};
+
+struct GroupStyle {
+    int before = 0;
+    int after = 0;
+    int keep = 0; // 1 keeps this block, 2 also keeps the following sibling.
+    bool operator==(const GroupStyle&) const = default;
+};
+
+struct BibliographyStyle {
+    int names = 0;
+    int style = 0;
+    int order = 0;
+    int citation_ranges = 0;
+    bool operator==(const BibliographyStyle&) const = default;
+};
+
+struct PanelStyle {
+    int columns = 0;
+    int alignment = 0;
+    int weight = 1;
+    bool operator==(const PanelStyle&) const = default;
+};
+
+struct TableStyle {
+    int row_padding = -1;
+    int rule_gap = 0;
+    bool operator==(const TableStyle&) const = default;
+};
+
+struct Padding {
+    int left = -1;
+    int right = -1;
+    int top = -1;
+    int bottom = -1;
+    bool operator==(const Padding&) const = default;
+};
+
+struct BorderStyle {
+    int width = 0;
+    int color = -1;
+    bool operator==(const BorderStyle&) const = default;
+};
+
+struct FontStyle {
+    int weight = -1;
+    int slant = -1;
+    // Spacing is measured in thousandths of a point.
+    int letter_spacing = 0;
+    int word_spacing = 0;
+    int family = 0; // 0 default, 1 serif, 2 monospace, 3 sans-serif.
+    bool operator==(const FontStyle&) const = default;
+};
+
+struct Appearance {
+    static constexpr int kFixedLeadingLimit = 256;
+    static constexpr int kMaxLeading = kFixedLeadingLimit + 8000;
+    int size = 0, face = 0, inset = 0, color = -1;
+    int inset_right = 0, background = -1, decoration = 0;
+    int column_span = 0, column_gap = -1, folio = 0, section_label = 0;
+    int floating = 0, running_head = 0, line_numbers = 0, caption_gap = -1;
+    int paper = 0; // 1 ACM proceedings, 2 IEEE journal.
+    ParagraphStyle paragraph;
+    BreakStyle breaks;
+    GroupStyle group;
+    BibliographyStyle bibliography;
+    PanelStyle panel;
+    TableStyle table;
+    Padding padding;
+    BorderStyle border;
+    FontStyle font;
+    std::vector<Span> spans;
+    std::vector<StyleRule> rules;
     std::size_t wire_rule_count() const;
     std::vector<StyleRule> wire_rules() const;
     void append_rule(StyleRule rule);
@@ -272,8 +323,8 @@ struct Appearance {
     Appearance resolved(Target target) const;
 
     bool active() const {
-        return wire_rule_count() != 0 || color != -1 || firstIndent || size || face || inset ||
-               !spans.empty();
+        return wire_rule_count() != 0 || color != -1 || paragraph.first_indent || size || face ||
+               inset || !spans.empty();
     }
 
     bool operator==(const Appearance&) const = default;
@@ -282,13 +333,13 @@ struct Appearance {
 // Half-open byte range in Block::text after math and inline markers are
 // lowered.
 struct LinkSpan {
-    int start, end;
+    int start = 0, end = 0;
     std::string target;
     bool operator==(const LinkSpan&) const = default;
 };
 
 struct Block {
-    int level;
+    int level = 0;
     std::string text;
     Role role = Role::normal;
     std::vector<Formula> formulas;
@@ -300,8 +351,8 @@ struct Block {
 };
 
 struct FontGlyph {
-    unsigned codepoint, gid;
-    int advance;
+    unsigned codepoint = 0, gid = 0;
+    int advance = 0;
     bool operator==(const FontGlyph&) const = default;
 };
 
@@ -318,20 +369,20 @@ struct Document {
     bool article = false;
     std::vector<FontResource> fonts;
 };
-enum class Face { mono, roman, bold, italic, boldItalic, sans };
+enum class Face { mono, roman, bold, italic, bold_italic, sans };
 
 struct Run {
-    double offset, scale;
+    double offset = 0, scale = 0;
     std::string content;
     int face = 0; // scale == 0 denotes text, otherwise a vector outline
     int font = -1;
     unsigned gid = 0;
     double rise = 0;
     int advance = 0;
-    bool discretionaryHyphen = false;
+    bool discretionary_hyphen = false;
     // First fragment of a vector formula carries its source for PDF extraction.
-    std::string mathSource;
-    double mathWidth = 0;
+    std::string math_source;
+    double math_width = 0;
 };
 
 // Link fragments move with a line as the column and page breaks change.
@@ -341,25 +392,25 @@ struct LinkArea {
 };
 
 struct Line {
-    int x, y, size;
+    int x = 0, y = 0, size = 0;
     std::string text;
     Face face = Face::mono;
     double spacing = 0;
     std::vector<Run> runs;
     Raster image;
-    int drawWidth = 0, drawHeight = 0;
-    int imageDrawWidth = 0, imageDrawHeight = 0;
-    int imageShiftX = 0;
-    int imageShiftY = 0;
+    int draw_width = 0, draw_height = 0;
+    int image_draw_width = 0, image_draw_height = 0;
+    int image_shift_x = 0;
+    int image_shift_y = 0;
     std::string anchor;
     std::vector<LinkArea> links;
     int color = -1;
     bool bidi = false;
     // Transient article navigation, omitted from standalone page records.
-    unsigned headingLevel = 0;
-    std::string headingText;
-    size_t headingSource = 0;
-    bool numberedBodyLine = false;
+    unsigned heading_level = 0;
+    std::string heading_text;
+    size_t heading_source = 0;
+    bool numbered_body_line = false;
 };
 
 struct PaperMetadata {
@@ -375,7 +426,9 @@ struct Layout {
     MediaSize media;
     std::shared_ptr<const std::vector<FontResource>> shared_fonts;
 
-    const std::vector<FontResource>& font_resources() const {
+    const std::vector<FontResource>& font_resources() const&& = delete;
+
+    const std::vector<FontResource>& font_resources() const& {
         return shared_fonts ? *shared_fonts : fonts;
     }
 };
@@ -383,10 +436,6 @@ struct Layout {
 struct Stylesheet {
     std::vector<Profile> pages;
     std::string css;
-
-    Stylesheet(std::vector<Profile> p = {}) : pages(std::move(p)) {}
-
-    Stylesheet(std::initializer_list<Profile> p) : pages(p) {}
 };
 
 // Arena indices are local to one compilation. Node zero is the document root.
@@ -410,7 +459,10 @@ struct FlowLine {
     std::optional<std::string> payload;
 
     const std::string& content(const std::vector<XmlNode>& nodes) const {
-        return payload ? *payload : nodes.at(node).text;
+        if (!payload && node >= nodes.size()) {
+            throw Error(ErrorCode::range, "flow node out of range");
+        }
+        return payload ? *payload : nodes[node].text;
     }
 };
 
@@ -420,37 +472,53 @@ struct DocumentIR {
     std::vector<Profile> profiles;
 };
 
-void set_manuscript_root(const std::filesystem::path& root);
-DocumentIR compile_ir(std::string markdown,
-                      const std::string& script = {},
-                      const Stylesheet& styles = {},
-                      const std::vector<PackageSource>& packages = {},
-                      const std::filesystem::path& root = {});
-Document lower_ir(const DocumentIR& ir,
-                  const std::filesystem::path& root = {},
-                  const std::vector<std::filesystem::path>& fonts = {},
-                  const std::vector<std::filesystem::path>& bold_fonts = {},
-                  const std::vector<std::filesystem::path>& italic_fonts = {},
-                  const std::vector<std::filesystem::path>& bold_italic_fonts = {});
+struct FontSources {
+    std::vector<std::filesystem::path> regular, bold, italic, bold_italic;
+};
+
+struct CompileOptions {
+    std::string script;
+    Stylesheet styles;
+    std::filesystem::path root;
+    std::vector<PackageSource> packages;
+    FontSources fonts;
+};
+
+struct Compilation {
+    DocumentIR ir;
+    Document document;
+};
+
+struct CompilationReport {
+    // Only a complete, validated snapshot can be returned. Warnings are nonfatal.
+    std::optional<Compilation> result;
+    std::vector<Diagnostic> diagnostics;
+};
+
+[[nodiscard]] CompilationReport compile_report(std::string markdown,
+                                               const CompileOptions& options = {});
+
+// compile_ir evaluates scripts once. lower_ir consumes only root and fonts.
+DocumentIR compile_ir(std::string markdown, const CompileOptions& options = {});
+Document lower_ir(const DocumentIR& ir, const CompileOptions& options = {});
+Compilation compile_snapshot(std::string markdown, const CompileOptions& options = {});
+Document compile(std::string markdown, const CompileOptions& options = {});
 
 // Pretty-print the ordered element tree used by cascade matching.
 std::string dump_xml(const DocumentIR& ir);
 // Expand Sass or SCSS to CSS, including @page rules, without parsing profiles.
 std::string compile_css(const std::filesystem::path& path);
 Stylesheet compile_styles(const std::filesystem::path& path);
-Document compile(std::string markdown,
-                 const std::string& script = {},
-                 const Stylesheet& styles = {},
-                 const std::filesystem::path& root = {},
-                 const std::vector<PackageSource>& packages = {},
-                 const std::vector<std::filesystem::path>& fonts = {},
-                 const std::vector<std::filesystem::path>& bold_fonts = {},
-                 const std::vector<std::filesystem::path>& italic_fonts = {},
-                 const std::vector<std::filesystem::path>& bold_italic_fonts = {});
 void validate(const Document&);
 std::string encode(const Document&);
 Document decode(const std::string&);
 Profile resolve(const Document&, Target);
 Layout layout(const Document&, Target);
-std::string pdf(const Layout&);
+
+struct PdfOptions {
+    bool include_outlines = true;
+    bool include_metadata = true;
+};
+
+std::string pdf(const Layout&, PdfOptions options = {});
 } // namespace typiset

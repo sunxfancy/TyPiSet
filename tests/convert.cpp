@@ -354,7 +354,7 @@ std::string face_name(Face face) {
         return "bold";
     case Face::italic:
         return "italic";
-    case Face::boldItalic:
+    case Face::bold_italic:
         return "boldItalic";
     }
     return "face";
@@ -380,8 +380,8 @@ std::string dump_layout(const Layout& layout) {
                     text.clear();
                 }
                 for (const auto& run : line.runs) {
-                    if (!run.mathSource.empty()) {
-                        text += "$" + run.mathSource + "$";
+                    if (!run.math_source.empty()) {
+                        text += "$" + run.math_source + "$";
                     } else if (run.content.find(" m ") != std::string::npos &&
                                run.content.find(" l ") != std::string::npos) {
                         drawing = true;
@@ -393,9 +393,9 @@ std::string dump_layout(const Layout& layout) {
             if (!text.empty()) {
                 out << " " << visible(text);
             } else if (!line.image.rgb.empty()) {
-                out << " image " << line.drawWidth << "x" << line.drawHeight;
-            } else if (drawing || line.drawWidth || line.drawHeight) {
-                out << " drawing " << line.drawWidth << "x" << line.drawHeight;
+                out << " image " << line.draw_width << "x" << line.draw_height;
+            } else if (drawing || line.draw_width || line.draw_height) {
+                out << " drawing " << line.draw_width << "x" << line.draw_height;
             }
             out << "\n";
         }
@@ -411,8 +411,8 @@ std::string dump_stylesheet(const Stylesheet& sheet) {
         if (page.gutter) {
             out << " gutter=" << page.gutter;
         }
-        if (page.columnGap != 16) {
-            out << " gap=" << page.columnGap;
+        if (page.column_gap != 16) {
+            out << " gap=" << page.column_gap;
         }
         if (page.separate_edges()) {
             out << " edges=" << page.left_margin() << "," << page.right_margin() << ","
@@ -450,8 +450,9 @@ convert_case(const ConvertFile& file, const ConvertCase& item, const fs::path& s
             fs::remove(entry.path());
         }
         if (file.kind == "xml") {
-            auto ir =
-                compile_ir(item.input(), option(file, "script"), load_sheet(item, scratch, 1));
+            auto ir = compile_ir(
+                item.input(),
+                {.script = option(file, "script"), .styles = load_sheet(item, scratch, 1)});
             auto out = dump_xml(ir);
             out += "---\n";
             for (const auto& line : ir.flow) {
@@ -493,9 +494,9 @@ convert_case(const ConvertFile& file, const ConvertCase& item, const fs::path& s
         if (file.kind == "pdf") {
             auto root = option(file, "root");
             auto doc = compile(item.input(),
-                               option(file, "script"),
-                               load_sheet(item, scratch, 1),
-                               root.empty() ? fs::path{} : resolve_path(root));
+                               {.script = option(file, "script"),
+                                .styles = load_sheet(item, scratch, 1),
+                                .root = root.empty() ? fs::path{} : resolve_path(root)});
             Target target{595, 842};
             auto specified = option(file, "target");
             if (!specified.empty()) {
@@ -521,15 +522,15 @@ convert_case(const ConvertFile& file, const ConvertCase& item, const fs::path& s
             message.replace(pos, root.size(), ".");
         }
         for (const char* name : {"sheet.scss", "sheet.sass", "inline.scss"}) {
-            auto pos = message.find(name);
-            if (pos == std::string::npos) {
-                continue;
+            const auto length = std::char_traits<char>::length(name);
+            for (size_t pos = 0; (pos = message.find(name, pos)) != std::string::npos;) {
+                auto begin = pos;
+                while (begin > 0 && message[begin - 1] != ' ' && message[begin - 1] != '\n') {
+                    --begin;
+                }
+                message.replace(begin, pos + length - begin, name);
+                pos = begin + length;
             }
-            auto begin = pos;
-            while (begin > 0 && message[begin - 1] != ' ' && message[begin - 1] != '\n') {
-                --begin;
-            }
-            message.replace(begin, pos + std::char_traits<char>::length(name) - begin, name);
         }
         return std::string("! ") + message + "\n";
     }

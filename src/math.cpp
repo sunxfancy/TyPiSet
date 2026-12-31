@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "color_mix.hpp"
 #include "equation_syntax.hpp"
 #include "inline_math.hpp"
@@ -144,7 +145,7 @@ EquationTag take_equation_tag(std::string& tex) {
     }
     const auto open = tex.find_first_not_of(" \t\r\n", pos + (starred ? 5 : 4));
     if (open == std::string::npos || tex[open] != '{') {
-        throw std::runtime_error("expected equation tag in braces");
+        throw Error(ErrorCode::math, "expected equation tag in braces");
     }
     int depth = 0;
     size_t close = std::string::npos;
@@ -157,17 +158,17 @@ EquationTag take_equation_tag(std::string& tex) {
         }
     }
     if (close == std::string::npos) {
-        throw std::runtime_error("unclosed equation tag");
+        throw Error(ErrorCode::math, "unclosed equation tag");
     }
     tag.text = trim_copy(std::string_view(tex).substr(open + 1, close - open - 1));
     if (tag.text.empty() || tag.text.size() > 64 ||
         tag.text.find_first_of("$\\\x01") != std::string::npos) {
-        throw std::runtime_error("invalid equation tag");
+        throw Error(ErrorCode::math, "invalid equation tag");
     }
     tex.erase(pos, close - pos + 1);
     if (equation_command(tex, "tag") != std::string::npos ||
         equation_command(tex, "tag*") != std::string::npos) {
-        throw std::runtime_error("multiple equation tags");
+        throw Error(ErrorCode::math, "multiple equation tags");
     }
     tag.starred = starred;
     tag.present = true;
@@ -192,11 +193,11 @@ std::string apply_tag(std::string tex, const EquationTag& tag) {
 
 } // namespace
 
-void prepare_math(Document& doc) {
+void prepare_math(Document& doc, Diagnostics& diagnostics) {
     Labels labels;
     auto register_label = [&](const std::string& name, std::string number, Block& block) {
         if (!labels.emplace(name, Equation{std::move(number), &block}).second) {
-            throw std::runtime_error("duplicate equation label: " + name);
+            throw Error(ErrorCode::math, "duplicate equation label: " + name);
         }
     };
     int equation_number = 0;
@@ -222,7 +223,7 @@ void prepare_math(Document& doc) {
                         }
                     }
                 }
-                auto formula = render_math(tex, display).formula;
+                auto formula = render_math(tex, {.display = display}).formula;
                 std::string prefix;
                 if (!colour.empty()) {
                     const int rgb = math_rgb(colour);
@@ -243,7 +244,7 @@ void prepare_math(Document& doc) {
             }
             bytes += found->second.paths.size();
             if (bytes > 12 * 1024 * 1024) {
-                throw std::runtime_error("equation data exceeds 12 MiB");
+                throw Error(ErrorCode::math, "equation data exceeds 12 MiB");
             }
             b.formulas.push_back(found->second);
             b.formulas.back().number = number;
@@ -254,7 +255,7 @@ void prepare_math(Document& doc) {
             auto second = s.find('\t', first + 1);
             if (first == s.npos || second == s.npos ||
                 (second == first + 1 && b.component.indent) || second + 1 >= s.size()) {
-                throw std::runtime_error("invalid aligned equation");
+                throw Error(ErrorCode::math, "invalid aligned equation");
             }
             int number = std::stoi(s.substr(0, first));
             equation_number = std::max(equation_number, number);
@@ -273,7 +274,7 @@ void prepare_math(Document& doc) {
         }
         if (s.starts_with("$$") || s.starts_with("\\[")) {
             if (s.size() < 5) {
-                throw std::runtime_error("empty display");
+                throw Error(ErrorCode::math, "empty display");
             }
             auto tex = s.substr(2, s.size() - 4);
             const auto tag = take_equation_tag(tex);
@@ -284,7 +285,7 @@ void prepare_math(Document& doc) {
                 register_label(name, tag.present ? tag.text : std::to_string(number), b);
                 tex.erase(p, end - p + 1);
                 if (equation_command(tex, "label") != std::string::npos) {
-                    throw std::runtime_error("multiple equation labels");
+                    throw Error(ErrorCode::math, "multiple equation labels");
                 }
             }
             append(apply_tag(tex, tag), true, tag.present ? 0 : number);
@@ -323,7 +324,7 @@ void prepare_math(Document& doc) {
             for (size_t i = 0; (i = text.find('\x04', i)) != text.npos;) {
                 const auto end = text.find('\x05', ++i);
                 if (end == text.npos) {
-                    throw std::runtime_error("unclosed link target");
+                    throw Error(ErrorCode::math, "unclosed link target");
                 }
                 if (end - i <= 96) {
                     const auto it = labels.find(text.substr(i, end - i));
@@ -337,7 +338,7 @@ void prepare_math(Document& doc) {
             for (size_t i = 0; (i = text.find('\x07', i)) != text.npos;) {
                 const auto end = text.find('\x08', ++i);
                 if (end == text.npos) {
-                    throw std::runtime_error("unclosed block anchor");
+                    throw Error(ErrorCode::math, "unclosed block anchor");
                 }
                 occupied.insert(text.substr(i, end - i));
                 i = end + 1;
@@ -383,7 +384,12 @@ void prepare_math(Document& doc) {
             const auto it = labels.find(name);
             if (it == labels.end()) {
                 if (eqref) {
-                    throw std::runtime_error("undefined equation: " + name);
+                    diagnostics.add({ErrorCode::math,
+                                     "undefined equation: " + name,
+                                     {},
+                                     Severity::error,
+                                     "Add a matching \\label{" + name +
+                                         "} to a display equation or correct the reference."});
                 }
                 out.append(s, pos, end + 1 - pos);
                 pos = end + 1;

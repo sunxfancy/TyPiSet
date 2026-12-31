@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "bibliography.hpp"
 #include "bib_text.hpp"
 #include "i18n.hpp"
@@ -9,7 +10,7 @@ namespace typiset::bib {
 std::string read_cite_style(std::string_view args) {
     const std::string style = trim_copy(args);
     if (style != "numeric" && style != "author-year") {
-        throw std::runtime_error("Expected numeric or author-year");
+        throw Error(ErrorCode::bibliography, "Expected numeric or author-year");
     }
     return style;
 }
@@ -20,21 +21,21 @@ std::string cite(const Record& record,
                  bool narrative,
                  std::string_view locale) {
     if (style != "author-year") {
-        throw std::runtime_error("Unsupported citation style " + std::string(style));
+        throw Error(ErrorCode::bibliography, "Unsupported citation style " + std::string(style));
     }
     if (!record.key.empty() && record.key != key) {
-        throw std::runtime_error("Undefined citation " + std::string(key));
+        throw Error(ErrorCode::bibliography, "Undefined citation " + std::string(key));
     }
     if (record.field("author").empty() || record.field("year").empty()) {
-        throw std::runtime_error("Missing author or year for " + std::string(key));
+        throw Error(ErrorCode::bibliography, "Missing author or year for " + std::string(key));
     }
     const auto& names = record.family_names;
     if (names.empty()) {
-        throw std::runtime_error("Missing family name for " + std::string(key));
+        throw Error(ErrorCode::bibliography, "Missing family name for " + std::string(key));
     }
     for (const auto& name : names) {
         if (name.empty()) {
-            throw std::runtime_error("Missing family name for " + std::string(key));
+            throw Error(ErrorCode::bibliography, "Missing family name for " + std::string(key));
         }
     }
     const std::string label = i18n::author_list(locale, names);
@@ -47,7 +48,7 @@ std::vector<RefGroup> group_references(std::string_view text,
                                        std::string_view locale,
                                        const std::vector<std::string>& literal_titles) {
     if (text.size() < 5 || text[0] != '[' || text[1] != '#' || text.back() != ']') {
-        throw std::runtime_error("Invalid reference group " + std::string(text));
+        throw Error(ErrorCode::bibliography, "Invalid reference group " + std::string(text));
     }
     std::unordered_set<std::string> literal(literal_titles.begin(), literal_titles.end());
     std::vector<std::string> ids;
@@ -60,12 +61,13 @@ std::vector<RefGroup> group_references(std::string_view text,
             body.substr(start, comma == std::string::npos ? std::string::npos : comma - start));
         if (!first) {
             if (item.empty() || item[0] != '#') {
-                throw std::runtime_error("Invalid reference group " + std::string(text));
+                throw Error(ErrorCode::bibliography,
+                            "Invalid reference group " + std::string(text));
             }
             item.erase(item.begin());
         }
         if (item.empty()) {
-            throw std::runtime_error("Invalid reference group " + std::string(text));
+            throw Error(ErrorCode::bibliography, "Invalid reference group " + std::string(text));
         }
         ids.push_back(item);
         first = false;
@@ -118,7 +120,7 @@ std::vector<RefGroup> group_references(std::string_view text,
             continue;
         }
         if (!labels.contains(id)) {
-            throw std::runtime_error("unknown anchor " + id);
+            throw Error(ErrorCode::bibliography, "unknown anchor " + id);
         }
         const auto& label = labels.at(id);
         std::string name;

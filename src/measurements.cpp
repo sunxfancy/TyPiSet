@@ -41,9 +41,9 @@ void Measurements::remember(size_t index, const std::vector<flow::Box>& rows) {
             return;
         }
         const auto& l = row.line;
-        bytes += l.text.size() + l.anchor.size() + l.headingText.size() + l.image.rgb.size();
+        bytes += l.text.size() + l.anchor.size() + l.heading_text.size() + l.image.rgb.size();
         for (const auto& run : l.runs) {
-            bytes += sizeof(Run) + run.content.size() + run.mathSource.size();
+            bytes += sizeof(Run) + run.content.size() + run.math_source.size();
         }
         for (const auto& link : l.links) {
             bytes += sizeof(LinkArea) + link.target.size();

@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include <string_view>
 #include <stdexcept>
 #include <string>
@@ -38,14 +39,14 @@ inline std::pair<std::string, size_t> equation_argument(std::string_view text, s
     constexpr std::string_view space = " \t\r\n";
     const auto open = text.find_first_not_of(space, start);
     if (open == text.npos || text[open] != '{') {
-        throw std::runtime_error("expected equation label in braces");
+        throw Error(ErrorCode::source, "expected equation label in braces");
     }
     const auto begin = text.find_first_not_of(space, open + 1);
     const auto end = text.find_first_not_of(
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-", begin);
     const auto close = text.find_first_not_of(space, end);
     if (close == text.npos || text[close] != '}' || begin == end) {
-        throw std::runtime_error("invalid equation label");
+        throw Error(ErrorCode::source, "invalid equation label");
     }
     return {std::string(text.substr(begin, end - begin)), close};
 }

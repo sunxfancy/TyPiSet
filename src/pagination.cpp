@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "pagination.hpp"
 
 namespace typiset::flow {
@@ -37,7 +38,7 @@ void place_front_matter(const std::vector<Box>& rows,
                         flow::PageFooter& footer) {
     for (auto& row : rows) {
         if (row.height > page.available_height) {
-            throw std::runtime_error("front matter too tall");
+            throw Error(ErrorCode::layout, "front matter too tall");
         }
         if (top != page.profile.margin) {
             top += std::max(row.gap, after);
@@ -52,7 +53,7 @@ void place_front_matter(const std::vector<Box>& rows,
         if (!row.notes.empty()) {
             int note_top = page.bottom - row.note_height;
             if (note_top < top) {
-                throw std::runtime_error("front matter footnotes overlap the byline");
+                throw Error(ErrorCode::layout, "front matter footnotes overlap the byline");
             }
             const auto extent = std::to_string(std::min(64, page.content_width / 3) * 100);
             Line divider{page.left(result.pages.size()), note_top + 3, 1, "", Face::roman};
@@ -109,10 +110,11 @@ int paginate(flow::VBox& body,
                 break;
             }
             if (end <= at || end > body.size()) {
-                throw std::runtime_error("article content does not fit: col " + std::to_string(c) +
-                                         " capacity " + std::to_string(capacity) + " from " +
-                                         std::to_string(at) + " to " + std::to_string(end) +
-                                         " cached " + std::to_string(saved != nullptr));
+                throw Error(ErrorCode::layout,
+                            "article content does not fit: col " + std::to_string(c) +
+                                " capacity " + std::to_string(capacity) + " from " +
+                                std::to_string(at) + " to " + std::to_string(end) + " cached " +
+                                std::to_string(saved != nullptr));
             }
             plan.ends[c] = end - start;
             bottom = std::max(bottom,

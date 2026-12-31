@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "document_limits.hpp"
 #include "color_mix.hpp"
 #include "path_utf8.hpp"
@@ -27,19 +28,19 @@ namespace {
 std::string load(const fs::path& file) {
     std::ifstream in(file);
     if (!in || fs::file_size(file) > 1024 * 1024) {
-        throw std::runtime_error("missing or oversized stylesheet: " + path_utf8(file));
+        throw Error(ErrorCode::io, "missing or oversized stylesheet", {.source = path_utf8(file)});
     }
     std::string src(std::istreambuf_iterator<char>(in), {});
     if (file.extension() == ".scss") {
         return src;
     }
     if (file.extension() != ".sass") {
-        throw std::runtime_error("expected .sass or .scss");
+        throw Error(ErrorCode::style, "expected .sass or .scss");
     }
     std::unique_ptr<char, decltype(&sass_free_memory)> converted(sass2scss(src.c_str(), 0),
                                                                  sass_free_memory);
     if (!converted) {
-        throw std::runtime_error("Sass conversion failed");
+        throw Error(ErrorCode::style, "Sass conversion failed");
     }
     return converted.get();
 }
@@ -48,10 +49,10 @@ std::string load(const fs::path& file) {
 // assignments, its !default variables, and unqualified mixin calls.
 std::string expand(const fs::path& file, std::set<fs::path>& chain) {
     if (chain.size() >= 16) {
-        throw std::runtime_error("stylesheet nesting limit exceeded");
+        throw Error(ErrorCode::style, "stylesheet nesting limit exceeded");
     }
     if (!chain.insert(fs::weakly_canonical(file)).second) {
-        throw std::runtime_error("cyclic @use: " + path_utf8(file));
+        throw Error(ErrorCode::style, "cyclic @use: " + path_utf8(file));
     }
     auto src = load(file);
     const std::regex use(R"rx(^\s*@use\s+["']([\w-]+)["']\s*(?:with\s*\(([^)]*)\))?\s*;)rx");
@@ -73,7 +74,7 @@ std::string expand(const fs::path& file, std::set<fs::path>& chain) {
         }
     }
     if (partial.empty()) {
-        throw std::runtime_error("missing stylesheet module: " + name);
+        throw Error(ErrorCode::style, "missing stylesheet module: " + name);
     }
     std::string settings;
     std::istringstream stream(args);
@@ -81,7 +82,7 @@ std::string expand(const fs::path& file, std::set<fs::path>& chain) {
         if (!std::regex_match(
                 arg,
                 std::regex(R"(\s*\$[\w-]+\s*:\s*[-+]?\d+(?:\.\d+)?(?:pt|pc|px|in|mm|cm)?\s*)"))) {
-            throw std::runtime_error("expected numeric @use parameter");
+            throw Error(ErrorCode::style, "expected numeric @use parameter");
         }
         settings += arg + ";\n";
     }
@@ -95,13 +96,13 @@ int millipoints(std::string_view token) {
         return 0;
     }
     if (token.empty() || token.size() > 48 || token.front() == '-') {
-        throw std::runtime_error("invalid page length");
+        throw Error(ErrorCode::style, "invalid page length");
     }
     double value = 0;
     auto end = token.data() + token.size();
     const auto [ptr, error] = std::from_chars(token.data(), end, value, std::chars_format::fixed);
     if (error != std::errc{} || !std::isfinite(value) || value < 0) {
-        throw std::runtime_error("invalid page length");
+        throw Error(ErrorCode::style, "invalid page length");
     }
     std::string unit(ptr, end);
     for (char& c : unit) {
@@ -112,11 +113,11 @@ int millipoints(std::string_view token) {
     static const std::map<std::string, double> kUnits{
         {"pt", 1}, {"pc", 12}, {"in", 72}, {"cm", 72 / 2.54}, {"mm", 72 / 25.4}, {"px", 0.75}};
     if (!kUnits.contains(unit)) {
-        throw std::runtime_error("expected absolute page length");
+        throw Error(ErrorCode::style, "expected absolute page length");
     }
     auto points = std::round(value * kUnits.at(unit) * 1000);
     if (points > 20000000) {
-        throw std::runtime_error("page length exceeds 20000pt");
+        throw Error(ErrorCode::style, "page length exceeds 20000pt");
     }
     return static_cast<int>(points);
 }
@@ -137,7 +138,7 @@ MediaSize page_size(std::string value) {
     std::string extra;
     input >> first >> second;
     if (input >> extra) {
-        throw std::runtime_error("too many page size values");
+        throw Error(ErrorCode::style, "too many page size values");
     }
     if (first == "landscape" || first == "portrait") {
         std::swap(first, second);
@@ -185,14 +186,14 @@ MediaSize page_size(std::string value) {
         if (second == "landscape") {
             std::swap(size.width, size.height);
         } else if (!second.empty() && second != "portrait") {
-            throw std::runtime_error("invalid paper orientation");
+            throw Error(ErrorCode::style, "invalid paper orientation");
         }
     } else {
         size.width = millipoints(first);
         size.height = second.empty() ? size.width : millipoints(second);
     }
     if (size.width < 120000 || size.height < 120000) {
-        throw std::runtime_error("page too small");
+        throw Error(ErrorCode::style, "page too small");
     }
     return size;
 }
@@ -209,7 +210,7 @@ struct PageMargins {
             std::string second;
             std::string extra;
             if (!(input >> first) || (input >> second && (input >> extra))) {
-                throw std::runtime_error("invalid page margin");
+                throw Error(ErrorCode::style, "invalid page margin");
             }
             const int start = page_length(first);
             const int end = second.empty() ? start : page_length(second);
@@ -244,12 +245,12 @@ struct PageMargins {
             size_t count = 0;
             while (input >> token) {
                 if (count == 4) {
-                    throw std::runtime_error("too many page margins");
+                    throw Error(ErrorCode::style, "too many page margins");
                 }
                 edges[count++] = page_length(token);
             }
             if (!count) {
-                throw std::runtime_error("empty page margin");
+                throw Error(ErrorCode::style, "empty page margin");
             }
             if (count == 1) {
                 edges[1] = edges[0];
@@ -341,12 +342,12 @@ static void validate_element(std::string fields, const std::regex& decl) {
     while (std::regex_search(fields, m, decl)) {
         std::string name = m[1];
         if (!kAllowed.contains(name)) {
-            throw std::runtime_error("unsupported property " + name);
+            throw Error(ErrorCode::style, "unsupported property " + name);
         }
         fields = m.suffix();
     }
     if (!fields.empty()) {
-        throw std::runtime_error("bad style declaration");
+        throw Error(ErrorCode::style, "bad style declaration");
     }
 }
 
@@ -381,12 +382,12 @@ struct PageRule {
             }
             const auto split = spec.find_first_of(":/");
             if (split == std::string::npos) {
-                throw std::runtime_error("invalid margin ratio");
+                throw Error(ErrorCode::style, "invalid margin ratio");
             }
             first = std::stoi(spec.substr(0, split));
             second = std::stoi(spec.substr(split + 1));
             if (first <= 0 || second <= 0) {
-                throw std::runtime_error("invalid margin ratio");
+                throw Error(ErrorCode::style, "invalid margin ratio");
             }
             return true;
         };
@@ -414,7 +415,7 @@ struct PageRule {
             std::string third;
             std::string extra;
             if (!(input >> first >> second >> third) || (input >> extra)) {
-                throw std::runtime_error("invalid page divide");
+                throw Error(ErrorCode::style, "invalid page divide");
             }
             start = page_length(first);
             const int body = page_length(second);
@@ -449,7 +450,7 @@ struct PageRule {
         }
         if (margins.edges[1] + margins.edges[3] >= page_w ||
             margins.edges[0] + margins.edges[2] >= page_h) {
-            throw std::runtime_error("page margins leave no body");
+            throw Error(ErrorCode::style, "page margins leave no body");
         }
     }
 
@@ -621,7 +622,7 @@ struct PageRule {
             !flag("ignoreheadfoot") && !flag("ignoreall") &&
             (flag("includehead") || flag("includeheadfoot") || flag("includeall"))) {
             if (margins.edges[0] < 0) {
-                throw std::runtime_error("unable to complete omitted page dimensions");
+                throw Error(ErrorCode::style, "unable to complete omitted page dimensions");
             }
             margins.edges[0] += head;
         }
@@ -629,14 +630,14 @@ struct PageRule {
             !flag("ignoreheadfoot") && !flag("ignoreall") &&
             (flag("includefoot") || flag("includeheadfoot") || flag("includeall"))) {
             if (margins.edges[2] < 0) {
-                throw std::runtime_error("unable to complete omitted page dimensions");
+                throw Error(ErrorCode::style, "unable to complete omitted page dimensions");
             }
             margins.edges[2] += foot;
         }
         if (include_notes && marginpar > 0) {
             const int side = flag("reversemp") ? 3 : 1;
             if (margins.edges[side] < 0) {
-                throw std::runtime_error("unable to complete omitted page dimensions");
+                throw Error(ErrorCode::style, "unable to complete omitted page dimensions");
             }
             margins.edges[side] += marginpar + marginsep;
         }
@@ -663,7 +664,7 @@ struct PageRule {
             }
         }
         if (std::ranges::find(margins.edges, -1) != margins.edges.end()) {
-            throw std::runtime_error("unable to complete omitted page dimensions");
+            throw Error(ErrorCode::style, "unable to complete omitted page dimensions");
         }
         adjust_margins(page_w, page_h);
         return marginpar;
@@ -714,7 +715,7 @@ struct PageRule {
         auto& profiles = sheet.pages;
         while (std::regex_search(fields, m, decl)) {
             if (!values.emplace(m[1].str(), m[2].str()).second) {
-                throw std::runtime_error("duplicate page declaration");
+                throw Error(ErrorCode::style, "duplicate page declaration");
             }
             if (margins.apply(m[1].str(), m[2].str())) {
                 ++margin_count;
@@ -722,7 +723,7 @@ struct PageRule {
             fields = m.suffix();
         }
         if (!fields.empty()) {
-            throw std::runtime_error("expected @page profiles");
+            throw Error(ErrorCode::style, "expected @page profiles");
         }
         if (!values.contains("size") && values.contains("paperwidth") &&
             values.contains("paperheight")) {
@@ -757,7 +758,7 @@ struct PageRule {
         const int columns =
             values.contains("column-count") ? std::stoi(values.at("column-count")) : 1;
         if (columns < 1 || columns > 4 || font < 6 || font > 48) {
-            throw std::runtime_error("invalid page declarations");
+            throw Error(ErrorCode::style, "invalid page declarations");
         }
         const int marginpar = resolve_margins(page_w, page_h, font);
         profiles.push_back({{page_w, page_h}, margins.edges[0], columns, font});
@@ -778,10 +779,10 @@ struct PageRule {
             profile.left = margins.edges[3];
         }
         if (values.contains("column-gap") || values.contains("columnsep")) {
-            profile.columnGap = page_length(values.contains("column-gap") ? values.at("column-gap")
-                                                                          : values.at("columnsep"));
-            if (profile.columnGap > 72) {
-                throw std::runtime_error("page column gap exceeds 72pt");
+            profile.column_gap = page_length(
+                values.contains("column-gap") ? values.at("column-gap") : values.at("columnsep"));
+            if (profile.column_gap > 72) {
+                throw Error(ErrorCode::style, "page column gap exceeds 72pt");
             }
         }
         if (values.contains("gutter") || values.contains("bindingoffset")) {
@@ -797,7 +798,7 @@ struct PageRule {
         if (values.contains("mag") && !flag("truedimen")) {
             const int mag = std::stoi(values.at("mag"));
             if (mag < 100 || mag > 10000) {
-                throw std::runtime_error("invalid page magnification");
+                throw Error(ErrorCode::style, "invalid page magnification");
             }
             if (mag != 1000) {
                 auto scaled = [&](int value) {
@@ -842,7 +843,7 @@ Stylesheet parse(std::string css) {
     while (!css.empty()) {
         if (std::regex_search(css, m, media)) {
             if (++depth > 8) {
-                throw std::runtime_error("media nesting too deep");
+                throw Error(ErrorCode::style, "media nesting too deep");
             }
             sheet.css += m[0].str();
             css = m.suffix();
@@ -871,7 +872,7 @@ Stylesheet parse(std::string css) {
     }
     if (depth || (profiles.empty() && sheet.css.empty()) || profiles.size() > limits::kProfiles ||
         css.find_first_not_of(" \t\r\n") != std::string::npos) {
-        throw std::runtime_error("expected @page profiles");
+        throw Error(ErrorCode::style, "expected @page profiles");
     }
     return sheet;
 }
@@ -1047,11 +1048,15 @@ std::string compile_css(const fs::path& file) {
     sass_option_set_output_style(opts, SASS_STYLE_EXPANDED);
     sass_option_set_input_path(opts, path_utf8(file).c_str());
     if (sass_compile_data_context(data.get())) {
-        throw std::runtime_error(sass_context_get_error_message(ctx));
+        throw Error(ErrorCode::style,
+                    sass_context_get_error_message(ctx),
+                    {.source = path_utf8(file),
+                     .line = sass_context_get_error_line(ctx),
+                     .column = sass_context_get_error_column(ctx)});
     }
     auto css = sass_context_get_output_string(ctx);
     if (!css) {
-        throw std::runtime_error("empty stylesheet");
+        throw Error(ErrorCode::style, "empty stylesheet");
     }
     return css;
 }
@@ -1061,6 +1066,15 @@ Stylesheet compile_styles(const fs::path& file) {
     if (css.empty()) {
         return {};
     }
-    return parse(std::move(css));
+    try {
+        return parse(std::move(css));
+    } catch (const Error& error) {
+        auto diagnostic = error.diagnostic();
+        if (!diagnostic.location.source.empty()) {
+            throw;
+        }
+        diagnostic.location.source = path_utf8(file);
+        throw Error(std::move(diagnostic));
+    }
 }
 } // namespace typiset

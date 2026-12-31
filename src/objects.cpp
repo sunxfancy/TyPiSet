@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "document_limits.hpp"
 #include "objects.hpp"
 #include "book_records.hpp"
@@ -56,7 +57,7 @@ struct Manifest {
 
     Document read(const Get& get, std::optional<size_t> index) const {
         if (index && *index >= blocks) {
-            throw std::out_of_range("publication block out of range");
+            throw Error(ErrorCode::range, "publication block out of range");
         }
         std::string bytes = "TYPS";
         put(bytes, data.starts_with("OB18") ? 18 : 16);

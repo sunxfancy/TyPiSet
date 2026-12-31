@@ -10,7 +10,7 @@ TEST_CASE("reader: cached page revisits avoid IO and preserve target isolation")
     const Target a{320, 600};
     const Target b{612, 792};
     const std::filesystem::path path = "cached-pages.typs";
-    std::ofstream(path, std::ios::binary) << encode_book(ir, doc, {a, b});
+    std::ofstream(path, std::ios::binary) << encode_book(ir, doc, {.targets = {a, b}});
     {
         BookReader book(path);
         auto first = book.page(a, 1);
@@ -53,9 +53,9 @@ TEST_CASE("reader: shared fonts survive reader destruction and mutable page edit
     const std::string source = "## Heading\n\nText";
     const auto ir = compile_ir(source);
     const auto font = std::filesystem::path(TYPISET_SCRIPT_FONTS) / "NotoSerif.ttf";
-    const auto doc = compile(source, {}, {}, {}, {}, {font});
+    const auto doc = compile(source, {.fonts = {.regular = {font}}});
     const std::filesystem::path path = "shared-fonts.typs";
-    std::ofstream(path, std::ios::binary) << encode_book(ir, doc, {t});
+    std::ofstream(path, std::ios::binary) << encode_book(ir, doc, {.targets = {t}});
     Layout saved{};
     {
         BookReader book(path);

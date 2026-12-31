@@ -22,7 +22,8 @@ static std::vector<Box> display_equation(const Block& b, int width, int base, in
         throw flow::FrameFitError("no room for equation number");
     }
     if (multline) {
-        f = render_math(f.tex, true, available, size).formula;
+        f = render_math(f.tex, {.display = true, .column_width = available, .font_size = size})
+                .formula;
     }
     auto cuts = flow::split(f, available, size);
     for (size_t i = 1; i < cuts.size(); i++) {
@@ -39,8 +40,8 @@ static std::vector<Box> display_equation(const Block& b, int width, int base, in
         line.runs.push_back(
             {left - scale * prev.x, scale, f.paths.substr(prev.offset, end.offset - prev.offset)});
         if (i == 1) {
-            line.runs.back().mathSource = f.tex;
-            line.runs.back().mathWidth = scale * span;
+            line.runs.back().math_source = f.tex;
+            line.runs.back().math_width = scale * span;
         }
         if (i + 1 == cuts.size() && !label.empty()) {
             line.runs.push_back({double(width - label_width), 0, label});
@@ -201,7 +202,7 @@ struct LatinMeasure {
                                  : glyph_advance(c, end, at(end), end + 1 < planned),
                       c == ' '};
             if (end > start) {
-                atom.advance += b.appearance.letterSpacing;
+                atom.advance += b.appearance.font.letter_spacing;
             }
             if (!h.append(atom)) {
                 break;
@@ -217,7 +218,7 @@ struct LatinMeasure {
             throw flow::FrameFitError("article column too narrow");
         }
         bool insert = false;
-        if (b.appearance.whiteSpace) {
+        if (b.appearance.paragraph.white_space != WhiteSpace::normal) {
             end = planned;
         } else if (end < text.size() && text[end] != ' ') {
             if (discretionary > preferred && discretionary > separator) {
@@ -241,15 +242,15 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
     const bool liga = ligatures == 2;
     const bool loose = ligatures == 1;
     const int fontset = engine::extra(b.appearance, engine::Extra::fontset, 0);
-    const bool centered = b.appearance.alignment == 2 ||
-                          (!b.appearance.alignment &&
+    const bool centered = b.appearance.paragraph.alignment == TextAlign::center ||
+                          (b.appearance.paragraph.alignment == TextAlign::automatic &&
                            (b.level == 1 || b.role == Role::author || b.role == Role::affiliation));
     const bool ref = b.role == Role::reference;
-    const auto face = fontset == 5                                   ? Face::sans
-                      : b.appearance.face                            ? Face(b.appearance.face)
-                      : fontset == 2                                 ? Face::bold
-                      : fontset == 3                                 ? Face::italic
-                      : fontset == 4 || b.appearance.fontFamily == 2 ? Face::mono
+    const auto face = fontset == 5                                    ? Face::sans
+                      : b.appearance.face                             ? Face(b.appearance.face)
+                      : fontset == 2                                  ? Face::bold
+                      : fontset == 3                                  ? Face::italic
+                      : fontset == 4 || b.appearance.font.family == 2 ? Face::mono
                       : (bold || b.level || b.component.style == NodeStyle::heading) ? Face::bold
                       : (b.component.style == NodeStyle::emphasis || b.role == Role::affiliation ||
                          b.role == Role::keywords)
@@ -290,9 +291,10 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
     };
     const int hanging = continuation_indent(b.appearance, ref, base, width, size);
     std::vector<size_t> breaks;
-    if (b.appearance.balance) {
+    if (b.appearance.paragraph.balance) {
         const int indent =
-            centered ? 0 : std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
+            centered ? 0
+                     : std::min(b.appearance.paragraph.first_indent, std::max(0, width - 2 * size));
         size_t formula = 0;
         breaks = balanced_breaks(
             text,
@@ -303,8 +305,8 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
                 return text[i] == 1 ? size * b.formulas.at(formula++).width
                                     : size * advance(at(i), text[i]);
             },
-            b.appearance.balance == 2,
-            b.appearance.hyphens);
+            b.appearance.paragraph.balance == 2,
+            b.appearance.paragraph.hyphens);
     }
     const auto marks = breaks.empty() ? english::opportunities(b) : std::vector<unsigned char>{};
     const LatinMeasure measure{
@@ -314,26 +316,28 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
     for (size_t start = 0; start < text.size();) {
         int inset = start ? hanging : 0;
         if (!start && !centered) {
-            inset = std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
+            inset = std::min(b.appearance.paragraph.first_indent, std::max(0, width - 2 * size));
         }
         int limit = (width - inset) * 1000;
         const int space_extra = size * spacing / 10;
         const Glue glue{advance(face, ' ') * size + space_extra, size * 350, size * 60};
         const auto planned =
-            b.appearance.whiteSpace || breaks.empty() ? text.size() : breaks.at(rows.size());
+            b.appearance.paragraph.white_space != WhiteSpace::normal || breaks.empty()
+                ? text.size()
+                : breaks.at(rows.size());
         const auto [end, insert] = measure.fit(start, planned, formula_index, limit, glue, at);
         size_t offset = start;
         auto s = text.substr(start, end - start);
         if (insert) {
             s += '-';
         }
-        if (b.appearance.whiteSpace != 2) {
+        if (b.appearance.paragraph.white_space != WhiteSpace::pre) {
             while (!s.empty() && s.back() == ' ') {
                 s.pop_back();
             }
         }
         start = end;
-        if (b.appearance.whiteSpace != 2) {
+        if (b.appearance.paragraph.white_space != WhiteSpace::pre) {
             while (start < text.size() && text[start] == ' ') {
                 ++start;
             }
@@ -368,7 +372,7 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
         auto spaces = std::count(s.begin(), s.end(), ' ');
         double extra = 0;
         if (justify_text(b, centered, ref) && start < text.size() && spaces) {
-            extra = b.appearance.alignment == 4
+            extra = b.appearance.paragraph.alignment == TextAlign::justify
                         ? double(limit - used) / (1000. * double(spaces))
                         : glue.adjustment(limit - used, static_cast<int>(spaces));
             if (expand > 0) {
@@ -376,10 +380,10 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
                 extra = std::clamp(extra, -cap, cap);
             }
         }
-        extra += b.appearance.wordSpacing / 1000.;
+        extra += b.appearance.font.word_spacing / 1000.;
         if (centered) {
             inset += (limit - used) / 2000;
-        } else if (b.appearance.alignment == 3) {
+        } else if (b.appearance.paragraph.alignment == TextAlign::right) {
             inset += std::max(0, (limit - used) / 1000);
         }
         int gap = rows.empty() ? (b.level ? base : base / 2) : 0;
@@ -399,21 +403,21 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
                     auto& f = b.formulas.at(formula_index++);
                     double scale = std::min(size / 1000., limit / (1000. * f.width));
                     line.runs.push_back({x, scale, f.paths});
-                    line.runs.back().mathSource = f.tex;
-                    line.runs.back().mathWidth = scale * f.width;
+                    line.runs.back().math_source = f.tex;
+                    line.runs.back().math_width = scale * f.width;
                     x += scale * f.width;
                     if (i + 1 < source_length) {
-                        x += b.appearance.letterSpacing / 1000.;
+                        x += b.appearance.font.letter_spacing / 1000.;
                     }
                     up = std::max(up, static_cast<int>(std::ceil(scale * f.ascent)) + 1);
                     down = std::max(down, static_cast<int>(std::ceil(scale * f.descent)) + 1);
                     ++i;
-                } else if (b.appearance.letterSpacing) {
+                } else if (b.appearance.font.letter_spacing) {
                     auto current = at(offset + i);
                     line.runs.push_back({x, 0, s.substr(i, 1), int(current)});
                     x += advance(current, s[i]) * size / 1000. + (s[i] == ' ' ? extra : 0);
                     if (i + 1 < source_length) {
-                        x += b.appearance.letterSpacing / 1000.;
+                        x += b.appearance.font.letter_spacing / 1000.;
                     }
                     ++i;
                 } else {
@@ -437,10 +441,10 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
             }
             if (insert) {
                 if (source_length) {
-                    x += b.appearance.letterSpacing / 1000.;
+                    x += b.appearance.font.letter_spacing / 1000.;
                 }
                 line.runs.push_back({x, 0, "-", int(at(end - 1))});
-                line.runs.back().discretionaryHyphen = true;
+                line.runs.back().discretionary_hyphen = true;
             }
             rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
             rows.back().source_byte = offset;

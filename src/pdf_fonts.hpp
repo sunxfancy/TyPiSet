@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include "utf8.hpp"
 #include <hb-subset.h>
 #include <memory>
@@ -24,7 +25,7 @@ inline void hex16(std::string& out, unsigned value) {
 
 inline void utf16(std::string& out, unsigned cp) {
     if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
-        throw std::runtime_error("invalid Unicode scalar in PDF font");
+        throw Error(ErrorCode::pdf, "invalid Unicode scalar in PDF font");
     }
     if (cp <= 0xffff) {
         hex16(out, cp);
@@ -55,7 +56,7 @@ struct Coverage {
         if (math && cp != '?') {
             return lookup(font, '?', true);
         }
-        throw std::runtime_error("character missing from embedded PDF font");
+        throw Error(ErrorCode::pdf, "character missing from embedded PDF font");
     }
 
     static Key key(const Run& run) {
@@ -93,7 +94,7 @@ inline std::string unicode_map(const std::vector<std::string>& entries) {
 inline std::string metrics(std::string_view ttf) {
     auto u16 = [&](size_t p) {
         if (p > ttf.size() || ttf.size() - p < 2) {
-            throw std::runtime_error("truncated font metric");
+            throw Error(ErrorCode::pdf, "truncated font metric");
         }
         return unsigned((static_cast<unsigned char>(ttf[p]) << 8) |
                         static_cast<unsigned char>(ttf[p + 1]));
@@ -102,7 +103,7 @@ inline std::string metrics(std::string_view ttf) {
         return (u16(p) << 16) | u16(p + 2);
     };
     if (u32(0) != 0x10000 && u32(0) != 0x74727565) {
-        throw std::runtime_error("PDF requires TrueType outlines");
+        throw Error(ErrorCode::pdf, "PDF requires TrueType outlines");
     }
     size_t head = 0;
     size_t hhea = 0;
@@ -112,7 +113,7 @@ inline std::string metrics(std::string_view ttf) {
         auto offset = u32(record + 8);
         auto size = u32(record + 12);
         if (offset > ttf.size() || size > ttf.size() - offset) {
-            throw std::runtime_error("invalid TrueType directory in PDF");
+            throw Error(ErrorCode::pdf, "invalid TrueType directory in PDF");
         }
         if (ttf.substr(record, 4) == "head" && size >= 44) {
             head = offset;
@@ -122,7 +123,7 @@ inline std::string metrics(std::string_view ttf) {
         }
     }
     if (!head || !hhea || !u16(head + 18)) {
-        throw std::runtime_error("missing TrueType metrics in PDF");
+        throw Error(ErrorCode::pdf, "missing TrueType metrics in PDF");
     }
     auto metric = [&](size_t p) {
         int i = int(u16(p));
@@ -204,7 +205,7 @@ inline std::string embed(std::vector<std::string>& objects,
         return {};
     }
     if (nominal + coverage.shaped.size() > 65535) {
-        throw std::runtime_error("invalid PDF font coverage");
+        throw Error(ErrorCode::pdf, "invalid PDF font coverage");
     }
     std::string name(6, 'A');
     size_t n = index;
@@ -230,7 +231,7 @@ inline std::string embed(std::vector<std::string>& objects,
     std::vector<std::string> entries;
     auto append = [&](unsigned gid, int advance) {
         if (gid > 65535 || advance < 0) {
-            throw std::runtime_error("invalid PDF glyph map");
+            throw Error(ErrorCode::pdf, "invalid PDF glyph map");
         }
         gids += char(gid >> 8);
         gids += char(gid & 255);
@@ -241,7 +242,7 @@ inline std::string embed(std::vector<std::string>& objects,
     for (auto& [i, cid] : coverage.nominal) {
         const auto& g = font.glyphs[i];
         if (i && g.codepoint <= font.glyphs[i - 1].codepoint) {
-            throw std::runtime_error("invalid PDF glyph order");
+            throw Error(ErrorCode::pdf, "invalid PDF glyph order");
         }
         append(g.gid, g.advance);
         cid = unsigned(entries.size());
@@ -305,9 +306,9 @@ show(const FontResource& font, const Line& line, const Run& run, int y, const Co
     }
     command << std::fixed << std::setprecision(5) << "q ";
     const bool synthesize_bold =
-        (style == Face::bold || style == Face::boldItalic) && font.style != 2 && font.style != 4;
+        (style == Face::bold || style == Face::bold_italic) && font.style != 2 && font.style != 4;
     const bool synthesize_italic =
-        (style == Face::italic || style == Face::boldItalic) && font.style != 3 && font.style != 4;
+        (style == Face::italic || style == Face::bold_italic) && font.style != 3 && font.style != 4;
     if (synthesize_bold) {
         command << line.size * .027 << " w 1 j ";
     }

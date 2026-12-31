@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "pdf_content.hpp"
 #include "text_metrics.hpp"
 #include "doi.hpp"
@@ -155,7 +156,7 @@ LinkColours link_colours(const Line& line, bool& citation_continues) {
         // A standalone page drops jumps to other pages. Keep citation,
         // URL and page-reference colour on those linkless lines, and
         // leave bold headings alone when the same words are not links.
-        if (line.links.empty() && line.face != Face::bold && line.face != Face::boldItalic) {
+        if (line.links.empty() && line.face != Face::bold && line.face != Face::bold_italic) {
             static const std::regex kParenthesizedYear(R"(\([0-9]{4}[a-z]?\))");
             static const std::regex kBibliographyYear(R"(\([0-9]{4}[a-z]?\)\.)");
             static const std::regex kLocatorNumber(R"(^[0-9]+(?:-[0-9]+)?)");
@@ -234,7 +235,7 @@ static void paint_text(PageContent& content,
     stream += "BT /";
     const auto slot = face ? face : static_cast<int>(line.face);
     if (slot < 0 || slot >= 6) {
-        throw std::runtime_error("invalid PDF font face");
+        throw Error(ErrorCode::pdf, "invalid PDF font face");
     }
     local[slot] = true;
     stream += kBaseNames[slot];
@@ -269,16 +270,16 @@ paint_nontext(const Line& line, int page_w, int page_h, std::string& stream, siz
     if (line.anchor.starts_with("pl:")) {
         return true;
     }
-    if (line.drawWidth) {
-        const int img_w = line.imageDrawWidth ? line.imageDrawWidth : line.drawWidth;
-        const int img_h = line.imageDrawHeight ? line.imageDrawHeight : line.drawHeight;
-        const double frame_y = page_h - line.y - line.drawHeight;
+    if (line.draw_width) {
+        const int img_w = line.image_draw_width ? line.image_draw_width : line.draw_width;
+        const int img_h = line.image_draw_height ? line.image_draw_height : line.draw_height;
+        const double frame_y = page_h - line.y - line.draw_height;
         stream += "q ";
-        stream += to_string(line.x) + " " + to_string(frame_y) + " " + to_string(line.drawWidth) +
-                  " " + to_string(line.drawHeight) + " re W n ";
+        stream += to_string(line.x) + " " + to_string(frame_y) + " " + to_string(line.draw_width) +
+                  " " + to_string(line.draw_height) + " re W n ";
         stream += to_string(img_w) + " 0 0 " + to_string(img_h) + " " +
-                  to_string(line.x + line.imageShiftX) + " " +
-                  to_string(frame_y + line.imageShiftY) + " cm /Im" + to_string(image_index++) +
+                  to_string(line.x + line.image_shift_x) + " " +
+                  to_string(frame_y + line.image_shift_y) + " cm /Im" + to_string(image_index++) +
                   " Do Q\n";
         return true;
     }
@@ -315,7 +316,7 @@ static void paint_math_carrier(std::string& stream,
     for (const auto& part : line.runs) {
         extent = std::max(extent,
                           part.offset +
-                              std::max(part.mathWidth, double(part.advance) * line.size / 1000.));
+                              std::max(part.math_width, double(part.advance) * line.size / 1000.));
     }
     const double stretch =
         100000. * std::max(1., extent) / (line.size * double(carrier_advance) * double(count));
@@ -335,16 +336,16 @@ static void paint_formula_text(PageContent& content,
                                const FontResources& resources) {
     auto& [stream, local, blend_states] = content;
     const auto& [fonts, coverage, math_font, carrier_advance, carrier_code] = resources;
-    if (!run.mathSource.empty() && !line.bidi && run.mathWidth > 0 && line.size > 0) {
+    if (!run.math_source.empty() && !line.bidi && run.math_width > 0 && line.size > 0) {
         stream += "/Span << /ActualText <FEFF";
         // Keep one text glyph per scalar for selection geometry. A
         // whitespace-only carrier is ignored by PDFium.
-        const auto begin = run.mathSource.find_first_not_of(" \t\r\n");
-        const auto last = run.mathSource.find_last_not_of(" \t\r\n");
+        const auto begin = run.math_source.find_first_not_of(" \t\r\n");
+        const auto last = run.math_source.find_last_not_of(" \t\r\n");
         std::string codes;
         int64_t nominal = 0;
-        for (size_t pos = begin; pos < run.mathSource.size() && pos <= last;) {
-            unsigned cp = next_utf8(run.mathSource, pos);
+        for (size_t pos = begin; pos < run.math_source.size() && pos <= last;) {
+            unsigned cp = next_utf8(run.math_source, pos);
             if (cp < 32) {
                 cp = ' ';
             }
@@ -372,7 +373,7 @@ static void paint_formula_text(PageContent& content,
             stream += kBaseNames[0];
         }
         const double stretch =
-            100000. * run.mathWidth / (double(line.size) * double(std::max<int64_t>(nominal, 1)));
+            100000. * run.math_width / (double(line.size) * double(std::max<int64_t>(nominal, 1)));
         stream += " " + to_string(line.size) + " Tf 3 Tr 0 Tw " + to_string(stretch) + " Tz " +
                   to_string(line.x + run.offset) + " " + to_string(page_h - line.y) + " Td " +
                   (math_font >= 0 ? "<" + codes + ">" : "(" + codes + ")") + " Tj ET Q EMC\n";
@@ -394,7 +395,7 @@ paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontReso
         // Scope the color to one line, including its inline math outlines.
         if (line.color != -1) {
             if (line.color < 0 || line.color > 0xffffff) {
-                throw std::runtime_error("invalid PDF text color");
+                throw Error(ErrorCode::pdf, "invalid PDF text color");
             }
             push_tint(stream, line.color);
         }
@@ -439,7 +440,7 @@ paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontReso
         auto anchor = line.runs.begin();
         const bool mixed_math =
             line.bidi && !line.text.empty() && math_font >= 0 && line.size > 0 &&
-            std::ranges::any_of(line.runs, [](const Run& run) { return !run.mathSource.empty(); });
+            std::ranges::any_of(line.runs, [](const Run& run) { return !run.math_source.empty(); });
         if (mixed_math) {
             paint_math_carrier(stream, line, page_h, resources);
         } else if (line.bidi && !line.runs.empty()) {
@@ -468,7 +469,7 @@ paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontReso
             if (run.scale == 0) {
                 // Keep the visible glyph while excluding layout-only punctuation
                 // from copied text. RTL lines already have a replacement span.
-                const bool omit_hyphen = run.discretionaryHyphen && !line.bidi;
+                const bool omit_hyphen = run.discretionary_hyphen && !line.bidi;
                 if (omit_hyphen) {
                     // PDFium turns an empty replacement on a final dash into U+0002.
                     stream += "/Span << /ActualText <FEFF0020> >> BDC\n";
@@ -577,9 +578,9 @@ paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontReso
                 std::ostringstream gs;
                 gs.imbue(std::locale::classic());
                 gs << std::fixed << std::setprecision(3) << "/GS" << line.size
-                   << (line.numberedBodyLine ? "M" : "N") << " gs\n";
+                   << (line.numbered_body_line ? "M" : "N") << " gs\n";
                 stream += cm.str() + gs.str() + run.content + "\nQ\n";
-                blend_states.insert({line.size, line.numberedBodyLine});
+                blend_states.insert({line.size, line.numbered_body_line});
             } else {
                 stream += cm.str() + run.content + "\nQ\n";
             }

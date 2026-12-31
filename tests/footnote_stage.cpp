@@ -10,8 +10,7 @@ TEST_CASE("footnotes: first use, column placement, inline math and repeated link
     auto doc = decode(encode(
         compile("@article\n# Notes\n## Analysis\nFirst[^b] and again[^b].\n\nSecond[^a].\n\n[^a]: "
                 "Last definition in use order.\n\n[^b]: First definition with $x$.",
-                "",
-                sheet)));
+                {.styles = sheet})));
     for (auto target : {Target{420, 260}, Target{180, 190}}) {
         const auto out = layout(doc, target);
         int links = 0;
@@ -68,8 +67,8 @@ TEST_CASE("footnotes: long notes split by measured lines and preserve each token
     for (int i = 0; i < 800; ++i) {
         expected += " item" + std::to_string(i);
     }
-    auto ir = compile_ir(text + expected, "", styles);
-    auto doc = decode(encode_book(ir, lower_ir(ir), {{420, 220}, {180, 180}}));
+    auto ir = compile_ir(text + expected, {.styles = styles});
+    auto doc = decode(encode_book(ir, lower_ir(ir), {.targets = {{420, 220}, {180, 180}}}));
     for (auto t : {Target{420, 220}, Target{180, 180}}) {
         auto out = layout(doc, t);
         CHECK(out.pages.size() > 2);
@@ -103,10 +102,10 @@ TEST_CASE("footnotes: a citation on a later page links back without duplicating 
     using namespace typiset;
     Stylesheet styles;
     styles.css = "p:nth-of-type(2){break-before:page;}";
-    auto ir =
-        compile_ir("@article\n# Notes\nFirst[^x].\n\nLater[^x].\n\n[^x]: Shared text.", "", styles);
+    auto ir = compile_ir("@article\n# Notes\nFirst[^x].\n\nLater[^x].\n\n[^x]: Shared text.",
+                         {.styles = styles});
     auto doc = lower_ir(ir);
-    auto pages = layout(decode(encode_book(ir, doc, {{320, 480}})), {320, 480});
+    auto pages = layout(decode(encode_book(ir, doc, {.targets = {{320, 480}}})), {320, 480});
     CHECK(pages.pages.size() == 2);
     int notes = 0;
     for (auto& l : pages.pages[0]) {
@@ -131,7 +130,7 @@ TEST_CASE("footnotes: proportional leading follows note size and survives archiv
     for (int i = 0; i < 24; ++i) {
         text += " measured";
     }
-    auto doc = decode(encode(compile(text, "", sheet)));
+    auto doc = decode(encode(compile(text, {.styles = sheet})));
     auto page = layout(doc, {180, 520}).pages.front();
     std::vector<int> baselines;
     for (const auto& line : page) {
@@ -158,7 +157,7 @@ TEST_CASE("footnotes: adjacent definitions have independent selectors and wrappe
         "[^src]: Read [the full measurement protocol and the detailed instructions for reproducing "
         "the experiment](https://github.com/elite-lang/Lex).\n"
         "[^other]: Additional details.";
-    const auto ir = compile_ir(source, "", sheet);
+    const auto ir = compile_ir(source, {.styles = sheet});
     int notes = 0;
     for (const auto& node : ir.nodes) {
         notes += node.tag == "footnote";
@@ -204,14 +203,14 @@ TEST_CASE("footnotes: fixed leading and indent distinguish inherited and direct 
                        "[^a]: Sample measurements from the second run are included here for "
                        "comparison with the original experiment. Additional observations follow.\n"
                        "[^b]: More measurements for comparison.",
-                       "",
-                       sheet)));
+                       {.styles = sheet})));
     for (Target target : {Target{220, 640}, Target{280, 640}}) {
         const bool narrow = target.width == 220;
         const auto inherited = doc.blocks.back().appearance.resolved(target);
-        CHECK(inherited.lineHeight == (narrow ? 0 : Appearance::fixedLeadingLimit + 1600));
-        CHECK(inherited.firstIndent == 0);
-        CHECK(inherited.hangingIndent <= 0);
+        CHECK(inherited.paragraph.line_height ==
+              (narrow ? 0 : Appearance::kFixedLeadingLimit + 1600));
+        CHECK(inherited.paragraph.first_indent == 0);
+        CHECK(inherited.paragraph.hanging_indent <= 0);
         const auto out = layout(doc, target);
         int count = 0;
         int prior = 0;

@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "measurements.hpp"
 #include <typiset/article_session.hpp>
 #include "article_layout.hpp"
@@ -14,7 +15,7 @@ ArticleSession::ArticleSession(Document article, size_t budget)
     : impl(std::make_unique<Impl>(budget)) {
     validate(article);
     if (!article.article) {
-        throw std::invalid_argument("expected compiled article");
+        throw Error(ErrorCode::argument, "expected compiled article");
     }
     impl->article = std::move(article);
 }
@@ -23,15 +24,18 @@ ArticleSession::~ArticleSession() = default;
 ArticleSession::ArticleSession(ArticleSession&&) noexcept = default;
 ArticleSession& ArticleSession::operator=(ArticleSession&&) noexcept = default;
 
-const Document& ArticleSession::document() const {
+const Document& ArticleSession::document() const& {
     return impl->article;
 }
 
 void ArticleSession::replace_paragraph(size_t index, Block paragraph) {
-    auto& block = impl->article.blocks.at(index);
+    if (index >= impl->article.blocks.size()) {
+        throw Error(ErrorCode::range, "article block out of range");
+    }
+    auto& block = impl->article.blocks[index];
     if (!flow::is_paragraph(block) || !flow::is_paragraph(paragraph) ||
         block.component.anchor != paragraph.component.anchor) {
-        throw std::invalid_argument("expected a paragraph with unchanged anchor");
+        throw Error(ErrorCode::argument, "expected a paragraph with unchanged anchor");
     }
     std::swap(block, paragraph);
     try {

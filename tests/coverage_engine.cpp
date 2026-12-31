@@ -73,7 +73,7 @@ static void check_page_geometry() {
               centering: true;
             }
         )"));
-    auto geo_doc = compile("# Geometry\nBody of the page.\n", "", geometry);
+    auto geo_doc = compile("# Geometry\nBody of the page.\n", {.styles = geometry});
     expect(geo_doc.profiles.size() == 2, "two completed page profiles");
     expect(geo_doc.profiles[0].target.width > geo_doc.profiles[0].target.height,
            "a4paper landscape swaps axes");
@@ -104,8 +104,9 @@ static void check_backgrounds() {
             h1 { color: cmyk(1,0,0,0); }
             p { color: mix(blue,white,50); background: mix(red,white,20); }
         )"));
-    auto colour_doc = compile(
-        "# Colour\nA tinted paragraph.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n", "", colour);
+    auto colour_doc =
+        compile("# Colour\nA tinted paragraph.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n",
+                {.styles = colour});
     expect(!colour_doc.blocks.empty(), "stylesheet colour definitions resolve");
     auto colour_layout = layout(colour_doc, {612, 792});
     expect(!pdf(colour_layout).empty(), "coloured document exports PDF");
@@ -119,16 +120,17 @@ static void check_backgrounds() {
         }
     }
     expect(boxed, "paragraph background uses allowed fill operators");
-    auto colour_ir = compile_ir("# Colour\nA tinted paragraph.\n", "", colour);
+    auto colour_ir = compile_ir("# Colour\nA tinted paragraph.\n", {.styles = colour});
     auto colour_lowered = lower_ir(colour_ir);
-    expect(!encode_book(colour_ir, colour_lowered, {{612, 792}}).empty(),
+    expect(!encode_book(colour_ir, colour_lowered, {.targets = {{612, 792}}}).empty(),
            "paragraph backgrounds survive book export");
     auto hex = compile_styles(write_sheet("cov-hexbox.scss", R"(
             @page { size: letter; margin: 54pt; column-count: 1; font-size: 11pt; }
             p { background-color: #fff3bf; }
         )"));
-    auto hex_ir = compile_ir("# Title\nA paragraph that should sit on a coloured box.\n", "", hex);
-    expect(!encode_book(hex_ir, lower_ir(hex_ir), {{612, 792}}).empty(),
+    auto hex_ir =
+        compile_ir("# Title\nA paragraph that should sit on a coloured box.\n", {.styles = hex});
+    expect(!encode_book(hex_ir, lower_ir(hex_ir), {.targets = {{612, 792}}}).empty(),
            "hex paragraph background exports");
 }
 
@@ -142,8 +144,7 @@ static void check_language() {
                 "<p lang=\"de\">Die Datenverarbeitung in diesem Abschnitt bleibt lesbar.</p>\n\n"
                 "<date>2026-04-03</date>\n\n"
                 "<p lang=\"fr\">Bonjour le monde.</p>\n",
-                "",
-                babel);
+                {.styles = babel});
     bool saw_date = false;
     bool saw_switch = false;
     for (const auto& block : german.blocks) {
@@ -156,7 +157,7 @@ static void check_language() {
     }
     expect(saw_date, "German date localization");
     expect(saw_switch, "language switch keeps the French paragraph");
-    expect(!rejects([&] { compile("# Title\nHello.\n", "", babel); }),
+    expect(!rejects([&] { compile("# Title\nHello.\n", {.styles = babel}); }),
            "BCP-like locale tags compile");
     expect(!rejects([&] { compile("@article de\n# Titel\nHallo.\n"); }),
            "@article accepts a BCP 47 locale tag");
@@ -175,8 +176,8 @@ static void check_typography() {
             }
             h1 { letter-spacing: 0.08em; }
         )"));
-    auto micro_doc =
-        compile("# Tracking\nA justified paragraph with efficient office fixtures.\n", "", micro);
+    auto micro_doc = compile("# Tracking\nA justified paragraph with efficient office fixtures.\n",
+                             {.styles = micro});
     expect(!micro_doc.blocks.back().appearance.rules.empty(),
            "microtype controls survive compilation");
     auto round = decode(encode(micro_doc));
@@ -187,10 +188,12 @@ static void check_typography() {
             @page { size: letter; margin: 54pt; column-count: 1; font-size: 11pt; }
         )"));
     const fs::path face = "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc";
-    auto plain = fs::exists(face) ? compile("efficient", "", plain_sheet, {}, {}, {face})
-                                  : compile("efficient", "", plain_sheet);
-    auto tracked = fs::exists(face) ? compile("efficient", "", micro, {}, {}, {face})
-                                    : compile("efficient", "", micro);
+    auto plain = fs::exists(face)
+                     ? compile("efficient", {.styles = plain_sheet, .fonts = {.regular = {face}}})
+                     : compile("efficient", {.styles = plain_sheet});
+    auto tracked = fs::exists(face)
+                       ? compile("efficient", {.styles = micro, .fonts = {.regular = {face}}})
+                       : compile("efficient", {.styles = micro});
     auto plain_layout = layout(plain, {612, 792});
     auto tracked_layout = layout(tracked, {612, 792});
     auto word_span = [](const Layout& laid) {

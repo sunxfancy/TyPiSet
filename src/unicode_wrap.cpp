@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "unicode_wrap.hpp"
 #include "flow_internal.hpp"
 #include "grapheme.hpp"
@@ -123,7 +124,7 @@ const FontGlyph* lookup_glyph(const FontResource& font, unsigned cp) {
 
 // Prefer a real combined face. If unavailable, synthesize only the missing axis.
 std::array<int, 4> face_order(Face face) {
-    if (face == Face::boldItalic) {
+    if (face == Face::bold_italic) {
         return {4, 3, 2, 0};
     }
     if (face == Face::sans) {
@@ -232,7 +233,8 @@ std::vector<Unit> decode_units(const Block& b, Face face, const std::vector<Font
             }
         }
         if (!found) {
-            throw std::runtime_error("no embedded glyph for " + b.text.substr(begin, pos - begin));
+            throw Error(ErrorCode::layout,
+                        "no embedded glyph for " + b.text.substr(begin, pos - begin));
         }
     }
     return units;
@@ -255,12 +257,12 @@ std::vector<Unit> shape(const Block& b, Face face, const Fonts& fonts, bool& rtl
     SBCodepointSequence seq{SBStringEncodingUTF32, cps.data(), cps.size()};
     auto algo = SBAlgorithmCreate(&seq);
     if (!algo) {
-        throw std::runtime_error("invalid bidi input");
+        throw Error(ErrorCode::layout, "invalid bidi input");
     }
     auto para = SBAlgorithmCreateParagraph(algo, 0, cps.size(), SBLevelDefaultLTR);
     SBAlgorithmRelease(algo);
     if (!para) {
-        throw std::runtime_error("cannot resolve paragraph direction");
+        throw Error(ErrorCode::layout, "cannot resolve paragraph direction");
     }
     rtl = SBParagraphGetBaseLevel(para) % 2;
     for (size_t k = 0; k < SBParagraphGetLength(para); ++k) {
@@ -466,13 +468,14 @@ static std::vector<size_t> balance_units(const Block& b,
             if (space >= 0 && space != unit.advance * size) {
                 break;
             }
-            space = unit.advance * size + b.appearance.wordSpacing;
+            space = unit.advance * size + b.appearance.font.word_spacing;
         }
         markers += unit.cp == ' ' ? ' ' : 'x';
     }
     if (space >= 0 && markers.size() == count) {
         const int indent =
-            centered ? 0 : std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
+            centered ? 0
+                     : std::min(b.appearance.paragraph.first_indent, std::max(0, width - 2 * size));
         breaks = balanced_breaks(
             markers,
             (width - indent) * 1000,
@@ -480,10 +483,10 @@ static std::vector<size_t> balance_units(const Block& b,
             space,
             [&](size_t i) {
                 return units[i].advance * size +
-                       (units[i].cp == ' ' ? b.appearance.wordSpacing : 0);
+                       (units[i].cp == ' ' ? b.appearance.font.word_spacing : 0);
             },
-            b.appearance.balance == 2,
-            b.appearance.hyphens);
+            b.appearance.paragraph.balance == 2,
+            b.appearance.paragraph.hyphens);
     }
     return breaks;
 }
@@ -577,12 +580,14 @@ std::vector<Box> unicode_wrap(const Block& b,
     // discretionary breaks use the language-aware breaker below.
     const int hanging = code ? 0 : continuation_indent(b.appearance, ref, base, width, size);
     std::vector<size_t> breaks;
-    if (!active_flow && b.appearance.balance && !b.appearance.whiteSpace && !code && !single_line &&
+    if (!active_flow && b.appearance.paragraph.balance &&
+        b.appearance.paragraph.white_space == WhiteSpace::normal && !code && !single_line &&
         count <= 65536 && !rtl) {
         breaks = balance_units(b, units, size, width, hanging, centered);
     }
-    if (!active_flow && b.appearance.hyphens && !b.appearance.whiteSpace && !rtl && !single_line &&
-        !code && breaks.empty()) {
+    if (!active_flow && b.appearance.paragraph.hyphens &&
+        b.appearance.paragraph.white_space == WhiteSpace::normal && !rtl && !single_line && !code &&
+        breaks.empty()) {
         add_discretionary_breaks(b, local, fonts);
         count = units.size();
     }
@@ -598,7 +603,8 @@ std::vector<Box> unicode_wrap(const Block& b,
     }
     const auto [track, protrude, expand, kern, spacing] = engine::text_spacing(b.appearance);
     for (size_t start = resume; start < count;) {
-        if ((b.appearance.whiteSpace != 2 && !code && units[start].cp == ' ') ||
+        if ((b.appearance.paragraph.white_space != WhiteSpace::pre && !code &&
+             units[start].cp == ' ') ||
             cjk::discretionary(units[start].cp)) {
             ++start;
             continue;
@@ -618,7 +624,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         int inset = rows.empty() ? 0 : hanging;
 
         if (rows.empty() && !centered && !code) {
-            inset = std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
+            inset = std::min(b.appearance.paragraph.first_indent, std::max(0, width - 2 * size));
         }
         const double limit = width - inset;
         const bool justify = !code && justify_text(b, centered, ref);
@@ -659,14 +665,14 @@ std::vector<Box> unicode_wrap(const Block& b,
                                      justify,
                                      active_flow != nullptr,
                                      single_line,
-                                     b.appearance.whiteSpace != 0};
+                                     b.appearance.paragraph.white_space != WhiteSpace::normal};
         const auto [next, preferred, fallback] =
             breaker.fit(start, planned, limit, tracking, measure);
         if (!next) {
             return {};
         }
         size_t end = next;
-        if (!code && b.appearance.whiteSpace != 2) {
+        if (!code && b.appearance.paragraph.white_space != WhiteSpace::pre) {
             while (end > start && units[end - 1].cp == ' ') {
                 --end;
             }
@@ -704,7 +710,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         if (justify && next < count && elasticity > 0 && limit > used) {
             stretch = (limit - used) / elasticity;
-            if (b.appearance.alignment != 4) {
+            if (b.appearance.paragraph.alignment != TextAlign::justify) {
                 stretch = std::min(size * (bound > 0 ? bound + 0.10 : .10), stretch);
             }
         }
@@ -714,7 +720,8 @@ std::vector<Box> unicode_wrap(const Block& b,
         auto offset = [&](size_t i) {
             return i < count ? units[i].byte : b.text.size();
         };
-        if (b.appearance.alignment == 3 || (rtl && !centered && b.appearance.alignment != 1)) {
+        if (b.appearance.paragraph.alignment == TextAlign::right ||
+            (rtl && !centered && b.appearance.paragraph.alignment != TextAlign::left)) {
             inset += std::max(0, int(limit - used - stretch * elasticity + 1e-7));
         }
         Line line{inset, 0, size, {}, face};
@@ -770,15 +777,15 @@ std::vector<Box> unicode_wrap(const Block& b,
                 auto& f = b.formulas.at(-1 - u.font);
                 const double scale = w / f.width;
                 line.runs.push_back({x, scale, f.paths});
-                line.runs.back().mathSource = f.tex;
-                line.runs.back().mathWidth = scale * f.width;
+                line.runs.back().math_source = f.tex;
+                line.runs.back().math_width = scale * f.width;
                 up = std::max(up, int(std::ceil(scale * f.ascent)) + 1);
                 down = std::max(down, int(std::ceil(scale * f.descent)) + 1);
             } else if (!u.glyphs.empty()) {
                 append_glyphs(line, u, literal, x, glyph_scale, i == hang_first ? left_hang : 0.);
             } else if (u.cp == 0xad) {
                 line.runs.push_back({x, 0, "-", int(u.face), u.font});
-                line.runs.back().discretionaryHyphen = true;
+                line.runs.back().discretionary_hyphen = true;
             }
             extend_link(line, b, u, x, w, link, active);
             x += w;

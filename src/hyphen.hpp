@@ -129,7 +129,7 @@ class Dictionary {
 // modifying an identifier, a URL, an inline formula or a linked label.
 inline std::vector<unsigned char> opportunities(const Block& b) {
     std::vector<unsigned char> marks;
-    if (!b.appearance.hyphens || b.component.style == NodeStyle::code) {
+    if (!b.appearance.paragraph.hyphens || b.component.style == NodeStyle::code) {
         return marks;
     }
     marks.resize(b.text.size() + 1);

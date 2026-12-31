@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "document_limits.hpp"
 #include "search_segment.hpp"
 #include "utf8.hpp"
@@ -30,7 +31,7 @@ void mark(std::string& bits, std::string_view text) {
 
 void check(bool ok) {
     if (!ok) {
-        throw std::runtime_error("invalid positional index");
+        throw Error(ErrorCode::reading, "invalid positional index");
     }
 }
 
@@ -56,7 +57,7 @@ unsigned take(std::string_view& bytes) {
             return value;
         }
     }
-    throw std::runtime_error("invalid posting gap");
+    throw Error(ErrorCode::reading, "invalid posting gap");
 }
 
 struct Cursor {
@@ -111,7 +112,7 @@ Segment build(const Document& doc) {
 
 Query::Query(std::string_view text) : required_(kFilterBytes, 0) {
     if (text.empty() || text.size() > limits::kTextBytes) {
-        throw std::runtime_error("invalid search query length");
+        throw Error(ErrorCode::reading, "invalid search query length");
     }
     for (size_t i = 0; i < text.size();) {
         next_utf8(text, i);

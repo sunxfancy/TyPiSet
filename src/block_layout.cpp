@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "block_layout.hpp"
 #include "grid.hpp"
 #include "paragraph.hpp"
@@ -138,8 +139,8 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
         backdrop.image = b.image;
         backdrop.x = left + int(drawing.frame_l * scale);
         backdrop.y = int(drawing.frame_t * scale);
-        backdrop.drawWidth = std::max(1, int((drawing.frame_r - drawing.frame_l) * scale));
-        backdrop.drawHeight = std::max(1, int((drawing.frame_b - drawing.frame_t) * scale));
+        backdrop.draw_width = std::max(1, int((drawing.frame_r - drawing.frame_l) * scale));
+        backdrop.draw_height = std::max(1, int((drawing.frame_b - drawing.frame_t) * scale));
         result.children.insert(result.children.begin(), std::move(backdrop));
     }
     if (!b.image.rgb.empty() && drawing.has_frame) {
@@ -291,8 +292,8 @@ std::vector<Box> wrap_bibliography_entry(Block reference, int width, int base, c
             }
             const bool member = !first;
             if (member) {
-                part.appearance.firstIndent = 0;
-                part.appearance.hangingIndent = 0;
+                part.appearance.paragraph.first_indent = 0;
+                part.appearance.paragraph.hanging_indent = 0;
             }
             auto part_rows =
                 wrap(part, member ? std::max(1, width - member_inset) : width, base, fonts);
@@ -390,7 +391,8 @@ static std::vector<Box> code_boxes(const Block& b, int width, int base, const Fo
     }
     int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
     const Face base_face = b.appearance.face == 1 ? Face::roman : Face::mono;
-    if (b.appearance.spans.empty() && base_face == Face::mono && !b.appearance.letterSpacing) {
+    if (b.appearance.spans.empty() && base_face == Face::mono &&
+        !b.appearance.font.letter_spacing) {
         int chars = (width - inset) * 10 / (size * 6);
         if (chars < 1) {
             throw flow::FrameFitError("listing column too narrow");
@@ -454,19 +456,20 @@ static std::vector<Box> code_boxes(const Block& b, int width, int base, const Fo
         }
         auto fragment = b.text.substr(pos, end - pos);
         Line line{inset + hanging * size * 6 / 10, 0, size, fragment, base_face};
-        if (!b.appearance.spans.empty() || base_face != Face::mono || b.appearance.letterSpacing) {
+        if (!b.appearance.spans.empty() || base_face != Face::mono ||
+            b.appearance.font.letter_spacing) {
             double x = 0;
             size_t i = pos;
             while (i < end) {
-                size_t j = b.appearance.letterSpacing ? i + 1 : i + 1;
-                while (!b.appearance.letterSpacing && j < end && faces[j] == faces[i]) {
+                size_t j = b.appearance.font.letter_spacing ? i + 1 : i + 1;
+                while (!b.appearance.font.letter_spacing && j < end && faces[j] == faces[i]) {
                     ++j;
                 }
                 Run run{x, 0, b.text.substr(i, j - i), int(faces[i])};
                 line.runs.push_back(std::move(run));
                 x += width_of(i, j);
-                if (b.appearance.letterSpacing && j < end) {
-                    x += b.appearance.letterSpacing / 1000.;
+                if (b.appearance.font.letter_spacing && j < end) {
+                    x += b.appearance.font.letter_spacing / 1000.;
                 }
                 i = j;
             }
@@ -484,17 +487,18 @@ static std::vector<Box>
 figure_boxes(const Block& b, int width, int base, int capacity, const Fonts& fonts) {
     Box box{{}, 0, base / 2, false};
     Block caption_block = b;
-    const int caption_align =
-        engine::extra(b.appearance, engine::Extra::caption_align, b.appearance.alignment);
+    const int caption_align = engine::extra(b.appearance,
+                                            engine::Extra::caption_align,
+                                            static_cast<int>(b.appearance.paragraph.alignment));
     if (caption_align) {
-        caption_block.appearance.alignment = caption_align;
+        caption_block.appearance.paragraph.alignment = static_cast<TextAlign>(caption_align);
     }
     const int cap_style = engine::extra(b.appearance, engine::Extra::caption_style, 0);
     if (cap_style == 2) {
         const int caption_margin_probe = std::max(
             engine::extra(b.appearance, engine::Extra::caption_margin, 0), b.appearance.inset);
         const int probe_width = std::max(12, width - 2 * caption_margin_probe);
-        caption_block.appearance.hangingIndent = std::min(probe_width / 4, base * 4);
+        caption_block.appearance.paragraph.hanging_indent = std::min(probe_width / 4, base * 4);
     }
     const int cap_font = engine::extra(b.appearance, engine::Extra::caption_font, 0);
     const int caption_base = std::max(6, base - 1);
@@ -509,7 +513,7 @@ figure_boxes(const Block& b, int width, int base, int capacity, const Fonts& fon
         std::max(engine::extra(b.appearance, engine::Extra::caption_margin, 0), b.appearance.inset);
     const int caption_width = std::max(12, width - 2 * caption_margin);
     auto caption = wrap(caption_block, caption_width, caption_base, fonts);
-    const int gap = b.appearance.captionGap < 0 ? base / 2 : b.appearance.captionGap;
+    const int gap = b.appearance.caption_gap < 0 ? base / 2 : b.appearance.caption_gap;
     int reserved = gap;
     for (auto& line : caption) {
         reserved += line.height;
@@ -524,13 +528,13 @@ figure_boxes(const Block& b, int width, int base, int capacity, const Fonts& fon
     const int want_width = engine::extra(b.appearance, engine::Extra::figure_width, 0);
     const int height_percent = engine::extra(b.appearance, engine::Extra::figure_height_percent, 0);
     const bool sized = want_height > 0 || want_total > 0 || want_scale > 0 || want_width > 0 ||
-                       height_percent > 0 || b.component.widthPercent != 100;
-    auto scale = std::min((width * b.component.widthPercent / 100.) / img.width,
+                       height_percent > 0 || b.component.width_percent != 100;
+    auto scale = std::min((width * b.component.width_percent / 100.) / img.width,
                           double(capacity - reserved) / img.height);
     constexpr double k_pixel_to_point = 72.0 / 96.0;
     const double natural_w = img.width * k_pixel_to_point;
     const double natural_h = img.height * k_pixel_to_point;
-    const bool scale_only = want_scale > 0 && b.component.widthPercent == 100 && want_width <= 0 &&
+    const bool scale_only = want_scale > 0 && b.component.width_percent == 100 && want_width <= 0 &&
                             want_height <= 0 && want_total <= 0 && height_percent <= 0;
     if (scale_only) {
         // graphicx scale is relative to the natural size (96 dpi pixels → pt), not column width.
@@ -549,7 +553,7 @@ figure_boxes(const Block& b, int width, int base, int capacity, const Fonts& fon
     }
     if (height_percent > 0) {
         scale = std::min(scale, double(img.height) * height_percent / 100.0 / img.height);
-        if (!sized || b.component.widthPercent == 100) {
+        if (!sized || b.component.width_percent == 100) {
             scale = height_percent / 100.0;
         }
         scale = std::min(scale, double(width) / img.width);
@@ -561,34 +565,34 @@ figure_boxes(const Block& b, int width, int base, int capacity, const Fonts& fon
     (void)sized;
     Line item{0, 0, base, ""};
     item.image = img;
-    const int frame_w = img.refWidth > 0 ? img.refWidth : img.width;
-    const int frame_h = img.refHeight > 0 ? img.refHeight : img.height;
+    const int frame_w = img.ref_width > 0 ? img.ref_width : img.width;
+    const int frame_h = img.ref_height > 0 ? img.ref_height : img.height;
     if (scale_only) {
         const double factor = want_scale / 100.0;
-        item.drawWidth = std::max(1, int(std::lround(frame_w * factor)));
-        item.drawHeight = std::max(1, int(std::lround(frame_h * factor)));
-        item.imageDrawWidth = std::max(1, int(std::lround(img.width * factor)));
-        item.imageDrawHeight = std::max(1, int(std::lround(img.height * factor)));
+        item.draw_width = std::max(1, int(std::lround(frame_w * factor)));
+        item.draw_height = std::max(1, int(std::lround(frame_h * factor)));
+        item.image_draw_width = std::max(1, int(std::lround(img.width * factor)));
+        item.image_draw_height = std::max(1, int(std::lround(img.height * factor)));
     } else {
-        item.drawWidth = std::max(1, int(frame_w * scale));
-        item.drawHeight = std::max(1, int(frame_h * scale));
-        item.imageDrawWidth = std::max(1, int(img.width * scale));
-        item.imageDrawHeight = std::max(1, int(img.height * scale));
+        item.draw_width = std::max(1, int(frame_w * scale));
+        item.draw_height = std::max(1, int(frame_h * scale));
+        item.image_draw_width = std::max(1, int(img.width * scale));
+        item.image_draw_height = std::max(1, int(img.height * scale));
     }
     if (frame_w > 0 && frame_h > 0) {
-        item.imageShiftX = int(std::lround(img.pivotX * double(item.drawWidth) / frame_w));
-        item.imageShiftY = int(std::lround(img.pivotY * double(item.drawHeight) / frame_h));
+        item.image_shift_x = int(std::lround(img.pivot_x * double(item.draw_width) / frame_w));
+        item.image_shift_y = int(std::lround(img.pivot_y * double(item.draw_height) / frame_h));
     }
     const int origin_align = engine::extra(b.appearance, engine::Extra::figure_origin_align, 2);
     if (origin_align == 1) {
         item.x = caption_margin;
     } else if (origin_align == 3) {
-        item.x = std::max(0, width - caption_margin - item.drawWidth);
+        item.x = std::max(0, width - caption_margin - item.draw_width);
     } else {
-        item.x = (width - item.drawWidth) / 2;
+        item.x = (width - item.draw_width) / 2;
     }
-    const int image_height = item.drawHeight + gap;
-    box.height = b.component.captionTop ? 0 : image_height;
+    const int image_height = item.draw_height + gap;
+    box.height = b.component.caption_top ? 0 : image_height;
     if (cap_style == 1 && !caption.empty()) {
         Box ruled{};
         ruled.height = 2;
@@ -603,7 +607,7 @@ figure_boxes(const Block& b, int width, int base, int capacity, const Fonts& fon
         line.place(box.children, caption_margin, box.height);
         box.height += line.height;
     }
-    if (b.component.captionTop) {
+    if (b.component.caption_top) {
         item.y = box.height + gap;
         box.height += image_height;
         box.children.push_back(std::move(item));
@@ -629,7 +633,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         }
         return {box};
     }
-    if (b.role == Role::tableRow || b.role == Role::tableHead) {
+    if (b.role == Role::table_row || b.role == Role::table_head) {
         const int left = left_inset(b.appearance, width);
         const int inner = content_width(b.appearance, width);
         auto row =
@@ -684,7 +688,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
 }
 
 bool ink_line(const Line& line) {
-    if (line.drawWidth) {
+    if (line.draw_width) {
         return false;
     }
     if (!line.text.empty()) {
@@ -705,8 +709,8 @@ void underline_line(Line& line) {
     for (const auto& run : line.runs) {
         if (run.scale == 0) {
             ink = std::max(ink, run.offset + double(run.content.size()) * line.size * 0.5);
-        } else if (run.mathWidth > 0) {
-            ink = std::max(ink, run.offset + run.mathWidth);
+        } else if (run.math_width > 0) {
+            ink = std::max(ink, run.offset + run.math_width);
         }
     }
     const auto x2 = std::to_string(std::max(1, int(ink * 100)));
@@ -741,7 +745,7 @@ void decorate_box(Box& row, const Appearance& style, int width, int extra) {
         if (style.decoration == 1) {
             underline_line(row.line);
         }
-        if (style.background >= 0 || style.borderWidth > 0) {
+        if (style.background >= 0 || style.border.width > 0) {
             const int baseline = row.line.size + row.rise;
             if (style.background >= 0) {
                 row.children.push_back(fill_line(row.height, baseline, row.line.size));
@@ -763,27 +767,28 @@ void decorate_box(Box& row, const Appearance& style, int width, int extra) {
             }
         }
     }
-    if (style.borderWidth > 0 && !row.children.empty()) {
+    if (style.border.width > 0 && !row.children.empty()) {
         const int baseline =
             row.children.front().y ? row.children.front().y : row.children.front().size;
-        Line border{std::max(0, left - style.borderWidth),
+        Line border{std::max(0, left - style.border.width),
                     baseline,
                     std::max(1, row.children.front().size),
                     "",
                     Face::roman};
         border.color =
-            style.borderColor >= 0 ? style.borderColor : (style.color >= 0 ? style.color : 0);
-        const auto w = std::to_string((band + 2 * style.borderWidth) * 100);
+            style.border.color >= 0 ? style.border.color : (style.color >= 0 ? style.color : 0);
+        const auto w = std::to_string((band + 2 * style.border.width) * 100);
         const auto h = std::to_string(std::max(1, row.height) * 100);
-        const auto t = std::to_string(style.borderWidth * 100);
+        const auto t = std::to_string(style.border.width * 100);
         border.runs.push_back(
             {0, .01, "0 0 m " + w + " 0 l " + w + " " + t + " l 0 " + t + " l h f"});
         border.runs.push_back(
             {0,
              .01,
              "0 " + h + " m " + w + " " + h + " l " + w + " " +
-                 std::to_string(std::max(1, row.height) * 100 + style.borderWidth * 100) + " l 0 " +
-                 std::to_string(std::max(1, row.height) * 100 + style.borderWidth * 100) +
+                 std::to_string(std::max(1, row.height) * 100 + style.border.width * 100) +
+                 " l 0 " +
+                 std::to_string(std::max(1, row.height) * 100 + style.border.width * 100) +
                  " l h f"});
         row.children.insert(row.children.begin(), std::move(border));
     }
@@ -793,14 +798,14 @@ void apply_block_spacing(std::vector<Box>& rows, const Appearance& style) {
     if (rows.empty()) {
         return;
     }
-    const int pad_top = padding_or_zero(style.paddingTop);
-    const int pad_bottom = padding_or_zero(style.paddingBottom);
-    if (style.marginTop >= 0) {
-        rows.front().gap = style.marginTop + pad_top;
+    const int pad_top = padding_or_zero(style.padding.top);
+    const int pad_bottom = padding_or_zero(style.padding.bottom);
+    if (style.paragraph.margin_top >= 0) {
+        rows.front().gap = style.paragraph.margin_top + pad_top;
     } else {
         rows.front().gap += pad_top;
     }
-    rows.back().after = std::max(0, style.marginBottom) + pad_bottom;
+    rows.back().after = std::max(0, style.paragraph.margin_bottom) + pad_bottom;
 }
 
 void shift_box(Box& row, int left) {
@@ -845,7 +850,7 @@ block_boxes(const Block& b, int width, int base, int capacity, bool last, const 
             if (opacity < 100 || blend == 1) {
                 box.anchor = "blend";
                 box.size = std::clamp(opacity, 0, 100);
-                box.numberedBodyLine = blend == 1;
+                box.numbered_body_line = blend == 1;
             }
             if (row.children.empty()) {
                 Line text = row.line;
@@ -921,8 +926,8 @@ void aligned_boxes(flow::VBox& body,
             if (j == 1 && block.formulas.size() == 2) {
                 const auto& a = block.formulas.front();
                 line.runs.push_back({axis - gap - left_scale * a.width, left_scale, a.paths});
-                line.runs.back().mathSource = a.tex;
-                line.runs.back().mathWidth = left_scale * a.width;
+                line.runs.back().math_source = a.tex;
+                line.runs.back().math_width = left_scale * a.width;
                 up = std::max(up, left_scale * a.ascent);
                 down = std::max(down, left_scale * a.descent);
             }
@@ -930,8 +935,8 @@ void aligned_boxes(flow::VBox& body,
                                  scale,
                                  b.paths.substr(prev.offset, next.offset - prev.offset)});
             if (j == 1) {
-                line.runs.back().mathSource = b.tex;
-                line.runs.back().mathWidth = scale * (next.x - prev.x);
+                line.runs.back().math_source = b.tex;
+                line.runs.back().math_width = scale * (next.x - prev.x);
             }
             const bool last = j + 1 == cuts.size();
             if (last && b.number) {
@@ -948,9 +953,9 @@ void aligned_boxes(flow::VBox& body,
             shift_box(row, left);
             decorate_box(row, block.appearance, track);
             if (i == begin && j == 1) {
-                const int pad_top = padding_or_zero(block.appearance.paddingTop);
-                if (block.appearance.marginTop >= 0) {
-                    row.gap = block.appearance.marginTop + pad_top;
+                const int pad_top = padding_or_zero(block.appearance.padding.top);
+                if (block.appearance.paragraph.margin_top >= 0) {
+                    row.gap = block.appearance.paragraph.margin_top + pad_top;
                 } else {
                     row.gap += pad_top;
                 }
@@ -961,8 +966,8 @@ void aligned_boxes(flow::VBox& body,
 }
 
 const Block& resolve_style(const Block& source, Target target, Block& scratch) {
-    if (source.appearance.rules.empty() && source.appearance.weight < 0 &&
-        source.appearance.slant < 0) {
+    if (source.appearance.rules.empty() && source.appearance.font.weight < 0 &&
+        source.appearance.font.slant < 0) {
         return source;
     }
     scratch = source;
@@ -979,11 +984,11 @@ std::vector<Box> panel_rows(const Document& doc,
                             Target target,
                             const Block& first,
                             int caption_height) {
-    const int count = doc.blocks.at(start).component.panelCount;
+    const int count = doc.blocks.at(start).component.panel_count;
     int columns = std::min(count, std::max(1, (width + base) / (15 * base)));
     const auto& style = first.appearance;
-    if (style.panelColumns) {
-        columns = std::min(count, style.panelColumns);
+    if (style.panel.columns) {
+        columns = std::min(count, style.panel.columns);
     } else if (count == 4 && columns == 3) {
         columns = 2;
     }
@@ -1002,10 +1007,10 @@ std::vector<Box> panel_rows(const Document& doc,
         for (int col = 0; col < n; ++col) {
             const int weight =
                 i + col == 0
-                    ? style.panelWeight
-                    : doc.blocks.at(start + i + col).appearance.resolved(target).panelWeight;
+                    ? style.panel.weight
+                    : doc.blocks.at(start + i + col).appearance.resolved(target).panel.weight;
             if (weight < 1 || weight > 100) {
-                throw std::runtime_error("invalid panel weight");
+                throw Error(ErrorCode::layout, "invalid panel weight");
             }
             total += weight;
             edges.push_back(total);
@@ -1039,8 +1044,8 @@ std::vector<Box> panel_rows(const Document& doc,
             // strand its heading. Preserve the subcaption and aspect ratio.
             const auto& full = items.front();
             const auto& image =
-                panel.component.captionTop ? full.children.back() : full.children.front();
-            if (full.height > row_capacity && full.height - image.drawHeight < row_capacity) {
+                panel.component.caption_top ? full.children.back() : full.children.front();
+            if (full.height > row_capacity && full.height - image.draw_height < row_capacity) {
                 items = block_boxes(panel, cell_width, base, row_capacity, true, doc.fonts);
             }
             auto& box = items.front();
@@ -1048,17 +1053,17 @@ std::vector<Box> panel_rows(const Document& doc,
             row.height = std::max(row.height, box.height);
             // The first text line defines the caption baseline on either side.
             int y = 0;
-            if (style.panelAlign == 3 && box.children.size() >= 2) {
-                y = box.children[panel.component.captionTop ? 0 : 1].y;
+            if (style.panel.alignment == 3 && box.children.size() >= 2) {
+                y = box.children[panel.component.caption_top ? 0 : 1].y;
                 baseline = std::max(baseline, y);
             }
-            if (style.panelAlign == 3) {
+            if (style.panel.alignment == 3) {
                 below = std::max(below, box.height - y);
             }
             cells.push_back({std::move(box), y});
         }
         // Never force a row taller than the available column.
-        const bool align_captions = style.panelAlign == 3 && baseline + below <= row_capacity;
+        const bool align_captions = style.panel.alignment == 3 && baseline + below <= row_capacity;
         if (align_captions) {
             row.height = baseline + below;
         }
@@ -1067,8 +1072,8 @@ std::vector<Box> panel_rows(const Document& doc,
             int offset = 0;
             if (align_captions) {
                 offset = baseline - caption_y;
-            } else if (style.panelAlign == 1 || style.panelAlign == 2) {
-                offset = (row.height - box.height) / (style.panelAlign == 1 ? 2 : 1);
+            } else if (style.panel.alignment == 1 || style.panel.alignment == 2) {
+                offset = (row.height - box.height) / (style.panel.alignment == 1 ? 2 : 1);
             }
             for (auto& child : box.children) {
                 child.y += offset;
@@ -1082,7 +1087,7 @@ std::vector<Box> panel_rows(const Document& doc,
 }
 
 static bool framed_listing_line(const Line& line) {
-    if (line.drawWidth) {
+    if (line.draw_width) {
         return false;
     }
     auto starts_bar = [](std::string_view text) {

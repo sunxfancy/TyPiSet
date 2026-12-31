@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include <string_view>
 #include <stdexcept>
 
@@ -18,7 +19,7 @@ inline InlineMath inline_math_at(std::string_view s, size_t i) {
     const auto end = s.find(paren ? "\\)" : "$", i + (paren ? 2 : 1));
     if (end == s.npos) {
         if (paren) {
-            throw std::runtime_error("unclosed inline equation");
+            throw Error(ErrorCode::source, "unclosed inline equation");
         }
         return {};
     }

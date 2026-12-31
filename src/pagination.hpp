@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include "pagination_memo.hpp"
 #include <typiset/flow.hpp>
 
@@ -24,10 +25,10 @@ struct PageGeometry {
           bottom(p.target.height - std::max(p.bottom_margin(), p.size * 2)),
           available_height(bottom - p.margin) {
         if (column_width < 1) {
-            throw std::runtime_error("column gap exceeds page width");
+            throw Error(ErrorCode::layout, "column gap exceeds page width");
         }
         if (available_height < p.size * 3) {
-            throw std::runtime_error("article page too short");
+            throw Error(ErrorCode::layout, "article page too short");
         }
     }
 

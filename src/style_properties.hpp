@@ -70,10 +70,11 @@ struct TextSpacing {
 
 inline TextSpacing text_spacing(const Appearance& style) {
     const bool micro = extra(style, Extra::microtype) != 0;
-    return {style.letterSpacing ? style.letterSpacing / 100 : extra(style, Extra::tracking),
+    return {style.font.letter_spacing ? style.font.letter_spacing / 100
+                                      : extra(style, Extra::tracking),
             extra(style, Extra::protrusion, micro ? 350 : 0),
             extra(style, Extra::expansion, micro ? 20 : 0),
             extra(style, Extra::extra_kern, micro ? 1 : 0),
-            style.wordSpacing ? style.wordSpacing / 100 : (micro ? 40 : 0)};
+            style.font.word_spacing ? style.font.word_spacing / 100 : (micro ? 40 : 0)};
 }
 } // namespace typiset::engine

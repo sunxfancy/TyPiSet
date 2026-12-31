@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "grid.hpp"
 #include "pipe_row.hpp"
 #include "paragraph.hpp"
@@ -17,7 +18,7 @@ Block table_cell(const Block& row, size_t begin, size_t end, size_t& link_index)
         --end;
     }
     Block cell{};
-    cell.appearance.letterSpacing = row.appearance.letterSpacing;
+    cell.appearance.font.letter_spacing = row.appearance.font.letter_spacing;
     cell.text.reserve(end - begin);
     for (size_t i = begin; i < end; ++i) {
         if (link_index < row.links.size() && size_t(row.links[link_index].start) == i) {
@@ -364,7 +365,7 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
         for (auto& column : info) {
             auto stop = b.text.find('|', start);
             if (stop == b.text.npos) {
-                throw std::runtime_error("missing column");
+                throw Error(ErrorCode::layout, "missing column");
             }
             auto raw = std::string(b.text.substr(start, stop - start));
             while (!raw.empty() && raw.front() == ' ') {
@@ -420,7 +421,7 @@ boundaries(const Block& header, int width, int minimum, const std::vector<Column
         } else if (!spec.empty()) {
             auto end = spec.find(',', begin);
             if ((end == spec.npos) != (i == cols - 1)) {
-                throw std::runtime_error("table width count mismatch");
+                throw Error(ErrorCode::layout, "table width count mismatch");
             }
             auto token = spec.substr(begin, end - begin);
             if (token == "auto") {
@@ -440,11 +441,11 @@ boundaries(const Block& header, int width, int minimum, const std::vector<Column
             }
             if (token.empty() || token.size() > 4 ||
                 token.find_first_not_of("0123456789") != token.npos) {
-                throw std::runtime_error("expected 1..9999 pt or a column weight");
+                throw Error(ErrorCode::layout, "expected 1..9999 pt or a column weight");
             }
             int n = std::stoi(token);
             if (!n) {
-                throw std::runtime_error("zero table column width");
+                throw Error(ErrorCode::layout, "zero table column width");
             }
             sizes[i] = flex ? -n : n;
             if (end != spec.npos) {
@@ -458,7 +459,7 @@ boundaries(const Block& header, int width, int minimum, const std::vector<Column
         }
     }
     if (fixed > width) {
-        throw std::runtime_error("fixed columns exceed target width");
+        throw Error(ErrorCode::layout, "fixed columns exceed target width");
     }
     // Shrink only the extra content allowance when the full minima do not fit.
     int extra = 0;
@@ -470,7 +471,7 @@ boundaries(const Block& header, int width, int minimum, const std::vector<Column
         }
     }
     if (free < 0) {
-        throw std::runtime_error("table column too narrow for target");
+        throw Error(ErrorCode::layout, "table column too narrow for target");
     }
     if (extra > free) {
         for (auto& floor : floors) {
@@ -490,7 +491,7 @@ boundaries(const Block& header, int width, int minimum, const std::vector<Column
             track = floors[i];
             fixed += track;
             if (fixed > width) {
-                throw std::runtime_error("table column too narrow for target");
+                throw Error(ErrorCode::layout, "table column too narrow for target");
             }
             changed = true;
         }
@@ -521,7 +522,7 @@ Row measure(const Block& b,
             const Fonts& fonts,
             bool groups,
             std::string_view types = {}) {
-    const bool header = b.role == Role::tableHead || b.component.grid == "labels";
+    const bool header = b.role == Role::table_head || b.component.grid == "labels";
     const int size = style.size;
     const int pad = std::max(2, size / 3);
     const int vertical = style.vertical;
@@ -543,7 +544,7 @@ Row measure(const Block& b,
     if (auto cm = meta_value(row_payload, "cm"); !cm.empty()) {
         auto dash = cm.find('-');
         if (dash == std::string::npos) {
-            throw std::runtime_error("invalid partial rule");
+            throw Error(ErrorCode::layout, "invalid partial rule");
         }
         row.rule_from = std::stoi(cm.substr(0, dash)) - 1;
         auto rest = cm.substr(dash + 1);
@@ -572,11 +573,11 @@ Row measure(const Block& b,
     for (size_t col = 0; col + 1 < edges.size(); ++col) {
         const int pitch = edges[col + 1] - edges[col];
         if (pitch < 2 * size) {
-            throw std::runtime_error("table column too narrow for target");
+            throw Error(ErrorCode::layout, "table column too narrow for target");
         }
         auto end = b.text.find('|', cursor);
         if (end == b.text.npos) {
-            throw std::runtime_error("missing table cell");
+            throw Error(ErrorCode::layout, "missing table cell");
         }
         auto content = table_cell(b, cursor, end, link_index);
         const auto payload = mark_payload(content.text);
@@ -585,7 +586,7 @@ Row measure(const Block& b,
         if (groups || spans) {
             if (content.text == ">") {
                 if (!col) {
-                    throw std::runtime_error("missing table group title");
+                    throw Error(ErrorCode::layout, "missing table group title");
                 }
                 row.cells.emplace_back().covered = true;
                 cursor = end + 1;
@@ -599,10 +600,10 @@ Row measure(const Block& b,
         }
         const bool wide = stop > col + 1;
         if (wide && (content.text.empty() || content.text == "^")) {
-            throw std::runtime_error("missing horizontal span owner");
+            throw Error(ErrorCode::layout, "missing horizontal span owner");
         }
         if (wide || groups || b.component.grid == "labels") {
-            content.appearance.alignment = 2;
+            content.appearance.paragraph.alignment = TextAlign::center;
         }
         const int room = edges[stop] - edges[col] - 2 * pad;
         cursor = end + 1;
@@ -613,7 +614,7 @@ Row measure(const Block& b,
         populated = true;
         if (content.text == "^") {
             if (header) {
-                throw std::runtime_error("a header cannot continue a body cell");
+                throw Error(ErrorCode::layout, "a header cannot continue a body cell");
             }
             cell.span = 0;
             row.joins = true;
@@ -649,7 +650,9 @@ Row measure(const Block& b,
         auto align = types.empty() ? meta_value(row_payload, "ct") : std::string(types);
         if (align.size() > col) {
             const char mode = align[col];
-            content.appearance.alignment = mode == 'c' ? 2 : mode == 'r' ? 3 : 1;
+            content.appearance.paragraph.alignment = mode == 'c'   ? TextAlign::center
+                                                     : mode == 'r' ? TextAlign::right
+                                                                   : TextAlign::left;
         }
         int wrap_room = room;
         if (cell.span_width > 0) {
@@ -690,7 +693,7 @@ Row measure(const Block& b,
         }
     }
     if (cursor != b.text.size() || formula != b.formulas.size() || !populated) {
-        throw std::runtime_error("empty or inconsistent table row");
+        throw Error(ErrorCode::layout, "empty or inconsistent table row");
     }
     return row;
 }
@@ -737,7 +740,7 @@ Box group(std::vector<Row>& rows,
         for (size_t c = 0; c < cols; ++c) {
             if (c && i && rows[owners[c]].cells[c].covered &&
                 bool(row.cells[c].span) != bool(row.cells[c - 1].span)) {
-                throw std::runtime_error("partial continuation of merged cell");
+                throw Error(ErrorCode::layout, "partial continuation of merged cell");
             }
             if (row.cells[c].span) {
                 owners[c] = i;
@@ -745,7 +748,7 @@ Box group(std::vector<Row>& rows,
             auto& cell = rows[owners[c]].cells[c];
             if (!row.cells[c].span) {
                 if (!i || (cell.lines.empty() && !cell.covered)) {
-                    throw std::runtime_error("no body cell above ^");
+                    throw Error(ErrorCode::layout, "no body cell above ^");
                 }
                 ++cell.span;
                 if (row.cells[c].valign != 'c') {
@@ -758,7 +761,7 @@ Box group(std::vector<Row>& rows,
             }
         }
         if (bottom > capacity) {
-            throw std::runtime_error("table row group too tall for target");
+            throw Error(ErrorCode::layout, "table row group too tall for target");
         }
         offsets.push_back(bottom);
     }
@@ -766,7 +769,7 @@ Box group(std::vector<Row>& rows,
         for (size_t i = 0; i < rows.size(); ++i) {
             const auto& cell = rows[i].cells[c];
             if (cell.span && cell.rowspan > 1 && int(cell.span) != cell.rowspan) {
-                throw std::runtime_error("multirow span does not match the continued rows");
+                throw Error(ErrorCode::layout, "multirow span does not match the continued rows");
             }
         }
     }
@@ -835,8 +838,8 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
                                int capacity,
                                const Fonts& fonts,
                                Target target) {
-    if (first >= end || end > blocks.size() || blocks[first].role != Role::tableHead) {
-        throw std::runtime_error("invalid table bounds");
+    if (first >= end || end > blocks.size() || blocks[first].role != Role::table_head) {
+        throw Error(ErrorCode::layout, "invalid table bounds");
     }
     std::vector<grid::RowStyle> styles;
     styles.reserve(end - first);
@@ -846,13 +849,13 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
         const auto look = source.resolved(target);
         const int size = look.size ? look.size : std::max(6, base - 1);
         const int vertical =
-            look.tableRowPadding < 0 ? std::max(2, size / 3) : look.tableRowPadding;
-        styles.push_back({size, vertical, look.color, look.tableRuleGap});
+            look.table.row_padding < 0 ? std::max(2, size / 3) : look.table.row_padding;
+        styles.push_back({size, vertical, look.color, look.table.rule_gap});
         minimum = std::max(minimum, 2 * size);
     }
     const auto cols = std::count(blocks[first].text.begin(), blocks[first].text.end(), '|') - 1;
     if (cols < 2 || cols > 16) {
-        throw std::runtime_error("invalid table column count");
+        throw Error(ErrorCode::layout, "invalid table column count");
     }
     const bool grouped = first + 1 < end && blocks[first + 1].component.grid == "labels";
     auto numbers = grid::column_metrics(blocks, first, end, cols, styles, fonts);
@@ -868,7 +871,7 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
                 } else if (tw.ends_with("pt")) {
                     table_width = std::stoi(tw);
                     if (table_width > width) {
-                        throw std::runtime_error("table width exceeds target");
+                        throw Error(ErrorCode::layout, "table width exceeds target");
                     }
                 }
             }
@@ -896,7 +899,7 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
         auto row = grid::measure(
             blocks[i], edges, styles[i - first], numbers, fonts, grouped && i == first, types);
         if (row.joins && i == first + 1 + grouped) {
-            throw std::runtime_error("cannot extend a header into the table body");
+            throw Error(ErrorCode::layout, "cannot extend a header into the table body");
         }
         if (!row.joins && !rows.empty() && !(grouped && i == first + 1)) {
             result.push_back(grid::group(rows, edges, result.empty(), false, base, capacity));
@@ -905,14 +908,14 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
         }
         min_height += row.height;
         if (min_height > capacity) {
-            throw std::runtime_error("table row group too tall for target");
+            throw Error(ErrorCode::layout, "table row group too tall for target");
         }
         rows.push_back(std::move(row));
     }
     result.push_back(grid::group(rows, edges, result.empty(), last_foot.empty(), base, capacity));
     auto emit_row = [&](const std::string& spec, bool header, bool last) {
         Block extra = blocks[first];
-        extra.role = header ? Role::tableHead : Role::tableRow;
+        extra.role = header ? Role::table_head : Role::table_row;
         extra.component.grid = header ? blocks[first].component.tracks() : "";
         std::string text = "|";
         std::string_view rest = spec;
@@ -972,13 +975,13 @@ Box grid_row(const Block& b,
              const Fonts& fonts,
              std::string_view alignment,
              const Appearance* table_style) {
-    const bool header = b.role == Role::tableHead;
+    const bool header = b.role == Role::table_head;
     const bool plain = b.component.command.empty();
     int n = static_cast<int>(plain ? pipe_count(b.text)
                                    : std::count(b.text.begin(), b.text.end(), '|')) -
             1;
     if (n < 1 || (!alignment.empty() && alignment.size() != static_cast<size_t>(n))) {
-        throw std::runtime_error("invalid table column count");
+        throw Error(ErrorCode::layout, "invalid table column count");
     }
     int pitch = width / n;
     int size = std::max(6, base - 1);
@@ -987,7 +990,7 @@ Box grid_row(const Block& b,
     }
     int padding = std::max(2, size / 3);
     const auto& look = table_style ? *table_style : b.appearance;
-    const int vertical = look.tableRowPadding < 0 ? padding : look.tableRowPadding;
+    const int vertical = look.table.row_padding < 0 ? padding : look.table.row_padding;
     Box row{{}, 0, header ? base / 2 : 0, header};
     size_t cursor = 1;
     size_t link_index = 0;
@@ -1001,7 +1004,10 @@ Box grid_row(const Block& b,
         }
         if (!alignment.empty()) {
             const char mode = alignment[col];
-            cell.appearance.alignment = mode == 'r' ? 3 : mode == 'c' ? 2 : mode == 'l' ? 1 : 0;
+            cell.appearance.paragraph.alignment = mode == 'r'   ? TextAlign::right
+                                                  : mode == 'c' ? TextAlign::center
+                                                  : mode == 'l' ? TextAlign::left
+                                                                : TextAlign::automatic;
         }
         for (char c : cell.text) {
             if (c == 1) {
@@ -1025,7 +1031,7 @@ Box grid_row(const Block& b,
         row.height = std::max(row.height, y + vertical);
     }
     if (row.children.empty()) {
-        throw std::runtime_error("empty table row");
+        throw Error(ErrorCode::layout, "empty table row");
     }
     auto rule = [&](int y) {
         Line l{0, y, base, "", Face::roman};

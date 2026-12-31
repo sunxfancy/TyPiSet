@@ -12,8 +12,7 @@ TEST_CASE("floats: a short table and caption remain above the footnote and keep 
     auto doc =
         decode(encode(compile("@import tables\n@article\n# Test\nBefore[^n].\n\n@table #t Counts\n "
                               " Name|Rank\n  A|1\n\nAfter [#t].\n\n[^n]: Shared note.",
-                              "",
-                              styles)));
+                              {.styles = styles})));
     for (Target t : {Target{250, 540}, Target{280, 540}, Target{420, 600}}) {
         auto out = layout(doc, t);
         CHECK(out.pages.size() == 1);
@@ -87,8 +86,7 @@ TEST_CASE("composite table carries its conditional trailing break to the next pa
         @media (max-width:300pt) {table {break-after:auto; break-inside:avoid;}})";
     const auto doc = decode(encode(compile("@import tables\n@article\n# Test\nBefore.\n\n@table #t "
                                            "Counts\n  Name|Rank\n  A|1\n  B|2\n\nFollowing.",
-                                           "",
-                                           styles)));
+                                           {.styles = styles})));
     for (Target target : {Target{280, 540}, Target{420, 600}}) {
         const auto out = layout(doc, target);
         CHECK(out.pages.size() == (target.width > 300 ? 2u : 1u));

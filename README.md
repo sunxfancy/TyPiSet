@@ -428,7 +428,7 @@ Article mode measures proportional Times faces, limits word spacing during justi
 
 ## TeX math and JavaScript
 
-[Markdown sample](examples/math.md) · [QuickJS example](examples/math.js) · [C++ API](include/typiset/typiset.hpp)
+[Markdown sample](examples/math.md) · [QuickJS example](examples/math.js) · [C++ API](docs/IR.md)
 
 The C++ compiler uses MicroTeX and stb_truetype with embedded fonts. Command coverage and glyph metrics can differ from MathJax.
 
@@ -449,7 +449,7 @@ markdown + "\n\nFor " + inline("a,b>0") + ", see " + ref("mean") +
 
 ```cpp
 #include <typiset/typiset.hpp>
-auto result = typiset::render_math(R"(\sqrt{x^2+1})", true);
+auto result = typiset::render_math(R"(\sqrt{x^2+1})", {.display = true});
 auto svg = result.svg;
 auto width = result.formula.width / 1000.0;
 ```

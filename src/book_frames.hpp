@@ -1,5 +1,7 @@
 #pragma once
 #include "book_records.hpp"
+#include "path_utf8.hpp"
+#include <fstream>
 #include <zstd.h>
 #include <istream>
 #include <map>
@@ -9,6 +11,14 @@ constexpr unsigned kHeaderSize = 24, kEntrySize = 24, kMaxEntries = 1000000;
 constexpr std::string_view kMagic("TYPS\x0f\0\0\0", 8);
 
 constexpr std::string_view kCurrent("TYPS\x11\0\0\0", 8);
+
+inline std::ifstream open_input(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        throw Error(ErrorCode::io, "cannot open book", {.source = path_utf8(path)});
+    }
+    return input;
+}
 
 inline uint64_t offset(std::string_view s, size_t pos) {
     return get(s, pos) | (uint64_t(get(s, pos + 4)) << 32);

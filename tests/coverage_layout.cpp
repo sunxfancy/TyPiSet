@@ -38,9 +38,7 @@ int add(int a, int b) { return a + b; }
 @inline add
 @lstindex
 )",
-                            "",
-                            {},
-                            root);
+                            {.root = root});
     expect(listings.blocks.size() > 3, "listing features compile");
     expect(rejects([] { compile("@import listings\n:::code [language=nope] Bad\nx\n:::\n"); }),
            "unknown language rejected");
@@ -61,15 +59,13 @@ int add(int a, int b) { return a + b; }
   profile.png | #right Right
 @listoffigures
 )",
-                           "",
-                           {},
-                           root);
+                           {.root = root});
     expect(figures.blocks.at(1).image.width > 0, "draft figure decoded");
     expect(figures.blocks.at(2).image.width != figures.blocks.at(1).image.height ||
                figures.blocks.at(2).image.height > 0,
            "rotated figure decoded");
     expect(rejects([&] {
-               compile("@import figures\n@figure\n  profile.png | scale=2\n", "", {}, root);
+               compile("@import figures\n@figure\n  profile.png | scale=2\n", {.root = root});
            }),
            "invalid scale rejected");
     for (auto target : {Target{595, 842}, Target{280, 540}}) {
@@ -95,7 +91,7 @@ int add(int a, int b) { return a + b; }
 @listoftables
 )");
     expect(std::ranges::any_of(tables.blocks,
-                               [](const Block& b) { return b.role == Role::tableHead; }),
+                               [](const Block& b) { return b.role == Role::table_head; }),
            "table head");
     expect(rejects([] { compile("@import tables\n@table\n  width: 0%\n  A|B\n  1|2\n"); }),
            "invalid table width rejected");

@@ -17,14 +17,14 @@ static bool rejects(auto f) {
 }
 
 TEST_CASE("compile time script and binary round trip") {
-    auto bytes = encode(compile("# NAME\r\nA\nB", "markdown.replace('NAME','Study')"));
+    auto bytes = encode(compile("# NAME\r\nA\nB", {.script = "markdown.replace('NAME','Study')"}));
     auto doc = decode(bytes);
     CHECK(doc.blocks.size() == 2);
     CHECK(doc.blocks.at(0).text == "Study");
     CHECK(doc.blocks.at(1).text == "A B");
     CHECK(bytes.find("replace") == std::string::npos);
     CHECK(encode(doc) == bytes);
-    CHECK(rejects([] { compile("text", "throw Error('stop')"); }));
+    CHECK(rejects([] { compile("text", {.script = "throw Error('stop')"}); }));
 }
 
 TEST_CASE("target overrides and fallback") {
@@ -107,23 +107,23 @@ TEST_CASE("math v3 stores geometry and rejects invalid commands") {
 }
 
 TEST_CASE("native equation metrics, vector output and QuickJS API") {
-    auto result = render_math(R"(\frac{1}{\sqrt{x^2+1}})", true);
+    auto result = render_math(R"(\frac{1}{\sqrt{x^2+1}})", {.display = true});
     CHECK(result.formula.width > 0);
     CHECK(result.formula.ascent > 1000);
     CHECK(result.formula.descent > 0);
     CHECK(result.svg.starts_with("<svg"));
     CHECK(result.formula.paths.ends_with("f"));
-    auto d = compile("See \\eqref{test}.", R"JS(
+    auto d = compile("See \\eqref{test}.", {.script = R"JS(
  const {render, display, inline} = typiset.math;
  const x=render("x^2");
  if(!x.svg.includes("<path") || x.width<=0)throw Error("preview");
  markdown+" "+inline("x^2")+display("x^2",{label:"test"})
- )JS");
+ )JS"});
     CHECK(d.blocks.front().text.starts_with("See (1)."));
-    auto both = compile("Eq \\eqref{tag} and \\ref{tag}.", R"JS(
+    auto both = compile("Eq \\eqref{tag} and \\ref{tag}.", {.script = R"JS(
  const {display} = typiset.math;
  markdown + display("x",{label:"tag"})
- )JS");
+ )JS"});
     CHECK(both.blocks.front().text == "Eq (1) and 1.");
     auto tagged = compile(R"(Sub \ref{parta} and \eqref{parta}.
 
@@ -148,7 +148,7 @@ TEST_CASE("native stylesheet parameter overrides and validation") {
     };
     auto styles = make("$u: 3pt; @page pocket {size: 320pt 600pt; margin: 9*$u; "
                        "column-count: 1; font-size: 7*$u;}");
-    auto doc = decode(encode(compile("@page 320 600 10 1 10\nTest", "", styles)));
+    auto doc = decode(encode(compile("@page 320 600 10 1 10\nTest", {.styles = styles})));
     CHECK(resolve(doc, {320, 600}).margin == 27);
     CHECK(resolve(doc, {320, 600}).size == 21);
     CHECK(resolve(doc, {360, 640}).size == 12);
@@ -159,14 +159,14 @@ TEST_CASE("native stylesheet parameter overrides and validation") {
     CHECK(rejects([&] { make("body { outline: none; }"); }));
     auto ink = make("$ink: #123; document { color: $ink; } "
                     "p { text-indent: 2 * 9pt; } p:nth-child(2) { color: black; }");
-    auto colored = decode(encode(compile("First.\n\nSecond.", "", ink)));
+    auto colored = decode(encode(compile("First.\n\nSecond.", {.styles = ink})));
     CHECK(colored.blocks.at(0).appearance.color == 0x112233);
     CHECK(colored.blocks.at(1).appearance.color == 0);
-    CHECK(colored.blocks.at(0).appearance.firstIndent == 18);
+    CHECK(colored.blocks.at(0).appearance.paragraph.first_indent == 18);
     auto page = layout(colored, {320, 600});
     CHECK(page.pages.at(0).at(0).color == 0x112233);
     CHECK(page.pages.at(0).at(0).x == resolve(colored, {320, 600}).margin + 18);
-    CHECK(rejects([&] { compile("Bad", "", make("p { text-indent: 101pt; }")); }));
+    CHECK(rejects([&] { compile("Bad", {.styles = make("p { text-indent: 101pt; }")}); }));
     CHECK(rejects([&] { make("@page {"); }));
     std::filesystem::remove(file);
 }
@@ -182,9 +182,10 @@ $$ P(x)=x^2+x^3+x^4+x^5+x^6+x^7+x^8+x^9+x^{10}+\frac{1+x}{2+x}\label{p} $$)");
     auto& f = decoded.blocks.front().formulas.front();
     CHECK(f.breaks.size() == 10);
     CHECK(f.breaks.front().penalty == 0);
-    CHECK(render_math("-x", true).formula.breaks.empty());
-    CHECK(render_math(R"(\frac{a+b}{c+d})", true).formula.breaks.empty());
-    CHECK(render_math(R"(\begin{pmatrix}a+b&c\\d&e\end{pmatrix})", true).formula.breaks.empty());
+    CHECK(render_math("-x", {.display = true}).formula.breaks.empty());
+    CHECK(render_math(R"(\frac{a+b}{c+d})", {.display = true}).formula.breaks.empty());
+    CHECK(render_math(R"(\begin{pmatrix}a+b&c\\d&e\end{pmatrix})", {.display = true})
+              .formula.breaks.empty());
     auto lines = [&](const Layout& layout) {
         int count = 0;
         int labels = 0;
@@ -229,11 +230,11 @@ TEST_CASE("tables and captioned images stay self-contained") {
     for (auto& page : result.pages) {
         for (size_t i = 0; i < page.size(); ++i) {
             auto& line = page[i];
-            if (!line.drawWidth) {
+            if (!line.draw_width) {
                 continue;
             }
             image = true;
-            CHECK(line.drawWidth == 2 * line.drawHeight);
+            CHECK(line.draw_width == 2 * line.draw_height);
             CHECK(page.at(i + 1).text.starts_with("Figure"));
         }
     }
@@ -268,8 +269,9 @@ Units.
 ## Two
 See [@paper].
 @ref paper A book.)",
-        R"(typiset.style('gap', n=>({'margin-left':n.tag==='p'?'12pt':'0pt'}));markdown)",
-        st));
+        {.script =
+             R"(typiset.style('gap', n=>({'margin-left':n.tag==='p'?'12pt':'0pt'}));markdown)",
+         .styles = st}));
     auto doc = decode(bytes);
     auto& b = doc.blocks;
     CHECK(bytes[4] == 8);
@@ -310,8 +312,7 @@ TEST_CASE("inline styling survives narrow line breaks and native Sass") {
     std::filesystem::remove(path);
     auto doc = decode(encode(compile("## One\nSee <ref target=\"long\"/>.\n<note ref=\"long\" "
                                      "label=\"ABCDEFGHIJKLMNOPQRSTUVWXYZ\">End</note>",
-                                     "",
-                                     sheet)));
+                                     {.styles = sheet})));
     CHECK(doc.blocks.size() == 3);
     CHECK(doc.blocks.at(1).appearance.size == 16);
     auto pages = layout(doc, {150, 540});
@@ -340,16 +341,14 @@ TEST_CASE("package scoping, numbering, errors") {
     CHECK(d.blocks.at(8).text == "Proof.");
     std::vector<PackageSource> pkg = {
         {"other.mjs", R"(export default {lemma:{parse:({body},n)=>[n.text(body)]}})"}};
-    CHECK(compile("@import other\n@other.lemma\n  Yes", "", {}, {}, pkg).blocks.at(0).text ==
+    CHECK(compile("@import other\n@other.lemma\n  Yes", {.packages = pkg}).blocks.at(0).text ==
           "Yes");
-    CHECK(compile("@lemma\n  No", "", {}, {}, pkg).blocks.at(0).text == "Lemma 1.");
-    CHECK(rejects([&] { compile("@import other\n@lemma\n  No", "", {}, {}, pkg); }));
+    CHECK(compile("@lemma\n  No", {.packages = pkg}).blocks.at(0).text == "Lemma 1.");
+    CHECK(rejects([&] { compile("@import other\n@lemma\n  No", {.packages = pkg}); }));
     CHECK(rejects([&] {
         compile("@other.lemma\n  Yes",
-                "",
-                {},
-                {},
-                {{"other.js", "export default {lemma:{parse:({body},n)=>[n.text(body)]}}"}});
+                {.packages = {
+                     {"other.js", "export default {lemma:{parse:({body},n)=>[n.text(body)]}}"}}});
     }));
     CHECK(rejects([] { compile("@lemma #x\n  A\n@proof #x\n  B"); }));
     CHECK(rejects([] { compile("See [#missing]"); }));
@@ -357,8 +356,9 @@ TEST_CASE("package scoping, numbering, errors") {
     CHECK(rejects([] { compile("@algorithm\n  in: samples"); }));
     CHECK(encode(compile("@algorithm\n  return x")) == encode(compile("@algorithm\n  - return x")));
     CHECK(rejects([] { compile("@set theorem unknown=x\nText"); }));
-    CHECK(rejects(
-        [] { compile("@bad", R"(typiset.package('x',{bad:{parse:()=>['text']}});markdown)"); }));
+    CHECK(rejects([] {
+        compile("@bad", {.script = R"(typiset.package('x',{bad:{parse:()=>['text']}});markdown)"});
+    }));
 }
 
 TEST_CASE("module imports are explicit, local and alias aware") {
@@ -382,11 +382,7 @@ TEST_CASE("package strings follow the document locale") {
     auto d = compile("@import statistics\n@import algorithms\n@article zh-CN\n# 标题\n"
                      "@summary #a 2,4,6\n@algorithm Scan\n  in: items\n  #visit inspect(item)\n"
                      "See [#visit].",
-                     "",
-                     {},
-                     {},
-                     {},
-                     {TYPISET_TEST_FONT});
+                     {.fonts = {.regular = {TYPISET_TEST_FONT}}});
     CHECK(d.blocks.at(1).text == "样本 1");
     CHECK(d.blocks.at(2).text == "n = 3    均值 = 4    样本标准差 = 2");
     CHECK(d.blocks.at(3).text == "中位数 = 4    范围 = 2 至 6");
@@ -398,16 +394,16 @@ TEST_CASE("package strings follow the document locale") {
 
 TEST_CASE("packages load on import") {
     std::vector<PackageSource> broken = {{"broken.mjs", "throw Error('unused')"}};
-    CHECK(compile("Text", "", {}, {}, broken).blocks.at(0).text == "Text");
-    CHECK(rejects([&] { compile("@import broken\nText", "", {}, {}, broken); }));
+    CHECK(compile("Text", {.packages = broken}).blocks.at(0).text == "Text");
+    CHECK(rejects([&] { compile("@import broken\nText", {.packages = broken}); }));
     std::vector<PackageSource> styled = {
         {"hooky.mjs",
          R"(export const styles = {paint(){return {'margin-left':'12pt'};}};
 export default {note:{parse:({title},n)=>[n.text(title)]}})"}};
     Stylesheet sheet;
     sheet.css = "p { typiset-js: paint; }";
-    CHECK(rejects([&] { compile("Plain.", "", sheet, {}, styled); }));
-    auto painted = compile("@import hooky\nPlain.", "", sheet, {}, styled);
+    CHECK(rejects([&] { compile("Plain.", {.styles = sheet, .packages = styled}); }));
+    auto painted = compile("@import hooky\nPlain.", {.styles = sheet, .packages = styled});
     CHECK(painted.blocks.at(0).appearance.inset == 12);
 }
 
@@ -416,7 +412,7 @@ TEST_CASE("custom module boundaries are explicit") {
  document:true,parse:({form,body},n)=>[n.text(form+' '+body.trim().replaceAll('\n','|'))]
  }})"}};
     auto read = [&](const std::string& source) {
-        return compile("@import demo\n" + source, "", {}, {}, pkg);
+        return compile("@import demo\n" + source, {.packages = pkg});
     };
     auto d = read(":::raw\n@import statistics\n## Data\n:::\nTail");
     CHECK(d.blocks.at(0).text == "fence @import statistics|## Data");
@@ -449,8 +445,8 @@ TEST_CASE("tables feed vector charts and survive portable decoding") {
     CHECK(bytes[4] == 8);
     auto d = decode(bytes);
     CHECK(encode(d) == bytes);
-    CHECK(d.blocks.at(1).role == Role::tableHead);
-    CHECK(d.blocks.at(3).role == Role::tableRow);
+    CHECK(d.blocks.at(1).role == Role::table_head);
+    CHECK(d.blocks.at(3).role == Role::table_row);
     CHECK(d.blocks.at(5).component.style == NodeStyle::drawing);
     CHECK(d.blocks.at(5).text.find("fill ") != std::string::npos);
     CHECK(d.blocks.at(6).text == "Chart 2. Trend");
@@ -827,7 +823,7 @@ def add(a, b):
     std::vector<double> rights;
     for (const auto& page : pages.pages) {
         for (const auto& line : page) {
-            if (line.drawWidth || line.text.size() < 4 || line.text.front() != '|' ||
+            if (line.draw_width || line.text.size() < 4 || line.text.front() != '|' ||
                 line.text[1] != ' ') {
                 continue;
             }
@@ -843,7 +839,7 @@ def add(a, b):
         group.clear();
     };
     auto is_framed = [](const Line& line) {
-        if (line.drawWidth) {
+        if (line.draw_width) {
             return false;
         }
         if (line.text.size() >= 2 && line.text[0] == '|' && line.text[1] == ' ') {
@@ -944,11 +940,7 @@ TEST_CASE("grouped title references preserve numeric suffixes and author order")
 #ifdef TYPISET_TEST_FONT
     auto zh = compile("@article zh-CN\n# Study\nSee [#b, #a].\n## Trial 1 {#a}\nA\n"
                       "## Trial 2 {#b}\nB",
-                      "",
-                      {},
-                      {},
-                      {},
-                      {TYPISET_TEST_FONT});
+                      {.fonts = {.regular = {TYPISET_TEST_FONT}}});
     CHECK(zh.blocks.at(1).text == "See Trial 2\u3001Trial 1.");
     CHECK(zh.blocks.at(1).links.size() == 2);
 #endif
@@ -972,27 +964,31 @@ TEST_CASE("BibTeX inputs are data and only cited records appear") {
     PackageSource bib{"paper.bib",
                       R"(@book{a,author={Doe, Jane},title={A {Nested} Title},year=1984}
  @article{b,author="R. Roe",title="Unused",year="1999"})",
-                      true};
-    auto d = compile("@article\n# Test\nSee [@a] twice [@a].", "", {}, {}, {bib});
+                      typiset::PackageKind::bibliography};
+    auto d = compile("@article\n# Test\nSee [@a] twice [@a].", {.packages = {bib}});
     CHECK(d.blocks.at(1).text == "See [1] twice [1].");
     CHECK(d.blocks.at(1).links.at(1).target == "bib:a");
     CHECK(d.blocks.back().text.find("A Nested Title") != std::string::npos);
     CHECK(encode(d).find("Unused") == std::string::npos);
-    CHECK(rejects([&] { compile("@article\n# Test", "", {}, {}, {bib, bib}); }));
+    CHECK(rejects([&] { compile("@article\n# Test", {.packages = {bib, bib}}); }));
     CHECK(rejects([] {
-        compile("@article\n# T", "", {}, {}, {{"bad.bib", "@book{bad,title={No year}}", true}});
+        compile(
+            "@article\n# T",
+            {.packages = {
+                 {"bad.bib", "@book{bad,title={No year}}", typiset::PackageKind::bibliography}}});
     }));
 }
 
 TEST_CASE("author-year narrative and parenthetical forms") {
-    PackageSource bib{
-        "work.bib", "@book{a,author={Knuth, Donald E.},title={A test},year=1984}", true};
-    auto d = compile(
-        "@article\n@cite-style author-year\n# Title\n[+@a] wrote a test [@a].", "", {}, {}, {bib});
+    PackageSource bib{"work.bib",
+                      "@book{a,author={Knuth, Donald E.},title={A test},year=1984}",
+                      typiset::PackageKind::bibliography};
+    auto d = compile("@article\n@cite-style author-year\n# Title\n[+@a] wrote a test [@a].",
+                     {.packages = {bib}});
     CHECK(d.blocks.at(1).text == "Knuth (1984) wrote a test (Knuth, 1984).");
     CHECK(d.blocks.at(1).links.size() == 2);
     CHECK(!d.blocks.back().text.starts_with("[1]"));
-    CHECK(rejects([&] { compile("@article\n# Title\n[+@a]", "", {}, {}, {bib}); }));
+    CHECK(rejects([&] { compile("@article\n# Title\n[+@a]", {.packages = {bib}}); }));
     CHECK(rejects([] { compile("@article\n@cite-style author-year\n# T\nSee [@unknown]"); }));
 }
 
@@ -1008,15 +1004,13 @@ TEST_CASE("relative figures, shared counters, cropped panels and reflow") {
   profile.png | #left Left | crop=0,0,420,248
   profile.png | #right Right | crop=420,0,420,248
 Compare [#left] to [#right].)",
-                     "",
-                     {},
-                     root);
+                     {.root = root});
     auto bytes = encode(d);
     CHECK(bytes.at(4) == 9);
     CHECK(encode(decode(bytes)) == bytes);
     CHECK(d.blocks.at(1).text == "Figure 2. Peak");
     CHECK(d.blocks.at(1).image.width == 420);
-    CHECK(d.blocks.at(1).component.captionTop == 1);
+    CHECK(d.blocks.at(1).component.caption_top == 1);
     CHECK(d.blocks.at(3).image.rgb != d.blocks.at(4).image.rgb);
     CHECK(d.blocks.back().text == "Compare Figure 3a to Figure 3b.");
     for (auto target : {Target{595, 842}, Target{280, 540}}) {
@@ -1032,8 +1026,8 @@ Compare [#left] to [#right].)",
                 if (line.anchor == "right") {
                     right = line.x;
                 }
-                if (line.drawWidth && ++images == 2) {
-                    CHECK(line.drawWidth == (target.width == 595 ? 247 : 120));
+                if (line.draw_width && ++images == 2) {
+                    CHECK(line.draw_width == (target.width == 595 ? 247 : 120));
                 }
             }
         }
@@ -1048,11 +1042,11 @@ Compare [#left] to [#right].)",
         CHECK(pdf(pages).find("/Subtype /Link") != std::string::npos);
     }
     CHECK(rejects([&] {
-        compile("@import figures\n@figure\n  profile.png | crop=800,0,100,100", "", {}, root);
+        compile("@import figures\n@figure\n  profile.png | crop=800,0,100,100", {.root = root});
     }));
     CHECK(rejects(
-        [&] { compile("@import figures\n@figure\n  profile.png | width=101%", "", {}, root); }));
-    d.blocks.at(4).component.panelIndex = 1;
+        [&] { compile("@import figures\n@figure\n  profile.png | width=101%", {.root = root}); }));
+    d.blocks.at(4).component.panel_index = 1;
     CHECK(rejects([&] { encode(d); }));
 }
 
@@ -1255,7 +1249,7 @@ TEST_CASE("matrix plot emits rgbfill heat cells") {
 @plot #matrix M
   matrix: 1 2 3; 2 4 1; 3 1 2
   colorbar)";
-    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    const auto doc = compile(md, {.root = TYPISET_EXAMPLES});
     bool found = false;
     for (const auto& block : doc.blocks) {
         if (block.component.style == NodeStyle::drawing) {
@@ -1278,7 +1272,7 @@ TEST_CASE("chart bars keep separate y tick labels") {
   A: 1
   B: 3
   C: 2)";
-    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    const auto doc = compile(md, {.root = TYPISET_EXAMPLES});
     bool found = false;
     for (const auto& block : doc.blocks) {
         if (block.component.style == NodeStyle::drawing) {
@@ -1299,7 +1293,7 @@ TEST_CASE("plot colour key emits rgbline strokes") {
 @plot #crimson C
   color: crimson
   coordinates: (0,0.2) (1,0.8))";
-    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    const auto doc = compile(md, {.root = TYPISET_EXAMPLES});
     bool found = false;
     for (const auto& block : doc.blocks) {
         if (block.component.style == NodeStyle::drawing &&
@@ -1319,7 +1313,7 @@ TEST_CASE("plot graphic backdrop survives TYPS round trip") {
   graphic: profile.png
   xlabel: sample
   ylabel: profile)";
-    const auto doc = compile(md, "", {}, TYPISET_EXAMPLES);
+    const auto doc = compile(md, {.root = TYPISET_EXAMPLES});
     const Raster* saved = nullptr;
     for (const auto& block : doc.blocks) {
         if (block.component.style == NodeStyle::drawing && !block.image.rgb.empty()) {
@@ -1343,8 +1337,9 @@ TEST_CASE("plot graphic backdrop survives TYPS round trip") {
     CHECK(round->height == saved->height);
     CHECK(round->rgb == saved->rgb);
 
-    const auto ir = compile_ir(md, "", {}, {}, TYPISET_EXAMPLES);
-    const auto book = encode_book(ir, lower_ir(ir, TYPISET_EXAMPLES), {{700, 900}});
+    const auto ir = compile_ir(md, {.root = TYPISET_EXAMPLES});
+    const auto book =
+        encode_book(ir, lower_ir(ir, {.root = TYPISET_EXAMPLES}), {.targets = {{700, 900}}});
     const auto indexed = decode(book);
     round = nullptr;
     for (const auto& block : indexed.blocks) {
@@ -1358,7 +1353,7 @@ TEST_CASE("plot graphic backdrop survives TYPS round trip") {
     bool raster_line = false;
     for (const auto& page : layout(indexed, {700, 900}).pages) {
         for (const auto& line : page) {
-            if (line.drawWidth && !line.image.rgb.empty()) {
+            if (line.draw_width && !line.image.rgb.empty()) {
                 raster_line = true;
             }
         }
@@ -1372,7 +1367,7 @@ TEST_CASE("plot coverage graphic keeps backdrop through book export") {
     std::ifstream in(root / "plot-coverage.md");
     const std::string md(std::istreambuf_iterator<char>(in), {});
     const auto sheet = compile_styles(root / "plot-coverage.scss");
-    const auto doc = compile(md, "", sheet, root);
+    const auto doc = compile(md, {.styles = sheet, .root = root});
     auto backdrop = [](const Document& d) -> const Raster* {
         for (const auto& block : d.blocks) {
             if (block.component.style == NodeStyle::drawing && block.image.width == 420 &&
@@ -1390,8 +1385,8 @@ TEST_CASE("plot coverage graphic keeps backdrop through book export") {
     CHECK(direct->width == saved->width);
     CHECK(direct->height == saved->height);
     CHECK(direct->rgb.size() == saved->rgb.size());
-    const auto ir = compile_ir(md, "", sheet, {}, root);
-    const auto book = encode_book(ir, doc, {{700, 900}});
+    const auto ir = compile_ir(md, {.styles = sheet, .root = root});
+    const auto book = encode_book(ir, doc, {.targets = {{700, 900}}});
     const auto restored = decode(book);
     const Raster* round = backdrop(restored);
     REQUIRE(round);
@@ -1450,14 +1445,12 @@ TEST_CASE("graphicx width in points") {
 @figure S
   profile.png | width=120pt
 )",
-                                "",
-                                {},
-                                root),
+                                {.root = root}),
                         {700, 900});
     for (const auto& page : pages.pages) {
         for (const auto& line : page) {
-            if (line.drawWidth) {
-                CHECK(std::abs(line.drawWidth - 120) < 3);
+            if (line.draw_width) {
+                CHECK(std::abs(line.draw_width - 120) < 3);
                 return;
             }
         }
@@ -1502,9 +1495,7 @@ TEST_CASE("caption-align justified from stylesheet") {
 @figure W Long justified caption text for stylesheet probe
   profile.png | width=50%
 )",
-                       "",
-                       sheet,
-                       root);
+                       {.styles = sheet, .root = root});
     const Block* figure = nullptr;
     for (const auto& block : doc.blocks) {
         if (block.role == Role::figure) {
@@ -1528,11 +1519,11 @@ TEST_CASE("graphicx scale and width percent differ") {
         std::string src =
             std::string("@import figures\n@article\n# T\n@figure S\n  profile.png | ") +
             std::string(option) + "\n";
-        auto pages = layout(compile(src, "", {}, root), {700, 900});
+        auto pages = layout(compile(src, {.root = root}), {700, 900});
         for (const auto& page : pages.pages) {
             for (const auto& line : page) {
-                if (line.drawWidth) {
-                    return line.drawWidth;
+                if (line.draw_width) {
+                    return line.draw_width;
                 }
             }
         }
@@ -1553,9 +1544,7 @@ TEST_CASE("listing file input and flexible columns") {
 @input [language=python] sample.py
 @lstindex
 )",
-                         "",
-                         {},
-                         root);
+                         {.root = root});
     auto find_listing = [&](std::string_view needle) {
         for (const auto& block : input.blocks) {
             if (block.component.style == NodeStyle::code &&
@@ -1581,18 +1570,14 @@ TEST_CASE("listing file input and flexible columns") {
 :::code [language=python columns=flexible]
 def	loop():
 :::)",
-                                                "",
-                                                {},
-                                                root));
+                                                {.root = root}));
     const auto fixed_text = listing_body(compile(R"(@import listings
 @article
 # T
 :::code [language=python columns=fixed]
 def	loop():
 :::)",
-                                                 "",
-                                                 {},
-                                                 root));
+                                                 {.root = root}));
     REQUIRE(!flex_text.empty());
     CHECK(flex_text != fixed_text);
     CHECK(flex_text.size() > fixed_text.size());
@@ -1607,9 +1592,7 @@ TEST_CASE("figure caption accepts justified alignment") {
 @figure J [align=justified] Caption line
   profile.png | width=40%
 )",
-                       "",
-                       {},
-                       root);
+                       {.root = root});
     const Block* figure = nullptr;
     for (const auto& block : doc.blocks) {
         if (block.role == Role::figure) {
@@ -1633,11 +1616,11 @@ TEST_CASE("graphicx height and totalheight size figures in points") {
         std::string src =
             std::string("@import figures\n@article\n# T\n@figure S\n  profile.png | ") +
             std::string(option) + "\n";
-        auto pages = layout(compile(src, "", {}, root / "coverage-pages"), {700, 900});
+        auto pages = layout(compile(src, {.root = root / "coverage-pages"}), {700, 900});
         for (const auto& page : pages.pages) {
             for (const auto& line : page) {
-                if (line.drawHeight) {
-                    return std::pair(line.drawWidth, line.drawHeight);
+                if (line.draw_height) {
+                    return std::pair(line.draw_width, line.draw_height);
                 }
             }
         }
@@ -1659,9 +1642,7 @@ TEST_CASE("figure rotation origin metadata survives TYPS encode") {
 @figure Origin
   profile.png | width=40% | origin=bl | angle=90
 )",
-                       "",
-                       {},
-                       root);
+                       {.root = root});
     const auto again = decode(encode(doc));
     bool seen = false;
     for (const auto& b : again.blocks) {
@@ -1669,9 +1650,9 @@ TEST_CASE("figure rotation origin metadata survives TYPS encode") {
             continue;
         }
         seen = true;
-        CHECK(b.image.pivotX < 0);
-        CHECK(b.image.refWidth > 0);
-        CHECK(b.image.refHeight > 0);
+        CHECK(b.image.pivot_x < 0);
+        CHECK(b.image.ref_width > 0);
+        CHECK(b.image.ref_height > 0);
     }
     CHECK(seen);
 }

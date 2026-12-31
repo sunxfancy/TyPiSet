@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include <algorithm>
 #include <span>
 #include <stdexcept>
@@ -8,21 +9,22 @@
 namespace typiset::flow {
 // A different frame can satisfy these geometry constraints. Invalid document
 // errors must still propagate to the caller.
-struct FrameFitError : std::runtime_error {
-    using std::runtime_error::runtime_error;
+struct FrameFitError : typiset::Error {
+    explicit FrameFitError(std::string message)
+        : typiset::Error(ErrorCode::layout, std::move(message)) {}
 };
 
 // Horizontal units are 1/1000 pt. Vertical metrics and positioned lines use pt.
 inline int line_height(const Appearance& style, int size, int natural, size_t row = 0) {
-    if (style.lineHeight <= 0) {
+    if (style.paragraph.line_height <= 0) {
         return natural;
     }
-    if (style.lineHeight <= Appearance::fixedLeadingLimit) {
-        return std::max(size + 1, style.lineHeight);
+    if (style.paragraph.line_height <= Appearance::kFixedLeadingLimit) {
+        return std::max(size + 1, style.paragraph.line_height);
     }
     // Round cumulative advances, not each step independently. A 9pt font at
     // 1.2 leading spans exactly 54pt over five intervals, even on an integer grid.
-    const int milli = (style.lineHeight - Appearance::fixedLeadingLimit) * size;
+    const int milli = (style.paragraph.line_height - Appearance::kFixedLeadingLimit) * size;
     const int phase = static_cast<int>(row % 1000);
     const int step = ((phase + 1) * milli + 500) / 1000 - (phase * milli + 500) / 1000;
     return std::max(size + 1, step);
@@ -30,13 +32,15 @@ inline int line_height(const Appearance& style, int size, int natural, size_t ro
 
 inline int
 continuation_indent(const Appearance& style, bool reference, int base, int width, int size) {
-    const int requested = style.hangingIndent < 0 ? (reference ? base : 0) : style.hangingIndent;
+    const int requested = style.paragraph.hanging_indent < 0 ? (reference ? base : 0)
+                                                             : style.paragraph.hanging_indent;
     return std::min(requested, std::max(0, width - 2 * size));
 }
 
 inline bool justify_text(const Block& b, bool centered, bool reference) {
-    return b.appearance.alignment == 4 ||
-           (!b.appearance.alignment && !centered && !reference && !b.level);
+    return b.appearance.paragraph.alignment == TextAlign::justify ||
+           (b.appearance.paragraph.alignment == TextAlign::automatic && !centered && !reference &&
+            !b.level);
 }
 
 inline int padding_or_zero(int value) {
@@ -44,12 +48,13 @@ inline int padding_or_zero(int value) {
 }
 
 inline int left_inset(const Appearance& style, int width, int extra = 0) {
-    const int inset = extra + style.inset + padding_or_zero(style.paddingLeft) + style.borderWidth;
+    const int inset =
+        extra + style.inset + padding_or_zero(style.padding.left) + style.border.width;
     return std::min(std::max(0, width - 2), std::max(0, inset));
 }
 
 inline int right_inset(const Appearance& style, int width) {
-    const int inset = style.insetRight + padding_or_zero(style.paddingRight) + style.borderWidth;
+    const int inset = style.inset_right + padding_or_zero(style.padding.right) + style.border.width;
     return std::min(std::max(0, width - 2), std::max(0, inset));
 }
 
@@ -160,8 +165,8 @@ inline bool fits_fresh_column(std::span<const Box> rows, int available) {
 // impossible keeps on a fresh column to guarantee forward progress.
 inline void paragraph_breaks(std::vector<Box>& rows, const Appearance& style) {
     for (size_t cut = 1; cut < rows.size(); ++cut) {
-        if (cut < static_cast<size_t>(style.orphans) ||
-            rows.size() - cut < static_cast<size_t>(style.widows)) {
+        if (cut < static_cast<size_t>(style.breaks.orphans) ||
+            rows.size() - cut < static_cast<size_t>(style.breaks.widows)) {
             rows[cut - 1].avoid_after = true;
         }
     }
@@ -343,7 +348,7 @@ class VBox {
                       int capacity,
                       const std::vector<Box>& caption = {}) {
         if (table.size() < 2) {
-            throw std::runtime_error("table needs a data row");
+            throw Error(ErrorCode::layout, "table needs a data row");
         }
         Box header = table.front();
         size_t data = 1;
@@ -485,7 +490,7 @@ class VBox {
         for (size_t i = next; i < rows_.size(); ++i) {
             const auto& r = rows_[i];
             if (r.break_before || r.placement || r.repeat || !r.children.empty() ||
-                r.line.headingLevel || !r.line.anchor.empty() || r.note_height) {
+                r.line.heading_level || !r.line.anchor.empty() || r.note_height) {
                 break;
             }
             left -= r.extent(!prose);
@@ -644,7 +649,7 @@ class VBox {
         if (floats) {
             int cursor = bottom - height - floats;
             if (cursor < y) {
-                throw std::runtime_error("float overlaps body");
+                throw Error(ErrorCode::layout, "float overlaps body");
             }
             for (auto i = first; i < end; ++i) {
                 if (rows_[i].placement == 2) {
@@ -660,7 +665,7 @@ class VBox {
         }
         int top = bottom - height;
         if (top < y) {
-            throw std::runtime_error("footnotes overlap column body");
+            throw Error(ErrorCode::layout, "footnotes overlap column body");
         }
         if (footer) {
             footer->top = std::min(footer->top, top);

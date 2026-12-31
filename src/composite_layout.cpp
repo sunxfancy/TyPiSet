@@ -23,7 +23,7 @@ size_t append_composite(VBox& body,
         aligned_boxes(body, doc.blocks, index, end, track_width, page.profile.size);
         return end;
     }
-    if (block.role == Role::tableHead && block.component.command.empty()) {
+    if (block.role == Role::table_head && block.component.command.empty()) {
         const int base = style.size ? style.size + 1 : page.profile.size;
         const int left = left_inset(style, track_width);
         const int inner = content_width(style, track_width);
@@ -31,7 +31,7 @@ size_t append_composite(VBox& body,
         table.push_back(grid_row(
             block, inner, base, false, doc.fonts, block.component.grid, &block.appearance));
         size_t end = index + 1;
-        while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
+        while (end < doc.blocks.size() && doc.blocks[end].role == Role::table_row &&
                doc.blocks[end].component.command.empty()) {
             Block row_scratch{};
             const auto& row_block =
@@ -52,8 +52,8 @@ size_t append_composite(VBox& body,
                 resolve_style(doc.blocks[index + i], page.profile.target, row_scratch);
             Appearance look = row_block.appearance;
             if (i > 0) {
-                if (look.tableRowPadding < 0) {
-                    look.tableRowPadding = style.tableRowPadding;
+                if (look.table.row_padding < 0) {
+                    look.table.row_padding = style.table.row_padding;
                 }
                 if (look.color < 0) {
                     look.color = style.color;
@@ -64,8 +64,8 @@ size_t append_composite(VBox& body,
                 if (!look.decoration) {
                     look.decoration = style.decoration;
                 }
-                if (!look.letterSpacing) {
-                    look.letterSpacing = style.letterSpacing;
+                if (!look.font.letter_spacing) {
+                    look.font.letter_spacing = style.font.letter_spacing;
                 }
             }
             shift_box(table[i], left);
@@ -80,9 +80,9 @@ size_t append_composite(VBox& body,
         body.float_group(group_start, style.floating, page.available_height);
         return end;
     }
-    if (block.role == Role::tableHead && !block.component.command.empty()) {
+    if (block.role == Role::table_head && !block.component.command.empty()) {
         size_t end = index + 1;
-        while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
+        while (end < doc.blocks.size() && doc.blocks[end].role == Role::table_row &&
                doc.blocks[end].component.command == block.component.command) {
             ++end;
         }
@@ -117,7 +117,7 @@ size_t append_composite(VBox& body,
         body.float_group(group_start, block.appearance.floating, page.available_height);
         return end;
     }
-    if (block.component.panelCount) {
+    if (block.component.panel_count) {
         const size_t panel_start = body.size();
         auto rows = panel_rows(doc,
                                index,
@@ -151,7 +151,7 @@ size_t append_composite(VBox& body,
             deferred_panel_caption = doc.blocks.size();
         }
         body.float_group(panel_start, block.appearance.floating, page.available_height);
-        return index + block.component.panelCount;
+        return index + block.component.panel_count;
     }
     return index;
 }
