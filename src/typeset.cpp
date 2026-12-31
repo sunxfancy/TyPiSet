@@ -1735,8 +1735,8 @@ Layout flow::compose_article(const Document& doc,
         if (prepared && (listed.component.command == "geometry" ||
                          listed.component.command == "restoregeometry"))
             continue;
-        if (prepared && prepared->resumeByte && index == prepared->resumeBlock)
-            resume_paragraph(listed, prepared->resumeByte, notes);
+        if (prepared && prepared->resume_byte && index == prepared->resume_block)
+            resume_paragraph(listed, prepared->resume_byte, notes);
         const Block& block = listed;
         if (block.role == Role::footnote) {
             continue;

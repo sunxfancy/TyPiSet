@@ -8,9 +8,9 @@ namespace typiset {
 struct flow::LayoutObject::Impl {
     struct Cursor {
         size_t block = 0, byte = 0, row = 0;
-        int pinnedWidth = 0;
-        int cachedWidth = 0;
-        size_t cachedRow = 0;
+        int pinned_width = 0;
+        int cached_width = 0;
+        size_t cached_row = 0;
         auto operator<=>(const Cursor&) const = default;
     };
 
@@ -45,7 +45,7 @@ struct flow::LayoutObject::Impl {
 
     std::deque<NodeState> states;
     std::unique_ptr<PreparedBody> suffix;
-    int suffixWidth = 0;
+    int suffix_width = 0;
     std::vector<Cursor> cursors{{}};
     std::map<Cursor, size_t> ids;
 
@@ -151,7 +151,7 @@ struct flow::LayoutObject::Impl {
                          unsigned depth) -> void {
             if (depth > 64)
                 throw std::invalid_argument("container nesting exceeds 64");
-            auto appendUntil = [&](size_t limit) {
+            auto append_until = [&](size_t limit) {
                 while (at < groups.size() && groups[at].first < limit) {
                     if (groups[at].limit > limit)
                         throw std::invalid_argument("container splits a measurement group");
@@ -167,7 +167,7 @@ struct flow::LayoutObject::Impl {
                     c.right > profile.target.width - right ||
                     left + right + c.left + c.right >= profile.target.width)
                     throw std::invalid_argument("invalid container range or insets");
-                appendUntil(c.first);
+                append_until(c.first);
                 auto& child = parent.children.emplace_back(
                     LayoutNode{c.first, c.limit, {}, NodeKind::container, c.left, c.right});
                 self(self, child, c.children, left + c.left, right + c.right, depth + 1);
@@ -175,7 +175,7 @@ struct flow::LayoutObject::Impl {
                     throw std::invalid_argument("empty layout container");
                 previous = c.limit;
             }
-            appendUntil(parent.limit);
+            append_until(parent.limit);
         };
         visit(visit, root, containers, 0, 0, 0);
     }
@@ -188,8 +188,8 @@ struct flow::LayoutObject::Impl {
                 ++counters.cacheHits;
                 return hit->second.get();
             }
-        } else if (suffix && suffixWidth == width && suffix->first == node.first &&
-                   suffix->resumeBlock == cursor.block && suffix->resumeByte == cursor.byte) {
+        } else if (suffix && suffix_width == width && suffix->first == node.first &&
+                   suffix->resume_block == cursor.block && suffix->resume_byte == cursor.byte) {
             ++counters.cacheHits;
             return suffix.get();
         }
@@ -197,8 +197,8 @@ struct flow::LayoutObject::Impl {
         auto part = std::make_unique<PreparedBody>();
         part->first = node.first;
         part->limit = node.limit;
-        part->resumeBlock = cursor.block;
-        part->resumeByte = cursor.byte;
+        part->resume_block = cursor.block;
+        part->resume_byte = cursor.byte;
         part->notes = state.notes;
         try {
             const int inner = width - state.left - state.right;
@@ -212,7 +212,7 @@ struct flow::LayoutObject::Impl {
             part.reset();
         }
         if (cursor.byte) {
-            suffixWidth = width;
+            suffix_width = width;
             suffix = std::move(part);
             return suffix.get();
         }
@@ -227,7 +227,7 @@ struct flow::LayoutObject::Impl {
         if (first == end)
             return {index};
         const auto& block = view.document().blocks[index];
-        const auto prefix = index == prepared.resumeBlock ? prepared.resumeByte : 0;
+        const auto prefix = index == prepared.resume_block ? prepared.resume_byte : 0;
         if (is_paragraph(block) && prepared.boxes.source_byte(end))
             return {index, prefix + prepared.boxes.source_byte(end)};
         // Pipe tables have one measured box per source row. Composite groups
@@ -243,13 +243,13 @@ flow::LayoutObject::LayoutObject(const LogicalView& view,
                                  Target target,
                                  std::optional<size_t> block,
                                  int size,
-                                 int maxHeight,
+                                 int max_height,
                                  std::span<const Container> containers)
     : impl(std::make_unique<Impl>(view)) {
     if (!view.original() || size < 6 || size > 48)
         throw std::invalid_argument("expected original view and size of 6..48 pt");
     impl->profile = resolve(view.document(), target);
-    impl->height = maxHeight ? maxHeight : target.height;
+    impl->height = max_height ? max_height : target.height;
     if (impl->height < size * 3 || impl->height > target.height)
         throw std::invalid_argument("invalid fresh frame height");
     if (block) {
@@ -391,7 +391,7 @@ flow::Measurement flow::LayoutObject::fit_rect(Constraints constraints,
     if (start && cursor.block == tree.limit)
         return {SplitStatus::complete, from, 0};
     const Measurement miss{SplitStatus::no_fit, from, 0};
-    if (r.width < impl->profile.size * 3 || (cursor.pinnedWidth && cursor.pinnedWidth != r.width))
+    if (r.width < impl->profile.size * 3 || (cursor.pinned_width && cursor.pinned_width != r.width))
         return miss;
 
     struct Segment {
@@ -421,7 +421,8 @@ flow::Measurement flow::LayoutObject::fit_rect(Constraints constraints,
                 ? nullptr
                 : impl->measure(index,
                                 r.width,
-                                initial && cursor.cachedWidth != r.width ? cursor : Impl::Cursor{});
+                                initial && cursor.cached_width != r.width ? cursor
+                                                                          : Impl::Cursor{});
         if (!part) {
             if (!body.size())
                 return miss;
@@ -435,8 +436,8 @@ flow::Measurement flow::LayoutObject::fit_rect(Constraints constraints,
         if (!part->boxes.size())
             continue;
         size_t local = 0;
-        if (initial && cursor.cachedWidth == r.width) {
-            local = cursor.cachedRow;
+        if (initial && cursor.cached_width == r.width) {
+            local = cursor.cached_row;
         } else if (initial && start) {
             auto pos = std::ranges::find(
                 part->starts, cursor.block, [](const auto& entry) { return entry.second; });
@@ -472,15 +473,15 @@ flow::Measurement flow::LayoutObject::fit_rect(Constraints constraints,
             *std::prev(std::ranges::upper_bound(segments, mark.row, {}, &Segment::at));
         const auto& part = *segment.part;
         const size_t row = segment.local + mark.row - segment.at;
-        const auto [firstRow, group] = *std::prev(part.starts.upper_bound(row));
+        const auto [first_row, group] = *std::prev(part.starts.upper_bound(row));
         const auto& blocks = impl->view.document().blocks;
         size_t occurrence = group;
         if (!mark.auxiliary && blocks[group].role == Role::tableHead &&
-            blocks[group].component.command.empty() && group + row - firstRow < part.limit)
-            occurrence += row - firstRow;
+            blocks[group].component.command.empty() && group + row - first_row < part.limit)
+            occurrence += row - first_row;
         size_t begin = 0, limit = blocks[occurrence].text.size();
         if (is_paragraph(blocks[group]) && !mark.auxiliary) {
-            const size_t prefix = part.resumeBlock == group ? part.resumeByte : 0;
+            const size_t prefix = part.resume_block == group ? part.resume_byte : 0;
             begin = prefix + part.boxes.source_byte(row);
             for (auto next = row + 1; next < part.boxes.size() && !part.starts.contains(next);
                  ++next) {
@@ -499,9 +500,9 @@ flow::Measurement flow::LayoutObject::fit_rect(Constraints constraints,
         const auto local = segment.local + end - segment.at;
         auto next = segment.part ? impl->locate(*segment.part, local, r.width)
                                  : Impl::Cursor{segment.block};
-        if (segment.part && !segment.part->resumeByte) {
-            next.cachedWidth = r.width;
-            next.cachedRow = local;
+        if (segment.part && !segment.part->resume_byte) {
+            next.cached_width = r.width;
+            next.cached_row = local;
         }
         return {body.page_start(end) ? SplitStatus::next_page : SplitStatus::next_region,
                 token(impl->checkpoint(next)),
@@ -618,9 +619,9 @@ void flow::LayoutObject::revise(const LogicalView& view) {
     for (auto& plan : next.plans) {
         if (!plan.valid)
             continue;
-        const bool reachesEnd =
+        const bool reaches_end =
             plan.status == SplitStatus::complete || plan.through == a.blocks.size();
-        if ((reachesEnd && a.blocks.size() != b.blocks.size()) || plan.through > b.blocks.size() ||
+        if ((reaches_end && a.blocks.size() != b.blocks.size()) || plan.through > b.blocks.size() ||
             plan.input.block > plan.through || dirty[plan.through] != dirty[plan.input.block]) {
             plan.valid = false;
             plan.lines.clear();
