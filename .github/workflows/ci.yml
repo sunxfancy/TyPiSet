@@ -12,6 +12,13 @@ defaults:
   run:
     shell: bash
 jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install clang-format==20.1.8 clang-tidy==20.1.0
+      - run: clang-tidy --verify-config
+      - run: git ls-files -z -- 'src/*.cpp' 'src/*.hpp' 'include/*.hpp' 'tests/*.cpp' | xargs -0 clang-format --dry-run --Werror
   test:
     strategy:
       fail-fast: false
@@ -45,6 +52,7 @@ jobs:
           python_exe="${{ steps.python.outputs.python-path }}"
           cmake_args=(
             -S . -B build
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
             -DCMAKE_BUILD_TYPE=Release
             -DPython3_EXECUTABLE="$python_exe"
             -DTYPISET_TEST_FONT=test-fonts/NotoSerifSC.ttf
@@ -58,6 +66,11 @@ jobs:
           fi
           cmake "${cmake_args[@]}"
       - run: cmake --build build --config Release --parallel 4
+      - name: Analyze text shaping
+        if: runner.os == 'Linux'
+        run: |
+          pip install clang-tidy==20.1.0
+          clang-tidy -p build --warnings-as-errors='clang-analyzer-*' src/shaping.cpp
       - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
       - run: cmake -P examples/render.cmake
       - run: python tests/pdf_extract.py --from-dir build --from-dir build-examples
