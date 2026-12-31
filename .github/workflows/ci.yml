@@ -21,7 +21,7 @@ jobs:
           python-version: "3.12"
       - run: pip install clang-format==20.1.8 clang-tidy==20.1.0
       - run: clang-tidy --verify-config
-      - run: git ls-files -z -- 'src/*.cpp' 'src/*.hpp' 'include/*.hpp' 'tests/*.cpp' 'examples/*.cpp' | xargs -0 clang-format --dry-run --Werror
+      - run: python tools/check_cpp.py --format-only
   test:
     strategy:
       fail-fast: false
@@ -76,16 +76,11 @@ jobs:
         run: |
           cmake --build build --target typiset_layout_benchmark --parallel 4
           ./build/typiset_layout_benchmark 40 1
-      - name: Analyze layout, export and compiler modules
+      - name: Analyze all project C++ sources
         if: runner.os == 'Linux'
         run: |
           pip install clang-tidy==20.1.0
-          clang-tidy -p build --warnings-as-errors='clang-analyzer-*' src/shaping.cpp src/localization.cpp src/pagination.cpp
-          checks='-*,readability-identifier-naming,readability-isolate-declaration,readability-braces-around-statements,bugprone-use-after-move,performance-unnecessary-copy-initialization'
-          clang-tidy -p build --checks="$checks" --warnings-as-errors='bugprone-use-after-move' \
-            src/{typeset,layout_object,measurements,article_session,paragraph,unicode_wrap,grid,block_layout,page_decoration,text_metrics}.cpp \
-            src/{composite_layout,pdf,pdf_document,pdf_content,bibliography,bibliography_format,citation,compiler,lower_links}.cpp \
-            tests/layout_benchmark.cpp
+          python tools/check_cpp.py --build build
       - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
       - run: cmake -P examples/render.cmake
       - run: python tests/pdf_extract.py --from-dir build --from-dir build-examples

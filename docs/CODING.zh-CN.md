@@ -2,13 +2,15 @@
 
 [English](CODING.md) · [构建指南](../cmake/README.zh-CN.md)
 
-适用于 `include/`、`src/` 和 `tests/` 中自有的 C++ 代码。保持第三方源码、生成文件和测试基准原样。已有代码按模块逐步迁移，格式整理与行为修改分开提交。
+适用于 `include/`、`src/`、`tests/` 和 `examples/` 中自有的 C++ 代码。保持第三方源码、生成文件和测试基准原样。格式整理与行为修改分开提交。
 
 ## 格式与命名
 
 - [clang-format](../.clang-format) 使用 4 空格缩进、100 列、LF，左花括号跟在声明后。函数定义之间留空行。指针和引用贴类型，例如 `const Document& document`。保留头文件顺序，部分内部头文件依赖包含位置。
 - 类型使用 `PascalCase`，命名空间、函数、参数和局部变量使用 `snake_case`。每条语句声明一个变量。条件和循环使用花括号。避免为了消除命名告警批量重命名已有公开接口。
-- [clang-tidy](../.clang-tidy) 检查悬空引用、移动后使用、窄化转换、无效复制和可读性。先检查控制流和取值范围，再决定如何修改。当前告警用于审查，不作为全仓合并门槛。
+- [clang-tidy](../.clang-tidy) 检查悬空引用、移动后使用、窄化转换、无效复制和可读性。先检查控制流和取值范围，再决定如何修改。Linux CI 将项目告警视为错误。
+- [内部命名规则](../src/.clang-tidy)要求成员和枚举值使用 `snake_case`，私有成员以 `_` 结尾，全局和静态常量使用 `kPascalCase`。公开接口保留已有拼写。
+- 编译、读写和索引共用[文档上限](../src/document_limits.hpp)。拆分长函数时按职责划分，例如先确定断行位置，再生成字形和链接。
 
 ## 编译数据库
 
@@ -33,6 +35,17 @@ clang-tidy -p build-clang src/shaping.cpp
 
 统一格式以 clang-format 20.1.8 为基准。第二条命令会修改文件，其余命令只检查。clangd 编辑时只运行快速检查，提交前用 clang-tidy 检查相关的 .cpp。内部头文件应通过包含它的翻译单元检查。
 
+## 全量检查
+
+使用启用编译器与测试的完整构建，先生成所需头文件。检查脚本会报告编译数据库中缺失的自有源文件。
+
+```sh
+python tools/check_cpp.py --format-only
+python tools/check_cpp.py --build build-clang --jobs 4
+```
+
+所有旧版兼容性测试均参与编译和静态检查。默认运行 `coverage_layout`。另四组保留旧版输出断言，使用 `-DTYPISET_LEGACY_COVERAGE=ON` 重新配置后，运行 `ctest --test-dir build-clang -R "^coverage_" --output-on-failure` 可检查全部五组。
+
 ## 排版引擎的模块边界
 
 | 需要改动的行为 | 实现入口 | 约束 |
@@ -45,7 +58,7 @@ clang-tidy -p build-clang src/shaping.cpp
 
 新实现放在独立编译的源文件中，在内部头文件声明跨模块接口。公开接口保留现有拼写。私有成员使用下划线后缀，枚举值使用小写下划线，常量使用 `kPascalCase`。
 
-在 CMake 配置时加上 `-DTYPISET_WARNINGS=ON` 可启用项目目标的额外警告。CI 用 clang-format 20.1.8 检查格式，用 clang-tidy 20.1.0 检查选定的排版模块。使用 GCC 生成检查用编译数据库时加上 `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF`，避免将 GCC 专用模块参数传给 Clang。
+在 CMake 配置时加上 `-DTYPISET_WARNINGS=ON` 可启用项目目标的额外警告。CI 用 clang-format 20.1.8 检查格式，用 clang-tidy 20.1.0 检查所有自有 C++ 编译单元。使用 GCC 生成检查用编译数据库时加上 `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF`，避免将 GCC 专用模块参数传给 Clang。
 
 ## 编译、导出与验证
 

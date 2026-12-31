@@ -2,13 +2,15 @@
 
 [简体中文](CODING.zh-CN.md) · [Build guide](../cmake/README.md)
 
-Apply these rules to project C++ in `include/`, `src/` and `tests/`. Leave vendored code, generated files and test baselines alone. Migrate existing modules incrementally and separate formatting from behavior changes.
+Apply these rules to project C++ in `include/`, `src/`, `tests/` and `examples/`. Leave vendored code, generated files and test baselines alone. Separate formatting from behavior changes.
 
 ## Formatting and naming
 
 - [clang-format](../.clang-format) uses four spaces, 100 columns, LF and attached braces. Leave a blank line between definitions. Bind pointers and references to the type, as in `const Document& document`. Preserve include order because some internal headers depend on their inclusion context.
 - Use `PascalCase` for types and `snake_case` for namespaces, functions, parameters and local variables. Declare one variable per statement. Brace conditional and loop bodies. Preserve existing public names when applying style fixes.
-- [clang-tidy](../.clang-tidy) checks dangling handles, use after move, narrowing, unnecessary copies and readability. Review control flow and value ranges before changing code. Existing warnings are advisory during migration.
+- [clang-tidy](../.clang-tidy) checks dangling handles, use after move, narrowing, unnecessary copies and readability. Review control flow and value ranges before changing code. Linux CI treats project warnings as errors.
+- [Internal naming rules](../src/.clang-tidy) use `snake_case` for members and enumerators, a trailing `_` for private members and `kPascalCase` for global and static constants. Keep public API spelling stable.
+- Share [document limits](../src/document_limits.hpp) across compilation, storage and indexing. Split long functions by responsibility, for example by separating line break selection from glyph and link generation.
 
 ## Compilation database
 
@@ -33,6 +35,17 @@ clang-tidy -p build-clang src/shaping.cpp
 
 Use clang-format 20.1.8 for consistent output. Only the second command edits files. clangd runs fast checks while editing. Run clang-tidy on affected translation units before committing. Check internal headers through their owning .cpp files.
 
+## Project checks
+
+Use a full build with the compiler and tests enabled. Build first to generate headers. The checker reports any tracked project source missing from the compilation database.
+
+```sh
+python tools/check_cpp.py --format-only
+python tools/check_cpp.py --build build-clang --jobs 4
+```
+
+All compatibility probes are compiled and analyzed. CTest runs `coverage_layout` by default. Four probes retain historical output expectations. Reconfigure with `-DTYPISET_LEGACY_COVERAGE=ON` and run `ctest --test-dir build-clang -R "^coverage_" --output-on-failure` to run all five.
+
 ## Layout engine boundaries
 
 | Change | Entry points | Invariant |
@@ -45,7 +58,7 @@ Use clang-format 20.1.8 for consistent output. Only the second command edits fil
 
 Compile new implementations separately and declare shared interfaces in internal headers. Keep public spelling stable. Use trailing underscores for private fields, snake_case for enumerators and `kPascalCase` for constants.
 
-Configure CMake with `-DTYPISET_WARNINGS=ON` for extra diagnostics on project targets. CI runs clang-format 20.1.8 and checks selected layout modules with clang-tidy 20.1.0. When generating an analysis database with GCC, use `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF` to keep GCC-specific module options out of Clang invocations.
+Configure CMake with `-DTYPISET_WARNINGS=ON` for extra diagnostics on project targets. CI runs clang-format 20.1.8 and checks every project translation unit with clang-tidy 20.1.0. When generating an analysis database with GCC, use `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF` to keep GCC-specific module options out of Clang invocations.
 
 ## Compilation, export and verification
 
