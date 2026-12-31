@@ -331,6 +331,131 @@ static std::vector<Box> measure_block(const Document& doc,
     return rows;
 }
 
+namespace {
+struct PageFlow {
+    Layout& result;
+    PageGeometry& page;
+    Profile& profile;
+    PaginationMemo* memo;
+    std::vector<Profile> page_profiles;
+    std::vector<Profile> saved_profiles;
+    int top;
+    int after = 0;
+    int body_gap;
+    VBox body;
+    PageGeometry wide;
+    bool spanning = false;
+    PageFooter footer;
+
+    PageFlow(Layout& layout,
+             PageGeometry& geometry,
+             Profile& active,
+             bool preparing,
+             PaginationMemo* plans)
+        : result(layout), page(geometry), profile(active), memo(plans), page_profiles{active},
+          top(active.margin), body_gap(active.size), wide(geometry), footer{geometry.bottom, {}} {
+        if (!preparing) {
+            auto single = active;
+            single.columns = 1;
+            wide = PageGeometry(single, 0);
+        }
+    }
+
+    void sync_pages() {
+        while (page_profiles.size() < result.pages.size()) {
+            page_profiles.push_back(profile);
+        }
+    }
+
+    // Balance the current columns before switching the available width.
+    void flush() {
+        if (!body.size()) {
+            return;
+        }
+        const auto& geometry = spanning ? wide : page;
+        body.resolve_groups(geometry.available_height);
+        if (body.page_start(0) && !result.pages.back().empty()) {
+            footer = {page.bottom, {}};
+            result.pages.emplace_back();
+            top = profile.margin;
+            body_gap = after = 0;
+        }
+        int gap = std::max(body_gap, after);
+        if (top == profile.margin && body.fit(0, geometry.available_height - gap, false) == 0) {
+            gap = 0;
+        }
+        top = paginate(body, geometry, result, top + gap, footer, memo);
+        sync_pages();
+        body = flow::VBox{};
+        after = 0;
+        body_gap = profile.size;
+    }
+
+    void change_geometry(const Block& block, int gap) {
+        flush();
+        if (block.component.command == "geometry") {
+            saved_profiles.push_back(profile);
+            apply_geometry(profile, block.text);
+        } else if (!saved_profiles.empty()) {
+            profile = saved_profiles.back();
+            saved_profiles.pop_back();
+        }
+        page = PageGeometry(profile, gap < 0 ? profile.columnGap : gap);
+        auto wide_profile = profile;
+        wide_profile.columns = 1;
+        wide = PageGeometry(wide_profile, 0);
+        if (!result.pages.back().empty()) {
+            result.pages.emplace_back();
+        }
+        sync_pages();
+        if (result.pages.back().empty()) {
+            page_profiles.back() = profile;
+        }
+        top = profile.margin;
+    }
+
+    void set_span(bool full_width) {
+        if (full_width != spanning) {
+            flush();
+            spanning = full_width;
+        }
+    }
+
+    int width() const {
+        return spanning ? page.content_width : page.column_width;
+    }
+
+    void append(const Block& block, std::vector<Box>& rows, size_t group_start, int after_policy) {
+        const auto& style = block.appearance;
+        if (!rows.empty()) {
+            const bool keep_inside =
+                block.appearance.breakInside &&
+                (!is_paragraph(block) || flow::fits_fresh_column(rows, page.available_height));
+            if (keep_inside) {
+                for (size_t r = 1; r < rows.size(); ++r) {
+                    rows[r - 1].avoidAfter = true;
+                }
+            }
+            if (after_policy == 1) {
+                rows.back().avoidAfter = true;
+            }
+        }
+        if (!body.size() && !rows.empty() && block.appearance.marginTop >= 0) {
+            body_gap = block.appearance.marginTop;
+        }
+        for (auto& row : rows) {
+            body.append(std::move(row));
+        }
+        if (block.role == Role::figure || block.component.style == NodeStyle::drawing) {
+            body.float_group(group_start, block.appearance.floating, page.available_height);
+        }
+        if (style.groupKeep) {
+            body.group_breaks(group_start, true, style.groupKeep == 2, false);
+        }
+    }
+};
+} // namespace
+
 Layout flow::compose_article(const Document& doc,
                              Profile profile,
                              Measurements* cache,
@@ -350,48 +475,9 @@ Layout flow::compose_article(const Document& doc,
     }
     const Target origin = profile.target;
 
-    std::vector<Profile> page_profiles{profile};
-    std::vector<Profile> saved_profiles;
-    auto sync_pages = [&] {
-        while (page_profiles.size() < result.pages.size()) {
-            page_profiles.push_back(profile);
-        }
-    };
-    int top = profile.margin;
-    int after = 0;
-    int body_gap = profile.size;
-    flow::VBox body;
-    auto wide_profile = profile;
-    wide_profile.columns = 1;
-    auto wide = prepared ? page : PageGeometry(wide_profile, 0);
-    bool spanning = false;
-    // Spanning transitions can reuse the gap above an existing footer.
-    flow::PageFooter footer{page.bottom, {}};
-    // Close and balance the preceding columns before changing the available
-    // width. Consecutive spanning captions and figures stay in the same flow.
-    auto flush = [&] {
-        if (!body.size()) {
-            return;
-        }
-        const auto& geometry = spanning ? wide : page;
-        body.resolve_groups(geometry.available_height);
-        if (body.page_start(0) && !result.pages.back().empty()) {
-            footer = {page.bottom, {}};
-            result.pages.emplace_back();
-            top = profile.margin;
-            body_gap = after = 0;
-        }
-        int gap = std::max(body_gap, after);
-        if (top == profile.margin && body.fit(0, geometry.available_height - gap, false) == 0) {
-            gap = 0;
-        }
-        top = paginate(
-            body, geometry, result, top + gap, footer, cache ? &cache->pagination() : nullptr);
-        sync_pages();
-        body = flow::VBox{};
-        after = 0;
-        body_gap = profile.size;
-    };
+    PageFlow pages{
+        result, page, profile, prepared != nullptr, cache ? &cache->pagination() : nullptr};
+    auto& body = pages.body;
     std::map<std::string, const Block*> notes;
     if (prepared) {
         notes = std::move(prepared->notes);
@@ -437,26 +523,7 @@ Layout flow::compose_article(const Document& doc,
             continue;
         }
         if (block.component.command == "geometry" || block.component.command == "restoregeometry") {
-            flush();
-            if (block.component.command == "geometry") {
-                saved_profiles.push_back(profile);
-                apply_geometry(profile, block.text);
-            } else if (!saved_profiles.empty()) {
-                profile = saved_profiles.back();
-                saved_profiles.pop_back();
-            }
-            page = PageGeometry(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
-            wide_profile = profile;
-            wide_profile.columns = 1;
-            wide = PageGeometry(wide_profile, 0);
-            if (!result.pages.back().empty()) {
-                result.pages.emplace_back();
-            }
-            sync_pages();
-            if (result.pages.back().empty()) {
-                page_profiles.back() = profile;
-            }
-            top = profile.margin;
+            pages.change_geometry(block, title.columnGap);
             continue;
         }
         if (prepared) {
@@ -471,7 +538,8 @@ Layout flow::compose_article(const Document& doc,
         previous_break = std::max(0, after_policy - 1);
         if (!prepared && block.role == Role::author && !body.size() && !boundary &&
             !previous_break) {
-            const auto end = author_row(doc, index, page, result, top, after, footer, notes);
+            const auto end =
+                author_row(doc, index, page, result, pages.top, pages.after, pages.footer, notes);
             if (end != index) {
                 index = end - 1;
                 continue;
@@ -501,16 +569,13 @@ Layout flow::compose_article(const Document& doc,
             full_width = (next.rules.empty() ? next.columnSpan
                                              : next.resolved(profile.target).columnSpan) == 2;
         }
-        if (full_width != spanning) {
-            flush();
-            spanning = full_width;
-        }
+        pages.set_span(full_width);
         if (!front) {
             body.request_break(boundary);
         } else if (boundary && !result.pages.back().empty()) {
             result.pages.emplace_back();
-            top = profile.margin;
-            after = 0;
+            pages.top = profile.margin;
+            pages.after = 0;
         }
         if (block.component.style == NodeStyle::heading && index + 1 < limit &&
             doc.blocks[index + 1].component.panelCount &&
@@ -544,7 +609,7 @@ Layout flow::compose_article(const Document& doc,
                               policy == 1);
             index = last;
         };
-        const int track_width = spanning ? page.content_width : page.column_width;
+        const int track_width = pages.width();
         const auto end = append_composite(
             body, doc, block, index, page, track_width, group_start, deferred_panel_caption);
         if (end != index) {
@@ -579,37 +644,13 @@ Layout flow::compose_article(const Document& doc,
             item.anchor = block.component.anchor;
         }
         if (!front) {
-            if (!rows.empty()) {
-                const bool keep_inside =
-                    block.appearance.breakInside &&
-                    (!is_paragraph(block) || flow::fits_fresh_column(rows, page.available_height));
-                if (keep_inside) {
-                    for (size_t r = 1; r < rows.size(); ++r) {
-                        rows[r - 1].avoidAfter = true;
-                    }
-                }
-                if (after_policy == 1) {
-                    rows.back().avoidAfter = true;
-                }
-            }
-            if (!body.size() && !rows.empty() && block.appearance.marginTop >= 0) {
-                body_gap = block.appearance.marginTop;
-            }
-            for (auto& row : rows) {
-                body.append(std::move(row));
-            }
-            if (block.role == Role::figure || block.component.style == NodeStyle::drawing) {
-                body.float_group(group_start, block.appearance.floating, page.available_height);
-            }
-            if (style.groupKeep) {
-                body.group_breaks(group_start, true, style.groupKeep == 2, false);
-            }
+            pages.append(block, rows, group_start, after_policy);
             continue;
         }
-        place_front_matter(rows, page, result, top, after, footer);
+        place_front_matter(rows, page, result, pages.top, pages.after, pages.footer);
     }
     if (!prepared) {
-        flush();
+        pages.flush();
     }
     if (!prepared && !notes.empty()) {
         throw std::runtime_error("unplaced footnote");
@@ -619,8 +660,8 @@ Layout flow::compose_article(const Document& doc,
         prepared->boxes = std::move(body);
         return result;
     }
-    sync_pages();
-    finish_article(result, doc, page, title, origin, page_profiles);
+    pages.sync_pages();
+    finish_article(result, doc, page, title, origin, pages.page_profiles);
     return result;
 }
 
