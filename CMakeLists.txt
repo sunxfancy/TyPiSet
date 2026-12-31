@@ -113,6 +113,8 @@ add_library(typiset_compiler STATIC
   src/numeric.cpp
   src/units.cpp
   src/bibliography.cpp
+  src/bibliography_format.cpp
+  src/citation.cpp
   src/syntax.cpp
   src/math.cpp
   src/styles.cpp
