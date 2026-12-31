@@ -120,8 +120,9 @@ std::vector<RefGroup> group_references(std::string_view text,
         if (!labels.contains(id)) {
             throw std::runtime_error("unknown anchor " + id);
         }
-        const std::string label = labels.at(id);
-        std::string name, number;
+        const auto& label = labels.at(id);
+        std::string name;
+        std::string number;
         if (!numbered(label, name, number) || literal.contains(id)) {
             collected.push_back({{id, label, {}, {}, {}, {}, 0, true}});
             continue;

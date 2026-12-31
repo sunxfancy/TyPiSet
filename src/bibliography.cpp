@@ -185,7 +185,8 @@ std::vector<Person> parse_names(std::string_view raw, const auto& fail) {
                     break;
                 }
             }
-            std::string family, given;
+            std::string family;
+            std::string given;
             for (size_t i = split; i < parts.size(); ++i) {
                 if (!family.empty()) {
                     family += ' ';
@@ -476,7 +477,8 @@ class Parser {
             auto entry = entries_.at(key);
             pos_ = entry.location;
             auto& fields = entry.fields;
-            std::string authors = entry.authors, editors = entry.editors;
+            std::string authors = entry.authors;
+            std::string editors = entry.editors;
             if (fields.contains("crossref")) {
                 const std::string expected = entry.type == "incollection" ? "book" : "proceedings";
                 if (entry.type != "inproceedings" && entry.type != "incollection") {
