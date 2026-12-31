@@ -141,10 +141,11 @@ std::vector<std::string> resolve_labels(const Layout& input, std::optional<Layou
                 number.advance = 0;
                 rewritten.push_back(std::move(number));
                 const double start = run.offset;
-                const double end = last + 1 < line.runs.size()
-                                       ? line.runs[last + 1].offset
-                                       : start + line.size * 0.6 * pending.size();
-                const double digits = std::max<size_t>(1, pending.size());
+                const double end =
+                    last + 1 < line.runs.size()
+                        ? line.runs[last + 1].offset
+                        : start + line.size * 0.6 * static_cast<double>(pending.size());
+                const double digits = static_cast<double>(std::max<size_t>(1, pending.size()));
                 const double shift = (end - start) - line.size * 0.55 * digits;
                 for (size_t j = last + 1; j < line.runs.size(); ++j) {
                     line.runs[j].offset -= shift;

@@ -75,7 +75,7 @@ bool safe_integer(double value) {
 
 double nice_step(double rough) {
     const double unit = std::pow(10.0, std::floor(std::log10(rough)));
-    if (!unit) {
+    if (unit == 0) {
         fail("Values too small to plot");
     }
     for (double factor : {1.0, 2.0, 2.5, 5.0, 10.0}) {
@@ -205,7 +205,8 @@ LinearAxis linear_axis(const std::vector<double>& values, int start, int end) {
     double minimum = *std::min_element(values.begin(), values.end());
     double maximum = *std::max_element(values.begin(), values.end());
     if (minimum == maximum) {
-        const double radius = std::fabs(minimum) * .1 ? std::fabs(minimum) * .1 : 1;
+        const double padding = std::fabs(minimum) * .1;
+        const double radius = padding != 0 ? padding : 1;
         minimum -= radius;
         maximum += radius;
     }
@@ -281,9 +282,9 @@ CategoryScale category_scale(const std::vector<double>& values) {
     scale.minimum = std::min(0.0, *std::min_element(values.begin(), values.end()));
     scale.maximum = std::max(0.0, *std::max_element(values.begin(), values.end()));
     const double span = scale.maximum - scale.minimum;
-    scale.step = nice_step((span ? span : 1) / 4);
+    scale.step = nice_step((span != 0 ? span : 1) / 4);
     scale.low = static_cast<int>(std::floor(scale.minimum / scale.step));
-    const double top = scale.maximum ? scale.maximum : (!scale.minimum ? 1 : 0);
+    const double top = scale.maximum != 0 ? scale.maximum : (scale.minimum == 0 ? 1 : 0);
     scale.high = static_cast<int>(std::ceil(top / scale.step));
     return scale;
 }

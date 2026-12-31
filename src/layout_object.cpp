@@ -453,7 +453,7 @@ flow::Measurement flow::LayoutObject::fit_rect(Constraints constraints,
     for (auto index : from.path()) {
         resume = &resume->children.at(index);
     }
-    auto node = impl->states.begin() + resume->groupIndex;
+    auto node = impl->states.begin() + static_cast<std::ptrdiff_t>(resume->groupIndex);
     for (; node != impl->states.end() && remaining >= 0; ++node) {
         // Overflow and forced-break lookahead affect the preceding frame.
         impl->through = std::max(impl->through, node->limit);
@@ -660,9 +660,9 @@ void flow::LayoutObject::revise(const LogicalView& view) {
             source.boundary != state.boundary || source.notes.size() != state.notes.size()) {
             continue;
         }
-        if (!std::equal(a.blocks.begin() + state.first,
-                        a.blocks.begin() + state.limit,
-                        b.blocks.begin() + state.first)) {
+        if (!std::equal(a.blocks.begin() + static_cast<std::ptrdiff_t>(state.first),
+                        a.blocks.begin() + static_cast<std::ptrdiff_t>(state.limit),
+                        b.blocks.begin() + static_cast<std::ptrdiff_t>(state.first))) {
             continue;
         }
         if (!std::ranges::equal(source.notes, state.notes, [](const auto& x, const auto& y) {
@@ -670,7 +670,9 @@ void flow::LayoutObject::revise(const LogicalView& view) {
             })) {
             continue;
         }
-        std::fill(dirty.begin() + state.first + 1, dirty.begin() + state.limit + 1, 0);
+        std::fill(dirty.begin() + static_cast<std::ptrdiff_t>(state.first) + 1,
+                  dirty.begin() + static_cast<std::ptrdiff_t>(state.limit) + 1,
+                  0);
         if (!source.widths.empty()) {
             ++next.counters.transferredGroups;
             state.widths = std::move(source.widths);
@@ -739,12 +741,13 @@ Layout flow::LayoutObject::paginate_impl(const RegionProvider& provider, bool re
             cursor = result.next;
             ++stats.computedFrames;
             if (retain) {
-                plans.push_back({input,
-                                 impl->cursors[cursor.checkpoint],
-                                 region,
-                                 impl->through,
-                                 result.status,
-                                 {lines.begin() + first, lines.end()}});
+                plans.push_back(
+                    {input,
+                     impl->cursors[cursor.checkpoint],
+                     region,
+                     impl->through,
+                     result.status,
+                     {lines.begin() + static_cast<std::ptrdiff_t>(first), lines.end()}});
             }
             return result.status;
         });

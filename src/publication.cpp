@@ -21,11 +21,13 @@ void mark(std::string& bits, std::string_view text) {
     unsigned window = 0;
     size_t n = 0;
     for (unsigned char c : text) {
-        if (c >= 'A' && c <= 'Z')
+        if (c >= 'A' && c <= 'Z') {
             c += 32;
+        }
         window = ((window << 8) | c) & 0xffffff;
-        if (++n < 3)
+        if (++n < 3) {
             continue;
+        }
         const auto bit = (window * 2654435761u) >> 21;
         bits[bit / 8] =
             static_cast<char>(static_cast<unsigned char>(bits[bit / 8]) | (1u << (bit % 8)));
@@ -105,13 +107,15 @@ struct Directory {
                 tag(p.manifest, 2);
                 tag(p.segment, 3);
             }
-            for (auto id : p.chunks)
+            for (auto id : p.chunks) {
                 tag(id, 4);
+            }
         }
         if (old) {
             shelves.emplace_back();
-            for (unsigned i = 0; i < n; ++i)
+            for (unsigned i = 0; i < n; ++i) {
                 shelves.back().documents.push_back(i);
+            }
         } else {
             unsigned pos = 0;
             r.list(shelves, 65536, [&](Shelf& shelf) {
@@ -131,13 +135,16 @@ struct Directory {
             reachable.back() = true;
             for (size_t i = shelves.size(); i-- > 0;) {
                 require(reachable[i], "unreachable shelf");
-                for (auto id : shelves[i].children)
+                for (auto id : shelves[i].children) {
                     reachable[id] = true;
-                for (auto id : shelves[i].documents)
+                }
+                for (auto id : shelves[i].documents) {
                     member[id] = true;
+                }
             }
-            for (bool found : member)
+            for (bool found : member) {
                 require(found, "unreachable revision");
+            }
         }
         r.finish();
         require(r.bytes.size() <= metadata_limit, "publication directory too large");
@@ -180,8 +187,9 @@ struct Store {
         require(manifest.size() <= metadata_limit);
         p.manifest = writer.append(manifest, &manifests);
         p.filter.resize(filter_bytes);
-        for (const auto& block : doc.blocks)
+        for (const auto& block : doc.blocks) {
             mark(p.filter, block.text);
+        }
         p.segment = writer.append(search::build(doc), &segments);
     }
 };
@@ -202,12 +210,15 @@ void book::append_publication(FrameWriter& writer,
         // Deterministic import fallback. Explicit document IDs preserve identity across edits.
         const auto encoded = encode_reflow(doc, 256 * 1024 * 1024);
         uint64_t hash = 14695981039346656037ULL;
-        for (unsigned char c : encoded)
+        for (unsigned char c : encoded) {
             hash = (hash ^ c) * 1099511628211ULL;
-        if (id.empty())
+        }
+        if (id.empty()) {
             id = "import-" + std::to_string(hash);
-        if (revision.empty())
+        }
+        if (revision.empty()) {
             revision = std::to_string(hash);
+        }
     }
     Store store(writer);
     store.add(doc, {std::move(id), std::move(revision)}, nullptr);
@@ -252,8 +263,9 @@ std::string merge_publications(std::span<const std::filesystem::path> paths, Boo
         std::vector<unsigned> mapping;
         std::map<unsigned, unsigned> relocated;
         auto copy = [&](unsigned id, unsigned limit, book::FrameWriter::Candidates& candidates) {
-            if (auto it = relocated.find(id); it != relocated.end())
+            if (auto it = relocated.find(id); it != relocated.end()) {
                 return it->second;
+            }
             auto [bytes, raw] = reader.compressed(id, limit);
             auto dest = writer.copy_frame(bytes, raw, candidates);
             relocated.emplace(id, dest);
@@ -265,8 +277,9 @@ std::string merge_publications(std::span<const std::filesystem::path> paths, Boo
             payload.keys = copy(payload.keys, metadata_limit, keys);
             payload.manifest = copy(payload.manifest, metadata_limit, manifests);
             payload.segment = copy(payload.segment, book::max_chunk, segments);
-            for (auto& id : payload.chunks)
+            for (auto& id : payload.chunks) {
                 id = copy(id, piece, bodies);
+            }
             const auto [it, added] =
                 seen.emplace(Identity{entry.document, entry.revision}, result.entries.size());
             mapping.push_back(static_cast<unsigned>(it->second));
@@ -282,10 +295,12 @@ std::string merge_publications(std::span<const std::filesystem::path> paths, Boo
         require(result.shelves.size() + input.shelves.size() < 65536, "too many shelves");
         const auto base = static_cast<unsigned>(result.shelves.size());
         for (auto& shelf : input.shelves) {
-            for (auto& id : shelf.documents)
+            for (auto& id : shelf.documents) {
                 id = mapping.at(id);
-            for (auto& id : shelf.children)
+            }
+            for (auto& id : shelf.children) {
                 id += base;
+            }
             result.shelves.push_back(std::move(shelf));
         }
         parent.children.push_back(static_cast<unsigned>(result.shelves.size() - 1));
@@ -296,8 +311,9 @@ std::string merge_publications(std::span<const std::filesystem::path> paths, Boo
     result.shelves.push_back(std::move(parent));
     result.append_root(writer);
     auto bytes = writer.seal(signature);
-    if (io)
+    if (io) {
         *io = stats;
+    }
     return bytes;
 }
 
@@ -330,8 +346,9 @@ struct PublicationReader::Impl {
     }
 
     const KeyTable& keys(unsigned id) {
-        if (cached == id)
+        if (cached == id) {
             return table;
+        }
         book::Record record(reader.chunk(id, metadata_limit));
         KeyTable next;
         record.list(next.names, 100000, [&](std::string& key) {
@@ -421,8 +438,9 @@ void PublicationReader::visit_hits(std::string_view query,
     require(impl->reader.format != legacy, "legacy snapshot requires migration before search");
 
     require(!query.empty() && query.size() <= 8 * 1024 * 1024, "invalid search query length");
-    for (size_t i = 0; i < query.size();)
+    for (size_t i = 0; i < query.size();) {
         next_utf8(query, i);
+    }
     std::string required(filter_bytes, 0);
     mark(required, query);
     bool more = true;
@@ -436,8 +454,9 @@ void PublicationReader::visit_hits(std::string_view query,
                 break;
             }
         }
-        if (!possible)
+        if (!possible) {
             continue;
+        }
         typiset::search::query(impl->reader.chunk(p.segment),
                                query,
                                [&](unsigned index, unsigned begin, unsigned end) {
@@ -453,11 +472,12 @@ void PublicationReader::visit_hits(std::string_view query,
 std::vector<SearchHit> PublicationReader::search(std::string_view query, size_t limit) {
     require(limit <= 100000, "search result limit exceeds 100000");
     std::vector<SearchHit> hits;
-    if (limit)
+    if (limit) {
         visit_hits(query, [&](const SearchHit& hit) {
             hits.push_back(hit);
             return hits.size() < limit;
         });
+    }
     return hits;
 }
 } // namespace typiset

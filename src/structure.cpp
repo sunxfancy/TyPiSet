@@ -63,8 +63,9 @@ static SemanticKind classify(const Block& block) {
     case Role::footnote:
         return K::footnote;
     case Role::normal:
-        if (block.level)
+        if (block.level) {
             return K::section;
+        }
         return block.component.style == NodeStyle::code ? K::code : K::paragraph;
     }
     throw std::logic_error("unknown semantic role");
@@ -77,8 +78,9 @@ void DocumentSnapshot::index_semantics() {
     for (size_t i = 0; i < doc.blocks.size(); ++i) {
         const auto& b = doc.blocks[i];
         nodes.push_back({classify(b), extents[i].parent, i});
-        if (!b.component.anchor.empty())
+        if (!b.component.anchor.empty()) {
             anchors.emplace(b.component.anchor, i);
+        }
     }
     for (size_t i = 0; i < doc.blocks.size(); ++i) {
         const auto& b = doc.blocks[i];
@@ -88,20 +90,24 @@ void DocumentSnapshot::index_semantics() {
             nodes[i].children.push_back(nodes.size());
             nodes.push_back({kind, i, slot});
         };
-        for (size_t j = 0; j < b.formulas.size(); ++j)
+        for (size_t j = 0; j < b.formulas.size(); ++j) {
             asset(SemanticKind::formula, j);
-        if (b.role == Role::figure)
+        }
+        if (b.role == Role::figure) {
             asset(SemanticKind::raster, 0);
+        }
         for (size_t j = 0; j < b.links.size(); ++j) {
             SemanticRelation edge{i, j, std::nullopt, RelationKind::external};
             if (auto it = anchors.find(b.links[j].target); it != anchors.end()) {
                 edge.target = it->second;
                 auto& dest = nodes[it->second];
                 edge.kind = RelationKind::link;
-                if (dest.kind == SemanticKind::footnote)
+                if (dest.kind == SemanticKind::footnote) {
                     edge.kind = RelationKind::note;
-                if (dest.kind == SemanticKind::bibliographyEntry)
+                }
+                if (dest.kind == SemanticKind::bibliographyEntry) {
                     edge.kind = RelationKind::citation;
+                }
                 dest.incoming.push_back(edges.size());
             }
             nodes[i].outgoing.push_back(edges.size());

@@ -207,7 +207,9 @@ struct PageMargins {
     bool apply(const std::string& key, const std::string& value) {
         if (key == "hmargin" || key == "vmargin") {
             std::istringstream input(value);
-            std::string first, second, extra;
+            std::string first;
+            std::string second;
+            std::string extra;
             if (!(input >> first) || (input >> second && (input >> extra))) {
                 throw std::runtime_error("invalid page margin");
             }
@@ -675,7 +677,8 @@ Stylesheet parse(std::string css) {
             }
             return true;
         };
-        int ratio_a = 0, ratio_b = 0;
+        int ratio_a = 0;
+        int ratio_b = 0;
         if (ratio_parts("hmarginratio", ratio_a, ratio_b)) {
             const int body = page_w - margins.edges[3] - margins.edges[1];
             const int rest = std::max(0, page_w - body);
@@ -693,7 +696,10 @@ Stylesheet parse(std::string css) {
                 return;
             }
             std::istringstream input(values.at(key));
-            std::string first, second, third, extra;
+            std::string first;
+            std::string second;
+            std::string third;
+            std::string extra;
             if (!(input >> first >> second >> third) || (input >> extra)) {
                 throw std::runtime_error("invalid page divide");
             }
@@ -886,7 +892,8 @@ std::string hex_rgb(int rgb) {
 int mix_rgb(int a, int b, double percent) {
     const double t = std::clamp(percent, 0.0, 100.0) / 100.0;
     auto ch = [&](int shift) {
-        const int A = (a >> shift) & 255, B = (b >> shift) & 255;
+        const int A = (a >> shift) & 255;
+        const int B = (b >> shift) & 255;
         return int(std::lround(A * t + B * (1.0 - t)));
     };
     return (ch(16) << 16) | (ch(8) << 8) | ch(0);

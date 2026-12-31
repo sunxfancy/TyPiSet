@@ -820,8 +820,9 @@ encode_fields(const Document& d, size_t limit, const objects::detail::Sink* sink
     // A fixed field schema lets objects from unrelated documents share frames.
     auto emit = [&](Part part) {
         if (sink) {
-            if (out.size() > limit)
+            if (out.size() > limit) {
                 throw std::runtime_error("publication field budget exceeded");
+            }
             limit -= out.size();
             (*sink)(part, out);
             out.clear();
@@ -834,8 +835,9 @@ encode_fields(const Document& d, size_t limit, const objects::detail::Sink* sink
     }
     if (version >= 11) {
         put(unsigned(d.fonts.size()));
-        if (sink)
+        if (sink) {
             out.clear();
+        }
         for (auto& f : d.fonts) {
             if (version >= 12) {
                 put(f.style);
@@ -875,8 +877,9 @@ encode_fields(const Document& d, size_t limit, const objects::detail::Sink* sink
         }
     }
     emit(Part::profiles);
-    if (!sink)
+    if (!sink) {
         put(static_cast<unsigned>(d.blocks.size()));
+    }
     for (auto& b : d.blocks) {
         put(b.level);
         if (d.article || version >= 4) {
@@ -1156,8 +1159,9 @@ class DocumentReader {
     std::vector<FontResource> font_fields() {
         Document doc;
         read_fonts(doc, 16);
-        if (pos != s.size())
+        if (pos != s.size()) {
             throw std::runtime_error("trailing font data");
+        }
         doc.blocks.push_back({0, "."});
         validate(doc);
         return std::move(doc.fonts);

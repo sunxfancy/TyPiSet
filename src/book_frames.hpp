@@ -164,8 +164,9 @@ struct FrameReader {
         const auto end = in.tellg();
         format = h.substr(0, 8);
         bool accepted = false;
-        for (auto s : signatures)
+        for (auto s : signatures) {
             accepted |= format == s;
+        }
         require(end >= 0 && accepted && checksum(std::string_view(h).substr(0, 20)) == get(h, 20) &&
                     count >= 1 && count <= max_entries && directory >= header_size &&
                     directory <= uint64_t(end) &&

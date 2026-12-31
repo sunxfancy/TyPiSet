@@ -17,9 +17,9 @@ std::string label_id(std::string_view id) {
     std::string out;
     constexpr char digits[] = "0123456789ABCDEF";
     for (unsigned char c : id) {
-        if (c > 32 && c < 127 && c != '%')
+        if (c > 32 && c < 127 && c != '%') {
             out += char(c);
-        else {
+        } else {
             out += '%';
             out += digits[c >> 4];
             out += digits[c & 15];
@@ -34,32 +34,39 @@ QueryView::QueryView(PublicationReader& reader, std::string_view query) {
     size_t assets = 128 * 1024 * 1024;
     size_t hits = 0;
     auto account = [&](size_t bytes) {
-        if (bytes > assets)
+        if (bytes > assets) {
             throw std::length_error("reading asset budget exceeded");
+        }
         assets -= bytes;
     };
     reader.visit_hits(query, [&](const SearchHit& hit) {
-        if (++hits > 100000)
+        if (++hits > 100000) {
             throw std::length_error("too many matches for a reading view");
+        }
         if (selected.empty() || selected.back().ref != hit.ref) {
             if (selected.empty() || selected.back().ref.document != hit.ref.document ||
                 selected.back().ref.revision != hit.ref.revision) {
                 resources.push_back(reader.fonts({hit.ref.document, hit.ref.revision}));
-                for (const auto& f : resources.back())
+                for (const auto& f : resources.back()) {
                     account(f.data.size() + f.glyphs.size() * sizeof(FontGlyph));
+                }
             }
             auto block = reader.block(hit.ref);
-            if (block.text.size() > remaining)
+            if (block.text.size() > remaining) {
                 throw std::length_error("reading text budget exceeded");
+            }
             remaining -= block.text.size();
-            if (non_ascii(block.text) && resources.back().empty())
+            if (non_ascii(block.text) && resources.back().empty()) {
                 throw std::runtime_error("missing fonts for query passage");
+            }
             account(hit.ref.document.size() + hit.ref.revision.size() + hit.ref.node.size());
-            for (const auto& link : block.links)
+            for (const auto& link : block.links) {
                 account(link.target.size());
+            }
             account(block.image.rgb.size());
-            for (const auto& f : block.formulas)
+            for (const auto& f : block.formulas) {
                 account(f.paths.size() + f.tex.size());
+            }
             selected.push_back({hit.ref, resources.size() - 1, std::move(block), {}});
         }
         auto& p = selected.back();
@@ -68,8 +75,9 @@ QueryView::QueryView(PublicationReader& reader, std::string_view query) {
             !std::equal(
                 query.begin(), query.end(), p.block.text.begin() + hit.begin, [](char a, char b) {
                     return fold(a) == fold(b);
-                }))
+                })) {
             throw std::runtime_error("search result does not match source");
+        }
         p.matches.push_back({hit.begin, hit.end});
         return true;
     });
@@ -86,14 +94,16 @@ std::vector<ReadingRow> QueryView::rows(ReadingMode mode) const {
             rows.push_back({{}, {i}});
             continue;
         }
-        if (!i || passages[i - 1].source != p.source)
+        if (!i || passages[i - 1].source != p.source) {
             ordinal = 0;
+        }
         const auto& anchor = p.block.component.anchor;
         auto key =
             anchor.empty() ? "Match " + std::to_string(++ordinal) : "Anchor " + label_id(anchor);
         auto [it, added] = aligned.emplace(key, rows.size());
-        if (added)
+        if (added) {
             rows.push_back({key, {}});
+        }
         rows[it->second].passages.push_back(i);
     }
     return rows;
@@ -111,16 +121,20 @@ Cell compose_cell(
     const auto& p = view.passages()[i];
     const auto& b = p.block;
     std::string title;
-    if (mode == ReadingMode::compare)
+    if (mode == ReadingMode::compare) {
         title = row.name + " | ";
-    if (mode != ReadingMode::topic || !i || view.passages()[i - 1].source != p.source)
+    }
+    if (mode != ReadingMode::topic || !i || view.passages()[i - 1].source != p.source) {
         title += label_id(p.ref.document) + " @ " + label_id(p.ref.revision);
+    }
     if (mode == ReadingMode::evidence) {
         title += " / " + label_id(p.ref.node) + " | bytes";
-        for (auto match : p.matches)
+        for (auto match : p.matches) {
             title += " [" + std::to_string(match.begin) + "," + std::to_string(match.end) + ")";
-        for (const auto& link : b.links)
+        }
+        for (const auto& link : b.links) {
             title += " | ref " + label_id(link.target);
+        }
     }
     Cell cell{i, {}, 0};
     if (!title.empty()) {
@@ -135,11 +149,13 @@ Cell compose_cell(
     Block text{0, b.text};
     text.formulas = b.formulas;
     text.appearance.alignment = 1;
-    if (b.level)
+    if (b.level) {
         text.appearance.face = int(Face::bold);
+    }
     auto lines = flow::reading_lines(text, width, size, view.fonts()[p.source]);
-    for (auto& line : lines)
+    for (auto& line : lines) {
         cell.boxes.push_back(std::move(line));
+    }
     return cell;
 }
 
@@ -152,8 +168,9 @@ int arrange(const QueryView& view,
             ReadingPages& result) {
     const auto [width, margin, size] = request;
     if (width < 120 || width > 20000 || margin < 0 || margin > width / 2 || size < 6 || size > 48 ||
-        width - 2 * margin < 3 * size)
+        width - 2 * margin < 3 * size) {
         throw std::invalid_argument("invalid reading geometry");
+    }
     auto& out = result.layout;
     std::vector<int> offsets;
     for (const auto& fonts : view.fonts()) {
@@ -190,51 +207,63 @@ int arrange(const QueryView& view,
                 int needed = 0;
                 for (size_t k = 0; k < labels; ++k) {
                     int h = 0;
-                    for (auto& c : cells)
-                        if (k < c.labels)
+                    for (auto& c : cells) {
+                        if (k < c.labels) {
                             h = std::max(h, c.boxes[k].height);
+                        }
+                    }
                     needed += h;
                 }
                 int first = 0;
-                for (auto& c : cells)
-                    if (c.labels < c.boxes.size())
+                for (auto& c : cells) {
+                    if (c.labels < c.boxes.size()) {
                         first = std::max(first, c.boxes[c.labels].height);
+                    }
+                }
                 needed += first;
-                if (needed <= height - 2 * margin && !area.probe(needed, available, size))
+                if (needed <= height - 2 * margin && !area.probe(needed, available, size)) {
                     page();
+                }
             }
             for (size_t k = 0; k < labels + body; ++k) {
                 auto at = [&](Cell& c) -> flow::Box* {
-                    if (k < labels && k >= c.labels)
+                    if (k < labels && k >= c.labels) {
                         return nullptr;
+                    }
                     auto index = k < labels ? k : k - labels + c.labels;
                     return index < c.boxes.size() ? &c.boxes[index] : nullptr;
                 };
                 int band = 0;
-                for (auto& c : cells)
-                    if (auto* box = at(c))
+                for (auto& c : cells) {
+                    if (auto* box = at(c)) {
                         band = std::max(band, box->height);
+                    }
+                }
                 int gap = k ? 0 : size;
                 auto slot = area.take(band, available, gap);
                 if (!slot && height) {
                     page();
                     slot = area.take(band, available);
                 }
-                if (!slot)
+                if (!slot) {
                     throw std::length_error("reading line exceeds region");
+                }
                 const auto y = slot->y;
                 for (auto& c : cells) {
                     auto* box = at(c);
-                    if (!box)
+                    if (!box) {
                         continue;
+                    }
                     const auto source = view.passages()[c.passage].source;
                     auto& lines = out.pages.back();
                     auto before = lines.size();
                     box->place(lines, tracks[parallel ? source : 0].bounds.x, y);
                     for (; before < lines.size(); ++before) {
-                        for (auto& run : lines[before].runs)
-                            if (run.font >= 0)
+                        for (auto& run : lines[before].runs) {
+                            if (run.font >= 0) {
                                 run.font += offsets[source];
+                            }
+                        }
                         result.origins.back().push_back({r, c.passage, k < labels, y, y + band});
                     }
                 }
@@ -248,8 +277,9 @@ int arrange(const QueryView& view,
                 cells.clear();
             }
         }
-        if (parallel)
+        if (parallel) {
             place(cells);
+        }
     }
     return area.bottom() + margin;
 }

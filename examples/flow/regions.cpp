@@ -6,10 +6,12 @@
 
 int main(int argc, char** argv) try {
     using namespace typiset;
-    if (argc != 3)
+    if (argc != 3) {
         throw std::runtime_error("usage: typiset_flow_example input.typs output.pdf");
-    if (std::filesystem::exists(argv[2]) && std::filesystem::equivalent(argv[1], argv[2]))
+    }
+    if (std::filesystem::exists(argv[2]) && std::filesystem::equivalent(argv[1], argv[2])) {
         throw std::runtime_error("refusing to overwrite input");
+    }
     const LogicalView view(BookReader(argv[1]).document());
     auto frames = flow::columns({{42, 160, 436, 358}, {}}, 2, 22);
     frames.back().exclude_ellipse({375, 182, 126, 126});
@@ -17,22 +19,28 @@ int main(int argc, char** argv) try {
     flow::Story main{view, std::move(frames), 11};
     // A miniature page diagram is a real anchored raster, not an absolute overlay.
     Raster image{98, 88, {}};
-    for (int y = 0; y < image.height; ++y)
+    for (int y = 0; y < image.height; ++y) {
         for (int x = 0; x < image.width; ++x) {
             int color = 0x163c4a;
-            if (x >= 12 && x < 86 && y >= 12 && y < 27)
+            if (x >= 12 && x < 86 && y >= 12 && y < 27) {
                 color = 0xe8f2ed;
-            if (y >= 33 && y < 76) {
-                if (x >= 12 && x < 45 && y < 49)
-                    color = 0xe57340;
-                if (x >= 12 && x < 45 && y >= 54)
-                    color = 0xe8f2ed;
-                if (x >= 53 && x < 86)
-                    color = 0xe8f2ed;
             }
-            for (int shift : {16, 8, 0})
+            if (y >= 33 && y < 76) {
+                if (x >= 12 && x < 45 && y < 49) {
+                    color = 0xe57340;
+                }
+                if (x >= 12 && x < 45 && y >= 54) {
+                    color = 0xe8f2ed;
+                }
+                if (x >= 53 && x < 86) {
+                    color = 0xe8f2ed;
+                }
+            }
+            for (int shift : {16, 8, 0}) {
                 image.rgb += char((color >> shift) & 255);
+            }
         }
+    }
     main.floats.push_back(
         {std::min<size_t>(3, view.size() - 1), std::move(image), 98, 88, flow::Side::left, 6});
     Document note;

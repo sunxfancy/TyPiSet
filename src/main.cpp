@@ -120,7 +120,7 @@ static typiset::LogicalView open_view(const fs::path& file) {
 }
 
 // A standalone page PDF cannot link to destinations in omitted pages.
-static std::string single_page(typiset::Layout page) {
+static std::string single_page(const typiset::Layout& page) {
     // Keep link rectangles so painted label colour matches the full export.
     // pdf() omits annotations whose destinations are not on this page.
     return typiset::pdf(page);
@@ -143,47 +143,56 @@ int main(int argc, char** args) try {
     std::string data;
     if ((argc == 7 || argc == 9) && argv[1] == "read" && argv[5] == "--target") {
         ReadingMode mode;
-        if (argv[3] == "topic")
+        if (argv[3] == "topic") {
             mode = ReadingMode::topic;
-        else if (argv[3] == "compare")
+        } else if (argv[3] == "compare") {
             mode = ReadingMode::compare;
-        else if (argv[3] == "evidence")
+        } else if (argv[3] == "evidence") {
             mode = ReadingMode::evidence;
-        else
+        } else {
             throw std::runtime_error("expected topic, compare or evidence");
+        }
         const auto target = dimensions(argv[6]);
         PublicationReader reader(argv[2]);
         const QueryView view(reader, path_utf8(argv[4]));
-        if (view.passages().empty())
+        if (view.passages().empty()) {
             throw std::runtime_error("no matching passages");
+        }
         if (argc == 9 && argv[7] == "--pdf") {
-            if (fs::exists(argv[8]) && fs::equivalent(argv[2], argv[8]))
+            if (fs::exists(argv[8]) && fs::equivalent(argv[2], argv[8])) {
                 throw std::runtime_error("refusing to overwrite input");
+            }
             auto bytes = pdf(paginate(view, mode, target).layout);
             std::ofstream out(argv[8], std::ios::binary);
             out.exceptions(std::ios::failbit | std::ios::badbit);
             out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
             out.close();
         } else {
-            if (argc == 9 && argv[7] != "--top")
+            if (argc == 9 && argv[7] != "--top") {
                 throw std::runtime_error("expected --pdf or --top");
+            }
             const int top = argc == 9 ? number(path_utf8(argv[8])) : 0;
             if (top < 0 || target.height < 1 || target.height > 20000 ||
-                top > std::numeric_limits<int>::max() - target.height)
+                top > std::numeric_limits<int>::max() - target.height) {
                 throw std::runtime_error("invalid viewport");
+            }
             auto flow = continuous(view, mode, {target.width});
             for (size_t i = 0; i < flow.lines.size(); ++i) {
                 const auto& origin = flow.origins[i];
-                if (origin.top >= top + target.height)
+                if (origin.top >= top + target.height) {
                     break;
-                if (origin.bottom <= top)
+                }
+                if (origin.bottom <= top) {
                     continue;
+                }
                 const auto& line = flow.lines[i];
-                if (i && origin.top == flow.origins[i - 1].top)
+                if (i && origin.top == flow.origins[i - 1].top) {
                     std::cout << "    |    ";
+                }
                 std::cout << line.text;
-                if (i + 1 == flow.lines.size() || flow.origins[i + 1].top != origin.top)
+                if (i + 1 == flow.lines.size() || flow.origins[i + 1].top != origin.top) {
                     std::cout << '\n';
+                }
             }
         }
         return 0;
@@ -195,15 +204,17 @@ int main(int argc, char** args) try {
                       << '\t' << hit.begin << '\t' << hit.end << '\n';
             return bool(std::cout);
         });
-        if (!std::cout)
+        if (!std::cout) {
             throw std::runtime_error("search output failed");
+        }
         return 0;
     }
     if (argc >= 4 && argv[1] == "merge") {
         const auto& output = argv[2];
         for (int i = 3; i < argc; ++i) {
-            if (fs::exists(output) && fs::equivalent(output, argv[i]))
+            if (fs::exists(output) && fs::equivalent(output, argv[i])) {
                 throw std::runtime_error("refusing to overwrite input");
+            }
         }
         auto bytes = merge_publications(std::span(argv).subspan(3));
         std::ofstream out(output, std::ios::binary);
@@ -289,8 +300,9 @@ int main(int argc, char** args) try {
             }
             if (flag == "--document-id" || flag == "--revision") {
                 auto& value = flag == "--document-id" ? document_id : revision_id;
-                if (!value.empty() || argv[i + 1].empty())
+                if (!value.empty() || argv[i + 1].empty()) {
                     throw std::runtime_error("empty or repeated identifier");
+                }
                 value = path_utf8(argv[i + 1]);
                 continue;
             }
@@ -359,12 +371,14 @@ int main(int argc, char** args) try {
         if (argc == 4 && argv[1] == "upgrade") {
         std::ifstream input(argv[2], std::ios::binary);
         char header[12];
-        if (!input.read(header, 12) || !is_book({header, 12}) || header[4] != 15)
+        if (!input.read(header, 12) || !is_book({header, 12}) || header[4] != 15) {
             throw std::runtime_error("upgrade requires a v15 book");
+        }
         BookReader reader(argv[2]);
         std::vector<Target> targets;
-        for (const auto& index : reader.indexes())
+        for (const auto& index : reader.indexes()) {
             targets.push_back(index.target);
+        }
         data = encode_book(reader.ir(), reader.document(), targets);
     } else if ((argc == 8 || (argc == 10 && argv[8] == "--page")) && argv[1] == "export" &&
                argv[4] == "--target" && argv[6] == "--format" && argv[7] == "pdf") {

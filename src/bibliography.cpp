@@ -292,7 +292,7 @@ class Parser {
             if (!thesis.contains(type) && !known.contains(type)) {
                 fail("Unsupported type " + type);
             }
-            const char end = take('{') ? '}' : take('(') ? ')' : 0;
+            const char end = take('{') ? '}' : take('(') ? ')' : '\0';
             if (!end) {
                 fail("Expected { or (");
             }

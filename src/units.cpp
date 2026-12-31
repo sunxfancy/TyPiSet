@@ -21,7 +21,8 @@ bool letter(char c) {
 }
 
 std::string trim(std::string_view text) {
-    size_t start = 0, end = text.size();
+    size_t start = 0;
+    size_t end = text.size();
     while (start < end && (text[start] == ' ' || text[start] == '\t')) {
         ++start;
     }
@@ -201,7 +202,7 @@ Unit parse_unit(std::string_view input) {
             fail("Invalid unit factor ");
         }
     }
-    if (!std::isfinite(unit.scale) || !unit.scale) {
+    if (!std::isfinite(unit.scale) || unit.scale == 0) {
         fail("Unit scale out of range");
     }
     return unit;
@@ -220,7 +221,10 @@ std::string format_measurement(std::string_view source) {
     };
     const std::string expected = "Expected value, optional uncertainty and unit: " + text;
     const std::string value = take_number(text, pos, true, expected.c_str());
-    std::string digits, exponent, uncertainty, error_exponent;
+    std::string digits;
+    std::string exponent;
+    std::string uncertainty;
+    std::string error_exponent;
     if (pos < text.size() && text[pos] == '(') {
         ++pos;
         const size_t start = pos;
@@ -341,7 +345,7 @@ Conversion convert(std::string_view line) {
     if (!std::isfinite(out.result)) {
         fail("Conversion out of range");
     }
-    if (!out.result) {
+    if (out.result == 0) {
         // Match JS: reject underflow when the source mantissa still has a nonzero digit.
         std::string mantissa = number;
         const auto exp = mantissa.find_first_of("eE");

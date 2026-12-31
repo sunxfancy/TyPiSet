@@ -57,15 +57,17 @@ struct Manifest {
     }
 
     Document read(const Get& get, std::optional<size_t> index) const {
-        if (index && *index >= blocks)
+        if (index && *index >= blocks) {
             throw std::out_of_range("publication block out of range");
+        }
         std::string bytes = "TYPS";
         put(bytes, data.starts_with("OB18") ? 18 : 16);
         put(bytes, article);
         put(bytes, index ? 0 : fonts);
         if (!index) {
-            for (unsigned i = 0; i < fonts; ++i)
+            for (unsigned i = 0; i < fonts; ++i) {
                 append(bytes, i, get);
+            }
             require(profiles.size() + 4 <= payload_limit - bytes.size(),
                     "publication object budget exceeded");
             bytes.append(profiles);
@@ -98,8 +100,9 @@ std::string build(const Document& doc, const Put& put_frame) {
             manifest += field;
             return;
         }
-        if (kind != detail::Part::attachment)
+        if (kind != detail::Part::attachment) {
             put(offsets, ids.size() / 4);
+        }
         while (!field.empty()) {
             require(manifest.size() + offsets.size() + ids.size() + 8 <= metadata_limit,
                     "publication object directory too large");
@@ -118,8 +121,9 @@ std::vector<FontResource> fonts(const std::string& manifest, const Get& get) {
     Manifest m(manifest);
     std::string data = "TYPS";
     put(data, m.fonts);
-    for (unsigned i = 0; i < m.fonts; ++i)
+    for (unsigned i = 0; i < m.fonts; ++i) {
         m.append(data, i, get);
+    }
     return detail::read_font_fields(data);
 }
 

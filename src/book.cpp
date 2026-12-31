@@ -43,8 +43,9 @@ struct Reader : FrameReader {
     }
 
     Document document() {
-        if (format == current)
+        if (format == current) {
             return read_publication(*this, info.doc_start + info.doc_count - 1);
+        }
         std::string bytes;
         for (unsigned i = 0; i < info.doc_count; ++i) {
             bytes += chunk(info.doc_start + i, 262144);
