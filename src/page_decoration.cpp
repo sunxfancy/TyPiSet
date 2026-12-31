@@ -284,16 +284,15 @@ void finish_article(Layout& result,
     }
     const Appearance furniture =
         doc.blocks.empty() ? Appearance{} : doc.blocks.front().appearance.resolved(profile.target);
-    const int page_color = engine::extra(
-        furniture, engine::Extra::page_color, engine::extra(title, engine::Extra::page_color, -1));
-    const int frame = engine::extra(
-        furniture, engine::Extra::show_frame, engine::extra(title, engine::Extra::show_frame, 0));
-    const int margin_notes = engine::extra(
-        furniture, engine::Extra::margin_par, engine::extra(title, engine::Extra::margin_par, 0));
-    const bool sided = engine::extra(furniture,
-                                     engine::Extra::twoside,
-                                     engine::extra(title, engine::Extra::twoside, 0)) != 0;
-
+    const auto setting = [&](engine::Extra property, int fallback = 0) {
+        return engine::extra(furniture, property, engine::extra(title, property, fallback));
+    };
+    const int page_color = setting(engine::Extra::page_color, -1);
+    const bool frame = setting(engine::Extra::show_frame) != 0;
+    const int margin_notes = setting(engine::Extra::margin_par);
+    const bool sided = setting(engine::Extra::twoside) != 0;
+    const bool crop = setting(engine::Extra::show_crop) != 0;
+    const bool reverse_notes = setting(engine::Extra::reverse_notes) != 0;
     for (size_t n = 0; n < result.pages.size(); ++n) {
         auto& lines = result.pages[n];
         const Profile& sheet = page_profiles[n];
@@ -316,9 +315,7 @@ void finish_article(Layout& result,
                                     std::to_string(-fh) + " re S"});
             lines.insert(lines.begin(), std::move(box));
         }
-        if (engine::extra(furniture,
-                          engine::Extra::show_crop,
-                          engine::extra(title, engine::Extra::show_crop, 0))) {
+        if (crop) {
             const int mark = 14;
             const int w = sheet.target.width;
             const int h = sheet.target.height;
@@ -360,10 +357,7 @@ void finish_article(Layout& result,
             }
             line.face = Face::italic;
             int note_x = body_right + 8;
-            if (engine::extra(furniture,
-                              engine::Extra::reverse_notes,
-                              engine::extra(title, engine::Extra::reverse_notes, 0)) ||
-                (sided && n % 2 == 1)) {
+            if (reverse_notes || (sided && n % 2 == 1)) {
                 note_x = 2;
             }
             if (note_x + note_width > sheet.target.width - 2) {

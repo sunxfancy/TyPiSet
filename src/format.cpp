@@ -434,43 +434,44 @@ static void validate_impl(const Document& d, bool detached) {
             throw std::runtime_error("too many style rules");
         }
         const bool pipe_table = b.role == Role::tableHead && c.command.empty();
-        if (std::ranges::any_of(
-                a.rules,
-                [table =
-                     b.role == Role::tableHead || b.role == Role::tableRow](const StyleRule& r) {
-                    if (table && (r.declaration.property == CssDeclaration::size ||
-                                  r.declaration.property == CssDeclaration::color)) {
-                        return false;
-                    }
-                    const auto id = static_cast<int>(r.declaration.property);
-                    return r.declaration.property != CssDeclaration::tableRuleGap &&
-                           r.declaration.property != CssDeclaration::tableRowPadding &&
-                           r.declaration.property != CssDeclaration::panelWeight &&
-                           r.declaration.property != CssDeclaration::panelColumns &&
-                           r.declaration.property != CssDeclaration::panelAlign &&
-                           r.declaration.property != CssDeclaration::captionGap &&
-                           r.declaration.property != CssDeclaration::columnSpan &&
-                           r.declaration.property != CssDeclaration::floating &&
-                           r.declaration.property != CssDeclaration::groupKeep &&
-                           r.declaration.property != CssDeclaration::groupBefore &&
-                           r.declaration.property != CssDeclaration::groupAfter &&
-                           r.declaration.property != CssDeclaration::insetRight &&
-                           r.declaration.property != CssDeclaration::paddingLeft &&
-                           r.declaration.property != CssDeclaration::paddingRight &&
-                           r.declaration.property != CssDeclaration::paddingTop &&
-                           r.declaration.property != CssDeclaration::paddingBottom &&
-                           r.declaration.property != CssDeclaration::background &&
-                           r.declaration.property != CssDeclaration::decoration &&
-                           r.declaration.property != CssDeclaration::letterSpacing &&
-                           r.declaration.property != CssDeclaration::fontFamily &&
-                           r.declaration.property != CssDeclaration::whiteSpace &&
-                           r.declaration.property != CssDeclaration::borderWidth &&
-                           r.declaration.property != CssDeclaration::borderColor &&
-                           r.declaration.property != CssDeclaration::wordSpacing &&
-                           (id < static_cast<int>(extra_specs[0].property) ||
-                            id >
-                                static_cast<int>(extra_specs[std::size(extra_specs) - 1].property));
-                }) &&
+        if (std::ranges::any_of(a.rules,
+                                [table = b.role == Role::tableHead ||
+                                         b.role == Role::tableRow](const StyleRule& r) {
+                                    if (table &&
+                                        (r.declaration.property == CssDeclaration::size ||
+                                         r.declaration.property == CssDeclaration::color)) {
+                                        return false;
+                                    }
+                                    switch (r.declaration.property) {
+                                    case CssDeclaration::tableRuleGap:
+                                    case CssDeclaration::tableRowPadding:
+                                    case CssDeclaration::panelWeight:
+                                    case CssDeclaration::panelColumns:
+                                    case CssDeclaration::panelAlign:
+                                    case CssDeclaration::captionGap:
+                                    case CssDeclaration::columnSpan:
+                                    case CssDeclaration::floating:
+                                    case CssDeclaration::groupKeep:
+                                    case CssDeclaration::groupBefore:
+                                    case CssDeclaration::groupAfter:
+                                    case CssDeclaration::insetRight:
+                                    case CssDeclaration::paddingLeft:
+                                    case CssDeclaration::paddingRight:
+                                    case CssDeclaration::paddingTop:
+                                    case CssDeclaration::paddingBottom:
+                                    case CssDeclaration::background:
+                                    case CssDeclaration::decoration:
+                                    case CssDeclaration::letterSpacing:
+                                    case CssDeclaration::fontFamily:
+                                    case CssDeclaration::whiteSpace:
+                                    case CssDeclaration::borderWidth:
+                                    case CssDeclaration::borderColor:
+                                    case CssDeclaration::wordSpacing:
+                                        return false;
+                                    default:
+                                        return !extra_property(r.declaration);
+                                    }
+                                }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||
              c.style == NodeStyle::drawing)) {
