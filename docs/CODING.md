@@ -32,3 +32,17 @@ clang-tidy -p build-clang src/shaping.cpp
 ```
 
 Use clang-format 20.1.8 for consistent output. Only the second command edits files. clangd runs fast checks while editing. Run clang-tidy on affected translation units before committing. Check internal headers through their owning .cpp files.
+
+## Layout engine boundaries
+
+| Change | Entry points | Invariant |
+| --- | --- | --- |
+| Style and language | [Properties](../src/style_properties.hpp), [validation](../src/format.cpp), [localization](../src/localization.cpp) | Preserve serialized IDs. Define ranges for new properties and test round trips. |
+| Paragraphs and glyphs | [Paragraphs](../src/paragraph.cpp), [Unicode wrapping](../src/unicode_wrap.cpp), [shaping](../src/shaping.cpp) | Share spacing defaults and pass shaping options per call. Keep source offsets in UTF-8 bytes for links and style spans. |
+| Blocks and tables | [Block layout](../src/block_layout.cpp), [grids](../src/grid.cpp) | Produce boxes at the given width. Use [article composition](../src/typeset.cpp) for coordination across blocks. |
+| Pages | [Pagination](../src/pagination.cpp), [decoration](../src/page_decoration.cpp) | Apply space constraints before pagination. Position running heads, folios and margin notes afterwards. |
+| Incremental layout | [Layout objects](../src/layout_object.cpp), [article sessions](../src/article_session.cpp), [measurements](../src/measurements.cpp) | Layout objects own region checkpoints. Sessions handle edits. Compare incremental output with a fresh layout when changing cache behavior. |
+
+Compile new implementations separately and declare shared interfaces in internal headers. Keep public spelling stable. Use trailing underscores for private fields, snake_case for enumerators and `kPascalCase` for constants.
+
+Configure CMake with `-DTYPISET_WARNINGS=ON` for extra diagnostics on project targets. CI runs clang-format 20.1.8 and checks selected layout modules with clang-tidy 20.1.0. When generating an analysis database with GCC, use `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF` to keep GCC-specific module options out of Clang invocations.

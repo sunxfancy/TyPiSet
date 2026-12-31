@@ -32,3 +32,17 @@ clang-tidy -p build-clang src/shaping.cpp
 ```
 
 统一格式以 clang-format 20.1.8 为基准。第二条命令会修改文件，其余命令只检查。clangd 编辑时只运行快速检查，提交前用 clang-tidy 检查相关的 .cpp。内部头文件应通过包含它的翻译单元检查。
+
+## 排版引擎的模块边界
+
+| 需要改动的行为 | 实现入口 | 约束 |
+| --- | --- | --- |
+| 样式和语言 | [扩展属性](../src/style_properties.hpp)、[格式验证](../src/format.cpp)、[本地化](../src/localization.cpp) | 保持已有序列化编号。新增属性要定义取值范围，并验证读写往返。 |
+| 段落和字形 | [段落](../src/paragraph.cpp)、[Unicode 换行](../src/unicode_wrap.cpp)、[塑形](../src/shaping.cpp) | 两条路径共用字距设置。每次调用显式传入塑形选项，链接和样式使用源文本的 UTF-8 字节偏移。 |
+| 块和表格 | [块布局](../src/block_layout.cpp)、[表格](../src/grid.cpp) | 根据给定宽度生成行盒。需要跨块协调时才修改 [文章编排](../src/typeset.cpp)。 |
+| 分页和页面修饰 | [分页](../src/pagination.cpp)、[页面修饰](../src/page_decoration.cpp) | 影响可用空间的约束在分页前处理。页眉、页码和边注在分页后定位。 |
+| 增量排版 | [布局对象](../src/layout_object.cpp)、[文章会话](../src/article_session.cpp)、[测量缓存](../src/measurements.cpp) | 布局对象管理区域断点，会话维护文章编辑。更改缓存时比较增量输出与完整重排。 |
+
+新实现放在独立编译的源文件中，在内部头文件声明跨模块接口。公开接口保留现有拼写。私有成员使用下划线后缀，枚举值使用小写下划线，常量使用 `kPascalCase`。
+
+在 CMake 配置时加上 `-DTYPISET_WARNINGS=ON` 可启用项目目标的额外警告。CI 用 clang-format 20.1.8 检查格式，用 clang-tidy 20.1.0 检查选定的排版模块。使用 GCC 生成检查用编译数据库时加上 `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF`，避免将 GCC 专用模块参数传给 Clang。
