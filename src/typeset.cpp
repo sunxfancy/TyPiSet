@@ -1,6 +1,6 @@
 #include "measurements.hpp"
 #include "block_layout.hpp"
-#include "grid.hpp"
+#include "composite_layout.hpp"
 #include "paragraph.hpp"
 #include "page_decoration.hpp"
 #include "style_properties.hpp"
@@ -301,6 +301,36 @@ Layout flow::article_base(const Document& doc, Profile profile) {
     return result;
 }
 
+static std::vector<Box> measure_block(const Document& doc,
+                                      size_t index,
+                                      const Block& block,
+                                      const PageGeometry& page,
+                                      int width,
+                                      Measurements* cache) {
+    const bool memoize = cache && cache->enabled() && is_paragraph(block);
+    if (memoize) {
+        if (const auto* hit = cache->lookup(index)) {
+            return *hit;
+        }
+    }
+    const int note_width = engine::extra(block.appearance, engine::Extra::margin_par, 0);
+    const int box_width = block.component.anchor == "marginpar" && note_width > 0
+                              ? std::min(width, note_width)
+                              : (width);
+    const int box_size = block.component.anchor == "marginpar" ? 7 : page.profile.size;
+    auto rows =
+        block_boxes(block,
+                    box_width,
+                    box_size,
+                    page.available_height,
+                    index + 1 == doc.blocks.size() || doc.blocks[index + 1].role != Role::tableRow,
+                    doc.fonts);
+    if (memoize) {
+        cache->remember(index, rows);
+    }
+    return rows;
+}
+
 Layout flow::compose_article(const Document& doc,
                              Profile profile,
                              Measurements* cache,
@@ -508,188 +538,21 @@ Layout flow::compose_article(const Document& doc,
                 resolve_style(doc.blocks[last], profile.target, tail_scratch).appearance;
             const int policy = std::max({after_policy, tail.breakAfter, tail.groupAfter});
             previous_break = std::max(0, policy - 1);
-            body.group_breaks(group_start, style.groupKeep != 0, tail.groupKeep == 2, policy == 1);
+            body.group_breaks(group_start,
+                              block.component.style == NodeStyle::aligned || style.groupKeep != 0,
+                              tail.groupKeep == 2,
+                              policy == 1);
             index = last;
         };
         const int track_width = spanning ? page.content_width : page.column_width;
-        if (block.component.style == NodeStyle::aligned) {
-            auto end = index + 1;
-            while (end < doc.blocks.size() &&
-                   doc.blocks[end].component.style == NodeStyle::aligned &&
-                   !doc.blocks[end].component.indent) {
-                ++end;
-            }
-            aligned_boxes(body, doc.blocks, index, end, track_width, page.profile.size);
-            {
-                Block tail_scratch{};
-                const auto& tail =
-                    resolve_style(doc.blocks[end - 1], profile.target, tail_scratch).appearance;
-                const int policy = std::max({after_policy, tail.breakAfter, tail.groupAfter});
-                previous_break = std::max(0, policy - 1);
-                body.group_breaks(group_start, true, tail.groupKeep == 2, policy == 1);
-                index = end - 1;
-            }
-            continue;
-        }
-        if (block.role == Role::tableHead && block.component.command.empty()) {
-            const int base = style.size ? style.size + 1 : page.profile.size;
-            const int left = left_inset(style, track_width);
-            const int inner = content_width(style, track_width);
-            std::vector<Box> table;
-            table.push_back(grid_row(
-                block, inner, base, false, doc.fonts, block.component.grid, &block.appearance));
-            size_t end = index + 1;
-            while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
-                   doc.blocks[end].component.command.empty()) {
-                Block row_scratch{};
-                const auto& row_block =
-                    resolve_style(doc.blocks[end++], profile.target, row_scratch);
-                const int row_base =
-                    row_block.appearance.size ? row_block.appearance.size + 1 : page.profile.size;
-                table.push_back(grid_row(row_block,
-                                         inner,
-                                         row_base,
-                                         false,
-                                         doc.fonts,
-                                         block.component.grid,
-                                         &row_block.appearance));
-            }
-            for (size_t i = 0; i < table.size(); ++i) {
-                Block row_scratch{};
-                const auto& row_block =
-                    resolve_style(doc.blocks[index + i], profile.target, row_scratch);
-                Appearance look = row_block.appearance;
-                if (i > 0) {
-                    if (look.tableRowPadding < 0) {
-                        look.tableRowPadding = style.tableRowPadding;
-                    }
-                    if (look.color < 0) {
-                        look.color = style.color;
-                    }
-                    if (look.background < 0) {
-                        look.background = style.background;
-                    }
-                    if (!look.decoration) {
-                        look.decoration = style.decoration;
-                    }
-                    if (!look.letterSpacing) {
-                        look.letterSpacing = style.letterSpacing;
-                    }
-                }
-                shift_box(table[i], left);
-                decorate_box(table[i], look, track_width);
-            }
-            apply_block_spacing(table, style);
-            if (table.size() == 1) {
-                body.append(std::move(table.front()));
-            } else {
-                body.append_table(std::move(table), std::max(6, base - 1), page.available_height);
-            }
-            body.float_group(group_start, style.floating, page.available_height);
+        const auto end = append_composite(
+            body, doc, block, index, page, track_width, group_start, deferred_panel_caption);
+        if (end != index) {
             finish_group(end - 1);
             continue;
         }
-        if (block.role == Role::tableHead && !block.component.command.empty()) {
-            size_t end = index + 1;
-            while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
-                   doc.blocks[end].component.command == block.component.command) {
-                ++end;
-            }
-            const int left = left_inset(style, track_width);
-            auto table = advanced_grid(doc.blocks,
-                                       index,
-                                       end,
-                                       content_width(style, track_width),
-                                       page.profile.size,
-                                       page.available_height,
-                                       doc.fonts,
-                                       page.profile.target);
-            for (auto& row : table) {
-                shift_box(row, left);
-                decorate_box(row, style, track_width);
-            }
-            apply_block_spacing(table, style);
-            if (!block.component.anchor.empty()) {
-                auto& children = table.front().children;
-                auto ink = std::ranges::find_if(children, ink_line);
-                (ink == children.end() ? children.front() : *ink).anchor = block.component.anchor;
-            }
-            const int caption_size = std::max(6, page.profile.size - 2);
-            std::vector<Box> caption;
-            if (!block.component.continuation().empty()) {
-                Block label{};
-                label.text = block.component.continuation();
-                label.component.style = NodeStyle::emphasis;
-                caption = wrap(label, track_width, caption_size, doc.fonts);
-            }
-            body.append_table(std::move(table), caption_size, page.available_height, caption);
-            body.float_group(group_start, block.appearance.floating, page.available_height);
-            finish_group(end - 1);
-            continue;
-        }
-        if (block.component.panelCount) {
-            const size_t panel_start = body.size();
-            auto rows = panel_rows(doc,
-                                   index,
-                                   track_width,
-                                   page.profile.size,
-                                   page.available_height,
-                                   page.profile.target,
-                                   block,
-                                   0);
-            for (auto& row : rows) {
-                body.append(std::move(row));
-            }
-            if (deferred_panel_caption < doc.blocks.size()) {
-                Block caption_scratch{};
-                const Block& caption_block = resolve_style(
-                    doc.blocks[deferred_panel_caption], profile.target, caption_scratch);
-                auto caption_rows = block_boxes(caption_block,
-                                                track_width,
-                                                page.profile.size,
-                                                page.available_height,
-                                                true,
-                                                doc.fonts);
-                if (!caption_rows.empty() && !caption_block.component.anchor.empty()) {
-                    auto& first = caption_rows.front();
-                    auto& item = first.children.empty() ? first.line : first.children.front();
-                    item.anchor = caption_block.component.anchor;
-                }
-                for (auto& row : caption_rows) {
-                    body.append(std::move(row));
-                }
-                deferred_panel_caption = doc.blocks.size();
-            }
-            body.float_group(panel_start, block.appearance.floating, page.available_height);
-            finish_group(index + block.component.panelCount - 1);
-            continue;
-        }
-        auto measure = [&] {
-            const bool memoize = cache && cache->enabled() && is_paragraph(block);
-            if (memoize) {
-                if (const auto* hit = cache->lookup(index)) {
-                    return *hit;
-                }
-            }
-            const int note_width = engine::extra(block.appearance, engine::Extra::margin_par, 0);
-            const int box_width =
-                block.component.anchor == "marginpar" && note_width > 0
-                    ? std::min(front ? page.content_width : track_width, note_width)
-                    : (front ? page.content_width : track_width);
-            const int box_size = block.component.anchor == "marginpar" ? 7 : page.profile.size;
-            auto rows = block_boxes(block,
-                                    box_width,
-                                    box_size,
-                                    page.available_height,
-                                    index + 1 == doc.blocks.size() ||
-                                        doc.blocks[index + 1].role != Role::tableRow,
-                                    doc.fonts);
-            if (memoize) {
-                cache->remember(index, rows);
-            }
-            return rows;
-        };
-        auto rows = measure();
+        auto rows =
+            measure_block(doc, index, block, page, front ? page.content_width : track_width, cache);
         if (is_paragraph(block) || block.role == Role::author) {
             if (title.lineNumbers && is_paragraph(block) &&
                 (block.formulas.empty() || !block.formulas.front().display)) {

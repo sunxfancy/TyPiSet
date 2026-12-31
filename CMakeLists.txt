@@ -42,6 +42,7 @@ typiset_embed_fonts()
 add_library(typiset_engine STATIC
   src/article_session.cpp
   src/block_layout.cpp
+  src/composite_layout.cpp
   src/book.cpp
   src/flow.cpp
   src/format.cpp
