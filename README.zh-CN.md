@@ -82,6 +82,19 @@ typiset export paper.typs print.pdf --target 595x842 --format pdf
 typiset export paper.typs mobile.pdf --target 320x600 --format pdf
 ```
 
+导出完整 PDF 时，程序会在标准错误中报告正文排版警告，标明页码和坐标。`orphan` 表示段首一行独留在页底或栏底，`widow` 表示段尾一行独占页顶或栏顶，`runt` 表示多行段落的末行仅有一两个英文单词或不超过三个汉字。警告不影响导出。通过 `--page` 读取索引单页时跳过检查。
+
+以下样式会在发出警告前尝试调整断行。`text-wrap: pretty` 按词数或字数避免短尾行。单独设置 `min-last-line` 时，仅按末行自然宽度占可用行宽的比例判断，取值为 0% 到 100%。同时设置时，两项条件都要满足。单行段落不受限制。找不到合适的断点时，同一末行只报告一次 `runt`，导出继续。
+
+```css
+p {
+    orphans: 2;
+    widows: 2;
+    text-wrap: pretty;
+    min-last-line: 20%;
+}
+```
+
 [示例论文](examples/paper.md)首行为 `@page 595 842 42 2 10`。五个整数依次表示页宽、页高、四边统一页边距、栏数和正文字号。长度单位为磅（每英寸 72 磅），栏间距固定为 16 磅。
 
 | 目标尺寸 | 命中规则 | 示例结果 |

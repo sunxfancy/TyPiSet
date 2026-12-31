@@ -362,6 +362,10 @@ struct Line {
     std::string headingText;
     size_t headingSource = 0;
     bool numberedBodyLine = false;
+    // Transient paragraph metadata for diagnostics after pagination.
+    bool paragraphStart = false, paragraphEnd = false, paragraphRow = false;
+    bool lastLineTooShort = false;
+    int columnOrigin = 0;
 };
 
 struct PaperMetadata {
