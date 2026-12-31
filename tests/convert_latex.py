@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 try:
     import pymupdf
@@ -173,7 +174,8 @@ with tempfile.TemporaryDirectory() as directory:
     with Image.open(root / saved) as image:
         assert image.width * image.height * 3 <= 8 * 1024 * 1024
 
-    assert figures.resolve("figures/GRID.png") == root / saved
+    resolved = figures.resolve("figures/GRID.png")
+    assert resolved is not None and resolved.samefile(root / saved)
     (root / "part.tex").write_text("first\nsecond", encoding="utf8")
     assert "second" not in flatten_inputs(r"% \input{part}", root)
     for placement, prefix in [("h", "here-"), ("h!", "here-"), ("!h", "here-"),
@@ -427,10 +429,17 @@ with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     with pymupdf.open() as doc:
         page = doc.new_page(width=500, height=100)
+        page.draw_rect(pymupdf.Rect(225, 25, 275, 75), fill=(1, 0, 0))
         page.set_cropbox(pymupdf.Rect(200, 0, 300, 100))
         doc.save(root / "cropped.pdf")
-    crop = Figures(root, root / "plots").raster("cropped.pdf")
-    assert crop.width == crop.height
+    figures = Figures(root, root / "plots")
+    crop = figures.raster("cropped.pdf")
+    with patch("shutil.which", return_value=None):
+        fallback = figures.raster("cropped.pdf")
+    for image in (crop, fallback):
+        assert image.size == (195, 195)
+        assert image.getpixel((97, 97)) == (255, 0, 0)
+        assert image.getpixel((0, 0)) == (255, 255, 255)
 
 braced = convert_body(r"""
 \begin{algorithm}[t]

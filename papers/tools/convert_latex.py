@@ -301,6 +301,13 @@ class Figures:
             with Image.open(io.BytesIO(result.stdout)) as source:
                 return limit_image(source.convert("RGB"))
         if path.suffix.lower() == ".pdf":
+            if not shutil.which("pdftoppm"):
+                import pymupdf
+
+                # Like pdftoppm -cropbox, render only the visible first page.
+                with pymupdf.open(path) as doc:
+                    pix = doc[0].get_pixmap(dpi=140, colorspace=pymupdf.csRGB, alpha=False)
+                    return limit_image(Image.frombytes("RGB", (pix.width, pix.height), pix.samples))
             tmp = self.dest / ("_r_" + sanitize_id(path.stem))
             subprocess.run(
                 ["pdftoppm", "-cropbox", "-png", "-r", "140", "-f", "1", "-l", "1", str(path), str(tmp)],
