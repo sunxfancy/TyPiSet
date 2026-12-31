@@ -44,7 +44,8 @@ struct Manifest {
     }
 
     void append(std::string& dest, size_t group, const Get& get) const {
-        const auto first = start(group), end = start(group + 1);
+        const auto first = start(group);
+        const auto end = start(group + 1);
         require(first < end && end <= (data.size() - ids) / 4, "invalid object range");
         for (auto i = first; i < end; ++i) {
             const auto frame = get(book::get(data, ids + 4 * i));
@@ -85,7 +86,9 @@ struct Manifest {
 } // namespace
 
 std::string build(const Document& doc, const Put& put_frame) {
-    std::string manifest = detail::schema(doc) == 18 ? "OB18" : "OB16", offsets, ids;
+    std::string manifest = detail::schema(doc) == 18 ? "OB18" : "OB16";
+    std::string offsets;
+    std::string ids;
     put(manifest, doc.article);
     put(manifest, doc.fonts.size());
     put(manifest, doc.blocks.size());

@@ -30,7 +30,9 @@ std::string label_id(std::string_view id) {
 } // namespace
 
 QueryView::QueryView(PublicationReader& reader, std::string_view query) {
-    size_t remaining = 8 * 1024 * 1024, assets = 128 * 1024 * 1024, hits = 0;
+    size_t remaining = 8 * 1024 * 1024;
+    size_t assets = 128 * 1024 * 1024;
+    size_t hits = 0;
     auto account = [&](size_t bytes) {
         if (bytes > assets)
             throw std::length_error("reading asset budget exceeded");
@@ -177,7 +179,8 @@ int arrange(const QueryView& view,
     for (size_t r = 0; r < rows.size(); ++r) {
         const auto& row = rows[r];
         auto place = [&](std::vector<Cell>& cells) {
-            size_t labels = 0, body = 0;
+            size_t labels = 0;
+            size_t body = 0;
             for (auto& c : cells) {
                 labels = std::max(labels, c.labels);
                 body = std::max(body, c.boxes.size() - c.labels);

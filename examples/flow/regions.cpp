@@ -54,7 +54,8 @@ int main(int argc, char** argv) try {
             line.color = color;
             page.push_back(std::move(line));
         };
-        constexpr int ink = 0x163c4a, accent = 0xa64324;
+        constexpr int ink = 0x163c4a;
+        constexpr int accent = 0xa64324;
         for (size_t i = 0; i < page.size(); ++i) {
             auto& fragment = result.fragments[number][i];
             page[i].color = fragment.story      ? (fragment.occurrence ? ink : accent)
@@ -81,6 +82,7 @@ int main(int argc, char** argv) try {
     out.close();
     return 0;
 } catch (const std::exception& e) {
+
     std::cerr << e.what() << '\n';
     return 1;
 }

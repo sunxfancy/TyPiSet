@@ -243,7 +243,8 @@ struct Composer {
         out.fonts.insert(out.fonts.end(), doc.fonts.begin(), doc.fonts.end());
         Position cursor;
         std::shared_ptr<const ShapedParagraph> cache;
-        size_t pending = 0, ready = 0;
+        size_t pending = 0;
+        size_t ready = 0;
         for (size_t page = start.page; cursor.occurrence < count || pending < floats.size();
              ++page) {
             const auto before = cursor;
@@ -261,7 +262,8 @@ struct Composer {
                 auto place_floats = [&] {
                     while (pending < ready) {
                         const auto& f = floats[pending];
-                        const int w = f.width + 2 * f.padding, h = f.height + 2 * f.padding;
+                        const int w = f.width + 2 * f.padding;
+                        const int h = f.height + 2 * f.padding;
                         auto slot = area.probe(h, w);
                         if (!slot)
                             return false;
@@ -350,8 +352,9 @@ struct Composer {
             ensure(page);
             local.pages.resize(page + 1);
             auto before = cursor;
-            bool delayed = false, nextPage = false;
-            for (size_t i = 0; i < story.regions.size() && !done && !nextPage; ++i) {
+            bool delayed = false;
+            bool next_page = false;
+            for (size_t i = 0; i < story.regions.size() && !done && !next_page; ++i) {
                 const auto& region = story.regions[i];
                 const auto r = region.bounds;
                 int y = r.y;
@@ -400,7 +403,7 @@ struct Composer {
                               std::back_inserter(local.pages[page]));
                     cursor = part.result.next;
                     done = part.result.status == SplitStatus::complete;
-                    nextPage = part.result.status == SplitStatus::next_page;
+                    next_page = part.result.status == SplitStatus::next_page;
                     if (!part.result.paused)
                         break;
                     y += part.result.height;

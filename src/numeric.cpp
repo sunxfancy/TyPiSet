@@ -164,7 +164,8 @@ Sample summarize(std::string_view data) {
     sample.n = static_cast<int>(tokens.size());
     std::vector<double> sorted;
     sorted.reserve(tokens.size());
-    double mean = 0, m2 = 0;
+    double mean = 0;
+    double m2 = 0;
     for (size_t i = 0; i < tokens.size(); ++i) {
         if (!scan_number(tokens[i])) {
             fail("Invalid observation " + std::to_string(i + 1) + ": " + tokens[i]);

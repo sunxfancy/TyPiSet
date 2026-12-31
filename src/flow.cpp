@@ -31,7 +31,8 @@ void polygon(Region& region, std::span<const Point> vertices, bool clip) {
     if (vertices.size() < 3 || vertices.size() > 4096)
         throw std::invalid_argument("invalid contour size");
     const auto [x, top, width, height] = region.bounds;
-    int first = top + height, last = top;
+    int first = top + height;
+    int last = top;
     for (auto v : vertices) {
         if (v.x < 0 || v.x > 20000 || v.y < 0 || v.y > 1000000000)
             throw std::invalid_argument("invalid contour vertex");
@@ -62,14 +63,17 @@ void polygon(Region& region, std::span<const Point> vertices, bool clip) {
     for (int y = first; y < last; ++y) {
         edges.clear();
         for (size_t i = 0; i < vertices.size(); ++i) {
-            auto a = vertices[i], b = vertices[(i + 1) % vertices.size()];
+            auto a = vertices[i];
+            auto b = vertices[(i + 1) % vertices.size()];
             if (a.y > b.y)
                 std::swap(a, b);
             if (y < a.y || y >= b.y)
                 continue;
             // Exact rational bounds at both strip edges, including steep slopes.
-            const int64_t dy = b.y - a.y, dx = b.x - a.x;
-            const auto u = a.x * dy + (y - a.y) * dx, v = u + dx;
+            const int64_t dy = b.y - a.y;
+            const int64_t dx = b.x - a.x;
+            const auto u = a.x * dy + (y - a.y) * dx;
+            const auto v = u + dx;
             edges.push_back({double(u + v) / double(dy),
                              int(std::min(u, v) / dy),
                              int((std::max(u, v) + dy - 1) / dy)});
@@ -77,10 +81,11 @@ void polygon(Region& region, std::span<const Point> vertices, bool clip) {
         std::ranges::sort(edges, {}, &Edge::center);
         int cursor = x;
         for (size_t i = 0; i + 1 < edges.size(); i += 2) {
-            auto l = edges[i], r = edges[i + 1];
+            auto l = edges[i];
+            auto r = edges[i + 1];
             if (clip) {
-                const int left = std::clamp(l.hi, x, x + width),
-                          right = std::clamp(r.lo, x, x + width);
+                const int left = std::clamp(l.hi, x, x + width);
+                const int right = std::clamp(r.lo, x, x + width);
                 if (right <= left)
                     continue;
                 strip(out, cursor, left, y);
@@ -109,7 +114,8 @@ void Region::exclude_ellipse(Rect r) {
     validate_rect(r);
     if (r.height > 20000)
         throw std::invalid_argument("ellipse exceeds scan height");
-    const double rx = r.width / 2., ry = r.height / 2.;
+    const double rx = r.width / 2.;
+    const double ry = r.height / 2.;
     for (int i = 0; i < r.height; ++i) {
         const double d = std::max(0., std::abs(i + .5 - ry) - .5) / ry;
         const int inset = int(std::floor(rx * (1 - std::sqrt(1 - d * d))));

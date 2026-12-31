@@ -104,7 +104,9 @@ Raster draft_box(int w, int h, size_t& remaining) {
 }
 
 Raster decode_raster(const std::string& data, size_t& remaining) {
-    int w = 0, h = 0, c = 0;
+    int w = 0;
+    int h = 0;
+    int c = 0;
     if (data.empty() ||
         !stbi_info_from_memory(
             reinterpret_cast<const unsigned char*>(data.data()), int(data.size()), &w, &h, &c)) {
@@ -304,20 +306,27 @@ Raster rotate_raster(const Raster& src, int angle, const std::string& origin, si
         return src;
     }
     const double rad = angle * 3.14159265358979323846 / 180.0;
-    const double c = std::cos(rad), s = std::sin(rad);
-    double ox, oy;
+    const double c = std::cos(rad);
+    const double s = std::sin(rad);
+    double ox;
+    double oy;
     origin_point(origin, src.width, src.height, ox, oy);
     auto map = [&](double x, double y, double& xr, double& yr) {
-        const double dx = x - ox, dy = y - oy;
+        const double dx = x - ox;
+        const double dy = y - oy;
         xr = ox + c * dx + s * dy;
         yr = oy - s * dx + c * dy;
     };
-    double xs[4], ys[4];
+    double xs[4];
+    double ys[4];
     map(0, 0, xs[0], ys[0]);
     map(src.width, 0, xs[1], ys[1]);
     map(0, src.height, xs[2], ys[2]);
     map(src.width, src.height, xs[3], ys[3]);
-    double minx = xs[0], maxx = xs[0], miny = ys[0], maxy = ys[0];
+    double minx = xs[0];
+    double maxx = xs[0];
+    double miny = ys[0];
+    double maxy = ys[0];
     for (int i = 1; i < 4; i++) {
         minx = std::min(minx, xs[i]);
         maxx = std::max(maxx, xs[i]);
@@ -335,23 +344,27 @@ Raster rotate_raster(const Raster& src, int angle, const std::string& origin, si
     const double oxc = src.width / 2.0;
     const double oyc = src.height / 2.0;
     auto map_center = [&](double x, double y, double& xr, double& yr) {
-        const double dx = x - oxc, dy = y - oyc;
+        const double dx = x - oxc;
+        const double dy = y - oyc;
         xr = oxc + c * dx + s * dy;
         yr = oyc - s * dx + c * dy;
     };
-    double xs_c[4], ys_c[4];
+    double xs_c[4];
+    double ys_c[4];
     map_center(0, 0, xs_c[0], ys_c[0]);
     map_center(src.width, 0, xs_c[1], ys_c[1]);
     map_center(0, src.height, xs_c[2], ys_c[2]);
     map_center(src.width, src.height, xs_c[3], ys_c[3]);
-    double minx_c = xs_c[0], miny_c = ys_c[0];
+    double minx_c = xs_c[0];
+    double miny_c = ys_c[0];
     for (int i = 1; i < 4; i++) {
         minx_c = std::min(minx_c, xs_c[i]);
         miny_c = std::min(miny_c, ys_c[i]);
     }
     const double left_c = std::min(0.0, minx_c);
     const double top_c = std::min(0.0, miny_c);
-    double maxx_c = xs_c[0], maxy_c = ys_c[0];
+    double maxx_c = xs_c[0];
+    double maxy_c = ys_c[0];
     for (int i = 1; i < 4; i++) {
         maxx_c = std::max(maxx_c, xs_c[i]);
         maxy_c = std::max(maxy_c, ys_c[i]);
@@ -368,11 +381,14 @@ Raster rotate_raster(const Raster& src, int angle, const std::string& origin, si
     remaining -= out.rgb.size();
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
-            const double xr = x + left, yr = y + top;
-            const double dx = xr - ox, dy = yr - oy;
+            const double xr = x + left;
+            const double yr = y + top;
+            const double dx = xr - ox;
+            const double dy = yr - oy;
             const double sx = ox + c * dx - s * dy;
             const double sy = oy + s * dx + c * dy;
-            const int x0 = int(std::floor(sx)), y0 = int(std::floor(sy));
+            const int x0 = int(std::floor(sx));
+            const int y0 = int(std::floor(sy));
             if (x0 < 0 || y0 < 0 || x0 + 1 >= src.width || y0 + 1 >= src.height) {
                 if (sx >= 0 && sy >= 0 && sx < src.width && sy < src.height) {
                     const int xi = std::min(src.width - 1, std::max(0, int(sx)));
@@ -387,7 +403,8 @@ Raster rotate_raster(const Raster& src, int angle, const std::string& origin, si
                 }
                 continue;
             }
-            const double fx = sx - x0, fy = sy - y0;
+            const double fx = sx - x0;
+            const double fy = sy - y0;
             unsigned char rgb[3];
             for (int k = 0; k < 3; k++) {
                 auto at = [&](int xx, int yy) {
@@ -493,11 +510,14 @@ void fill_circle(Raster& img, double cx, double cy, double r, SvgPaint p) {
     if (p.none || r <= 0) {
         return;
     }
-    int x0 = int(std::floor(cx - r)), x1 = int(std::ceil(cx + r));
-    int y0 = int(std::floor(cy - r)), y1 = int(std::ceil(cy + r));
+    int x0 = int(std::floor(cx - r));
+    int x1 = int(std::ceil(cx + r));
+    int y0 = int(std::floor(cy - r));
+    int y1 = int(std::ceil(cy + r));
     for (int y = y0; y <= y1; y++) {
         for (int x = x0; x <= x1; x++) {
-            double dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+            double dx = x + 0.5 - cx;
+            double dy = y + 0.5 - cy;
             if (dx * dx + dy * dy <= r * r) {
                 put(img, x, y, (unsigned char)p.r, (unsigned char)p.g, (unsigned char)p.b);
             }
@@ -520,7 +540,10 @@ Raster decode_svg(const std::string& data, size_t& remaining) {
     auto vb = attr(tag, "viewBox");
     if ((!w || !h) && !vb.empty()) {
         std::istringstream in(vb);
-        double a, b, vw, vh;
+        double a;
+        double b;
+        double vw;
+        double vh;
         if (!(in >> a >> b >> vw >> vh) || vw < 1 || vh < 1) {
             throw std::runtime_error("invalid SVG viewBox");
         }
@@ -566,8 +589,10 @@ Raster decode_svg(const std::string& data, size_t& remaining) {
             fill_circle(
                 img, num_attr(el, "cx", 0), num_attr(el, "cy", 0), num_attr(el, "r", 0), paint);
         } else if (el.starts_with("line")) {
-            int x1 = int(num_attr(el, "x1", 0)), y1 = int(num_attr(el, "y1", 0));
-            int x2 = int(num_attr(el, "x2", 0)), y2 = int(num_attr(el, "y2", 0));
+            int x1 = int(num_attr(el, "x1", 0));
+            int y1 = int(num_attr(el, "y1", 0));
+            int x2 = int(num_attr(el, "x2", 0));
+            int y2 = int(num_attr(el, "y2", 0));
             int steps = std::max(std::abs(x2 - x1), std::abs(y2 - y1));
             auto stroke = attr(el, "stroke");
             SvgPaint ink = stroke.empty() ? paint : parse_color(stroke);

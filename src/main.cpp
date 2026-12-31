@@ -279,7 +279,9 @@ int main(int argc, char** args) try {
         std::vector<fs::path> bold_italic_fonts;
         const fs::path* script = nullptr;
         const fs::path* style = nullptr;
-        std::string numbering, document_id, revision_id;
+        std::string numbering;
+        std::string document_id;
+        std::string revision_id;
         for (int i = 4; i < argc; i += 2) {
             const auto flag = path_utf8(argv[i]);
             if (i + 1 == argc) {

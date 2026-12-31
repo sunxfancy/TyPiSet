@@ -477,7 +477,9 @@ void rewrite_caption(std::string& text, int locale) {
 }
 
 std::string localize_date_tag(std::string_view text, int locale) {
-    int year = 0, month = 0, day = 0;
+    int year = 0;
+    int month = 0;
+    int day = 0;
     const auto body = trim(text);
     if (body.size() >= 10 && body[4] == '-' && body[7] == '-') {
         year = std::stoi(std::string(body.substr(0, 4)));

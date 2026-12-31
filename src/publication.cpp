@@ -126,7 +126,8 @@ struct Directory {
                 ++pos;
             });
             require(!shelves.empty(), "missing root shelf");
-            std::vector<bool> reachable(shelves.size()), member(n);
+            std::vector<bool> reachable(shelves.size());
+            std::vector<bool> member(n);
             reachable.back() = true;
             for (size_t i = shelves.size(); i-- > 0;) {
                 require(reachable[i], "unreachable shelf");
@@ -234,7 +235,10 @@ std::string encode_publication(std::span<const DocumentSnapshot> snapshots) {
 
 std::string merge_publications(std::span<const std::filesystem::path> paths, BookIO* io) {
     book::FrameWriter writer;
-    book::FrameWriter::Candidates keys, bodies, manifests, segments;
+    book::FrameWriter::Candidates keys;
+    book::FrameWriter::Candidates bodies;
+    book::FrameWriter::Candidates manifests;
+    book::FrameWriter::Candidates segments;
     Shelf parent;
     require(!paths.empty() && paths.size() <= 65535);
     Directory result;
