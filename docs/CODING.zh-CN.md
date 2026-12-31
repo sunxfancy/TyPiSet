@@ -1,6 +1,6 @@
 # TyPiSet C++20 工具约定
 
-[English](CODING.md) · [构建指南](../cmake/README.zh-CN.md)
+[English](CODING.md) · [构建指南](../cmake/README.zh-CN.md) · [模块与调用路径](MODULES.zh-CN.md)
 
 适用于 `include/`、`src/`、`tests/` 和 `examples/` 中自有的 C++ 代码。保持第三方源码、生成文件和测试基准原样。格式整理与行为修改分开提交。
 
@@ -56,7 +56,7 @@ python tools/check_cpp.py --build build-clang --jobs 4
 | 分页和页面修饰 | [分页](../src/pagination.cpp)、[页面修饰](../src/page_decoration.cpp) | 影响可用空间的约束在分页前处理。页眉、页码和边注在分页后定位。 |
 | 增量排版 | [布局对象](../src/layout_object.cpp)、[文章会话](../src/article_session.cpp)、[测量缓存](../src/measurements.cpp) | 布局对象管理区域断点，会话维护文章编辑。更改缓存时比较增量输出与完整重排。 |
 
-新实现放在独立编译的源文件中，在内部头文件声明跨模块接口。公开接口保留现有拼写。私有成员使用下划线后缀，枚举值使用小写下划线，常量使用 `kPascalCase`。
+同一职责的代码尽量放在一起。只有调用边界、复用或编译依赖需要时才分文件，在内部头文件声明共享接口。公开接口保留现有拼写。私有成员使用下划线后缀，枚举值使用小写下划线，常量使用 `kPascalCase`。
 
 在 CMake 配置时加上 `-DTYPISET_WARNINGS=ON` 可启用项目目标的额外警告。CI 用 clang-format 20.1.8 检查格式，用 clang-tidy 20.1.0 检查所有自有 C++ 编译单元。使用 GCC 生成检查用编译数据库时加上 `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF`，避免将 GCC 专用模块参数传给 Clang。
 

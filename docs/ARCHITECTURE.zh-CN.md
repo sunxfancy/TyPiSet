@@ -1,6 +1,6 @@
 # TyPiSet 架构设计：从结构化内容到自适应阅读与出版
 
-[English](ARCHITECTURE.md) · [发展方向](DIRECTION.zh-CN.md) · [当前格式](BOOK.zh-CN.md) · [文档首页](README.zh-CN.md)
+[English](ARCHITECTURE.md) · [发展方向](DIRECTION.zh-CN.md) · [当前格式](BOOK.zh-CN.md) · [文档首页](README.zh-CN.md) · [模块与调用路径](MODULES.zh-CN.md)
 
 **状态：设计提案，2026-12-30。** 以提交 `7ee0fa9` 为实现基线。第 2 节描述现状，其余各节区分外部先例和拟议契约。文中的操作名用于设计讨论。尚未分配新格式版本、增加 CLI 或测得新架构的性能。
 

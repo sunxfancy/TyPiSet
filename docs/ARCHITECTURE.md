@@ -1,6 +1,6 @@
 # TyPiSet architecture for adaptive reading and publishing
 
-[简体中文](ARCHITECTURE.zh-CN.md) · [Direction](DIRECTION.md) · [Current format](BOOK.md) · [Documentation](README.md)
+[简体中文](ARCHITECTURE.zh-CN.md) · [Direction](DIRECTION.md) · [Current format](BOOK.md) · [Documentation](README.md) · [C++ module map in Chinese](MODULES.zh-CN.md)
 
 **Design proposal · 2026-12-30.** Implementation baseline `7ee0fa9`. Section 2 describes the implementation baseline. Other sections distinguish precedents from proposed contracts. Operation names are design vocabulary. No new format number, CLI or performance result is implied.
 

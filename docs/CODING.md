@@ -1,6 +1,6 @@
 # TyPiSet C++20 tooling
 
-[简体中文](CODING.zh-CN.md) · [Build guide](../cmake/README.md)
+[简体中文](CODING.zh-CN.md) · [Build guide](../cmake/README.md) · [C++ module map in Chinese](MODULES.zh-CN.md)
 
 Apply these rules to project C++ in `include/`, `src/`, `tests/` and `examples/`. Leave vendored code, generated files and test baselines alone. Separate formatting from behavior changes.
 
@@ -56,7 +56,7 @@ All compatibility probes are compiled and analyzed. CTest runs `coverage_layout`
 | Pages | [Pagination](../src/pagination.cpp), [decoration](../src/page_decoration.cpp) | Apply space constraints before pagination. Position running heads, folios and margin notes afterwards. |
 | Incremental layout | [Layout objects](../src/layout_object.cpp), [article sessions](../src/article_session.cpp), [measurements](../src/measurements.cpp) | Layout objects own region checkpoints. Sessions handle edits. Compare incremental output with a fresh layout when changing cache behavior. |
 
-Compile new implementations separately and declare shared interfaces in internal headers. Keep public spelling stable. Use trailing underscores for private fields, snake_case for enumerators and `kPascalCase` for constants.
+Keep related logic together. Separate files when callers, reuse or build dependencies justify it. Declare shared interfaces in internal headers. Keep public spelling stable. Use trailing underscores for private fields, snake_case for enumerators and `kPascalCase` for constants.
 
 Configure CMake with `-DTYPISET_WARNINGS=ON` for extra diagnostics on project targets. CI runs clang-format 20.1.8 and checks every project translation unit with clang-tidy 20.1.0. When generating an analysis database with GCC, use `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF` to keep GCC-specific module options out of Clang invocations.
 
