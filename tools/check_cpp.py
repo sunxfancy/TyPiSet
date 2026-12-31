@@ -15,8 +15,11 @@ def tracked_files():
     output = subprocess.check_output(
         ["git", "ls-files", "-z", "--", ".", ":!third_party", ":!tests/golden"], cwd=ROOT
     )
-    return [Path(name) for name in output.decode().split("\0")
-            if Path(name).suffix in SOURCES | HEADERS]
+    return [
+        Path(name)
+        for name in output.decode().split("\0")
+        if Path(name).suffix in SOURCES | HEADERS
+    ]
 
 
 def main():
@@ -25,6 +28,8 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--format-only", action="store_true")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
     files = tracked_files()
     if not files:
         parser.error("No tracked C++ files found")
@@ -39,7 +44,11 @@ def main():
     if missing:
         parser.error("Missing from compilation database: " + ", ".join(missing))
 
+    # Start large test suites early so their analysis overlaps smaller files.
+    sources.sort(key=lambda path: (ROOT / path).stat().st_size, reverse=True)
+
     def analyze(path):
+        print(f"Checking {path}", flush=True)
         return subprocess.call(
             ["clang-tidy", "-p", build, "--warnings-as-errors=*", path], cwd=ROOT
         )
