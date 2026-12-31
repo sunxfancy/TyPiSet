@@ -18,6 +18,23 @@ inline void require(bool ok, const char* reason = "invalid TYPS book record") {
 constexpr unsigned kMaxChunk = 32 * 1024 * 1024;
 constexpr unsigned kGroupSize = 128;
 
+inline void put(std::string& s, uint64_t v, unsigned width = 4) {
+    for (unsigned i = 0; i < width; ++i) {
+        s.push_back(static_cast<char>(v & 255));
+        v >>= 8;
+    }
+}
+
+inline unsigned
+get(std::string_view s, size_t pos, const char* reason = "invalid TYPS book record") {
+    require(pos <= s.size() && s.size() - pos >= 4, reason);
+    unsigned v = 0;
+    for (int i = 3; i >= 0; --i) {
+        v = (v << 8) | static_cast<unsigned char>(s[pos + i]);
+    }
+    return v;
+}
+
 // One field definition serves both directions. Bound allocation before resize.
 class Record {
     bool reading_ = false;
@@ -37,15 +54,10 @@ class Record {
 
     void field(unsigned& n) {
         if (reading_) {
-            require(input().size() - pos_ >= 4, "truncated book field");
-            n = 0;
-            for (int j = 0; j < 32; j += 8) {
-                n |= unsigned(static_cast<unsigned char>(input()[pos_++])) << j;
-            }
+            n = get(input(), pos_, "truncated book field");
+            pos_ += 4;
         } else {
-            for (int j = 0; j < 32; j += 8) {
-                bytes.push_back(static_cast<char>((n >> j) & 255));
-            }
+            put(bytes, n);
         }
     }
 

@@ -301,6 +301,18 @@ TEST_CASE("publication: search streams past the materialized default limit") {
     });
     CHECK(count == 2400);
     CHECK(reader.search(std::string(65, 'A'), 2).size() == 2);
+    // The same prepared query crosses revisions at the positional/KMP boundary.
+    for (size_t width : {64u, 65u}) {
+        const std::string phrase(width, 'A');
+        const QueryView view(reader, phrase);
+        const auto passages = view.passages();
+        CHECK(passages.size() == 2);
+        for (const auto& passage : passages) {
+            CHECK(passage.matches.size() == 1201 - width);
+            CHECK(passage.matches.front().begin == 0);
+            CHECK(passage.matches.back().end == 1200);
+        }
+    }
     CHECK(reader.search("a", 0).empty());
     CHECK(rejected([&] { reader.search("\xff"); }));
 }

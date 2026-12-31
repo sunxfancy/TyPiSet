@@ -1,3 +1,4 @@
+#include "search_segment.hpp"
 #include "page_units.hpp"
 #include <typiset/reading.hpp>
 #include <typiset/flow.hpp>
@@ -9,10 +10,6 @@
 
 namespace typiset {
 namespace {
-unsigned char fold(unsigned char c) {
-    return c >= 'A' && c <= 'Z' ? c + 32 : c;
-}
-
 // Labels use base fonts, even when source IDs contain characters outside a font subset.
 std::string label_id(std::string_view id) {
     std::string out;
@@ -41,7 +38,7 @@ QueryView::QueryView(PublicationReader& reader, std::string_view query) {
         assets -= bytes;
     };
     reader.visit_hits(query, [&](const SearchHit& hit) {
-        if (++hits > 100000) {
+        if (++hits > search::kMaxHits) {
             throw std::length_error("too many matches for a reading view");
         }
         if (selected.empty() || selected.back().ref != hit.ref) {
@@ -73,10 +70,8 @@ QueryView::QueryView(PublicationReader& reader, std::string_view query) {
         auto& p = selected.back();
         if (hit.end > p.block.text.size() || hit.end - hit.begin != query.size() ||
             hit.begin >= hit.end ||
-            !std::equal(
-                query.begin(), query.end(), p.block.text.begin() + hit.begin, [](char a, char b) {
-                    return fold(a) == fold(b);
-                })) {
+            !search::matches(std::string_view(p.block.text).substr(hit.begin, hit.end - hit.begin),
+                             query)) {
             throw std::runtime_error("search result does not match source");
         }
         p.matches.push_back({hit.begin, hit.end});

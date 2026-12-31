@@ -1,6 +1,5 @@
 #include "book_frames.hpp"
 #include "objects.hpp"
-#include "utf8.hpp"
 #include "search_segment.hpp"
 #include <typiset/publication.hpp>
 #include <fstream>
@@ -11,26 +10,6 @@ namespace {
 using book::require;
 constexpr std::string_view kSignature = "TYPSNAP2", kLegacy = "TYPSNAP1";
 using Identity = std::pair<std::string, std::string>;
-
-// A negative trigram filter skips unrelated segments. Exact hits always come from postings.
-constexpr size_t kFilterBytes = 256;
-
-void mark(std::string& bits, std::string_view text) {
-    unsigned window = 0;
-    size_t n = 0;
-    for (unsigned char c : text) {
-        if (c >= 'A' && c <= 'Z') {
-            c += 32;
-        }
-        window = ((window << 8) | c) & 0xffffff;
-        if (++n < 3) {
-            continue;
-        }
-        const auto bit = (window * 2654435761u) >> 21;
-        bits[bit / 8] =
-            static_cast<char>(static_cast<unsigned char>(bits[bit / 8]) | (1u << (bit % 8)));
-    }
-}
 
 struct Payload {
     std::string filter;
@@ -85,7 +64,7 @@ struct Directory {
                     "duplicate publication revision");
             if (!old) {
                 r(p.manifest, p.segment, p.filter);
-                require(p.filter.size() == kFilterBytes);
+                require(p.filter.size() == search::kFilterBytes);
                 require(p.manifest < count && p.segment < count);
             }
             r.list(p.chunks, old ? 1024 : book::kMaxEntries, [&](unsigned& id) {
@@ -185,11 +164,9 @@ struct Store {
         });
         require(manifest.size() <= objects::kMetadataLimit);
         p.manifest = writer.append(manifest, &manifests);
-        p.filter.resize(kFilterBytes);
-        for (const auto& block : doc.blocks) {
-            mark(p.filter, block.text);
-        }
-        p.segment = writer.append(search::build(doc), &segments);
+        auto segment = search::build(doc);
+        p.filter = std::move(segment.filter);
+        p.segment = writer.append(segment.index, &segments);
     }
 };
 
@@ -437,40 +414,26 @@ void PublicationReader::visit_hits(std::string_view query,
                                    const std::function<bool(const SearchHit&)>& visit) {
     require(impl->reader.format != kLegacy, "legacy snapshot requires migration before search");
 
-    require(!query.empty() && query.size() <= 8 * 1024 * 1024, "invalid search query length");
-    for (size_t i = 0; i < query.size();) {
-        next_utf8(query, i);
-    }
-    std::string required(kFilterBytes, 0);
-    mark(required, query);
+    search::Query prepared(query);
     bool more = true;
     for (size_t i = 0; i < impl->dir.entries.size() && more; ++i) {
         const auto& e = impl->dir.entries[i];
         const auto& p = impl->dir.payloads[i];
-        bool possible = true;
-        for (size_t j = 0; j < kFilterBytes; ++j) {
-            if ((p.filter[j] & required[j]) != required[j]) {
-                possible = false;
-                break;
-            }
-        }
-        if (!possible) {
+        if (!prepared.may_match(p.filter)) {
             continue;
         }
-        typiset::search::query(impl->reader.chunk(p.segment),
-                               query,
-                               [&](unsigned index, unsigned begin, unsigned end) {
-                                   const auto& keys = impl->keys(p.keys);
-                                   require(index < keys.names.size(), "invalid search block");
-                                   more = visit(
-                                       {{e.document, e.revision, keys.names[index]}, begin, end});
-                                   return more;
-                               });
+        prepared.visit(impl->reader.chunk(p.segment),
+                       [&](unsigned index, unsigned begin, unsigned end) {
+                           const auto& keys = impl->keys(p.keys);
+                           require(index < keys.names.size(), "invalid search block");
+                           more = visit({{e.document, e.revision, keys.names[index]}, begin, end});
+                           return more;
+                       });
     }
 }
 
 std::vector<SearchHit> PublicationReader::search(std::string_view query, size_t limit) {
-    require(limit <= 100000, "search result limit exceeds 100000");
+    require(limit <= search::kMaxHits, "search result limit exceeds 100000");
     std::vector<SearchHit> hits;
     if (limit) {
         visit_hits(query, [&](const SearchHit& hit) {

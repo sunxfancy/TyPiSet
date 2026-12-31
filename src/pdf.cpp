@@ -11,7 +11,6 @@
 #include <map>
 #include "pdf_document.hpp"
 #include "pdf_content.hpp"
-#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
@@ -199,8 +198,7 @@ serialize(const std::vector<std::string>& objects, const std::string& info, bool
 
 std::string pdf(const Layout& incoming) {
     using std::to_string;
-    std::optional<Layout> resolved;
-    const auto page_styles = pdf_detail::resolve_labels(incoming, resolved);
+    const auto [page_styles, resolved] = pdf_detail::resolve_labels(incoming);
     const Layout& doc = resolved ? *resolved : incoming;
     if (!page_units::valid(doc.target.width, doc.media.width) ||
         !page_units::valid(doc.target.height, doc.media.height)) {

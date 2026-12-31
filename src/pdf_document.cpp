@@ -7,7 +7,8 @@
 namespace typiset::pdf_detail {
 using std::to_string;
 
-std::vector<std::string> resolve_labels(const Layout& input, std::optional<Layout>& copy) {
+ResolvedLabels resolve_labels(const Layout& input) {
+    ResolvedLabels result;
     auto roman = [](int value) {
         static constexpr const char* kTens[] = {
             "", "x", "xx", "xxx", "xl", "l", "lx", "lxx", "lxxx", "xc"};
@@ -28,7 +29,8 @@ std::vector<std::string> resolve_labels(const Layout& input, std::optional<Layou
         return out;
     };
     bool needs_copy = false;
-    std::vector<std::string> page_styles(input.pages.size(), "decimal");
+    auto& page_styles = result.styles;
+    page_styles.resize(input.pages.size(), "decimal");
     std::string label_style = "decimal";
     for (size_t page_index = 0; page_index < input.pages.size(); ++page_index) {
         for (const auto& line : input.pages[page_index]) {
@@ -44,9 +46,9 @@ std::vector<std::string> resolve_labels(const Layout& input, std::optional<Layou
         page_styles[page_index] = label_style;
     }
     if (!needs_copy) {
-        return page_styles;
+        return result;
     }
-    auto& resolved = copy.emplace(input);
+    auto& resolved = result.rewritten.emplace(input);
     auto page_label = [&](int number) {
         if (number < 1 || number > int(page_styles.size())) {
             return std::to_string(number);
@@ -190,7 +192,7 @@ std::vector<std::string> resolve_labels(const Layout& input, std::optional<Layou
             folio.runs.clear();
         }
     }
-    return page_styles;
+    return result;
 }
 
 void emit_forms(const Layout& doc,

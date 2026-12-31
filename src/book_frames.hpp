@@ -10,22 +10,6 @@ constexpr std::string_view kMagic("TYPS\x0f\0\0\0", 8);
 
 constexpr std::string_view kCurrent("TYPS\x11\0\0\0", 8);
 
-inline void put(std::string& s, uint64_t v, unsigned width = 4) {
-    for (unsigned i = 0; i < width; ++i) {
-        s.push_back(static_cast<char>(v & 255));
-        v >>= 8;
-    }
-}
-
-inline unsigned get(std::string_view s, size_t pos) {
-    require(pos + 4 <= s.size());
-    unsigned v = 0;
-    for (int i = 3; i >= 0; --i) {
-        v = (v << 8) | static_cast<unsigned char>(s[pos + i]);
-    }
-    return v;
-}
-
 inline uint64_t offset(std::string_view s, size_t pos) {
     return get(s, pos) | (uint64_t(get(s, pos + 4)) << 32);
 }

@@ -1,6 +1,6 @@
 #include "document_limits.hpp"
 #include "objects.hpp"
-#include "book_frames.hpp"
+#include "book_records.hpp"
 #include <optional>
 
 namespace typiset::objects {
