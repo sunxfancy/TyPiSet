@@ -1,3 +1,4 @@
+#include "document_limits.hpp"
 #include "page_units.hpp"
 #include "flow_internal.hpp"
 #include "doi.hpp"
@@ -55,7 +56,7 @@ BlockRef LogicalView::origin(size_t occurrence) const {
 // Keep the exported by-value overload compatible with existing readers.
 // NOLINTNEXTLINE(performance-unnecessary-value-param)
 LogicalView LogicalView::select(std::vector<size_t> blocks) const {
-    if (sources.size() != 1 || blocks.size() > 100000) {
+    if (sources.size() != 1 || blocks.size() > limits::kBlocks) {
         throw std::invalid_argument("select requires at most 100000 blocks from one source");
     }
     std::vector<BlockRef> refs;
@@ -88,7 +89,7 @@ LogicalView LogicalView::reorder(std::vector<BlockRef> blocks) const {
             throw std::invalid_argument("block selection requires plain text documents");
         }
     }
-    if (blocks.empty() || blocks.size() > 100000) {
+    if (blocks.empty() || blocks.size() > limits::kBlocks) {
         throw std::invalid_argument("invalid view block count");
     }
     // Repetition must not amplify an otherwise valid input past the text budget.

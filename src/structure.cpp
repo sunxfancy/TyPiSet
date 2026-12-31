@@ -1,3 +1,4 @@
+#include "document_limits.hpp"
 #include <typiset/structure.hpp>
 #include <stdexcept>
 
@@ -162,7 +163,7 @@ ResolvedView DocumentCatalog::compose(const std::vector<Selection>& selections) 
         const auto first = snapshot->resolve(ref);
         const auto end =
             selection.scope == Scope::subtree ? snapshot->extent(first).end : first + 1;
-        if (end - first > 100000 - order.size()) {
+        if (end - first > limits::kBlocks - order.size()) {
             throw std::invalid_argument("expanded selection exceeds view block budget");
         }
         auto [slot, added] = slots.emplace(snapshot.get(), sources.size());

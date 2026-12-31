@@ -1,3 +1,4 @@
+#include "document_limits.hpp"
 #include "style_properties.hpp"
 #include "objects.hpp"
 #include "pipe_row.hpp"
@@ -330,7 +331,7 @@ void Appearance::validate_style() const {
             throw std::runtime_error("invalid block style");
         }
     }
-    if (spans.size() > 65536 || wire_rule_count() > 256) {
+    if (spans.size() > 65536 || wire_rule_count() > limits::kRulesPerNode) {
         throw std::runtime_error("invalid block style");
     }
     for (const auto& r : rules) {
@@ -368,7 +369,7 @@ static bool valid_tracks(std::string_view spec) {
 }
 
 static std::set<unsigned> validate_fonts(const Document& d) {
-    if (d.fonts.size() > 16) {
+    if (d.fonts.size() > limits::kFonts) {
         throw std::runtime_error("too many fonts");
     }
     std::set<unsigned> coverage;
@@ -538,7 +539,8 @@ static void validate_block_text(const Block& b, bool detached, const std::set<un
 }
 
 static void validate_impl(const Document& d, bool detached) {
-    if (d.blocks.empty() || d.blocks.size() > 100000 || d.profiles.size() > 256) {
+    if (d.blocks.empty() || d.blocks.size() > limits::kBlocks ||
+        d.profiles.size() > limits::kProfiles) {
         throw std::runtime_error("invalid block or profile count");
     }
     const auto coverage = validate_fonts(d);
@@ -559,7 +561,7 @@ static void validate_impl(const Document& d, bool detached) {
         const auto& c = b.component;
         const auto& a = b.appearance;
         rule_count += a.wire_rule_count();
-        if (a.wire_rule_count() > 256 || rule_count > 262144) {
+        if (a.wire_rule_count() > limits::kRulesPerNode || rule_count > limits::kTotalRules) {
             throw std::runtime_error("too many style rules");
         }
         const bool pipe_table = b.role == Role::tableHead && c.command.empty();
@@ -680,7 +682,7 @@ static void validate_impl(const Document& d, bool detached) {
             throw std::runtime_error("unexpected image");
         }
         total += b.text.size();
-        if (b.level < 0 || b.level > 6 || b.text.empty() || total > 8 * 1024 * 1024) {
+        if (b.level < 0 || b.level > 6 || b.text.empty() || total > limits::kTextBytes) {
             throw std::runtime_error("invalid block or text limit exceeded");
         }
         validate_block_text(b, detached, coverage);
@@ -1025,7 +1027,7 @@ int objects::detail::schema(const Document& doc) {
 }
 
 void objects::detail::write_fields(const Document& doc, const objects::detail::Sink& sink) {
-    encode_fields(doc, 256 * 1024 * 1024 - 20, &sink);
+    encode_fields(doc, objects::kPayloadLimit - 20, &sink);
 }
 
 namespace {
@@ -1066,7 +1068,7 @@ class DocumentReader {
 
     void read_fonts(Document& d, int version) {
         int fonts = get();
-        if (fonts > 16) {
+        if (fonts > limits::kFonts) {
             throw std::runtime_error("too many fonts");
         }
         while (fonts--) {
@@ -1203,7 +1205,7 @@ class DocumentReader {
             read_fonts(d, version);
         }
         int n = get();
-        if (n > 256) {
+        if (n > limits::kProfiles) {
             throw std::runtime_error("too many profiles");
         }
         while (n--) {
@@ -1230,13 +1232,13 @@ class DocumentReader {
             d.profiles.push_back(p);
         }
         n = get();
-        if (n > 100000) {
+        if (n > limits::kBlocks) {
             throw std::runtime_error("too many blocks");
         }
         if (!ends.empty() && ends.size() != static_cast<size_t>(n)) {
             throw std::runtime_error("inconsistent object count");
         }
-        int rule_budget = 262144;
+        int rule_budget = limits::kTotalRules;
         while (n--) {
             int level = get();
             auto role = (d.article || version >= 4) ? static_cast<Role>(get()) : Role::normal;

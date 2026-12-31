@@ -1,3 +1,4 @@
+#include "document_limits.hpp"
 #include "search_segment.hpp"
 #include "utf8.hpp"
 #include <algorithm>
@@ -6,8 +7,6 @@
 
 namespace typiset::search {
 namespace {
-constexpr unsigned kMaxText = 8 * 1024 * 1024;
-constexpr unsigned kMaxBlocks = 100000;
 constexpr std::string_view kMagic = "POS1";
 
 unsigned char fold(unsigned char byte) {
@@ -64,14 +63,14 @@ struct Cursor {
 } // namespace
 
 std::string build(const Document& doc) {
-    check(!doc.blocks.empty() && doc.blocks.size() <= kMaxBlocks);
+    check(!doc.blocks.empty() && doc.blocks.size() <= limits::kBlocks);
     std::string result(kMagic);
     put(result, static_cast<unsigned>(doc.blocks.size()));
     std::array<std::string, 256> lists;
     std::array<unsigned, 256> previous{};
     unsigned length = 0;
     for (const auto& block : doc.blocks) {
-        check(!block.text.empty() && block.text.size() <= kMaxText - length);
+        check(!block.text.empty() && block.text.size() <= limits::kTextBytes - length);
         put(result, static_cast<unsigned>(block.text.size()));
         for (unsigned char c : block.text) {
             const auto key = fold(c);
@@ -88,7 +87,7 @@ std::string build(const Document& doc) {
 }
 
 void query(const std::string& index, std::string_view text, const Visitor& visit) {
-    if (text.empty() || text.size() > kMaxText) {
+    if (text.empty() || text.size() > limits::kTextBytes) {
         throw std::runtime_error("invalid search query length");
     }
     for (size_t i = 0; i < text.size();) {
@@ -98,13 +97,13 @@ void query(const std::string& index, std::string_view text, const Visitor& visit
     check(bytes.size() <= 32 * 1024 * 1024 && bytes.starts_with(kMagic));
     bytes.remove_prefix(kMagic.size());
     const auto count = take(bytes);
-    check(count <= kMaxBlocks && count <= bytes.size());
+    check(count <= limits::kBlocks && count <= bytes.size());
     std::vector<unsigned> ends;
     ends.reserve(count);
     unsigned length = 0;
     for (unsigned i = 0; i < count; ++i) {
         const auto n = take(bytes);
-        check(n <= kMaxText - length);
+        check(n <= limits::kTextBytes - length);
         length += n;
         ends.push_back(length);
     }

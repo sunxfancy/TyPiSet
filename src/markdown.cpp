@@ -1,3 +1,4 @@
+#include "document_limits.hpp"
 #include "image_syntax.hpp"
 #include "pipe_row.hpp"
 #include "compiler_internal.hpp"
@@ -568,7 +569,7 @@ static void append_page(Document& doc, const std::string& line) {
         doc.blocks.push_back(std::move(marker));
         return;
     }
-    if (doc.profiles.size() >= 256) {
+    if (doc.profiles.size() >= limits::kProfiles) {
         throw std::runtime_error("too many page profiles");
     }
     doc.profiles.push_back(parse_page(line));
@@ -763,7 +764,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 paragraph = token.kind == Kind::paragraph;
                 break;
             }
-            if (doc.blocks.size() > 100000) {
+            if (doc.blocks.size() > limits::kBlocks) {
                 throw std::runtime_error("too many blocks");
             }
         }

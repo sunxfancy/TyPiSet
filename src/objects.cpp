@@ -1,3 +1,4 @@
+#include "document_limits.hpp"
 #include "objects.hpp"
 #include "book_frames.hpp"
 #include <optional>
@@ -25,8 +26,8 @@ struct Manifest {
         fonts = book::get(data, 8);
         blocks = book::get(data, 12);
         const auto size = book::get(data, 16);
-        require(article <= 1 && fonts <= 16 && blocks && blocks <= 100000 && size >= 4 &&
-                    size <= 16384,
+        require(article <= 1 && fonts <= limits::kFonts && blocks && blocks <= limits::kBlocks &&
+                    size >= 4 && size <= 16384,
                 "invalid object manifest");
         offsets = 20 + size;
         ids = offsets + 4 * (fonts + blocks + 1);

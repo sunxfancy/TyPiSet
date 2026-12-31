@@ -1,3 +1,4 @@
+#include "document_limits.hpp"
 #include "package_natives.hpp"
 #include "compiler_internal.hpp"
 #include "scripts.hpp"
@@ -395,9 +396,9 @@ Appearance read_style(const Field& fields, unsigned& budget) {
 DocumentIR read_ir(const Field& result) {
     DocumentIR ir;
     size_t remaining = 32 * 1024 * 1024;
-    unsigned budget = 262144;
+    unsigned budget = limits::kTotalRules;
     auto nodes = result[0];
-    const unsigned count = nodes.count(200000);
+    const unsigned count = nodes.count(limits::kNodes);
     ir.nodes.reserve(count);
     for (unsigned i = 0; i < count; ++i) {
         auto fields = nodes[i];
@@ -423,7 +424,7 @@ DocumentIR read_ir(const Field& result) {
         node.css = read_style(fields[5], budget);
     }
     auto flow = result[1];
-    const unsigned lines = flow.count(200000);
+    const unsigned lines = flow.count(limits::kFlowLines);
     remaining = 16 * 1024 * 1024;
     ir.flow.reserve(lines);
     for (unsigned i = 0; i < lines; ++i) {

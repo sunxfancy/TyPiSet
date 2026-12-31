@@ -1,3 +1,4 @@
+#include "document_limits.hpp"
 #include "color_mix.hpp"
 #include "path_utf8.hpp"
 #include "page_units.hpp"
@@ -868,7 +869,7 @@ Stylesheet parse(std::string css) {
         css = m.suffix();
         PageRule{}.append(sheet, std::move(fields), decl);
     }
-    if (depth || (profiles.empty() && sheet.css.empty()) || profiles.size() > 256 ||
+    if (depth || (profiles.empty() && sheet.css.empty()) || profiles.size() > limits::kProfiles ||
         css.find_first_not_of(" \t\r\n") != std::string::npos) {
         throw std::runtime_error("expected @page profiles");
     }

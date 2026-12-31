@@ -1,3 +1,4 @@
+#include "document_limits.hpp"
 #include "page_units.hpp"
 #include "book_frames.hpp"
 #include <algorithm>
@@ -24,7 +25,8 @@ struct Reader : FrameReader {
         require(count >= 3, "invalid book header");
         Record r(chunk(count - 1, 65536));
         info.transfer(r);
-        require(info.nodes > 0 && info.nodes <= 200000 && info.lines <= 200000 &&
+        require(info.nodes > 0 && info.nodes <= limits::kNodes &&
+                info.lines <= limits::kFlowLines &&
                 info.doc_start == groups(info.nodes) + groups(info.lines) && info.doc_count > 0 &&
                 info.doc_count <= (format == kCurrent ? kMaxEntries : 1024));
         unsigned next = info.doc_start + info.doc_count;
@@ -83,8 +85,8 @@ struct Reader : FrameReader {
 } // namespace book
 
 void validate_ir(const DocumentIR& ir) {
-    if (ir.nodes.empty() || ir.nodes.size() > 200000 || ir.nodes[0].tag != "document" ||
-        ir.nodes[0].parent || ir.flow.size() > 200000) {
+    if (ir.nodes.empty() || ir.nodes.size() > limits::kNodes || ir.nodes[0].tag != "document" ||
+        ir.nodes[0].parent || ir.flow.size() > limits::kFlowLines) {
         throw std::runtime_error("invalid IR root or count");
     }
     std::vector<bool> seen(ir.nodes.size());
@@ -93,7 +95,8 @@ void validate_ir(const DocumentIR& ir) {
     for (size_t i = 0; i < ir.nodes.size(); ++i) {
         const auto& node = ir.nodes[i];
         count += node.css.wire_rule_count();
-        if (!seen[i] || node.tag.empty() || node.css.wire_rule_count() > 256 || count > 262144) {
+        if (!seen[i] || node.tag.empty() || node.css.wire_rule_count() > limits::kRulesPerNode ||
+            count > limits::kTotalRules) {
             throw std::runtime_error("invalid IR node or rule count");
         }
         node.css.validate_style();

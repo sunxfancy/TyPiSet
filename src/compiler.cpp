@@ -1,3 +1,4 @@
+#include "document_limits.hpp"
 #include "lower_links.hpp"
 #include "compiler_internal.hpp"
 #include <typiset/book.hpp>
@@ -14,7 +15,7 @@ void validate_source(const Document& doc) {
     size_t text_bytes = 0;
     for (const auto& block : doc.blocks) {
         text_bytes += block.text.size();
-        if (text_bytes > 8 * 1024 * 1024 || doc.blocks.size() > 100000 ||
+        if (text_bytes > limits::kTextBytes || doc.blocks.size() > limits::kBlocks ||
             block.text.find('\x01') != std::string::npos) {
             throw std::runtime_error("invalid source block or document too large");
         }
