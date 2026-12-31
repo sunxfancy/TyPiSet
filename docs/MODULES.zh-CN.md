@@ -36,6 +36,7 @@ flowchart TD
 | --- | --- | --- |
 | 命令行和模板 | main.cpp、paper_init.cpp | 在命令边界处理文件和参数。构建时用同一次编译产生的 IR 和文档写书。 |
 | 编译阶段 | compiler.cpp、xml.cpp | `compile_ir` 规范化输入、运行转换、校验 IR。`dump_xml` 只读 IR。外部编辑 IR 后由 `lower_ir` 重新校验，内部直接消费已验证的快照。 |
+| 增量构建 | incremental.hpp、compiler.cpp | 每个监听会话持有独立的 `CompileCache`，复用未变的段落、公式和字体轮廓。源码或样式变化超出可复用范围时重新解析。 |
 | 脚本与语法 | script_runtime.cpp、native_syntax.cpp、syntax.cpp、package_natives.cpp | 运行时持有本次编译的包和目录。通过 `CompileOptions::root` 显式传入目录。语法解析使用 `syntax::Grammar`。QuickJS 声明与初始化共用 [native_module.hpp](../src/native_module.hpp) 的注册接口。 |
 | 数值和语言 | numeric.cpp、units.cpp、i18n.cpp、localization.cpp | 前三者为脚本包提供数值、单位和词条服务。引擎的语言规则由 localization.cpp 提供，读端可以独立使用。 |
 | 引文 | bibliography.cpp、bibliography_format.cpp、citation.cpp | 分别负责解析记录、显示格式和引用分组。新增文献类型时先确认改动属于记录字段还是显示规则。 |

@@ -1,6 +1,7 @@
 #pragma once
 #include <typiset/error.hpp>
 #include "pagination_memo.hpp"
+#include <deque>
 #include <typiset/flow.hpp>
 
 namespace typiset::flow {
@@ -43,10 +44,17 @@ void place_front_matter(const std::vector<Box>& rows,
                         int& top,
                         int& after,
                         flow::PageFooter& footer);
+
+struct WideFloat {
+    size_t after_row;
+    Box box;
+};
+
 int paginate(flow::VBox& body,
              const PageGeometry& page,
              Layout& result,
              int top,
              flow::PageFooter& footer,
-             flow::PaginationMemo* memo);
+             flow::PaginationMemo* memo,
+             std::deque<WideFloat>& pending);
 } // namespace typiset::flow

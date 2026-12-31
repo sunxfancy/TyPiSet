@@ -113,6 +113,10 @@ class Record {
         (field(v), ...);
     }
 
+    bool more() const {
+        return pos_ < input().size();
+    }
+
     void finish() const {
         require(!reading_ || pos_ == input().size(), "trailing book data");
     }

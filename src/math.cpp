@@ -1,5 +1,6 @@
 #include <typiset/error.hpp>
 #include "color_mix.hpp"
+#include "incremental.hpp"
 #include "equation_syntax.hpp"
 #include "inline_math.hpp"
 #include <algorithm>
@@ -111,6 +112,7 @@ struct EquationTag {
     bool starred = false;
     bool left = false;
     bool present = false;
+    bool math = false;
 };
 
 std::string trim_copy(std::string_view text) {
@@ -161,8 +163,15 @@ EquationTag take_equation_tag(std::string& tex) {
         throw Error(ErrorCode::math, "unclosed equation tag");
     }
     tag.text = trim_copy(std::string_view(tex).substr(open + 1, close - open - 1));
+    if (tag.text.size() >= 2 && tag.text.front() == '$' && tag.text.back() == '$') {
+        tag.text = trim_copy(std::string_view(tag.text).substr(1, tag.text.size() - 2));
+        tag.math = true;
+    }
+    if (tag.text.find('\\') != std::string::npos) {
+        tag.math = true;
+    }
     if (tag.text.empty() || tag.text.size() > 64 ||
-        tag.text.find_first_of("$\\\x01") != std::string::npos) {
+        tag.text.find_first_of("$\x01") != std::string::npos) {
         throw Error(ErrorCode::math, "invalid equation tag");
     }
     tex.erase(pos, close - pos + 1);
@@ -180,6 +189,9 @@ std::string render_tag(const EquationTag& tag) {
     if (!tag.present) {
         return {};
     }
+    if (tag.math) {
+        return tag.starred ? tag.text : "(" + tag.text + ")";
+    }
     return tag.starred ? "\\mathrm{" + tag.text + "}" : "\\mathrm{(" + tag.text + ")}";
 }
 
@@ -193,7 +205,10 @@ std::string apply_tag(std::string tex, const EquationTag& tag) {
 
 } // namespace
 
-void prepare_math(Document& doc, Diagnostics& diagnostics) {
+void prepare_math(Document& doc,
+                  Diagnostics& diagnostics,
+                  const CompileCache* previous,
+                  CompileCache& current) {
     Labels labels;
     auto register_label = [&](const std::string& name, std::string number, Block& block) {
         if (!labels.emplace(name, Equation{std::move(number), &block}).second) {
@@ -201,7 +216,7 @@ void prepare_math(Document& doc, Diagnostics& diagnostics) {
         }
     };
     int equation_number = 0;
-    std::map<std::pair<bool, std::string>, Formula> cache;
+    auto& cache = current.formulas;
     size_t bytes = 0;
     for (auto& b : doc.blocks) {
         if (b.component.style == NodeStyle::code) {
@@ -210,6 +225,13 @@ void prepare_math(Document& doc, Diagnostics& diagnostics) {
         auto append = [&](const std::string& src, bool display, int number = 0) {
             auto id = std::make_pair(display, src);
             auto found = cache.find(id);
+            if (previous && found == cache.end()) {
+                auto old = previous->formulas.find(id);
+                if (old != previous->formulas.end()) {
+                    found = cache.emplace(id, old->second).first;
+                    ++current.reused_formulas;
+                }
+            }
             if (found == cache.end()) {
                 auto tex = src;
                 std::string colour;
@@ -253,8 +275,7 @@ void prepare_math(Document& doc, Diagnostics& diagnostics) {
         if (b.component.style == NodeStyle::aligned) {
             auto first = s.find('\t');
             auto second = s.find('\t', first + 1);
-            if (first == s.npos || second == s.npos ||
-                (second == first + 1 && b.component.indent) || second + 1 >= s.size()) {
+            if (first == s.npos || second == s.npos || second + 1 >= s.size()) {
                 throw Error(ErrorCode::math, "invalid aligned equation");
             }
             int number = std::stoi(s.substr(0, first));
@@ -292,6 +313,26 @@ void prepare_math(Document& doc, Diagnostics& diagnostics) {
             s = "\x01";
             continue;
         }
+        InlineText* parsed = nullptr;
+        if (previous) {
+            auto [entry, fresh] = current.paragraphs.try_emplace(s);
+            parsed = &entry->second;
+            if (fresh) {
+                auto old = previous->paragraphs.find(s);
+                if (old != previous->paragraphs.end()) {
+                    *parsed = old->second;
+                    fresh = false;
+                    ++current.reused_paragraphs;
+                }
+            }
+            if (!fresh) {
+                for (const auto& tex : parsed->expressions) {
+                    append(tex, false);
+                }
+                s = parsed->text;
+                continue;
+            }
+        }
         std::string out;
         for (size_t i = 0; i < s.size();) {
             std::string_view tail(s.data() + i, s.size() - i);
@@ -306,9 +347,16 @@ void prepare_math(Document& doc, Diagnostics& diagnostics) {
                 continue;
             }
             const auto start = i + delimiter;
-            append(s.substr(start, end - start), false);
+            auto tex = s.substr(start, end - start);
+            append(tex, false);
+            if (parsed) {
+                parsed->expressions.push_back(std::move(tex));
+            }
             out += '\x01';
             i = end + delimiter;
+        }
+        if (parsed) {
+            parsed->text = out;
         }
         s = std::move(out);
     }

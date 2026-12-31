@@ -9,6 +9,11 @@ struct Shelf {
     std::vector<unsigned> documents, children;
 };
 
+struct PassageSource {
+    ContentRef origin;
+    std::string file, ranges; // triples of exclusive byte end, line and exact flag
+};
+
 struct SearchHit {
     ContentRef ref;
     unsigned begin, end;
@@ -21,7 +26,7 @@ struct PublicationEntry {
 
 std::string encode_publication(std::span<const DocumentSnapshot> snapshots);
 
-// Nested shelves with a unique revision table in first-seen order. Equal identities require identical stored frames.
+// Nested shelves with a unique revision table in first-seen order. Equal identities require identical source frames.
 // Counters include directory decoding and compressed frame reads.
 struct MergeResult {
     std::string bytes;
@@ -45,9 +50,14 @@ class PublicationReader {
     std::span<const Shelf> shelves() const&;
     std::span<const Shelf> shelves() const&& = delete;
     // Visit every hit in revision and source order until the callback returns false.
-    void visit_hits(std::string_view query, const std::function<bool(const SearchHit&)>& visit);
-    std::vector<SearchHit> search(std::string_view query, size_t limit = 1000);
+    // Empty scope searches all entries. Otherwise search the union of shelf subtrees.
+    void visit_hits(std::string_view query,
+                    const std::function<bool(const SearchHit&)>& visit,
+                    std::span<const unsigned> scope = {});
+    std::vector<SearchHit>
+    search(std::string_view query, size_t limit = 1000, std::span<const unsigned> scope = {});
     std::vector<FontResource> fonts(const PublicationEntry& entry);
+    PassageSource source(const ContentRef& ref);
     Block block(const ContentRef& ref);
     // Reads the key table only. The block position is local to this revision.
     size_t locate(const ContentRef& ref);

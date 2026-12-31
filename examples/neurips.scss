@@ -1,0 +1,56 @@
+@page letter { size: 612pt 792pt; margin: 72pt 108pt; column-count: 1; font-size: 10pt; }
+@page a4 { size: 595pt 842pt; margin: 68pt 96pt; column-count: 1; font-size: 10pt; }
+
+h1 { font-size: 17pt; font-weight: bold; text-align: center; line-height: 20pt; margin-top: 24pt; margin-bottom: 43pt; }
+h2 { font-size: 12pt; font-weight: bold; typiset-numbering: decimal; margin-top: 9pt; margin-bottom: 7pt; }
+h3 { font-size: 10pt; margin-top: 10pt; margin-bottom: 6pt; font-weight: bold; }
+author { font-weight: bold; line-height: 11pt; margin-bottom: 0; margin-top: 17pt; font-size: 10pt; text-align: center; }
+affiliation { font-style: normal; line-height: 11pt; margin-bottom: 0; margin-top: 0; font-size: 9pt; text-align: center; }
+abstract { line-height: 11pt; font-size: 10pt; text-align: justify; margin-left: 36pt; margin-right: 36pt; }
+section > p, subsection > p { text-wrap: pretty; hyphens: auto; text-align: justify; line-height: 11pt; margin-top: 3pt; margin-bottom: 3pt; }
+figure > heading, panels > heading, table > heading { font-size: 9pt; }
+reference { margin-top: 6pt; line-height: 11pt; font-size: 9pt; text-indent: 14pt hanging; }
+
+abstract { typiset-label-display: block; margin-top: 0; }
+abstract > field-label { font-size: 12pt; font-weight: bold; text-align: center; margin-top: 26pt; margin-bottom: 11pt; }
+author { typiset-author-columns: 2; }
+@media (min-width: 540pt) {
+  figure, panels, table { float: top; }
+  figure[id^="here-"], panels[id^="here-"] { float: none; }
+  table { table-row-padding: 0; }
+  table > heading { margin-bottom: 16pt; }
+  h1 { typiset-rule-above: 4pt; typiset-rule-above-gap: 13pt;
+       typiset-rule-below: 1pt; typiset-rule-below-gap: 15pt; }
+}
+h4 { font-size: 10pt; font-weight: bold; margin-top: 8pt; margin-bottom: 4pt; }
+h5, h6 { typiset-run-in: auto; font-weight: bold; }
+section > p + p, subsection > p + p { margin-top: 5.5pt; }
+
+section#acknowledgments > h2 { typiset-numbering: none; }
+footnote { font-size: 8pt; line-height: 9pt; }
+
+figure > image { margin-top: 20pt; }
+figure[id^="here-"] > image { margin-top: 0; }
+figure[id^="wide-"] > image { font-size: 10pt; line-height: 11pt; }
+
+ol > li, ul > li {
+  line-height: 11pt; margin-bottom: 4pt; margin-top: 4pt;
+  text-align: justify; hyphens: auto; text-wrap: pretty;
+}
+
+ul > li { margin-left: 12pt; text-indent: 9pt hanging; }
+
+// Repeated displays already include vertical padding in their math boxes.
+equation + p + equation { margin-top: 0; }
+equation + p + equation + p { margin-top: 0; margin-bottom: 0; }
+
+algorithm > heading, algorithm > p, algorithm > step {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+algorithm > heading { font-size: 10pt; line-height: 11pt; }
+algorithm > p, algorithm > step { font-size: 8pt; line-height: 9pt; }
+
+h1 { typiset-top-float-limit: 2; typiset-appendix-position: after-references; }
+section.appendix > h2 { typiset-numbering: appendix; }
+aligned { line-height: 15pt; }

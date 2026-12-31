@@ -1,5 +1,6 @@
 #include <typiset/error.hpp>
 #include "unicode_wrap.hpp"
+#include "paragraph_tail.hpp"
 #include "flow_internal.hpp"
 #include "grapheme.hpp"
 #include "hyphen.hpp"
@@ -15,6 +16,114 @@ extern "C" {
 
 namespace typiset::flow {
 namespace cjk {
+// Plan justified Latin paragraphs over shaped clusters. Spaces may shrink by
+// at most one third. A discretionary hyphen costs ink only at a chosen break.
+inline std::vector<size_t> justified_breaks(const std::vector<Unit>& units,
+                                            int first,
+                                            int rest,
+                                            int size,
+                                            int expansion,
+                                            const ParagraphTail& tail,
+                                            std::string_view text) {
+    struct Stop {
+        size_t end;
+        long long width;
+        int spaces;
+        double cost;
+        size_t previous;
+        bool hyphen;
+        bool short_tail = false;
+    };
+
+    constexpr double infinity = 1e30;
+    std::vector<Stop> stops{{0, 0, 0, 0, 0, false}};
+    long long width = 0;
+    int spaces = 0;
+    int space = 0;
+    size_t probes = 0;
+    for (size_t i = 0; i < units.size(); ++i) {
+        const auto& u = units[i];
+        const bool last = i + 1 == units.size();
+        const bool soft = u.cp == 0xad;
+        if ((u.cp > 0x024f && u.cp != 0x2019) || u.advance < 0 || u.advance > 1000000) {
+            return {};
+        }
+        if (u.cp == ' ') {
+            if (!i || last || units[i - 1].cp == ' ' || !u.advance ||
+                (spaces && space != u.advance * size)) {
+                return {};
+            }
+            ++spaces;
+            space = u.advance * size;
+        }
+        if (!soft) {
+            width += u.advance * size;
+        }
+        if (!last && !soft && u.cp != ' ' && u.cp != '-') {
+            continue;
+        }
+        if (stops.size() > 4096) {
+            return {};
+        }
+        Stop best{i + 1, width, spaces, infinity, 0, soft || u.cp == '-'};
+        const auto ink = width + (soft ? u.advance * size : 0) - (u.cp == ' ' ? space : 0);
+        for (size_t j = stops.size(); j-- > 0;) {
+            if (++probes > 200000) {
+                return {};
+            }
+            const auto& prev = stops[j];
+            const double measure = (j ? rest : first) * 1000.;
+            const double used = static_cast<double>(ink - prev.width);
+            const auto slack = measure - used;
+            const int gaps = spaces - prev.spaces - (u.cp == ' ');
+            const double glue = double(gaps) * space;
+            // Estimate the same horizontal compression used when placing
+            // shaped runs. Word glue can shrink after glyph compression.
+            const double compression = used * (expansion / 1000.);
+            const double shrink = glue / 3 + compression;
+            if (slack < -shrink) {
+                if (j && used > std::max(first, rest) * 1000. + shrink) {
+                    break;
+                }
+                continue;
+            }
+            if (prev.cost == infinity || ink <= prev.width) {
+                continue;
+            }
+            double ratio = slack / std::max(1., slack < 0 ? shrink : glue / 2);
+            if (last && slack >= 0) {
+                ratio = 0;
+            }
+            const auto badness = std::min(10000., 100 * std::pow(std::abs(ratio), 3));
+            double cost = prev.cost + (10 + badness) * (10 + badness);
+            if (best.hyphen) {
+                cost += 2500 + (prev.hyphen ? 10000 : 0);
+            }
+            if (last && j && !gaps) {
+                cost += 2500;
+            }
+            const bool short_tail =
+                last && j && tail.too_short(text.substr(units[prev.end].byte), used, measure);
+            if (best.cost == infinity ||
+                (short_tail != best.short_tail ? !short_tail : cost < best.cost)) {
+                best.short_tail = short_tail;
+                best.cost = cost;
+                best.previous = j;
+            }
+        }
+        stops.push_back(best);
+    }
+    if (stops.back().cost == infinity) {
+        return {};
+    }
+    std::vector<size_t> ends;
+    for (size_t i = stops.size() - 1; i; i = stops[i].previous) {
+        ends.push_back(stops[i].end);
+    }
+    std::reverse(ends.begin(), ends.end());
+    return ends;
+}
+
 bool discretionary(unsigned cp) {
     return cp == 0x200b || cp == 0xad;
 }
@@ -245,7 +354,7 @@ std::vector<Unit> shape(const Block& b, Face face, const Fonts& fonts, bool& rtl
     const ShapingOptions options{
         engine::locale_tag(engine::extra(b.appearance, engine::Extra::locale, 1)),
         engine::extra(b.appearance, engine::Extra::ligatures) == 1,
-        b.level == 1 && b.appearance.paper == 1};
+        engine::extra(b.appearance, engine::Extra::small_caps) != 0};
     auto src = decode_units(b, face, fonts);
     if (src.empty()) {
         return {};
@@ -365,6 +474,9 @@ struct UnicodeMeasure {
     bool active_flow;
     bool single_line;
     bool preserve;
+    bool elastic;
+    double fit_limit;
+    std::vector<size_t>& breaks;
 
     UnicodeBreak fit(size_t start,
                      size_t planned,
@@ -390,7 +502,7 @@ struct UnicodeMeasure {
             if (visible > start) {
                 const auto prev = units[visible - 1].cp;
                 const bool fits_hyphen =
-                    units[scan - 1].cp != 0xad || used + measure(scan - 1) <= limit + 1e-7;
+                    units[scan - 1].cp != 0xad || used + measure(scan - 1) <= fit_limit + 1e-7;
                 if (fits_hyphen && (code || !cjk::prohibited(prev, cp))) {
                     fallback = scan;
                     if (!code && visible == scan && separator_break(prev, cp)) {
@@ -411,7 +523,7 @@ struct UnicodeMeasure {
                     hang = std::min(size * .35, measure(scan) * .4);
                 }
             }
-            if (!preserve && used > limit + hang + 1e-7) {
+            if (!elastic && !preserve && used > fit_limit + hang + 1e-7) {
                 break;
             }
             visible = scan + 1;
@@ -424,6 +536,7 @@ struct UnicodeMeasure {
         }
         size_t next = preserve ? planned : scan;
         if (!preserve && scan < planned) {
+            breaks.clear();
             if (preferred > start) {
                 next = preferred;
             } else if (separator > start) {
@@ -434,7 +547,7 @@ struct UnicodeMeasure {
         }
         // Avoid leaving a lone Han character (possibly followed by a stop)
         // on a line of its own. Only borrow a legal adjacent CJK break.
-        if (justify && next >= start + 5 && next < count && count - next <= 2 &&
+        if (breaks.empty() && justify && next >= start + 5 && next < count && count - next <= 2 &&
             (next + 1 == count || cjk::closing(units.back().cp)) &&
             cjk::ideograph(units[next].cp) && cjk::ideograph(units[next - 1].cp) &&
             !cjk::closing(units[next - 1].cp) &&
@@ -454,39 +567,57 @@ static std::vector<size_t> balance_units(const Block& b,
                                          int size,
                                          int width,
                                          int hanging,
-                                         bool centered) {
+                                         bool centered,
+                                         bool optimize,
+                                         int tracking_mpt,
+                                         const ParagraphTail& tail) {
     const auto count = units.size();
     std::vector<size_t> breaks;
     std::string markers;
     markers.reserve(count);
     int space = -1;
-    for (const auto& unit : units) {
-        if (unit.cp > 127 || unit.advance < 0 || unit.advance > 1000000) {
+    std::vector<bool> boundaries(count + 1);
+    for (size_t i = 0; i < count; ++i) {
+        const auto& unit = units[i];
+        if ((!optimize && unit.cp > 127) || cjk::discretionary(unit.cp) || unit.advance < 0 ||
+            unit.advance > 1000000) {
             break;
         }
+        if (optimize && i && unit.byte != units[i - 1].byte) {
+            const auto prev = units[i - 1].cp;
+            boundaries[i] = (cjk::ideograph(prev) || cjk::ideograph(unit.cp)) &&
+                            !cjk::prohibited(prev, unit.cp) && cjk::boundary(prev, unit.cp);
+        }
         if (unit.cp == ' ') {
-            if (space >= 0 && space != unit.advance * size) {
+            if (space >= 0 && space != unit.advance * size + b.appearance.font.word_spacing) {
                 break;
             }
             space = unit.advance * size + b.appearance.font.word_spacing;
         }
         markers += unit.cp == ' ' ? ' ' : 'x';
     }
-    if (space >= 0 && markers.size() == count) {
+    if ((space >= 0 || optimize) && markers.size() == count) {
         const int indent =
             centered ? 0
                      : std::min(b.appearance.paragraph.first_indent, std::max(0, width - 2 * size));
         breaks = balanced_breaks(
             markers,
-            (width - indent) * 1000,
-            (width - hanging) * 1000,
-            space,
+            (width - indent) * 1000 + tracking_mpt,
+            (width - hanging) * 1000 + tracking_mpt,
+            std::max(0, space) + tracking_mpt,
             [&](size_t i) {
-                return units[i].advance * size +
+                return units[i].advance * size + tracking_mpt +
                        (units[i].cp == ' ' ? b.appearance.font.word_spacing : 0);
             },
-            b.appearance.paragraph.balance == 2,
-            b.appearance.paragraph.hyphens);
+            tail.pretty,
+            b.appearance.paragraph.hyphens,
+            [&](size_t begin, int used) {
+                return optimize &&
+                       tail.too_short(std::string_view(b.text).substr(units[begin].byte),
+                                      used - tracking_mpt,
+                                      (width - hanging) * 1000);
+            },
+            boundaries);
     }
     return breaks;
 }
@@ -576,14 +707,28 @@ std::vector<Box> unicode_wrap(const Block& b,
     const auto& units = active_flow ? active_flow->units : local;
     const bool code = b.component.style == NodeStyle::code;
     size_t count = units.size();
-    // Keep shaping clusters intact. Complex scripts, mixed Han runs and
-    // discretionary breaks use the language-aware breaker below.
+    const ParagraphTail tail{engine::extra(b.appearance, engine::Extra::min_last_line, -1),
+                             b.appearance.paragraph.balance == 2};
+    const bool optimize = tail.pretty || tail.minimum > 0;
     const int hanging = code ? 0 : continuation_indent(b.appearance, ref, base, width, size);
+    // CSS lengths are already resolved to thousandths of a point.
+    const int tracking_mpt = b.appearance.font.letter_spacing
+                                 ? b.appearance.font.letter_spacing
+                                 : size * engine::extra(b.appearance, engine::Extra::tracking);
     std::vector<size_t> breaks;
-    if (!active_flow && b.appearance.paragraph.balance &&
+    const bool pretty =
+        tail.pretty && b.appearance.paragraph.alignment == TextAlign::justify &&
+        std::ranges::none_of(units, [](const auto& u) { return cjk::ideograph(u.cp); }) &&
+        !active_flow && !single_line && !code && !rtl &&
+        b.appearance.paragraph.white_space == WhiteSpace::normal && !tracking_mpt &&
+        !b.appearance.font.word_spacing && count <= 65536 &&
+        !engine::extra(b.appearance, engine::Extra::microtype) &&
+        !engine::extra(b.appearance, engine::Extra::extra_kern);
+    if (!pretty && !active_flow && (b.appearance.paragraph.balance || optimize) &&
         b.appearance.paragraph.white_space == WhiteSpace::normal && !code && !single_line &&
         count <= 65536 && !rtl) {
-        breaks = balance_units(b, units, size, width, hanging, centered);
+        breaks =
+            balance_units(b, units, size, width, hanging, centered, optimize, tracking_mpt, tail);
     }
     if (!active_flow && b.appearance.paragraph.hyphens &&
         b.appearance.paragraph.white_space == WhiteSpace::normal && !rtl && !single_line && !code &&
@@ -591,6 +736,18 @@ std::vector<Box> unicode_wrap(const Block& b,
         add_discretionary_breaks(b, local, fonts);
         count = units.size();
     }
+    if (pretty) {
+        const int indent =
+            std::min(b.appearance.paragraph.first_indent, std::max(0, width - 2 * size));
+        breaks = cjk::justified_breaks(units,
+                                       width - indent,
+                                       width - hanging,
+                                       size,
+                                       engine::extra(b.appearance, engine::Extra::expansion, 0),
+                                       tail,
+                                       b.text);
+    }
+    const bool elastic = pretty && !breaks.empty();
     std::vector<Box> rows;
     size_t link = 0;
     size_t resume = 0;
@@ -601,6 +758,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                                   [](const auto& u, size_t byte) { return u.byte < byte; }) -
                  units.begin();
     }
+    const bool micro = engine::extra(b.appearance, engine::Extra::microtype) != 0;
     const auto [track, protrude, expand, kern, spacing] = engine::text_spacing(b.appearance);
     for (size_t start = resume; start < count;) {
         if ((b.appearance.paragraph.white_space != WhiteSpace::pre && !code &&
@@ -630,12 +788,15 @@ std::vector<Box> unicode_wrap(const Block& b,
         const bool justify = !code && justify_text(b, centered, ref);
 
         const double bound = expand > 0 ? expand / 1000.0 : 0;
+        const double fit_limit = justify && !tracking_mpt && !micro && bound > 0 && bound <= .04
+                                     ? limit / (1 - bound)
+                                     : limit;
         double glyph_scale = 1;
         auto tracking = [&](size_t i) {
             double extra =
                 i > start && !code && cjk::mixed(units[i - 1].cp, units[i].cp) ? size * .1 : 0.;
-            if (!code && i > start && track) {
-                extra += size * track / 1000.;
+            if (!code && i > start && tracking_mpt) {
+                extra += tracking_mpt / 1000.;
             }
             if (!code && kern && i > start && units[i - 1].cp < 128 && units[i].cp < 128) {
                 const auto a = units[i - 1].cp;
@@ -665,7 +826,10 @@ std::vector<Box> unicode_wrap(const Block& b,
                                      justify,
                                      active_flow != nullptr,
                                      single_line,
-                                     b.appearance.paragraph.white_space != WhiteSpace::normal};
+                                     b.appearance.paragraph.white_space != WhiteSpace::normal,
+                                     elastic,
+                                     fit_limit,
+                                     breaks};
         const auto [next, preferred, fallback] =
             breaker.fit(start, planned, limit, tracking, measure);
         if (!next) {
@@ -682,7 +846,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                 return false;
             }
             return !(units[i].cp == 0xad && i + 1 == next && next < count &&
-                     (next == preferred || next == fallback));
+                     (elastic || next == preferred || next == fallback));
         };
         double used = 0;
         double elasticity = 0;
@@ -699,7 +863,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         // and use actual glyph offsets instead of PDF word-space adjustments.
         double stretch = 0;
         if (bound > 0 && used > 0) {
-            if (used > limit && track == 0) {
+            if (used > limit && tracking_mpt == 0) {
                 glyph_scale = std::max(1.0 - bound, limit / used);
             } else if (justify && next < count && used < limit) {
                 glyph_scale = std::min(1.0 + bound, limit / used);
@@ -708,7 +872,9 @@ std::vector<Box> unicode_wrap(const Block& b,
             }
             used *= glyph_scale;
         }
-        if (justify && next < count && elasticity > 0 && limit > used) {
+        if (elastic && elasticity > 0 && used > limit) {
+            stretch = (limit - used) / elasticity;
+        } else if (justify && next < count && elasticity > 0 && limit > used) {
             stretch = (limit - used) / elasticity;
             if (b.appearance.paragraph.alignment != TextAlign::justify) {
                 stretch = std::min(size * (bound > 0 ? bound + 0.10 : .10), stretch);
@@ -743,7 +909,8 @@ std::vector<Box> unicode_wrap(const Block& b,
                                 units.begin() + static_cast<std::ptrdiff_t>(end),
                                 [](const auto& unit) { return unit.level % 2 != 0; });
         int up = size;
-        int down = line_height(b.appearance, size, size + (size + 3) / 4, rows.size()) - size;
+        const int height = line_height(b.appearance, size, size + (size + 3) / 4, rows.size());
+        int down = height - size;
         // Hang only the first glyph into the margin. Interior positions stay
         // put so the line width grows instead of the whole line sliding.
         double x = 0;
@@ -779,8 +946,13 @@ std::vector<Box> unicode_wrap(const Block& b,
                 line.runs.push_back({x, scale, f.paths});
                 line.runs.back().math_source = f.tex;
                 line.runs.back().math_width = scale * f.width;
-                up = std::max(up, int(std::ceil(scale * f.ascent)) + 1);
-                down = std::max(down, int(std::ceil(scale * f.descent)) + 1);
+                fit_inline_math(up,
+                                down,
+                                size,
+                                b.appearance.paragraph.line_height ? height : 0,
+                                f,
+                                scale,
+                                engine::extra(b.appearance, engine::Extra::compact_math, 0));
             } else if (!u.glyphs.empty()) {
                 append_glyphs(line, u, literal, x, glyph_scale, i == hang_first ? left_hang : 0.);
             } else if (u.cp == 0xad) {
@@ -813,6 +985,11 @@ std::vector<Box> unicode_wrap(const Block& b,
         rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
         rows.back().source_byte = units[start].byte;
         paint_inline_line(rows.back(), b, units[start].byte, rows.back().line.text, size);
+        if (next == count && rows.size() > 1) {
+            auto& row = rows.back();
+            auto& item = row.children.empty() ? row.line : row.children.front();
+            item.last_line_too_short = tail.too_short(item.text, used, limit);
+        }
         start = next;
     }
     if (!code) {

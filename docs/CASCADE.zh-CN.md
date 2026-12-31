@@ -79,3 +79,25 @@ repeat rule_count:
 | 47 | letter-spacing | 0–20000，单位为千分之一磅 |
 
 编号 6–39 仍表示已实现的行距、断页、表格和参考文献属性。字重和斜体共享字面字段，不能组合。行内元素只支持静态字面覆盖。段落、代码、表格、插图、绘图和对齐公式会在排版和 PDF 导出时应用上述盒模型、着色与字距属性。表格仍拒绝其余条件文字样式。构建钩子的返回值作为最终静态覆盖。此扩展没有加入分块索引或增量读取。
+
+## 分页段距
+
+TyPiSet 用 `min-margin-top` 和 `max-margin-top` 限制正文段前距，用 `min-margin-bottom` 和 `max-margin-bottom` 限制段后距。四个扩展属性接受 0 至 256 pt 的 CSS 长度，支持媒体查询。
+
+~~~css
+p {
+  margin-top: 6pt;
+  min-margin-top: 4pt;
+  max-margin-top: 10pt;
+  margin-bottom: 6pt;
+  min-margin-bottom: 5pt;
+  max-margin-bottom: 12pt;
+}
+@media (max-width: 360pt) {
+  p { max-margin-top: 7pt; max-margin-bottom: 8pt; }
+}
+~~~
+
+相邻段落的段后距与段前距折叠时，下限、首选值和上限分别取较大值。上例的段距范围为 5 至 12 pt，窄屏上为 5 至 8 pt。分页时先按下限试排，再按各处的可调范围分配剩余空间。末页和强制分页处尽量保留首选值。
+
+每侧外边距的默认下限为自然值，上限为自然值的两倍。只指定较小的上限时，默认下限随之降低。显式下限高于上限时，以下限为准。

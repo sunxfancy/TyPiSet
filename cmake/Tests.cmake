@@ -29,6 +29,7 @@ add_executable(typiset_tests
   tests/book.cpp
   tests/css_stage.cpp
   tests/layout_stage.cpp
+  tests/view_plan.cpp
   tests/media_stage.cpp
   tests/line_break_stage.cpp
   tests/conference_stage.cpp
@@ -181,6 +182,10 @@ foreach(paper IN ITEMS ieee acm)
 endforeach()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME check_edition COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/edition.py" "$<TARGET_FILE:typiset>")
+  add_test(NAME check_watch COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/watch.py" "$<TARGET_FILE:typiset>")
   add_test(NAME check_reference_flow COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/reference_flow.py" "$<TARGET_FILE:typiset>")
   typiset_optional_python_test(check_reference_flow)
@@ -208,12 +213,17 @@ endif()
 if(Python3_Interpreter_FOUND)
   add_test(NAME diagnostics COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/diagnostics.py" "$<TARGET_FILE:typiset>")
+  add_test(NAME convert_latex COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/convert_latex.py" "$<TARGET_FILE:typiset>")
+  typiset_optional_python_test(convert_latex)
   add_test(NAME wide_proof COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/wide_proof.py" "$<TARGET_FILE:typiset>" "${sample}")
   typiset_optional_python_test(wide_proof)
   add_test(NAME citation_groups COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/citation_groups.py" "$<TARGET_FILE:typiset>" "${sample}")
   typiset_optional_python_test(citation_groups)
+  add_test(NAME paragraph_warnings COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/paragraph_warnings.py" "$<TARGET_FILE:typiset>")
   add_test(NAME page_edges COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/page_edges.py" "$<TARGET_FILE:typiset>")
   typiset_optional_python_test(page_edges)

@@ -3,7 +3,9 @@
 #include "document_features.hpp"
 #include "document_limits.hpp"
 #include "page_units.hpp"
+#include "paragraph_tail.hpp"
 #include "flow_internal.hpp"
+#include "paragraph_spacing.hpp"
 #include "doi.hpp"
 #include <set>
 #include <queue>
@@ -57,6 +59,18 @@ LogicalView LogicalView::select(const std::vector<size_t>& blocks) const {
     refs.reserve(blocks.size());
     for (auto block : blocks) {
         refs.push_back({0, block});
+    }
+    return reorder(std::move(refs));
+}
+
+LogicalView LogicalView::select_occurrences(const std::vector<size_t>& positions) const {
+    if (positions.size() > 100000) {
+        throw Error(ErrorCode::argument, "invalid view block count");
+    }
+    std::vector<BlockRef> refs;
+    refs.reserve(positions.size());
+    for (auto position : positions) {
+        refs.push_back(origin(position));
     }
     return reorder(std::move(refs));
 }
@@ -307,6 +321,10 @@ struct Composer {
                 if (!place_floats()) {
                     continue;
                 }
+                flow::ParagraphSpacing spacing;
+                std::vector<std::pair<size_t, int>> gaps;
+                int last_bottom = bounds.y;
+                const auto first_line = lines.size();
                 fill_text(
                     doc,
                     view,
@@ -315,6 +333,12 @@ struct Composer {
                     size,
                     cache,
                     [&](TextFragment f) {
+                        if (!map_lines && lines.size() > first_line && !f.begin &&
+                            f.top > last_bottom) {
+                            gaps.emplace_back(lines.size(), f.top - last_bottom);
+                            spacing.add(f.top - last_bottom);
+                        }
+                        last_bottom = f.bottom;
                         if (map_lines) {
                             record({story, f.occurrence}, page, f.top, f.bottom);
                             result.fragments[page].push_back({story,
@@ -326,6 +350,15 @@ struct Composer {
                                                               f.top,
                                                               f.bottom,
                                                               {}});
+                        }
+                        const auto& block = (view ? view->document(f.source) : doc).blocks[f.block];
+                        if (!block.level && block.role == Role::normal) {
+                            f.line.paragraph_row = true;
+                            f.line.paragraph_start = f.begin == 0;
+                            f.line.paragraph_end = f.end == block.text.size();
+                            f.line.column_origin = bounds.x;
+                            f.line.last_line_too_short =
+                                f.line.paragraph_end && short_tail(f.line.text);
                         }
                         if (font_base) {
                             for (auto& run : f.line.runs) {
@@ -356,6 +389,17 @@ struct Composer {
                         }
                         return true;
                     });
+                if (cursor.occurrence < count && !gaps.empty()) {
+                    spacing.distribute(bounds.y + bounds.height - last_bottom);
+                    size_t next = 0;
+                    int shift = 0;
+                    for (auto i = gaps.front().first; i < lines.size(); ++i) {
+                        if (next < gaps.size() && gaps[next].first == i) {
+                            shift = spacing.offset(gaps[next++].second);
+                        }
+                        lines[i].y += shift;
+                    }
+                }
                 if (cursor.occurrence == count && pending == floats.size()) {
                     break;
                 }

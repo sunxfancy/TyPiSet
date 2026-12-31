@@ -246,6 +246,7 @@ struct ColumnMetrics {
     int before = 0;
     int after = 0;
     int word = 0;
+    int preferred = 0;
 
     bool automatic = false;
 
@@ -256,8 +257,11 @@ struct ColumnMetrics {
                        const Block& row,
                        size_t formula,
                        const Fonts& fonts) {
+        long long total = 0;
         long long run = 0;
         auto add = [&](long long units) {
+            total += units * size;
+            preferred = std::max(preferred, 2 * pad + int(std::min(20000LL, (total + 999) / 1000)));
             run += units * size;
             word =
                 std::max(word, 2 * pad + static_cast<int>(std::min(20000LL, (run + 999) / 1000)));
@@ -275,6 +279,9 @@ struct ColumnMetrics {
             unsigned previous = 0;
             for (const auto& unit : cjk::shape(cell, face, fonts, rtl)) {
                 const auto cp = unit.cp;
+                if (cp == ' ') {
+                    total += unit.advance * size;
+                }
                 if (cp == ' ' || cjk::discretionary(cp)) {
                     run = 0;
                     previous = 0;
@@ -294,6 +301,9 @@ struct ColumnMetrics {
             if (ch == 1) {
                 add(row.formulas.at(formula++).width);
             } else if (ch < 33 || ch > 126) {
+                if (ch == ' ') {
+                    total += advance(face, ' ') * size;
+                }
                 run = 0;
             } else {
                 add(advance(face, static_cast<char>(ch)));
@@ -385,6 +395,9 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
                                      b,
                                      formula,
                                      fonts);
+                if (i == labels) {
+                    column.preferred = column.word;
+                }
             }
             if (automatic && !b.formulas.empty()) {
                 formula += std::count(value.begin(), value.end(), char(1));
@@ -401,8 +414,11 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
     return info;
 }
 
-std::vector<int>
-boundaries(const Block& header, int width, int minimum, const std::vector<ColumnMetrics>& metrics) {
+std::vector<int> boundaries(const Block& header,
+                            int width,
+                            int minimum,
+                            const std::vector<ColumnMetrics>& metrics,
+                            bool natural) {
     const int cols = static_cast<int>(metrics.size());
     // Positive lengths are fixed in points. Negative lengths encode weights.
     std::vector<int> sizes(cols, -1);
@@ -414,6 +430,11 @@ boundaries(const Block& header, int width, int minimum, const std::vector<Column
     for (int i = 0; i < cols; ++i) {
         if (spec.empty()) {
             const auto& m = metrics[i];
+            // Scale flexible tracks together, keeping the longest word
+            // as a lower bound when the available measure permits it.
+            if (natural) {
+                sizes[i] = -std::max(minimum, m.preferred);
+            }
             floors[i] = std::max(minimum, m.word);
             if (m.eligible) {
                 floors[i] = std::max(floors[i], m.before + m.after);
@@ -859,11 +880,13 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
     }
     const bool grouped = first + 1 < end && blocks[first + 1].component.grid == "labels";
     auto numbers = grid::column_metrics(blocks, first, end, cols, styles, fonts);
+    bool natural = false;
     int table_width = width;
     {
         auto head_end = blocks[first].text.find('|', 1);
         if (head_end != std::string::npos) {
             auto payload = grid::mark_payload(blocks[first].text.substr(1, head_end - 1));
+            natural = grid::meta_value(payload, "fit") == "natural";
             auto tw = grid::meta_value(payload, "tw");
             if (!tw.empty()) {
                 if (tw.ends_with('%')) {
@@ -877,7 +900,7 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
             }
         }
     }
-    auto edges = grid::boundaries(blocks[first], table_width, minimum, numbers);
+    auto edges = grid::boundaries(blocks[first], table_width, minimum, numbers, natural);
     std::string types;
     std::string cont_head;
     std::string foot;

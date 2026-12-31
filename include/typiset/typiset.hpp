@@ -203,8 +203,7 @@ struct CssDeclaration {
         white_space,
         border_width,
         border_color,
-        word_spacing,
-        paper
+        word_spacing
     };
 
     Property property = size;
@@ -304,7 +303,6 @@ struct Appearance {
     int inset_right = 0, background = -1, decoration = 0;
     int column_span = 0, column_gap = -1, folio = 0, section_label = 0;
     int floating = 0, running_head = 0, line_numbers = 0, caption_gap = -1;
-    int paper = 0; // 1 ACM proceedings, 2 IEEE journal.
     ParagraphStyle paragraph;
     BreakStyle breaks;
     GroupStyle group;
@@ -347,7 +345,14 @@ struct Block {
     Component component;
     Appearance appearance;
     std::vector<LinkSpan> links;
-    bool operator==(const Block&) const = default;
+    unsigned source_line = 0; // Transient manuscript line, before inline lowering.
+
+    // Moving a block in the manuscript changes its trace, not its layout or stored content.
+    bool operator==(const Block& other) const {
+        return level == other.level && text == other.text && role == other.role &&
+               formulas == other.formulas && image == other.image && component == other.component &&
+               appearance == other.appearance && links == other.links;
+    }
 };
 
 struct FontGlyph {
@@ -411,6 +416,10 @@ struct Line {
     std::string heading_text;
     size_t heading_source = 0;
     bool numbered_body_line = false;
+    // Transient paragraph metadata for diagnostics after pagination.
+    bool paragraph_start = false, paragraph_end = false, paragraph_row = false;
+    bool last_line_too_short = false;
+    int column_origin = 0;
 };
 
 struct PaperMetadata {
@@ -457,6 +466,7 @@ struct FlowLine {
     NodeId node = 0;
     std::string prefix;
     std::optional<std::string> payload;
+    unsigned source_line = 0;
 
     const std::string& content(const std::vector<XmlNode>& nodes) const {
         if (!payload && node >= nodes.size()) {

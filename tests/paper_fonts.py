@@ -226,3 +226,37 @@ with tempfile.TemporaryDirectory() as tmp:
                 with pdfium.PdfDocument(str(pdf)) as doc:
                     extracted = " ".join(doc[0].get_textpage().get_text_bounded().split())
                     assert extracted == text, (target, extracted, text)
+
+# A point of spacing remains one point with an embedded font at any size.
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    source, style, book, pdf = [root / ("tracking." + ext) for ext in ("md", "scss", "typs", "pdf")]
+    source.write_text("@article\n# Test\nMMMMM\n\nMMMMM\n")
+    style.write_text("@page {size:letter;margin:54pt;font-size:12pt;column-count:1;}"
+                     "p{font-size:16pt;} p:nth-of-type(2){letter-spacing:1pt;}")
+    subprocess.run([cli, "build", source, book, "--style", style,
+                    "--font", fonts / "NotoSerif.ttf"], check=True)
+    subprocess.run([cli, "export", book, pdf, "--target", "612x792", "--format", "pdf"], check=True)
+    with fitz.open(pdf) as doc:
+        widths = [word[2] - word[0] for word in doc[0].get_text("words") if word[4] == "MMMMM"]
+        assert len(widths) == 2 and abs(widths[1] - widths[0] - 4) < .1, widths
+
+# Pretty justification may tighten the five spaces enough to keep the last
+# word on this line. A narrower measure must still force a break.
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    source, style, book, pdf = [root / ("spacing." + ext) for ext in ("md", "scss", "typs", "pdf")]
+    source.write_text("@article\n# Test\none two three four five six\n")
+    style.write_text("@page wide {size:248pt 400pt;margin:50pt;column-count:1;font-size:12pt;}"
+                     "@page narrow {size:232pt 400pt;margin:50pt;column-count:1;font-size:12pt;}"
+                     "p{text-align:justify;text-wrap:pretty;}")
+    subprocess.run([cli, "build", source, book, "--style", style,
+                    "--font", fonts / "NotoSerif.ttf"], check=True)
+    for width, expected in [(248, 1), (232, 2)]:
+        subprocess.run([cli, "export", book, pdf, "--target", f"{width}x400", "--format", "pdf"],
+                       check=True)
+        with fitz.open(pdf) as doc:
+            words = [w for w in doc[0].get_text("words") if w[4] not in ("Test", "1")]
+            assert [w[4] for w in words] == "one two three four five six".split(), words
+            assert len({round(w[1]) for w in words}) == expected, words
+            assert max(w[2] for w in words) <= width - 49.8, words

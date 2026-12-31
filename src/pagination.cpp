@@ -16,7 +16,7 @@ static int balanced_height(const flow::VBox& body, size_t at, int capacity, int 
         return pos == body.size();
     };
     // Minimize the height of the closing columns without relaxing keeps.
-    if (columns > 1 && fits(capacity)) {
+    if (!body.sequential_columns && columns > 1 && fits(capacity)) {
         int low = 0;
         while (low < capacity) {
             int mid = (low + capacity) / 2;
@@ -37,24 +37,25 @@ void place_front_matter(const std::vector<Box>& rows,
                         int& after,
                         flow::PageFooter& footer) {
     for (auto& row : rows) {
-        if (row.height > page.available_height) {
+        if (row.height + row.note_height > page.available_height) {
             throw Error(ErrorCode::layout, "front matter too tall");
         }
         if (top != page.profile.margin) {
             top += std::max(row.gap, after);
         }
-        if (top + row.height > page.bottom) {
+        if (top + row.height + row.note_height > footer.top) {
             result.pages.emplace_back();
             top = page.profile.margin;
+            footer = {page.bottom, {}};
         }
         row.place(result.pages.back(), page.left(result.pages.size()), top);
         top += row.height;
         after = row.after;
         if (!row.notes.empty()) {
-            int note_top = page.bottom - row.note_height;
-            if (note_top < top) {
-                throw Error(ErrorCode::layout, "front matter footnotes overlap the byline");
-            }
+            const int limit = footer.top;
+            const int note_top = limit - row.note_height;
+            const auto previous = footer.lines.size();
+            const auto first = result.pages.back().size();
             const auto extent = std::to_string(std::min(64, page.content_width / 3) * 100);
             Line divider{page.left(result.pages.size()), note_top + 3, 1, "", Face::roman};
             divider.runs.push_back(
@@ -65,7 +66,11 @@ void place_front_matter(const std::vector<Box>& rows,
                 line.y += note_top;
                 result.pages.back().push_back(std::move(line));
             }
-            footer.top = std::min(footer.top, note_top);
+            footer.top = note_top;
+            for (size_t i = first; i < result.pages.back().size(); ++i) {
+                footer.lines.push_back(i);
+            }
+            footer.stack(result.pages.back(), previous, limit, page.bottom);
         }
     }
 }
@@ -75,16 +80,39 @@ int paginate(flow::VBox& body,
              Layout& result,
              int top,
              flow::PageFooter& footer,
-             flow::PaginationMemo* memo) {
+             flow::PaginationMemo* memo,
+             std::deque<WideFloat>& pending) {
     const int count = static_cast<int>(page.regions.size());
     flow::PaginationPass pass(memo, body, count);
     size_t at = 0;
-    while (at < body.size()) {
+    // A spanning top float is eligible once both columns have passed its
+    // source position. Reserve its full height before balancing the next sheet.
+    while (at < body.size() || !pending.empty()) {
+        while (!pending.empty() && pending.front().after_row <= at) {
+            const auto& box = pending.front().box;
+            if (top + box.height > footer.top) {
+                // Leave the next float queued while prose fills the space
+                // below an earlier float. Drain the queue after the last row.
+                if (at < body.size() && top > page.profile.margin) {
+                    break;
+                }
+                result.pages.emplace_back();
+                top = page.profile.margin;
+                footer = {page.bottom, {}};
+            }
+            box.place(result.pages.back(), page.left(result.pages.size()), top);
+            top += box.height + std::max(box.gap, box.after);
+            pending.pop_front();
+        }
+        if (at == body.size()) {
+            return top;
+        }
         const int limit = footer.top;
         const auto previous_notes = footer.lines.size();
         int capacity = limit - top;
         body.begin_page(at);
-        const auto* saved = body.stable_page() ? pass.lookup(at, capacity) : nullptr;
+        const auto* saved =
+            pending.empty() && body.stable_page() ? pass.lookup(at, capacity) : nullptr;
         if (!saved && (top != page.profile.margin || limit != page.bottom) &&
             body.fit(at, capacity, false) == at) {
             result.pages.emplace_back();
@@ -99,13 +127,17 @@ int paginate(flow::VBox& body,
             plan = *saved;
         } else {
             capacity = balanced_height(body, at, capacity, count);
+            plan.balanced_height = capacity;
         }
         for (int c = 0; c < count && at < body.size(); ++c) {
             const auto& frame = page.regions[c].bounds;
             if (saved && !plan.ends[c]) {
                 break;
             }
-            const auto end = saved ? start + plan.ends[c] : body.fit_column(at, capacity);
+            const auto end =
+                saved ? start + plan.ends[c]
+                      : body.fit_column(
+                            at, capacity, pending.empty() ? SIZE_MAX : pending.front().after_row);
             if (!saved && c > 0 && end == at) {
                 break;
             }
@@ -125,7 +157,10 @@ int paginate(flow::VBox& body,
                                          top,
                                          limit,
                                          frame.width,
-                                         &footer));
+                                         &footer,
+                                         true,
+                                         nullptr,
+                                         top + plan.balanced_height));
             at = end;
             if (body.page_start(at)) {
                 break;
@@ -136,7 +171,7 @@ int paginate(flow::VBox& body,
             plan.inspected = body.read_end() - start;
         }
         pass.save(start, plan, saved != nullptr, body.stable_page());
-        if (at == body.size()) {
+        if (at == body.size() && pending.empty()) {
             return bottom;
         }
         result.pages.emplace_back();

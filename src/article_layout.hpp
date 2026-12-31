@@ -10,6 +10,14 @@ inline bool is_paragraph(const Block& block) {
            !block.component.panel_count;
 }
 
+struct MeasureContext {
+    Target target;
+    int width, size, capacity;
+    bool last;
+
+    bool operator==(const MeasureContext&) const = default;
+};
+
 class Measurements;
 
 struct PreparedBody {
@@ -30,6 +38,12 @@ void measure_article_body(const Document& doc, Profile profile, Rect bounds, Pre
 struct PageGeometry;
 
 // Return the first unconsumed block. An unchanged index means ordinary block layout.
+size_t append_grid(flow::VBox& body,
+                   const Document& doc,
+                   const PageGeometry& page,
+                   const Block& block,
+                   size_t index,
+                   int track_width);
 size_t append_composite(VBox& body,
                         const Document& doc,
                         const Block& block,

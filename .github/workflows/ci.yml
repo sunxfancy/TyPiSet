@@ -82,6 +82,12 @@ jobs:
           pip install clang-tidy==20.1.0
           python tools/check_cpp.py --build build
       - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Verify library search and random reads
+        run: |
+          cmake --build build --config Release --target typiset_search_bench
+          bin=build
+          if [[ "$RUNNER_OS" == Windows ]]; then bin=build/Release; fi
+          python tests/library_benchmark.py "$bin/typiset" "$bin/typiset_search_bench" --large
       - run: cmake -P examples/render.cmake
       - run: python tests/pdf_extract.py --from-dir build --from-dir build-examples
       - name: Configure reader

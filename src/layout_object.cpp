@@ -136,7 +136,8 @@ struct flow::LayoutObject::Impl {
                 if (end > i + 1) {
                     node.children.push_back({j, j + 1, {}, NodeKind::source});
                 }
-                if (!is_paragraph(blocks[j]) && blocks[j].role != Role::author) {
+                if (!is_paragraph(blocks[j]) && blocks[j].role != Role::author &&
+                    blocks[j].role != Role::abstract && blocks[j].role != Role::figure) {
                     continue;
                 }
                 for (const auto& link : blocks[j].links) {

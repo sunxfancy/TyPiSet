@@ -338,7 +338,30 @@ static void validate_element(std::string fields, const std::regex& decl) {
                                                                "border-bottom",
                                                                "border-left",
                                                                "word-spacing",
-                                                               "typiset-paper"};
+                                                               "column-fill",
+                                                               "font-variant-caps",
+                                                               "list-style-type",
+                                                               "max-margin-bottom",
+                                                               "max-margin-top",
+                                                               "min-last-line",
+                                                               "min-margin-bottom",
+                                                               "min-margin-top",
+                                                               "typiset-affiliations",
+                                                               "typiset-appendix-position",
+                                                               "typiset-author-columns",
+                                                               "typiset-author-min-width",
+                                                               "typiset-column-align",
+                                                               "typiset-expansion",
+                                                               "typiset-label",
+                                                               "typiset-label-display",
+                                                               "typiset-math-leading",
+                                                               "typiset-number-suffix",
+                                                               "typiset-rule-above",
+                                                               "typiset-rule-above-gap",
+                                                               "typiset-rule-below",
+                                                               "typiset-rule-below-gap",
+                                                               "typiset-run-in",
+                                                               "typiset-top-float-limit"};
     while (std::regex_search(fields, m, decl)) {
         std::string name = m[1];
         if (!kAllowed.contains(name)) {
@@ -1065,6 +1088,11 @@ Stylesheet compile_styles(const fs::path& file) {
     auto css = compile_css(file);
     if (css.empty()) {
         return {};
+    }
+    // LibSass emits a charset declaration for non-ASCII string literals.
+    constexpr std::string_view charset = "@charset \"UTF-8\";";
+    if (css.starts_with(charset)) {
+        css.erase(0, charset.size());
     }
     try {
         return parse(std::move(css));

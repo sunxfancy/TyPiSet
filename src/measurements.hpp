@@ -1,5 +1,6 @@
 #pragma once
 #include "pagination_memo.hpp"
+#include "article_layout.hpp"
 #include <optional>
 
 namespace typiset::flow {
@@ -7,11 +8,19 @@ class Measurements {
   public:
     explicit Measurements(size_t budget) : budget_(budget) {}
 
+    std::optional<Target> target() const {
+        return target_;
+    }
+
+    void update(const std::vector<Block>& before,
+                const std::vector<Block>& after,
+                size_t left,
+                size_t right);
     void begin(Target target);
     void finish();
     void erase(size_t index);
-    const std::vector<Box>* lookup(size_t index);
-    void remember(size_t index, const std::vector<Box>& rows);
+    const std::vector<Box>* lookup(size_t index, MeasureContext context);
+    void remember(size_t index, MeasureContext context, const std::vector<Box>& rows);
 
     bool enabled() const {
         return budget_ != 0;
@@ -27,6 +36,7 @@ class Measurements {
 
   private:
     struct MeasuredParagraph {
+        MeasureContext context;
         std::vector<Box> lines;
         size_t bytes;
     };

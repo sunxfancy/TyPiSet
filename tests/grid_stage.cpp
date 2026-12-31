@@ -58,3 +58,28 @@ TEST_CASE("auto tracks reserve natural inline math widths after preceding formul
     }
     CHECK(formulas == 6);
 }
+
+TEST_CASE("natural fit gives multiword labels more room without widening the table") {
+    using namespace typiset;
+    auto render = [&](const std::string& option) {
+        const auto doc = compile("@import tables\n@table\n  width: 90%\n" + option +
+                                 "  Name|Count\n  One two three four five six|3");
+        const auto target = Target{260, 600};
+        const auto rendered = layout(decode(encode(doc)), target);
+        CHECK(pdf(rendered) == pdf(layout(doc, target)));
+        return rendered.pages.front();
+    };
+    const auto regular = render("");
+    const auto fitted = render("  fit: natural\n");
+    CHECK(fitted.size() < regular.size());
+    auto count_x = [](const auto& page) {
+        for (const auto& line : page) {
+            if (line.text == "3") {
+                return line.x;
+            }
+        }
+        return -1;
+    };
+    CHECK(count_x(fitted) > 0);
+    CHECK(count_x(fitted) == count_x(regular));
+}

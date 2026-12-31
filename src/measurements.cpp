@@ -17,9 +17,13 @@ void Measurements::finish() {
     plans.erase(plans.lower_bound(pagination_.next), plans.end());
 }
 
-const std::vector<Box>* Measurements::lookup(size_t index) {
+const std::vector<Box>* Measurements::lookup(size_t index, MeasureContext context) {
     const auto it = entries_.find(index);
     if (it == entries_.end()) {
+        return nullptr;
+    }
+    if (it->second.context != context) {
+        erase(index);
         return nullptr;
     }
     ++reused_;
@@ -33,7 +37,9 @@ void Measurements::erase(size_t index) {
     }
 }
 
-void Measurements::remember(size_t index, const std::vector<flow::Box>& rows) {
+void Measurements::remember(size_t index,
+                            MeasureContext context,
+                            const std::vector<flow::Box>& rows) {
     // Count logical payload including shaped runs, outlines and links.
     size_t bytes = sizeof(MeasuredParagraph) + sizeof(flow::Box) * rows.size();
     for (const auto& row : rows) {
@@ -53,8 +59,39 @@ void Measurements::remember(size_t index, const std::vector<flow::Box>& rows) {
         }
     }
     if (bytes <= paragraph_budget() - retained_ &&
-        entries_.emplace(index, MeasuredParagraph{rows, bytes}).second) {
+        entries_.emplace(index, MeasuredParagraph{context, rows, bytes}).second) {
         retained_ += bytes;
     }
+}
+
+void Measurements::update(const std::vector<Block>& before,
+                          const std::vector<Block>& after,
+                          size_t left,
+                          size_t right) {
+    if (left == right) {
+        // No index shift. Leave the unchanged suffix in place.
+        auto it = entries_.begin();
+        while (it != entries_.end() && it->first < left) {
+            const auto index = it->first;
+            ++it;
+            if (before[index] != after[index]) {
+                erase(index);
+            }
+        }
+        return;
+    }
+    decltype(entries_) kept;
+    while (!entries_.empty()) {
+        auto node = entries_.extract(entries_.begin());
+        const auto index = node.key();
+        if (index >= left) {
+            node.key() = right + (index - left);
+        } else if (index >= right || before[index] != after[index]) {
+            retained_ -= node.mapped().bytes;
+            continue;
+        }
+        kept.insert(kept.end(), std::move(node));
+    }
+    entries_.swap(kept);
 }
 } // namespace typiset::flow

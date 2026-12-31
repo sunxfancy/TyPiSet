@@ -598,7 +598,9 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
     }
     try {
         while (lines.next(line)) {
-            const auto& node = ir.nodes.at(ir.flow[lines.number - 1].node);
+            const auto& source = ir.flow[lines.number - 1];
+            const auto& node = ir.nodes.at(source.node);
+            const auto before = doc.blocks.size();
             auto look = node.css;
             const auto lang = node_attr(node, "lang");
             int active = locale;
@@ -766,6 +768,9 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 }
                 paragraph = token.kind == Kind::paragraph;
                 break;
+            }
+            if (doc.blocks.size() > before) {
+                doc.blocks.back().source_line = source.source_line;
             }
             if (doc.blocks.size() > limits::kBlocks) {
                 throw Error(ErrorCode::source, "too many blocks");

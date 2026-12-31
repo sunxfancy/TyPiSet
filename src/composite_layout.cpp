@@ -5,6 +5,49 @@
 #include "paragraph.hpp"
 
 namespace typiset::flow {
+size_t append_grid(flow::VBox& body,
+                   const Document& doc,
+                   const PageGeometry& page,
+                   const Block& block,
+                   size_t index,
+                   int track_width) {
+    const auto& style = block.appearance;
+    size_t end = index + 1;
+    while (end < doc.blocks.size() && doc.blocks[end].role == Role::table_row &&
+           doc.blocks[end].component.command == block.component.command) {
+        ++end;
+    }
+    const int left = left_inset(style, track_width);
+    auto table = advanced_grid(doc.blocks,
+                               index,
+                               end,
+                               content_width(style, track_width),
+                               page.profile.size,
+                               page.available_height,
+                               doc.fonts,
+                               page.profile.target);
+    for (auto& row : table) {
+        shift_box(row, left);
+        decorate_box(row, style, track_width);
+    }
+    apply_block_spacing(table, style);
+    if (!block.component.anchor.empty()) {
+        auto& children = table.front().children;
+        auto ink = std::ranges::find_if(children, ink_line);
+        (ink == children.end() ? children.front() : *ink).anchor = block.component.anchor;
+    }
+    const int caption_size = std::max(6, page.profile.size - 2);
+    std::vector<Box> caption;
+    if (!block.component.continuation().empty()) {
+        Block label{};
+        label.text = block.component.continuation();
+        label.component.style = NodeStyle::emphasis;
+        caption = wrap(label, track_width, caption_size, doc.fonts);
+    }
+    body.append_table(std::move(table), caption_size, page.available_height, caption);
+    return end;
+}
+
 size_t append_composite(VBox& body,
                         const Document& doc,
                         const Block& block,
@@ -81,39 +124,7 @@ size_t append_composite(VBox& body,
         return end;
     }
     if (block.role == Role::table_head && !block.component.command.empty()) {
-        size_t end = index + 1;
-        while (end < doc.blocks.size() && doc.blocks[end].role == Role::table_row &&
-               doc.blocks[end].component.command == block.component.command) {
-            ++end;
-        }
-        const int left = left_inset(style, track_width);
-        auto table = advanced_grid(doc.blocks,
-                                   index,
-                                   end,
-                                   content_width(style, track_width),
-                                   page.profile.size,
-                                   page.available_height,
-                                   doc.fonts,
-                                   page.profile.target);
-        for (auto& row : table) {
-            shift_box(row, left);
-            decorate_box(row, style, track_width);
-        }
-        apply_block_spacing(table, style);
-        if (!block.component.anchor.empty()) {
-            auto& children = table.front().children;
-            auto ink = std::ranges::find_if(children, ink_line);
-            (ink == children.end() ? children.front() : *ink).anchor = block.component.anchor;
-        }
-        const int caption_size = std::max(6, page.profile.size - 2);
-        std::vector<Box> caption;
-        if (!block.component.continuation().empty()) {
-            Block label{};
-            label.text = block.component.continuation();
-            label.component.style = NodeStyle::emphasis;
-            caption = wrap(label, track_width, caption_size, doc.fonts);
-        }
-        body.append_table(std::move(table), caption_size, page.available_height, caption);
+        const auto end = append_grid(body, doc, page, block, index, track_width);
         body.float_group(group_start, block.appearance.floating, page.available_height);
         return end;
     }
@@ -144,6 +155,11 @@ size_t append_composite(VBox& body,
                 auto& first = caption_rows.front();
                 auto& item = first.children.empty() ? first.line : first.children.front();
                 item.anchor = caption_block.component.anchor;
+            }
+            // The heading is now below its panels. Its implicit keep
+            // applies to the panels, not the next paragraph.
+            if (!caption_rows.empty()) {
+                caption_rows.back().avoid_after = caption_block.appearance.breaks.after == 1;
             }
             for (auto& row : caption_rows) {
                 body.append(std::move(row));

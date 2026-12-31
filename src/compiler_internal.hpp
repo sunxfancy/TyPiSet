@@ -5,11 +5,14 @@
 namespace typiset {
 using FontPaths = std::vector<std::filesystem::path>;
 
+struct SourceCache;
+struct CompileCache;
 DocumentIR transform(const std::string& input,
                      const std::string& css,
                      const std::string& script,
                      const std::vector<PackageSource>& packages,
-                     const std::filesystem::path& root = {});
+                     const std::filesystem::path& root = {},
+                     SourceCache* source = nullptr);
 
 void init_paper(std::string_view name, const std::filesystem::path& directory);
 
@@ -42,7 +45,7 @@ class Diagnostics {
     }
 };
 
-void prepare_math(Document&, Diagnostics&);
+void prepare_math(Document&, Diagnostics&, const CompileCache*, CompileCache&);
 // Requires isolated formulas. All spans in the resulting document use final byte offsets.
 void lower_links(Document& doc, Diagnostics&);
 

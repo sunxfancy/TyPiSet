@@ -901,8 +901,8 @@ void aligned_boxes(flow::VBox& body,
     if (room < 2 * size) {
         throw flow::FrameFitError("equation column too narrow");
     }
-    const double gap = size * .32;
-    const double left_scale = std::min(size / 1000., room * .43 / lhs);
+    const double gap = lhs ? size * .32 : 0.;
+    const double left_scale = lhs ? std::min(size / 1000., room * .43 / lhs) : 0.;
     const double left_width = lhs * left_scale;
     const int margin = std::max(0, int((room - left_width - gap - rhs * size / 1000.) / 2));
     const double axis = margin + left_width + gap;
@@ -910,12 +910,17 @@ void aligned_boxes(flow::VBox& body,
     for (auto i = begin; i < end; ++i) {
         const auto& block = blocks[i];
         const auto& b = block.formulas.back();
-        const bool continues = i + 1 < end && blocks[i + 1].formulas.size() == 1;
-        auto cuts = flow::split(b, available, size);
+        const bool continues = lhs && i + 1 < end && blocks[i + 1].formulas.size() == 1;
+        // A number should not split a formula that fits across the full
+        // column. Keep the shared axis and give the tag its own baseline.
+        const double natural = b.width * (size / 1000.);
+        const bool full_row = labels && natural > available && axis + natural <= width;
+        const int row_room = full_row ? width - int(axis) : available;
+        auto cuts = flow::split(b, row_room, size);
         for (size_t j = 1; j < cuts.size(); ++j) {
             auto prev = cuts[j - 1];
             auto next = cuts[j];
-            const double scale = std::min(size / 1000., double(available) / (next.x - prev.x));
+            const double scale = std::min(size / 1000., double(row_room) / (next.x - prev.x));
             Line line{0, 0, size, "", Face::roman};
             line.color = block.appearance.color;
             double up = std::max(double(size), scale * b.ascent);
@@ -944,12 +949,31 @@ void aligned_boxes(flow::VBox& body,
                 double w = size * (static_cast<double>(num.size()) * .5 + .666);
                 line.runs.push_back({width - w, 0, "(" + num + ")"});
             }
-            int rise = int(std::ceil(up)) + size / 4;
+            // Explicit leading replaces the default math padding, but never
+            // reduce the box below the ascent and descent of either operand.
+            const int ascent = int(std::ceil(up));
+            const int ink = ascent + int(std::ceil(down));
+            const bool explicit_height = block.appearance.paragraph.line_height != 0;
+            const int height =
+                explicit_height ? std::max(ink, line_height(block.appearance, size, ink, i - begin))
+                                : ink + 2 * (size / 4);
+            const int rise = ascent + (height - ink) / 2;
             Box row{std::move(line),
-                    rise + int(std::ceil(down)) + size / 4,
-                    j == 1 ? size / 3 : 0,
+                    height,
+                    j == 1 && (!explicit_height || i == begin) ? size / 3 : 0,
                     !last || continues,
                     rise - size};
+            if (full_row && b.number && last) {
+                Line tag{0, height + size, size, "", Face::roman};
+                tag.color = row.line.color;
+                tag.runs.push_back(std::move(row.line.runs.back()));
+                row.line.runs.pop_back();
+                row.line.y = rise;
+                row.children.push_back(std::move(row.line));
+                row.children.push_back(std::move(tag));
+                row.line = {};
+                row.height += size + (size + 3) / 4;
+            }
             shift_box(row, left);
             decorate_box(row, block.appearance, track);
             if (i == begin && j == 1) {
@@ -959,6 +983,10 @@ void aligned_boxes(flow::VBox& body,
                 } else {
                     row.gap += pad_top;
                 }
+            }
+            if (last && i + 1 == end) {
+                row.after = std::max(0, block.appearance.paragraph.margin_bottom) +
+                            padding_or_zero(block.appearance.padding.bottom);
             }
             body.append(std::move(row));
         }

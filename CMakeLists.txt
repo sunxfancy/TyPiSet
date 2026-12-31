@@ -52,6 +52,8 @@ add_library(typiset_engine STATIC
   src/localization.cpp
   src/math_render.cpp
   src/measurements.cpp
+  src/view_plan.cpp
+  src/edition.cpp
   src/objects.cpp
   src/page_decoration.cpp
   src/pagination.cpp
@@ -79,6 +81,9 @@ typiset_compile_options(typiset_engine)
 
 add_executable(typiset_flow_example EXCLUDE_FROM_ALL examples/flow/regions.cpp)
 target_link_libraries(typiset_flow_example PRIVATE typiset_engine)
+
+add_executable(typiset_search_bench EXCLUDE_FROM_ALL tests/search_bench.cpp)
+target_link_libraries(typiset_search_bench PRIVATE typiset_engine)
 
 add_executable(typiset_navigation EXCLUDE_FROM_ALL tests/navigation.cpp)
 target_link_libraries(typiset_navigation PRIVATE typiset_engine)

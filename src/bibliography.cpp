@@ -55,7 +55,7 @@ bool bib_name_char(char c, bool first) {
 
 bool key_char(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' ||
-           c == '.' || c == ':' || c == '-';
+           c == '.' || c == ':' || c == '-' || c == '+';
 }
 
 bool field_char(char c, bool first) {
@@ -159,7 +159,11 @@ std::vector<Person> parse_names(std::string_view raw, const auto& fail) {
         const std::string person = trim_copy(raw.substr(from, end - from));
         const std::string name = plain_text(person);
         if (name.empty()) {
-            fail("Empty author name");
+            from = end;
+            while (from < raw.size() && (raw[from] == ' ' || raw[from] == '\t')) {
+                ++from;
+            }
+            return;
         }
         const auto fields = split_outside(person, ',');
         if (fields.size() > 3) {
@@ -272,10 +276,18 @@ class Parser {
     }
 
     std::vector<Record> parse() {
+        std::unordered_set<std::string> declared_strings;
         spaces();
         while (pos_ < source_.size()) {
+            if (source_[pos_] != '@') {
+                const auto next = source_.find('@', pos_);
+                if (next == std::string_view::npos) {
+                    break;
+                }
+                pos_ = next;
+            }
             expect('@');
-            const std::string type = lower_copy(token(bib_name_char, "entry type", true));
+            std::string type = lower_copy(token(bib_name_char, "entry type", true));
             static const std::unordered_set<std::string> kThesis{
                 "phdthesis", "mastersthesis", "thesis"};
             static const std::unordered_set<std::string> kNown{"article",
@@ -291,7 +303,7 @@ class Parser {
                                                                "unpublished",
                                                                "string"};
             if (!kThesis.contains(type) && !kNown.contains(type)) {
-                fail("Unsupported type " + type);
+                type = "misc";
             }
             const char end = take('{') ? '}' : take('(') ? ')' : '\0';
             if (!end) {
@@ -299,11 +311,12 @@ class Parser {
             }
             if (type == "string") {
                 const std::string name = lower_copy(token(bib_name_char, "string name", true));
-                if (strings_.contains(name)) {
+                expect('=');
+                const std::string expanded = value();
+                if (!declared_strings.insert(name).second) {
                     fail("Duplicate string " + name);
                 }
-                expect('=');
-                strings_[name] = value();
+                strings_[name] = expanded;
                 take(',');
                 expect(end);
                 spaces();
@@ -314,9 +327,7 @@ class Parser {
             if (key.size() > 92) {
                 fail("Citation key too long");
             }
-            if (entries_.contains(key)) {
-                fail("Duplicate citation key " + key);
-            }
+            const bool duplicate = entries_.contains(key);
             const size_t location = pos_;
             expect(',');
             Entry entry;
@@ -324,11 +335,15 @@ class Parser {
             entry.location = location;
             while (!take(end)) {
                 const std::string field = lower_copy(token(field_char, "field name", true));
-                if (entry.fields.contains(field)) {
-                    fail("Duplicate field " + field + " in " + key);
-                }
                 expect('=');
                 const std::string raw = value();
+                if (entry.fields.contains(field)) {
+                    if (!take(',')) {
+                        expect(end);
+                        break;
+                    }
+                    continue;
+                }
                 if (field == "author") {
                     entry.authors = collapse_space(raw);
                 }
@@ -341,8 +356,10 @@ class Parser {
                     break;
                 }
             }
-            entries_[key] = std::move(entry);
-            order_.push_back(key);
+            if (!duplicate) {
+                entries_[key] = std::move(entry);
+                order_.push_back(key);
+            }
             spaces();
         }
         return finish();
@@ -574,18 +591,40 @@ class Parser {
                     fields["year"] = year;
                 }
             }
+            if (!fields.contains("author") || fields["author"].empty()) {
+                if (fields.contains("editor") && !fields["editor"].empty()) {
+                    fields["author"] = fields["editor"];
+                    authors = editors;
+                } else if (fields.contains("holder") && !fields["holder"].empty()) {
+                    fields["author"] = fields["holder"];
+                    authors = "{" + fields["holder"] + "}";
+                } else if (fields.contains("title") && !fields["title"].empty()) {
+                    fields["author"] = fields["title"];
+                    authors = "{" + fields["title"] + "}";
+                } else {
+                    fields["author"] = key;
+                    authors = "{" + key + "}";
+                }
+            }
+            if (!fields.contains("year") || fields["year"].empty()) {
+                fields["year"] = "n.d.";
+            }
+            if (!fields.contains("title") || fields["title"].empty()) {
+                fields["title"] = key;
+            }
             for (const char* required : {"author", "title", "year"}) {
                 if (!fields.contains(required) || fields[required].empty()) {
                     fail(std::string("Missing ") + required + " in " + key);
                 }
             }
-            if (fields["year"].size() != 4) {
-                fail("Expected four-digit year in " + key);
-            }
-            for (char c : fields["year"]) {
-                if (c < '0' || c > '9') {
-                    fail("Expected four-digit year in " + key);
+            if (fields["year"] != "n.d.") {
+                std::string digits;
+                for (char c : fields["year"]) {
+                    if (c >= '0' && c <= '9') {
+                        digits.push_back(c);
+                    }
                 }
+                fields["year"] = digits.size() >= 4 ? digits.substr(0, 4) : "n.d.";
             }
             static const std::unordered_set<std::string> kThesis{
                 "phdthesis", "mastersthesis", "thesis"};

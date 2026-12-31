@@ -101,15 +101,17 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
     const head = /^([A-Za-z][A-Za-z0-9]*)/.exec(raw.trim());
     return head ? head[1].toLowerCase() : '';
   }
+  let inlineComments = false;
   const source = body.split('\n');
   for (const [i, line] of source.entries()) {
     if (!line.trim()) continue;
-    const directive = /^(layout|language|keywords):\s*(.+)$/i.exec(line.trim());
+    const directive = /^(layout|language|keywords|comments):\s*(.+)$/i.exec(line.trim());
     if (directive && !/^\s/.test(line)) {
       const key = directive[1].toLowerCase(), value = directive[2].trim().toLowerCase();
       if (key === 'layout' && ['boxed', 'ruled', 'plain'].includes(value)) state.layout = value;
       else if (key === 'language' && languages[value]) state.language = value;
       else if (key === 'keywords' && ['on', 'off'].includes(value)) state.keywords = value === 'on';
+      else if (key === 'comments' && ['inline', 'separate'].includes(value)) inlineComments = value === 'inline';
       else throw Error('Unknown algorithm setting at body line ' + (i + 1));
       continue;
     }
@@ -132,7 +134,7 @@ function parseAlgorithm({title, body, reference, locale, anchor}, n, kindLabel) 
     const d = space.length / 2;
     if (!Number.isInteger(d) || d > depth + 1 || d > 7 || rawLine.includes('\t'))
       throw Error('Use two spaces per nesting level at body line ' + (i + 1));
-    const split = splitComment(rawLine);
+    const split = inlineComments ? {code: rawLine, comment: ''} : splitComment(rawLine);
     if (!split.code && split.comment) {
       openBox();
       boxPush(n.emphasis('Remark. ' + split.comment, d + 1));

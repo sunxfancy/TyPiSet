@@ -2,9 +2,11 @@
 #include "book_records.hpp"
 #include "path_utf8.hpp"
 #include <fstream>
+#include "frame_cache.hpp"
 #include <zstd.h>
 #include <istream>
 #include <map>
+#include <utility>
 
 namespace typiset::book {
 constexpr unsigned kHeaderSize = 24, kEntrySize = 24, kMaxEntries = 1000000;
@@ -34,6 +36,10 @@ inline unsigned checksum(std::string_view s) {
 }
 
 struct FrameWriter {
+    FrameCache* cache = nullptr;
+    FrameCache pending;
+    size_t remaining = 32 * 1024 * 1024;
+
     std::string data = std::string(kHeaderSize, '\0'), directory;
 
     unsigned next() const {
@@ -46,26 +52,53 @@ struct FrameWriter {
         require(next() < kMaxEntries && !bytes.empty() && bytes.size() <= kMaxChunk,
                 "book chunk exceeds limit");
         const auto begin = data.size();
-        data.resize(begin + ZSTD_compressBound(bytes.size()));
-        auto n =
-            ZSTD_compress(data.data() + begin, data.size() - begin, bytes.data(), bytes.size(), 3);
-        require(!ZSTD_isError(n), "Zstd compression failed");
-        data.resize(begin + n);
-        return register_frame(begin, bytes.size(), candidates);
+        const auto slot = pending.entries.size();
+        // Compare uncompressed bytes before reuse. Directory offsets and
+        // candidate deduplication are rebuilt for the current output.
+        const bool hit =
+            cache && remaining && slot < cache->entries.size() && cache->entries[slot].raw == bytes;
+        unsigned hash;
+        if (hit) {
+            const auto& entry = cache->entries[slot];
+            data.append(entry.compressed);
+            hash = entry.checksum;
+            ++pending.reused;
+        } else {
+            data.resize(begin + ZSTD_compressBound(bytes.size()));
+            auto n = ZSTD_compress(
+                data.data() + begin, data.size() - begin, bytes.data(), bytes.size(), 3);
+            require(!ZSTD_isError(n), "Zstd compression failed");
+            data.resize(begin + n);
+            hash = checksum(std::string_view(data).substr(begin));
+        }
+        if (cache) {
+            const auto cost = sizeof(FrameCache::Entry) + bytes.size() + data.size() - begin;
+            if (cost <= remaining) {
+                if (hit) {
+                    // A failed write may discard this slot, never leave a partial entry.
+                    pending.entries.push_back(std::exchange(cache->entries[slot], {}));
+                } else {
+                    pending.entries.push_back({std::string(bytes), data.substr(begin), hash});
+                }
+                remaining -= cost;
+            } else {
+                remaining = 0;
+            }
+        }
+        return register_frame(begin, bytes.size(), candidates, hash);
     }
 
     unsigned copy_frame(std::string_view compressed, unsigned raw, Candidates& candidates) {
         require(next() < kMaxEntries);
         const auto begin = data.size();
         data.append(compressed);
-        return register_frame(begin, raw, &candidates);
+        return register_frame(begin, raw, &candidates, checksum(compressed));
     }
 
   private:
-    unsigned register_frame(size_t begin, size_t raw, Candidates* candidates) {
+    unsigned register_frame(size_t begin, size_t raw, Candidates* candidates, unsigned hash) {
         const auto frame = std::string_view(data).substr(begin);
         const auto n = frame.size();
-        const auto hash = checksum(frame);
         if (candidates) {
             // A checksum only selects a candidate. Share exact compressed bytes only.
             auto [it, last] = candidates->equal_range(hash);
@@ -109,18 +142,39 @@ struct FrameReader {
     uint64_t directory = 0;
     unsigned count = 0;
 
+    // Text verification walks adjacent blocks. Keep a small directory window
+    // so sequential payload reads need no seek back to the directory.
+    unsigned window_start = 0;
+    std::string window;
+    uint64_t next_offset = UINT64_MAX;
+
     std::string read(uint64_t at, size_t size) {
         std::string data(size, '\0');
-        require(bool(in.seekg(static_cast<std::streamoff>(at))
-                         .read(data.data(), static_cast<std::streamsize>(size))),
-                "truncated book");
+        if (at != next_offset) {
+            in.seekg(static_cast<std::streamoff>(at));
+        }
+        next_offset = UINT64_MAX;
+        require(bool(in.read(data.data(), static_cast<std::streamsize>(size))), "truncated book");
+        next_offset = at + size;
         stats.bytes_read += size;
         return data;
     }
 
-    std::pair<std::string, unsigned> compressed(unsigned id, unsigned limit) {
+    std::pair<std::string, unsigned> compressed(unsigned id, unsigned limit, bool scan = false) {
         require(id < count);
-        const auto entry = read(directory + uint64_t(id) * kEntrySize, kEntrySize);
+        const auto address = directory + uint64_t(id) * kEntrySize;
+        std::string single;
+        std::string_view entry;
+        if (scan) {
+            if (id < window_start || id - window_start >= window.size() / kEntrySize) {
+                window = read(address, std::min(128u, count - id) * kEntrySize);
+                window_start = id;
+            }
+            entry = std::string_view(window).substr((id - window_start) * kEntrySize, kEntrySize);
+        } else {
+            single = read(address, kEntrySize);
+            entry = single;
+        }
         const auto at = offset(entry, 4);
         const unsigned n = get(entry, 12);
         const unsigned raw = get(entry, 16);
@@ -137,8 +191,8 @@ struct FrameReader {
         return {std::move(frame), raw};
     }
 
-    std::string chunk(unsigned id, unsigned limit = kMaxChunk) {
-        auto [frame, raw] = compressed(id, limit);
+    std::string chunk(unsigned id, unsigned limit = kMaxChunk, bool scan = false) {
+        auto [frame, raw] = compressed(id, limit, scan);
         std::string result(raw, '\0');
         require(ZSTD_decompress(result.data(), raw, frame.data(), frame.size()) == raw,
                 "book decompression failed");
@@ -155,6 +209,7 @@ struct FrameReader {
         count = get(h, 8);
         directory = offset(h, 12);
         in.seekg(0, std::ios::end);
+        next_offset = UINT64_MAX;
         const auto end = in.tellg();
         format = h.substr(0, 8);
         bool accepted = false;
@@ -169,6 +224,7 @@ struct FrameReader {
     }
 };
 
-void append_publication(FrameWriter&, const Document&, std::string id, std::string revision);
+void append_publication(
+    FrameWriter&, const DocumentIR& ir, const Document&, std::string id, std::string revision);
 Document read_publication(FrameReader&, unsigned root);
 } // namespace typiset::book

@@ -22,6 +22,8 @@ std::vector<FontResource> fonts(const std::string& manifest, const Get& get);
 Document load(const std::string& manifest, const Get& get);
 // Only the requested block and its formula/raster payloads are read. Complete
 // document checks (font coverage, anchors, table/group membership) require load.
+// Read only the text prefix, without decoding styles or attachments.
+std::string text(const std::string& manifest, size_t index, size_t budget, const Get& get);
 Block block(const std::string& manifest, size_t index, const Get& get);
 
 namespace detail {

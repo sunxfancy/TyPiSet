@@ -1,6 +1,7 @@
 #include <typiset/error.hpp>
 #include "compiler_internal.hpp"
 #include "doi.hpp"
+#include "footnote_calls.hpp"
 #include <algorithm>
 #include <map>
 #include <stdexcept>
@@ -21,10 +22,7 @@ void lower_footnotes(Document& doc, Diagnostics& diagnostics) {
     };
 
     std::map<std::string, Note> definitions;
-    auto eligible = [](const Block& b) {
-        return (b.role == Role::normal || b.role == Role::author) && !b.level &&
-               b.component.command.empty();
-    };
+    auto eligible = accepts_footnote_call;
     auto key = [](const std::string& text, size_t start, size_t end) {
         if (end == std::string::npos || end <= start || end - start > 90) {
             throw Error(ErrorCode::link, "invalid footnote identifier");

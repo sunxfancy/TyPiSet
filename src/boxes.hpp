@@ -1,5 +1,6 @@
 #pragma once
 #include <typiset/error.hpp>
+#include "paragraph_spacing.hpp"
 #include <algorithm>
 #include <span>
 #include <stdexcept>
@@ -118,7 +119,12 @@ struct Box {
 
     bool keep_next_in_group = false;
     int note_left = 0, note_right = 0;
+    int stretch_before = 0;
     size_t source_byte = 0; // Paragraph line start before shaping or hyphenation.
+
+    bool paragraph_start = false, bounded_before = false, bounded_after = false;
+    int gap_max = 0, preferred_gap = 0;
+    int after_min = -1, after_max = -1;
 
     bool in_flow() const {
         return !(note_height && !height) && (placement == 0 || (placement == 3 && !deferred));
@@ -130,6 +136,9 @@ struct Box {
 
     void place(std::vector<Line>& page, int x, int top) const {
         auto emit = [&](Line item) {
+            if (item.paragraph_row) {
+                item.column_origin = x;
+            }
             item.x += x;
             item.y += top;
             page.push_back(std::move(item));
@@ -211,6 +220,12 @@ class VBox {
     mutable bool touched_float_ = false;
 
   public:
+    // Zero leaves the top float count constrained only by available space.
+    int top_float_limit = 0;
+    bool justify_columns = false;
+    bool align_top = false;
+    bool sequential_columns = false;
+
     std::vector<RowMetrics> metrics() const {
         std::vector<RowMetrics> result;
         result.reserve(rows_.size());
@@ -289,7 +304,21 @@ class VBox {
     void append(Box box) {
         box.break_before = std::max(box.break_before, std::exchange(pending_break_, 0));
         if (!rows_.empty()) {
-            box.gap = std::max(box.gap, rows_.back().after);
+            const auto& prev = rows_.back();
+            // Collapse each bound independently, fitting at the lower bound.
+            if (box.paragraph_start || prev.bounded_after) {
+                box.bounded_before |= prev.bounded_after;
+                if (!box.paragraph_start) {
+                    box.paragraph_start = true;
+                    box.preferred_gap = box.gap_max = box.gap;
+                }
+                box.gap = std::max(box.gap, prev.after_min < 0 ? prev.after : prev.after_min);
+                box.preferred_gap = std::max(box.preferred_gap, prev.after);
+                box.gap_max =
+                    std::max(box.gap_max, prev.after_max < 0 ? 2 * prev.after : prev.after_max);
+            } else {
+                box.gap = std::max(box.gap, prev.after);
+            }
         }
         rows_.push_back(std::move(box));
     }
@@ -322,17 +351,17 @@ class VBox {
     // Assemble a frame-local window. Keep one overflow row for fit() to
     // backtrack over keeps. Header and footer indices belong to the source.
     void append_window(const VBox& source, size_t first, int& remaining, int boundary) {
-        const auto headerBase = headers_.size(), footBase = feet_.size();
+        const auto header_base = headers_.size(), foot_base = feet_.size();
         headers_.insert(headers_.end(), source.headers_.begin(), source.headers_.end());
         feet_.insert(feet_.end(), source.feet_.begin(), source.feet_.end());
         request_break(boundary);
         for (auto i = first; i < source.rows_.size() && remaining >= 0; ++i) {
             auto row = source.rows_[i];
             if (row.repeat) {
-                row.repeat += headerBase;
+                row.repeat += header_base;
             }
             if (row.foot) {
-                row.foot += footBase;
+                row.foot += foot_base;
             }
             // A lower bound suffices. The fitter includes gaps and repeated material.
             remaining -= row.height + row.note_height;
@@ -427,6 +456,11 @@ class VBox {
         }
         Box group{};
         group.gap = std::max(3, rows_[first].gap);
+        // Top floats paint their separation below the object. Include the
+        // trailing caption margin when collapsing the group into one box.
+        if (placement == 1) {
+            group.gap = std::max(group.gap, rows_.back().after);
+        }
         group.break_before = rows_[first].break_before;
         group.placement = placement;
         group.avoid_after = rows_.back().avoid_after;
@@ -460,14 +494,38 @@ class VBox {
         rows_.push_back(std::move(group));
     }
 
+    Box take_single_float() && {
+        if (rows_.size() != 1 || !rows_.front().placement) {
+            throw std::logic_error("expected one packed float");
+        }
+        return std::move(rows_.front());
+    }
+
     // When a float just misses the remaining space, fill it with following
-    // prose up to a legal break. Never pass another float or a new heading.
-    size_t fit_column(size_t start, int capacity) {
-        const size_t stop = fit(start, capacity, true);
+    // prose up to a legal break. A queue of top floats may move together
+    // across headings if it fits the next column and leaves no orphan heading.
+    size_t fit_column(size_t start, int capacity, size_t wide_after = SIZE_MAX) {
+        size_t stop = fit(start, capacity, true);
+        // A later top float cannot overtake a spanning float awaiting the next
+        // sheet. Let intervening prose fill this column using normal deferral.
+        bool bottom_queued = false;
+        for (size_t i = start; i < stop; ++i) {
+            bottom_queued |= rows_[i].placement == 2;
+            if (!bottom_queued && i < wide_after) {
+                continue;
+            }
+            if (rows_[i].placement == 1 && !rows_[i].avoid_after &&
+                (i == start || !rows_[i - 1].avoid_after)) {
+                touched_float_ = true;
+                stop = i;
+                break;
+            }
+        }
         // Moving prose ahead of a kept float would sever its trailing keep
         // and attach it to a different row on the next column.
-        if (stop == start || stop == rows_.size() || !rows_[stop].placement ||
-            rows_[stop].break_before || rows_[stop].deferred || rows_[stop].avoid_after) {
+        if ((stop == start && start < wide_after) || stop == rows_.size() ||
+            !rows_[stop].placement || rows_[stop].break_before || rows_[stop].deferred ||
+            rows_[stop].avoid_after) {
             return stop;
         }
         // Deferral scans forward and can rotate the row order. Recompute
@@ -486,11 +544,33 @@ class VBox {
             left -= r.extent(!prose && r.in_flow()) + r.note_height;
             prose |= r.in_flow();
         }
-        auto next = stop + 1;
-        for (size_t i = next; i < rows_.size(); ++i) {
+        const bool top = rows_[stop].placement == 1;
+        int queued = 1;
+        int pending = rows_[stop].extent(false);
+        size_t next = stop;
+        for (size_t i = stop + 1; i < rows_.size(); ++i) {
             const auto& r = rows_[i];
-            if (r.break_before || r.placement || r.repeat || !r.children.empty() ||
-                r.line.heading_level || !r.line.anchor.empty() || r.note_height) {
+            if (r.break_before || r.repeat || r.foot || r.note_height) {
+                break;
+            }
+            if (r.placement) {
+                // A bottom float following the blocked top float may share
+                // its next column if the two fit there together.
+                const bool paired_bottom = stop >= wide_after && r.placement == 2;
+                if (!top || (r.placement != 1 && !paired_bottom) || r.deferred || r.avoid_after ||
+                    (top_float_limit && queued >= top_float_limit) ||
+                    r.extent(false) > capacity - pending) {
+                    break;
+                }
+                ++queued;
+                pending += r.extent(false);
+                continue;
+            }
+            // A destination on ordinary prose moves with its line. In
+            // particular an anchored run-in heading need not block auto floats.
+            const bool anchored =
+                !r.line.anchor.empty() && (rows_[stop].placement != 3 || r.line.text.empty());
+            if (!r.children.empty() || (r.line.heading_level ? !top : anchored)) {
                 break;
             }
             left -= r.extent(!prose);
@@ -498,18 +578,21 @@ class VBox {
             if (left < 0) {
                 break;
             }
-            if (!r.avoid_after) {
+            if (!r.avoid_after && !r.line.heading_level) {
                 next = i + 1;
             }
         }
-        if (next == stop + 1) {
+        if (next == stop) {
             return stop;
         }
-        rows_[stop].deferred = true;
-        std::rotate(rows_.begin() + static_cast<std::ptrdiff_t>(stop),
-                    rows_.begin() + static_cast<std::ptrdiff_t>(stop) + 1,
-                    rows_.begin() + static_cast<std::ptrdiff_t>(next));
-        return next - 1;
+        auto first = rows_.begin() + static_cast<std::ptrdiff_t>(stop);
+        auto last = rows_.begin() + static_cast<std::ptrdiff_t>(next);
+        auto split =
+            std::stable_partition(first, last, [](const Box& row) { return !row.placement; });
+        for (auto it = split; it != last; ++it) {
+            it->deferred = true;
+        }
+        return static_cast<size_t>(split - rows_.begin());
     }
 
     size_t source_byte(size_t row) const {
@@ -555,12 +638,16 @@ class VBox {
         }
         size_t end = start;
         size_t legal = start;
+        int top_floats = 0;
         bool prose = false;
         while (end < rows_.size()) {
             inspected_ = std::max(inspected_, end + 1);
             auto& r = rows_[end];
             if (end != start && r.break_before) {
                 return end;
+            }
+            if (top_float_limit && r.placement == 1 && ++top_floats > top_float_limit) {
+                break;
             }
             if (!foot_reserve && r.foot) {
                 foot_reserve = r.foot;
@@ -591,7 +678,8 @@ class VBox {
               int column_width,
               PageFooter* footer = nullptr,
               bool emit = true,
-              std::vector<PlacedRow>* placements = nullptr) const {
+              std::vector<PlacedRow>* placements = nullptr,
+              int justify_bottom = 0) const {
         auto paint = [&](const Box& box, size_t row, int top, bool auxiliary = false) {
             if (!emit) {
                 return;
@@ -622,7 +710,46 @@ class VBox {
                 foot_slot = rows_[i].foot;
             }
         }
+        ParagraphSpacing spacing;
+        const bool stretch = (justify_bottom || justify_columns) && !align_top &&
+                             end < rows_.size() && !rows_[end].break_before &&
+                             !(justify_columns && foot_slot);
+        // Use a single budget for column justification and bounded paragraph gaps.
+        auto room = [&](const Box& row) {
+            if (stretch && justify_columns && !row.bounded_before) {
+                return 2 * row.stretch_before;
+            }
+            if (row.paragraph_start) {
+                return std::max(0, (stretch ? row.gap_max : row.preferred_gap) - row.gap);
+            }
+            return 0;
+        };
+        if (first < end) {
+            int remaining = (justify_bottom ? justify_bottom : bottom) - y - height;
+            bool first_body = true, bounded = false;
+            for (auto i = first; i < end; ++i) {
+                const auto& r = rows_[i];
+                if (r.placement == 2) {
+                    remaining -= r.height + r.gap;
+                }
+                if (!r.in_flow()) {
+                    continue;
+                }
+                remaining -= r.extent(first_body);
+                if (!first_body) {
+                    bounded |= r.bounded_before;
+                    spacing.add(room(r));
+                }
+                first_body = false;
+            }
+            if (foot_slot && ((end < rows_.size() && rows_[end].foot == foot_slot) ||
+                              rows_[end - 1].foot == foot_slot)) {
+                remaining -= feet_[foot_slot - 1].height;
+            }
+            spacing.distribute(remaining, stretch && justify_columns && !bounded);
+        }
         bool prose = false;
+        int shift = 0;
         int floats = 0;
         for (auto i = first; i < end; ++i) {
             const auto& r = rows_[i];
@@ -633,9 +760,13 @@ class VBox {
                 continue;
             }
             y += r.extent(!prose);
-            paint(r, i, y - r.height);
+            if (prose) {
+                shift = spacing.offset(room(r));
+            }
+            paint(r, i, y - r.height + shift);
             prose = true;
         }
+        y += shift;
         if (foot_slot) {
             const auto& foot = feet_[foot_slot - 1];
             const bool continues = end < rows_.size() && rows_[end].foot == foot_slot;
@@ -675,10 +806,10 @@ class VBox {
         }
         // One hairline per column, inside the reserved leading of its first note.
         int inset = 0;
-        auto noteOwner = first;
+        auto note_owner = first;
         for (auto i = first; i < end; ++i) {
             if (rows_[i].note_height) {
-                noteOwner = i;
+                note_owner = i;
                 inset = rows_[i].note_left;
                 column_width -= inset + rows_[i].note_right;
                 break;
@@ -690,7 +821,7 @@ class VBox {
         const auto first_note = page.size();
         page.push_back(std::move(divider));
         if (placements) {
-            placements->push_back({noteOwner, page.size(), top, top + 4, true});
+            placements->push_back({note_owner, page.size(), top, top + 4, true});
         }
         top += leading;
         for (auto i = first; i < end; ++i) {

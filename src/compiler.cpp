@@ -1,5 +1,6 @@
 #include <typiset/error.hpp>
 #include "document_limits.hpp"
+#include "incremental.hpp"
 #include "compiler_internal.hpp"
 #include <typiset/book.hpp>
 #include "utf8.hpp"
@@ -151,11 +152,14 @@ void check_headings(const Document& doc, Diagnostics& diagnostics) {
     }
 }
 
-Document
-lower_validated(const DocumentIR& ir, const CompileOptions& options, Diagnostics& diagnostics) {
+Document lower_validated(const DocumentIR& ir,
+                         const CompileOptions& options,
+                         Diagnostics& diagnostics,
+                         CompileCache* cache = nullptr) {
     auto doc = parse_markdown(ir, options.root);
     validate_source(doc);
-    prepare_math(doc, diagnostics);
+    CompileCache next;
+    prepare_math(doc, diagnostics, cache, next);
     lower_links(doc, diagnostics);
     if (diagnostics.failed()) {
         return {};
@@ -167,18 +171,117 @@ lower_validated(const DocumentIR& ir, const CompileOptions& options, Diagnostics
     embed_fonts(doc, options.fonts);
     validate(doc);
     apply_profiles(doc, ir.profiles);
+    if (cache) {
+        cache->paragraphs = std::move(next.paragraphs);
+        cache->formulas = std::move(next.formulas);
+        cache->reused_paragraphs = next.reused_paragraphs;
+        cache->reused_formulas = next.reused_formulas;
+    }
+
     return doc;
 }
 
-DocumentIR build_ir(std::string markdown, const CompileOptions& options, Diagnostics& diagnostics) {
+// A plain line cannot introduce markup, list markers, references or commands.
+// Keep the first character alphabetic to preserve block classification.
+static bool plain_prose(std::string_view line) {
+    if (line.empty() || line.back() == ' ') {
+        return false;
+    }
+    for (size_t i = 0; i < line.size();) {
+        const bool first = i == 0;
+        const auto cp = next_utf8(line, i);
+        if ((cp >= 'a' && cp <= 'z') || (cp >= 'A' && cp <= 'Z') ||
+            (cp >= 0x4e00 && cp <= 0x9fff)) {
+            continue;
+        }
+        if (first || !(cp == 0x3002 || cp == 0xff0c ||
+                       (cp < 128 && std::string_view(" 0123456789.,;:?!").find(char(cp)) !=
+                                        std::string_view::npos))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static std::string_view take_line(std::string_view& text) {
+    auto end = text.find('\n');
+    auto line = text.substr(0, end);
+    text.remove_prefix(end == text.npos ? text.size() : end + 1);
+    return line;
+}
+
+static bool patch_prose(SourceCache& cache, std::string_view markdown) {
+    if (cache.prose.empty() || cache.source.ends_with('\n') != markdown.ends_with('\n')) {
+        return false;
+    }
+    std::string_view before = cache.source;
+    std::vector<std::pair<NodeId, std::string_view>> edits;
+    for (unsigned line = 1; !before.empty() || !markdown.empty(); ++line) {
+        if (before.empty() || markdown.empty()) {
+            return false;
+        }
+        auto old = take_line(before);
+        auto text = take_line(markdown);
+        if (old == text) {
+            continue;
+        }
+        auto hit = cache.prose.find(line);
+        if (hit == cache.prose.end() || cache.ir.nodes.at(hit->second).text != old ||
+            !plain_prose(old) || !plain_prose(text)) {
+            return false;
+        }
+        edits.emplace_back(hit->second, text);
+    }
+    for (auto [node, text] : edits) {
+        cache.ir.nodes[node].text = text;
+    }
+    return true;
+}
+
+DocumentIR build_ir(std::string markdown,
+                    const CompileOptions& options,
+                    Diagnostics& diagnostics,
+                    SourceCache* cache = nullptr) {
     normalize_source(markdown, diagnostics);
     if (diagnostics.failed()) {
         return {};
     }
-    auto ir =
-        transform(markdown, options.styles.css, options.script, options.packages, options.root);
+    if (cache) {
+        // Exclude package commands and file imports that can read other inputs.
+        std::string_view lines = markdown;
+        while (!lines.empty()) {
+            auto line = take_line(lines);
+            if (line.find('@') != line.npos && line != "@article" &&
+                !line.starts_with("@article ") && !line.starts_with("@page ") &&
+                !line.starts_with("@author ") && !line.starts_with("@affiliation ")) {
+                *cache = {};
+                cache = nullptr;
+                break;
+            }
+        }
+    }
+    if (cache && cache->css == options.styles.css && patch_prose(*cache, markdown)) {
+        cache->ir.profiles = options.styles.pages;
+        cache->source = std::move(markdown);
+        cache->reused = true;
+        validate_ir(cache->ir);
+        return cache->ir;
+    }
+    SourceCache next;
+    auto ir = transform(markdown,
+                        options.styles.css,
+                        options.script,
+                        options.packages,
+                        options.root,
+                        cache ? &next : nullptr);
     ir.profiles = options.styles.pages;
     validate_ir(ir);
+    if (cache) {
+        next.css = options.styles.css;
+        next.source = std::move(markdown);
+        next.ir = ir;
+        *cache = std::move(next);
+    }
     return ir;
 }
 
@@ -221,5 +324,29 @@ Compilation compile_snapshot(std::string markdown, const CompileOptions& options
 
 Document compile(std::string markdown, const CompileOptions& options) {
     return compile_snapshot(std::move(markdown), options).document;
+}
+
+DocumentIR incremental_ir(std::string markdown,
+                          SourceCache& cache,
+                          const std::filesystem::path& root,
+                          const Stylesheet& sheet) {
+    Diagnostics diagnostics;
+    return build_ir(std::move(markdown), {.styles = sheet, .root = root}, diagnostics, &cache);
+}
+
+Document lower_incremental(const DocumentIR& ir,
+                           CompileCache& cache,
+                           const std::filesystem::path& root,
+                           const FontPaths& fonts,
+                           const FontPaths& bold_fonts,
+                           const FontPaths& italic_fonts,
+                           const FontPaths& bold_italic_fonts) {
+    validate_ir(ir);
+    Diagnostics diagnostics;
+    return lower_validated(
+        ir,
+        {.root = root, .fonts = {fonts, bold_fonts, italic_fonts, bold_italic_fonts}},
+        diagnostics,
+        &cache);
 }
 } // namespace typiset

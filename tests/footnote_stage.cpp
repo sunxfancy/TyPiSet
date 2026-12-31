@@ -231,3 +231,97 @@ TEST_CASE("footnotes: fixed leading and indent distinguish inherited and direct 
         CHECK(count >= 3);
     }
 }
+
+TEST_CASE("footnotes: a figure caption keeps the first callout and its note together") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{420, 240}, 18, 1, 10});
+    sheet.css = "figure { float: top; }";
+    auto doc = decode(encode(compile("@import figures\n@article\n# Test\nBefore.\n\n"
+                                     "@figure #plot Chart[^detail]\n  profile.png\n\n"
+                                     "Again[^detail].\n\n[^detail]: Source data.",
+                                     {.styles = sheet, .root = TYPISET_EXAMPLES})));
+    auto out = layout(doc, {420, 240});
+    int calls = 0;
+    int notes = 0;
+    for (const auto& page : out.pages) {
+        int caption = 0;
+        int note = 0;
+        for (const auto& line : page) {
+            if (line.anchor == "fn:detail") {
+                ++notes;
+                note = line.y;
+            }
+            for (const auto& link : line.links) {
+                if (link.target == "fn:detail") {
+                    ++calls;
+                    if (line.text.find("Chart") != std::string::npos) {
+                        caption = line.y;
+                    }
+                }
+            }
+        }
+        if (note) {
+            CHECK(caption > 0);
+            CHECK(note > caption);
+        }
+    }
+    CHECK(calls == 2);
+    CHECK(notes == 1);
+}
+
+TEST_CASE("footnotes: author, abstract and prose share the footer in source order") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{420, 420}, 24, 1, 10});
+    auto doc = decode(encode(
+        compile("@article\n# Test\n@author Alice[^a]\n@abstract Summary[^b].\n"
+                "## Introduction\nBody[^c].\n\n[^a]: First.\n\n[^b]: Second.\n\n[^c]: Third.",
+                {.styles = sheet})));
+    auto out = layout(doc, {420, 420});
+    REQUIRE(out.pages.size() == 1);
+    int a = 0;
+    int b = 0;
+    int c = 0;
+    for (const auto& line : out.pages.front()) {
+        if (line.anchor == "fn:a") {
+            a = line.y;
+        }
+        if (line.anchor == "fn:b") {
+            b = line.y;
+        }
+        if (line.anchor == "fn:c") {
+            c = line.y;
+        }
+    }
+    CHECK(a > 0);
+    CHECK(b >= a + 8);
+    CHECK(c >= b + 8);
+    CHECK(c <= 396);
+}
+
+TEST_CASE("footnotes: run-in statement prose keeps footnote links after math") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{420, 450}, 18, 1, 10});
+    sheet.css = "proof > heading, lemma > heading { typiset-run-in: auto; }";
+    auto doc = decode(
+        encode(compile("@article\n# Notes\n## Scope\n@lemma\n  Assume $x$ exists[^a].\n\n"
+                       "@proof\n  By uniqueness[^a], $x$ is fixed.\n\n[^a]: Shared explanation.",
+                       {.styles = sheet})));
+    const auto out = layout(doc, {420, 450});
+    int calls = 0;
+    int notes = 0;
+    for (const auto& line : out.pages.front()) {
+        if (line.anchor == "fn:a") {
+            ++notes;
+        }
+        for (const auto& link : line.links) {
+            if (link.target == "fn:a") {
+                ++calls;
+            }
+        }
+    }
+    CHECK(calls == 2);
+    CHECK(notes == 1);
+}

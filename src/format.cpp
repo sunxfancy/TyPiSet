@@ -2,6 +2,8 @@
 #include <type_traits>
 #include "document_limits.hpp"
 #include "style_properties.hpp"
+#include "footnote_calls.hpp"
+#include "outline_cache.hpp"
 #include "objects.hpp"
 #include "pipe_row.hpp"
 #include "page_units.hpp"
@@ -18,11 +20,11 @@
 namespace typiset {
 // Accept only a bounded sequence of numeric outline operations.
 static void validate_formula(const Formula& f) {
+    auto* cache = OutlineScope::current();
     if (f.display < 0 || f.display > 1 || f.number < 0 || f.number > 100000 ||
         (!f.display && f.number) || f.width <= 0 || f.width > 1000000 || f.ascent < 0 ||
         f.descent < 0 || f.ascent > 100000 || f.descent > 100000 || f.tex.empty() ||
-        f.tex.size() > 8192 || f.paths.empty() || f.paths.size() > 8388608 ||
-        f.paths.find_first_not_of("0123456789-. mlchfrg") != std::string::npos) {
+        f.tex.size() > 8192 || f.paths.empty() || f.paths.size() > 8388608) {
         throw Error(ErrorCode::document, "invalid formula metrics or outline");
     }
     if (f.breaks.size() > 8192 || (!f.display && !f.breaks.empty())) {
@@ -38,6 +40,12 @@ static void validate_formula(const Formula& f) {
         }
         last_x = cut.x;
         last_offset = cut.offset;
+    }
+    if (cache && cache->contains(f.paths)) {
+        return;
+    }
+    if (f.paths.find_first_not_of("0123456789-. mlchfrg") != std::string::npos) {
+        throw Error(ErrorCode::document, "invalid formula metrics or outline");
     }
     std::istringstream path(f.paths);
     std::string token;
@@ -78,6 +86,9 @@ static void validate_formula(const Formula& f) {
     }
     if (open || args || f.paths.back() != 'f') {
         throw Error(ErrorCode::document, "unfinished outline");
+    }
+    if (cache) {
+        cache->remember(f.paths);
     }
 }
 
@@ -150,7 +161,7 @@ constexpr PropertySpec kPropertySpecs[] = {
     {CssDeclaration::citation_ranges,
      kField<&Appearance::bibliography, &BibliographyStyle::citation_ranges>,
      0,
-     1,
+     2,
      0},
     {CssDeclaration::line_numbers, kField<&Appearance::line_numbers>, 0, 2, 0},
     {CssDeclaration::hanging_indent,
@@ -215,7 +226,7 @@ constexpr PropertySpec kPropertySpecs[] = {
      0,
      20000,
      0},
-    {CssDeclaration::paper, kField<&Appearance::paper>, 0, 2, 0},
+
 };
 
 struct ExtraSpec {
@@ -225,6 +236,7 @@ struct ExtraSpec {
 };
 
 constexpr ExtraSpec kExtraSpecs[] = {
+    {engine::Extra::legacy_paper, 0, 9},
     {engine::Extra::protrusion, 0, 1000},
     {engine::Extra::expansion, 0, 40},
     {engine::Extra::tracking, 0, 500},
@@ -256,6 +268,27 @@ constexpr ExtraSpec kExtraSpecs[] = {
     {engine::Extra::caption_style, 0, 3},
     {engine::Extra::figure_origin_align, 1, 3},
     {engine::Extra::caption_font, 0, 3},
+    {engine::Extra::author_columns, 1, 12},
+    {engine::Extra::author_min_width, 1, 512},
+    {engine::Extra::rule_above, 0, 16},
+    {engine::Extra::rule_below, 0, 16},
+    {engine::Extra::rule_above_gap, 0, 256},
+    {engine::Extra::rule_below_gap, 0, 256},
+    {engine::Extra::small_caps, 0, 1},
+    {engine::Extra::run_in, 0, 2},
+    {engine::Extra::number_period, 0, 1},
+    {engine::Extra::affiliation_notes, 0, 1},
+    {engine::Extra::appendix_after_references, 0, 1},
+    {engine::Extra::top_float_limit, 0, 32},
+    {engine::Extra::justify_columns, 0, 1},
+    {engine::Extra::sequential_columns, 0, 1},
+    {engine::Extra::compact_math, 0, 1},
+    {engine::Extra::min_last_line, 0, 10000},
+    {engine::Extra::min_margin_top, 0, 256},
+    {engine::Extra::max_margin_top, 0, 256},
+    {engine::Extra::min_margin_bottom, 0, 256},
+    {engine::Extra::max_margin_bottom, 0, 256},
+
 };
 
 const ExtraSpec* extra_property(CssDeclaration d) {
@@ -640,12 +673,16 @@ static void validate_impl(const Document& d, bool detached) {
         } else if (!detached && c.panel_index) {
             throw Error(ErrorCode::document, "unexpected panel index");
         }
+        constexpr auto anchor_chars =
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-";
+        constexpr auto bib_chars =
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:+-";
+        const bool bib_anchor = b.role == Role::reference && c.anchor.starts_with("bib:");
         if (c.command.size() > 97 ||
             c.command.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") !=
                 c.command.npos ||
             c.anchor.size() > 96 ||
-            c.anchor.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
-                                       "RSTUVWXYZ0123456789_.:-") != c.anchor.npos ||
+            c.anchor.find_first_not_of(bib_anchor ? bib_chars : anchor_chars) != c.anchor.npos ||
             (!c.anchor.empty() && !anchors.insert(c.anchor).second) || c.indent < 0 ||
             c.indent > 8 || unsigned(c.style) > 7 ||
             (c.command.empty()
@@ -655,11 +692,11 @@ static void validate_impl(const Document& d, bool detached) {
             throw Error(ErrorCode::document, "invalid component");
         }
         if (c.style == NodeStyle::aligned) {
-            const bool continuation = b.text == "\x01" && b.formulas.size() == 1 &&
-                                      (detached || in_alignment) && !c.indent;
+            const bool single = b.text == "\x01" && b.formulas.size() == 1 &&
+                                (c.indent || detached || in_alignment);
             const bool pair = b.text == "\x01\x01" && b.formulas.size() == 2 &&
                               b.formulas.front().display && !b.formulas.front().number;
-            if ((!continuation && !pair) || !b.formulas.back().display ||
+            if ((!single && !pair) || !b.formulas.back().display ||
                 (!b.formulas.back().number && !c.anchor.empty()) || c.indent > 1 ||
                 !a.spans.empty()) {
                 throw Error(ErrorCode::document, "invalid aligned equation");
@@ -740,8 +777,7 @@ static void validate_impl(const Document& d, bool detached) {
     // Resolve forward references only after collecting the complete anchor set.
     for (const auto& b : d.blocks) {
         for (const auto& link : b.links) {
-            if ((b.role == Role::normal || b.role == Role::author) && !b.level &&
-                b.component.command.empty()) {
+            if (accepts_footnote_call(b)) {
                 footnotes.erase(link.target);
             }
             if (!anchors.contains(link.target) && !reference_url(link.target)) {

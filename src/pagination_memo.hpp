@@ -5,15 +5,18 @@
 
 namespace typiset::flow {
 // A plan contains no text or PDF positions. Page placement always uses the
-// current lines, current page parity and newly resolved links.
+// current_ lines, current_ page parity and newly resolved links.
 struct PagePlan {
     int capacity = 0;
     size_t inspected = 0;
     std::array<size_t, 4> ends{};
+    int balanced_height = 0;
 };
 
 struct FlowPlans {
     int columns = 0;
+    int top_float_limit = 0;
+    bool sequential_columns = false;
     std::vector<RowMetrics> geometry;
     std::map<size_t, PagePlan> pages;
 };
@@ -28,7 +31,7 @@ struct PaginationMemo {
     }
 };
 
-// A change can insert or delete lines. Before it we can use old decisions
+// A change can insert or delete lines. Before it we can use old_ decisions
 // only if every inspected row still matches, including the first that didn't
 // fit. After it we resume once a page starts at the same suffix-relative row.
 class PaginationPass {
@@ -51,8 +54,11 @@ class PaginationPass {
         current_ = &memo_->sections[section];
         old_ = std::exchange(*current_, FlowPlans{});
         current_->columns = columns;
+        current_->top_float_limit = body.top_float_limit;
+        current_->sequential_columns = body.sequential_columns;
         current_->geometry = body.metrics();
-        if (old_.columns != columns) {
+        if (old_.columns != columns || old_.top_float_limit != body.top_float_limit ||
+            old_.sequential_columns != body.sequential_columns) {
             return;
         }
         auto& before = old_.geometry;
@@ -68,7 +74,9 @@ class PaginationPass {
     }
 
     const PagePlan* lookup(size_t at, int capacity) const {
-        if (!current_ || old_.columns != current_->columns) {
+        if (!current_ || old_.columns != current_->columns ||
+            old_.top_float_limit != current_->top_float_limit ||
+            old_.sequential_columns != current_->sequential_columns) {
             return nullptr;
         }
         const size_t left = current_->geometry.size() - at;
@@ -81,7 +89,7 @@ class PaginationPass {
         if (hit == old_.pages.end() || hit->second.capacity != capacity) {
             return nullptr;
         }
-        // Equality at the old end is not enough when one document grew.
+        // Equality at the old_ end is not enough when one document grew.
         if (!tail && origin + hit->second.inspected >= prefix_) {
             return nullptr;
         }

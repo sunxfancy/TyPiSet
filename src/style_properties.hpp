@@ -1,10 +1,11 @@
 #pragma once
 #include <typiset/typiset.hpp>
 
-// Extra CSS properties travel in v14 style-rule records. IDs 54–84 have no
+// Extra CSS properties travel in v14 style-rule records. IDs 53–104 have no
 // Appearance slot, so old manuscripts keep the same wire bytes.
 namespace typiset::engine {
 enum class Extra : int {
+    legacy_paper = 53,
     protrusion = 54,
     expansion = 55,
     tracking = 56,
@@ -35,7 +36,27 @@ enum class Extra : int {
     figure_height_percent = 81,
     caption_style = 82,
     figure_origin_align = 83,
-    caption_font = 84
+    caption_font = 84,
+    author_columns,
+    author_min_width,
+    rule_above,
+    rule_below,
+    rule_above_gap,
+    rule_below_gap,
+    small_caps,
+    run_in,
+    number_period,
+    affiliation_notes,
+    appendix_after_references,
+    top_float_limit,
+    justify_columns,
+    sequential_columns,
+    compact_math,
+    min_last_line,
+    min_margin_top,
+    max_margin_top,
+    min_margin_bottom,
+    max_margin_bottom
 };
 
 inline int extra(const Appearance& style, Extra property, int fallback = 0) {

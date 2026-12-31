@@ -5,6 +5,7 @@
 #include <set>
 #include <stdexcept>
 #include "compiler_internal.hpp"
+#include "hyphen.hpp"
 
 namespace typiset {
 static std::string alphabetic_section(int n) {
@@ -239,80 +240,21 @@ static void resolve_section_links(std::vector<Block>& result,
     }
 }
 
-static void apply_paper_style(std::vector<Block>& result, int paper) {
-    if (paper == 1) {
-        auto refs_at = std::find_if(result.begin(), result.end(), [](const Block& b) {
-            return b.level == 2 && (b.text == "References" || b.text == "REFERENCES");
-        });
-        auto app_at = std::find_if(result.begin(), result.end(), [](const Block& b) {
-            return b.level == 2 && b.text.starts_with("Appendix ");
-        });
-        if (refs_at != result.end() && app_at != result.end() && app_at < refs_at) {
-            std::vector<Block> appendix(std::make_move_iterator(app_at),
-                                        std::make_move_iterator(refs_at));
-            result.erase(app_at, refs_at);
-            result.insert(result.end(),
-                          std::make_move_iterator(appendix.begin()),
-                          std::make_move_iterator(appendix.end()));
+// Match only the trailing note, allowing nested parentheses inside it.
+static int heading_note_start(std::string_view title) {
+    if (!title.ends_with(").")) {
+        return -1;
+    }
+    int depth = 0;
+    for (int i = static_cast<int>(title.size()) - 2; i > 1; --i) {
+        if (title[i] == ')') {
+            ++depth;
         }
-        for (auto& block : result) {
-            if (block.role == Role::table_head || block.role == Role::table_row ||
-                (block.component.style == NodeStyle::heading &&
-                 block.component.command.find("table") != std::string::npos)) {
-                block.appearance.column_span = 2;
-            }
-        }
-        bool prompts = false;
-        for (auto& block : result) {
-            if (block.level == 2 && block.text.find("Prompts") != std::string::npos) {
-                prompts = true;
-            } else if (block.level == 2 && prompts &&
-                       block.text.find("Prompts") == std::string::npos &&
-                       !block.text.starts_with("Appendix ")) {
-                // Later appendix sections keep the prompt listing in one column
-                // until a new top-level appendix heading starts.
-            }
-            if (block.level == 2 && block.text.starts_with("Appendix ") &&
-                block.text.find("Prompts") == std::string::npos && prompts) {
-                prompts = block.text.find("Prompt") != std::string::npos;
-            }
-            if (prompts) {
-                block.appearance.column_span = 2;
-            }
+        if (title[i] == '(' && --depth == 0) {
+            return title[i - 1] == ' ' ? i - 1 : -1;
         }
     }
-    if (paper == 2) {
-        for (auto& block : result) {
-            if (block.component.style == NodeStyle::code || block.level == 1) {
-                continue;
-            }
-            auto replace = [&](std::string_view from, std::string_view to) {
-                size_t at = 0;
-                while ((at = block.text.find(from, at)) != std::string::npos) {
-                    block.text.replace(at, from.size(), to);
-                    at += to.size();
-                }
-            };
-            replace("Figures ", "Figs. ");
-            replace("Figure ", "Fig. ");
-        }
-        bool supplement = false;
-        for (auto& block : result) {
-            if (block.level == 2 && block.appearance.section_label == 4) {
-                supplement = true;
-            }
-            if (supplement && block.role != Role::reference && block.level != 2) {
-                block.appearance.column_span = 2;
-            }
-            if (supplement && block.level == 2 && block.text != "References" &&
-                !block.text.starts_with("REFERENCES")) {
-                block.appearance.column_span = 2;
-            }
-            if (block.level == 2 && (block.text == "References" || block.text == "REFERENCES")) {
-                supplement = false;
-            }
-        }
-    }
+    return -1;
 }
 
 static void resolve_citations(Block& b,
@@ -326,6 +268,7 @@ static void resolve_citations(Block& b,
     size_t run = 0;
     size_t first_end = 0;
     size_t prior_end = 0;
+    size_t closing_bracket = 0;
     size_t cursor = 0;
     for (;;) {
         auto start = b.text.find("[@", cursor);
@@ -344,6 +287,7 @@ static void resolve_citations(Block& b,
         resolved.append(b.text, cursor, start - cursor);
         if (!author_year) {
             const int number = ids.at(key);
+            bool join_group = false;
             if (b.appearance.bibliography.citation_ranges && locator.empty()) {
                 const auto prefix = "\x04"
                                     "bib:" +
@@ -355,8 +299,13 @@ static void resolve_citations(Block& b,
                 if (start >= length && b.text.compare(start - length, prefix.size(), prefix) == 0 &&
                     tail < b.text.size() && b.text[tail] == '\x06') {
                     const auto begin = start - length;
-                    if (run && number - previous == 1 && begin == prior_end + 2 &&
-                        b.text.compare(prior_end, 2, ", ") == 0) {
+                    const bool adjacent =
+                        run && begin == prior_end + 2 && b.text.compare(prior_end, 2, ", ") == 0;
+                    if (adjacent && b.appearance.bibliography.citation_ranges == 2) {
+                        // Keep each link and separator, sharing only the outer brackets.
+                        resolved.erase(closing_bracket, 1);
+                        join_group = true;
+                    } else if (adjacent && number - previous == 1) {
                         ++run;
                         if (run >= 3) {
                             resolved.resize(first_end);
@@ -374,7 +323,11 @@ static void resolve_citations(Block& b,
             } else {
                 run = 0;
             }
-            resolved += "[" + std::to_string(number) + locator + "]";
+            if (!join_group) {
+                resolved += '[';
+            }
+            resolved += std::to_string(number) + locator + "]";
+            closing_bracket = resolved.size() - 1;
             if (run == 1) {
                 first_end = resolved.size() + prior_end - (end + 1);
             }
@@ -453,7 +406,10 @@ void prepare_article(Document& doc,
     std::map<std::string, SectionRef> section_refs;
     std::array<std::string, 7> section_path;
     const bool roman_headings = bibliography_heading.section_label == 1;
-    const int paper = blocks.front().appearance.paper;
+    const bool notes_by_author =
+        engine::extra(blocks.front().appearance, engine::Extra::affiliation_notes);
+    const bool append_last =
+        engine::extra(blocks.front().appearance, engine::Extra::appendix_after_references);
     bool body = false;
     std::vector<Block> result;
     const std::map<std::string, Role> tags = {{"@author", Role::author},
@@ -488,23 +444,24 @@ void prepare_article(Document& doc,
                 result.push_back(std::move(b));
                 continue;
             }
+            if (!body && tag == "@field-label" && !b.text.empty()) {
+                b.level = 2;
+                result.push_back(std::move(b));
+                continue;
+            }
+            const bool custom = tag == "@abstract-text" || tag == "@keywords-text";
+            if (custom) {
+                tag.resize(tag.size() - 5);
+            }
             if (body || !tags.contains(tag) || b.text.empty()) {
                 throw Error(ErrorCode::source, "unknown or misplaced front matter: " + tag);
             }
             b.role = tags.at(tag);
-            if (b.role == Role::abstract) {
-                const char* label = chinese      ? "摘要："
-                                    : paper == 1 ? "Abstract  "
-                                    : paper == 2 ? "Abstract—"
-                                                 : "Abstract.  ";
-                b.text = std::string(label) + b.text;
+            if (!custom && b.role == Role::abstract) {
+                b.text.insert(0, chinese ? "摘要：" : "Abstract.  ");
             }
-            if (b.role == Role::keywords) {
-                const char* label = chinese      ? "关键词："
-                                    : paper == 1 ? "Keywords  "
-                                    : paper == 2 ? "Index Terms—"
-                                                 : "Keywords: ";
-                b.text = std::string(label) + b.text;
+            if (!custom && b.role == Role::keywords) {
+                b.text.insert(0, chinese ? "关键词：" : "Keywords: ");
             }
         } else if (b.level != 1) {
             if (b.level >= 2) {
@@ -530,19 +487,9 @@ void prepare_article(Document& doc,
                     section_refs.emplace(id, SectionRef{number, appendix});
                 }
                 if (!label.empty()) {
-                    b.text = label + "   " + b.text;
-                }
-                if (paper == 2 && b.level == 2 && !appendix) {
-                    bool anchor = false;
-                    for (char& c : b.text) {
-                        if (c == '\x07') {
-                            anchor = true;
-                        } else if (c == '\x08') {
-                            anchor = false;
-                        } else if (!anchor && c >= 'a' && c <= 'z') {
-                            c = static_cast<char>(c - 'a' + 'A');
-                        }
-                    }
+                    const bool dotted = engine::extra(b.appearance, engine::Extra::number_period) &&
+                                        !appendix && !label.ends_with('.');
+                    b.text = label + (dotted ? ". " : "   ") + b.text;
                 }
             }
         }
@@ -553,14 +500,15 @@ void prepare_article(Document& doc,
         resolve_citations(b, author_year, ids, order);
         result.push_back(std::move(b));
     }
-    if (paper == 2) {
+    if (notes_by_author) {
         collapse_authors(result);
     }
+    const auto reference_start = result.size();
     if (!order.empty()) {
         result.push_back({2,
-                          chinese                          ? "参考文献"
-                          : (roman_headings || paper == 2) ? "REFERENCES"
-                                                           : "References"});
+                          chinese            ? "参考文献"
+                          : (roman_headings) ? "REFERENCES"
+                                             : "References"});
         result.back().appearance = bibliography_heading;
     }
     for (auto& key : order) {
@@ -577,12 +525,19 @@ void prepare_article(Document& doc,
         result.back().appearance = appearances.at(key);
         if (key.size() <= 92 &&
             key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV"
-                                  "WXYZ0123456789_.:-") == key.npos) {
+                                  "WXYZ0123456789_.:+-") == key.npos) {
             result.back().component.anchor = "bib:" + key;
         }
     }
     resolve_section_links(result, section_refs, chinese);
-    apply_paper_style(result, paper);
+    if (append_last && reference_start < result.size()) {
+        auto refs = result.begin() + static_cast<std::ptrdiff_t>(reference_start);
+        auto appendix = std::find_if(result.begin(), refs, [](const Block& block) {
+            return block.level == 2 && block.appearance.section_label == 4;
+        });
+        std::rotate(appendix, refs, result.end());
+    }
+
     blocks = std::move(result);
 }
 
@@ -590,35 +545,26 @@ void run_in_paper_headings(Document& doc) {
     if (doc.blocks.empty()) {
         return;
     }
-    const int paper = doc.blocks.front().appearance.paper;
-    if (paper != 1 && paper != 2) {
-        return;
-    }
     auto& blocks = doc.blocks;
     for (size_t i = 0; i + 1 < blocks.size();) {
         auto& heading = blocks[i];
         auto& next = blocks[i + 1];
+        const bool component =
+            heading.component.style == NodeStyle::heading && !heading.component.command.empty() &&
+            heading.component.command == next.component.command && next.component.anchor.empty();
         const bool paragraph = next.level == 0 && next.role == Role::normal &&
-                               next.component.command.empty() && next.image.rgb.empty() &&
-                               next.component.style == NodeStyle::text;
-        if (heading.level < 4 || !paragraph || !heading.formulas.empty()) {
+                               (component || next.component.command.empty()) &&
+                               next.image.rgb.empty() &&
+                               (next.component.style == NodeStyle::text ||
+                                (component && next.component.style == NodeStyle::emphasis));
+        if ((!component && heading.level < 2) ||
+            !engine::extra(heading.appearance, engine::Extra::run_in) || !paragraph ||
+            std::ranges::any_of(heading.formulas,
+                                [](const Formula& formula) { return formula.display != 0; })) {
             ++i;
             continue;
         }
         std::string title = heading.text;
-        if (paper == 2) {
-            size_t at = 0;
-            while (at < title.size() &&
-                   ((title[at] >= '0' && title[at] <= '9') || title[at] == '.')) {
-                ++at;
-            }
-            while (at < title.size() && title[at] == ' ') {
-                ++at;
-            }
-            if (at > 0 && at < title.size()) {
-                title.erase(0, at);
-            }
-        }
         while (!title.empty() && title.back() == ' ') {
             title.pop_back();
         }
@@ -639,11 +585,30 @@ void run_in_paper_headings(Document& doc) {
             link.start += shift;
             link.end += shift;
         }
-        next.appearance.spans.insert(
-            next.appearance.spans.begin(),
-            {0, static_cast<int>(title.size()), static_cast<int>(Face::italic)});
+        const int face =
+            heading.appearance.face ? heading.appearance.face : static_cast<int>(Face::italic);
+        const int end = static_cast<int>(title.size());
+        const int start = engine::extra(heading.appearance, engine::Extra::run_in) == 2
+                              ? heading_note_start(title)
+                              : -1;
+        if (start > 0) {
+            // Keep the label and its punctuation in the heading face.
+            next.appearance.spans.insert(next.appearance.spans.begin(),
+                                         {{0, start, face},
+                                          {start, end - 1, static_cast<int>(Face::roman)},
+                                          {end - 1, end, face}});
+        } else {
+            next.appearance.spans.insert(next.appearance.spans.begin(), {0, end, face});
+        }
+        next.links.insert(next.links.begin(), heading.links.begin(), heading.links.end());
+        // Inline math placeholders address formulas in text order.
+        next.formulas.insert(
+            next.formulas.begin(), heading.formulas.begin(), heading.formulas.end());
         next.text = prefix + next.text;
-        next.appearance.paragraph.first_indent = 0;
+        if (component) {
+            next.appearance.paragraph.margin_top = heading.appearance.paragraph.margin_top;
+        }
+        next.appearance.paragraph.first_indent = heading.appearance.paragraph.first_indent;
         if (next.component.anchor.empty()) {
             next.component.anchor = heading.component.anchor;
         }

@@ -1,4 +1,5 @@
 #include "paragraph.hpp"
+#include "paragraph_tail.hpp"
 #include "utf8.hpp"
 #include "unicode_wrap.hpp"
 #include "hyphen.hpp"
@@ -46,9 +47,13 @@ static std::vector<Box> display_equation(const Block& b, int width, int base, in
         if (i + 1 == cuts.size() && !label.empty()) {
             line.runs.push_back({double(width - label_width), 0, label});
         }
-        int rise = std::max(size, up) + size / 4;
+        // Explicit outer padding is applied by apply_block_spacing.
+        // Preserve the default clearance at internal line breaks.
+        const int top = i == 1 && b.appearance.padding.top >= 0 ? 0 : size / 4;
+        const int bottom = i + 1 == cuts.size() && b.appearance.padding.bottom >= 0 ? 0 : size / 4;
+        const int rise = std::max(size, up) + top;
         rows.push_back({std::move(line),
-                        rise + std::max(down, size / 4) + size / 4,
+                        rise + std::max(down, size / 4) + bottom,
                         i == 1 ? base / 2 : 0,
                         i + 1 < cuts.size(),
                         rise - size});
@@ -291,7 +296,10 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
     };
     const int hanging = continuation_indent(b.appearance, ref, base, width, size);
     std::vector<size_t> breaks;
-    if (b.appearance.paragraph.balance) {
+    const ParagraphTail tail{engine::extra(b.appearance, engine::Extra::min_last_line, -1),
+                             b.appearance.paragraph.balance == 2};
+    if ((b.appearance.paragraph.balance || tail.minimum > 0) &&
+        b.appearance.paragraph.white_space == WhiteSpace::normal) {
         const int indent =
             centered ? 0
                      : std::min(b.appearance.paragraph.first_indent, std::max(0, width - 2 * size));
@@ -300,13 +308,18 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
             text,
             (width - indent) * 1000,
             (width - hanging) * 1000,
-            advance(face, ' ') * size,
+            advance(face, ' ') * size + b.appearance.font.word_spacing,
             [&](size_t i) {
                 return text[i] == 1 ? size * b.formulas.at(formula++).width
                                     : size * advance(at(i), text[i]);
             },
-            b.appearance.paragraph.balance == 2,
-            b.appearance.paragraph.hyphens);
+            tail.pretty,
+            b.appearance.paragraph.hyphens,
+            [&](size_t begin, int used) {
+                return (tail.pretty || tail.minimum > 0) &&
+                       tail.too_short(
+                           std::string_view(text).substr(begin), used, (width - hanging) * 1000);
+            });
     }
     const auto marks = breaks.empty() ? english::opportunities(b) : std::vector<unsigned char>{};
     const LatinMeasure measure{
@@ -326,6 +339,9 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
                 ? text.size()
                 : breaks.at(rows.size());
         const auto [end, insert] = measure.fit(start, planned, formula_index, limit, glue, at);
+        if (end < planned) {
+            breaks.clear();
+        }
         size_t offset = start;
         auto s = text.substr(start, end - start);
         if (insert) {
@@ -386,6 +402,11 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
         } else if (b.appearance.paragraph.alignment == TextAlign::right) {
             inset += std::max(0, (limit - used) / 1000);
         }
+        const bool short_line = start == text.size() && !rows.empty() &&
+                                tail.too_short(s,
+                                               used * scale + static_cast<double>(spaces) *
+                                                                  b.appearance.font.word_spacing,
+                                               limit);
         int gap = rows.empty() ? (b.level ? base : base / 2) : 0;
         auto areas =
             measure.link_areas(s, offset, link_index, formula_index, limit, scale, extra, at);
@@ -409,8 +430,13 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
                     if (i + 1 < source_length) {
                         x += b.appearance.font.letter_spacing / 1000.;
                     }
-                    up = std::max(up, static_cast<int>(std::ceil(scale * f.ascent)) + 1);
-                    down = std::max(down, static_cast<int>(std::ceil(scale * f.descent)) + 1);
+                    fit_inline_math(up,
+                                    down,
+                                    size,
+                                    b.appearance.paragraph.line_height ? height : 0,
+                                    f,
+                                    scale,
+                                    engine::extra(b.appearance, engine::Extra::compact_math, 0));
                     ++i;
                 } else if (b.appearance.font.letter_spacing) {
                     auto current = at(offset + i);
@@ -449,12 +475,16 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
             rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
             rows.back().source_byte = offset;
             paint_inline_line(rows.back(), b, offset, s, size);
+            (rows.back().children.empty() ? rows.back().line : rows.back().children.front())
+                .last_line_too_short = short_line;
             continue;
         }
         rows.push_back({{inset, 0, size, s, face, extra}, height, gap, b.level != 0});
         rows.back().source_byte = offset;
         rows.back().line.links = std::move(areas);
         paint_inline_line(rows.back(), b, offset, s, size);
+        (rows.back().children.empty() ? rows.back().line : rows.back().children.front())
+            .last_line_too_short = short_line;
     }
     paragraph_breaks(rows, b.appearance);
     return rows;
