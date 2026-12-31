@@ -1,3 +1,4 @@
+#include "js_arguments.hpp"
 #include "alignment_syntax.hpp"
 #include "equation_syntax.hpp"
 #include "image_syntax.hpp"
@@ -10,7 +11,9 @@ namespace typiset {
 namespace {
 using host::View;
 
-struct Pending {};
+using js::integer;
+using js::Pending;
+using js::string_arg;
 
 struct Value {
     JSContext* ctx;
@@ -53,34 +56,6 @@ struct Value {
         set(key, JS_NewStringLen(ctx, text.empty() ? "" : text.data(), text.size()));
     }
 };
-
-std::string string_arg(JSContext* c, JSValueConst v, size_t limit = 16 * 1024 * 1024) {
-    if (!JS_IsString(v)) {
-        throw std::invalid_argument("Expected string");
-    }
-    size_t n = 0;
-    auto raw = JS_ToCStringLen(c, &n, v);
-    if (!raw) {
-        throw Pending{};
-    }
-    auto release = [c](const char* text) {
-        JS_FreeCString(c, text);
-    };
-    std::unique_ptr<const char, decltype(release)> text(raw, release);
-    if (n > limit) {
-        throw std::invalid_argument("Input too long");
-    }
-    return {raw, n};
-}
-
-int integer(JSContext* c, JSValueConst v) {
-    int32_t n = 0;
-    double raw = 0;
-    if (!JS_IsNumber(v) || JS_ToInt32(c, &n, v) < 0 || JS_ToFloat64(c, &raw, v) < 0 || n != raw) {
-        throw std::invalid_argument("Expected integer");
-    }
-    return n;
-}
 
 JSValue protect(JSContext* c, auto fn) {
     try {

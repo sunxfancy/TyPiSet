@@ -1,3 +1,4 @@
+#include "path_utf8.hpp"
 #include "doi.hpp"
 #include "utf8.hpp"
 #include <charconv>
@@ -30,11 +31,7 @@ void init_paper(std::string_view name, const std::filesystem::path& directory);
 }
 #endif
 
-static std::string path_utf8(const fs::path& path) {
-    auto bytes = path.u8string();
-    return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
-}
-
+using typiset::path_utf8;
 #ifndef TYPISET_READER_ONLY
 static fs::path default_font(const fs::path& program) {
     std::error_code ec;
@@ -126,6 +123,194 @@ static std::string single_page(const typiset::Layout& page) {
     return typiset::pdf(page);
 }
 
+static int read_command(int argc, const std::vector<fs::path>& argv) {
+    using namespace typiset;
+    ReadingMode mode;
+    if (argv[3] == "topic") {
+        mode = ReadingMode::topic;
+    } else if (argv[3] == "compare") {
+        mode = ReadingMode::compare;
+    } else if (argv[3] == "evidence") {
+        mode = ReadingMode::evidence;
+    } else {
+        throw std::runtime_error("expected topic, compare or evidence");
+    }
+    const auto target = dimensions(argv[6]);
+    PublicationReader reader(argv[2]);
+    const QueryView view(reader, path_utf8(argv[4]));
+    if (view.passages().empty()) {
+        throw std::runtime_error("no matching passages");
+    }
+    if (argc == 9 && argv[7] == "--pdf") {
+        if (fs::exists(argv[8]) && fs::equivalent(argv[2], argv[8])) {
+            throw std::runtime_error("refusing to overwrite input");
+        }
+        auto bytes = pdf(paginate(view, mode, target).layout);
+        std::ofstream out(argv[8], std::ios::binary);
+        out.exceptions(std::ios::failbit | std::ios::badbit);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        out.close();
+    } else {
+        if (argc == 9 && argv[7] != "--top") {
+            throw std::runtime_error("expected --pdf or --top");
+        }
+        const int top = argc == 9 ? number(path_utf8(argv[8])) : 0;
+        if (top < 0 || target.height < 1 || target.height > 20000 ||
+            top > std::numeric_limits<int>::max() - target.height) {
+            throw std::runtime_error("invalid viewport");
+        }
+        auto flow = continuous(view, mode, {target.width});
+        for (size_t i = 0; i < flow.lines.size(); ++i) {
+            const auto& origin = flow.origins[i];
+            if (origin.top >= top + target.height) {
+                break;
+            }
+            if (origin.bottom <= top) {
+                continue;
+            }
+            const auto& line = flow.lines[i];
+            if (i && origin.top == flow.origins[i - 1].top) {
+                std::cout << "    |    ";
+            }
+            std::cout << line.text;
+            if (i + 1 == flow.lines.size() || flow.origins[i + 1].top != origin.top) {
+                std::cout << '\n';
+            }
+        }
+    }
+    return 0;
+}
+
+static int preview_command(int argc, const std::vector<fs::path>& argv) {
+    using namespace typiset;
+    const auto [width, height] = dimensions(argv[4]);
+    const int top = number(path_utf8(argv[6]));
+    if (top < 0 || height < 1 || height > 20000 || top > std::numeric_limits<int>::max() - height) {
+        throw std::runtime_error("invalid viewport");
+    }
+    auto view = open_view(argv[2]);
+    if (argc > 7) {
+        std::vector<LogicalView> sources;
+        sources.push_back(std::move(view));
+        int i = 7;
+        while (i + 1 < argc && argv[i] == "--source") {
+            sources.push_back(open_view(argv[i + 1]));
+            i += 2;
+        }
+        if (i + 1 >= argc || argv[i] != "--blocks") {
+            throw std::runtime_error("expected --blocks followed by [source:]block numbers");
+        }
+        std::vector<BlockRef> order;
+        for (++i; i < argc; ++i) {
+            const auto token = path_utf8(argv[i]);
+            const auto split = token.find(':');
+            const bool qualified = split != std::string::npos;
+            const int source = qualified ? number(token.substr(0, split)) : 1;
+            const int block = number(qualified ? token.substr(split + 1) : token);
+            if (source < 1 || static_cast<size_t>(source) > sources.size()) {
+                throw std::runtime_error("source number outside input list");
+            }
+            const auto index = static_cast<size_t>(source - 1);
+            if (block < 1 || static_cast<size_t>(block) > sources[index].size()) {
+                throw std::runtime_error("block number outside document");
+            }
+            order.push_back({index, static_cast<size_t>(block - 1)});
+        }
+        view = LogicalView::compose(sources, std::move(order));
+    }
+    for (const auto& fragment : viewport(view, {width}, top, top + height)) {
+        std::cout << fragment.line.text << '\n';
+    }
+    return 0;
+}
+#ifndef TYPISET_READER_ONLY
+static std::string build_command(int argc, const std::vector<fs::path>& argv) {
+    using namespace typiset;
+    std::vector<Target> targets;
+    std::vector<PackageSource> packages;
+    std::vector<fs::path> fonts;
+    std::vector<fs::path> bold_fonts;
+    std::vector<fs::path> italic_fonts;
+    std::vector<fs::path> bold_italic_fonts;
+    const fs::path* script = nullptr;
+    const fs::path* style = nullptr;
+    std::string numbering;
+    std::string document_id;
+    std::string revision_id;
+    for (int i = 4; i < argc; i += 2) {
+        const auto flag = path_utf8(argv[i]);
+        if (i + 1 == argc) {
+            throw std::runtime_error("missing option value");
+        }
+        if (flag == "--document-id" || flag == "--revision") {
+            auto& value = flag == "--document-id" ? document_id : revision_id;
+            if (!value.empty() || argv[i + 1].empty()) {
+                throw std::runtime_error("empty or repeated identifier");
+            }
+            value = path_utf8(argv[i + 1]);
+            continue;
+        }
+        if (flag == "--index") {
+            targets.push_back(dimensions(argv[i + 1]));
+            continue;
+        }
+        if (flag == "--font") {
+            fonts.emplace_back(argv[i + 1]);
+        } else if (flag == "--font-bold") {
+            bold_fonts.emplace_back(argv[i + 1]);
+        } else if (flag == "--font-bold-italic") {
+            bold_italic_fonts.emplace_back(argv[i + 1]);
+        } else if (flag == "--font-italic") {
+            italic_fonts.emplace_back(argv[i + 1]);
+        } else if (flag == "--package") {
+            auto name = path_utf8(argv[i + 1]);
+            if (!name.ends_with(".mjs")) {
+                throw std::runtime_error(name + ": expected a .mjs package");
+            }
+            packages.push_back({std::move(name), read(argv[i + 1])});
+        } else if (flag == "--bib") {
+            packages.push_back({path_utf8(argv[i + 1]), read(argv[i + 1]), true});
+        } else if (flag == "--line-numbers" && numbering.empty()) {
+            numbering = path_utf8(argv[i + 1]);
+            if (numbering != "continuous" && numbering != "page" && numbering != "none") {
+                throw std::runtime_error("expected --line-numbers page, continuous or none");
+            }
+            continue;
+        } else if (flag == "--style" && !style) {
+            style = &argv[i + 1];
+        } else if (flag == "--script" && !script) {
+            script = &argv[i + 1];
+        } else {
+            throw std::runtime_error("unknown or repeated build flag: " + std::string(flag));
+        }
+        if (fs::exists(argv[3]) && fs::equivalent(argv[i + 1], argv[3])) {
+            throw std::runtime_error("refusing to overwrite build input");
+        }
+    }
+    auto markdown = read(argv[2]);
+    std::string_view content(markdown);
+    if (content.starts_with("\xef\xbb\xbf")) {
+        content.remove_prefix(3);
+    }
+    if (fonts.empty() && (non_ascii(content) || !bold_fonts.empty() || !italic_fonts.empty() ||
+                          !bold_italic_fonts.empty())) {
+        auto face = default_font(argv[0]);
+        if (!face.empty()) {
+            fonts.push_back(std::move(face));
+        }
+    }
+    auto sheet = style ? compile_styles(*style) : Stylesheet{};
+    if (!numbering.empty()) {
+        sheet.css += "\nh1 { typiset-line-numbers: " + numbering + "; }";
+    }
+    const auto manuscript_root = fs::absolute(argv[2]).parent_path();
+    typiset::set_manuscript_root(manuscript_root);
+    auto ir = compile_ir(
+        std::move(markdown), script ? read(*script) : "", sheet, packages, manuscript_root);
+    auto doc = lower_ir(ir, manuscript_root, fonts, bold_fonts, italic_fonts, bold_italic_fonts);
+    return encode_book(ir, doc, targets, document_id, revision_id);
+}
+#endif
 int main(int argc, char** args) try {
     // The narrow Windows CRT argv has already lost filenames outside the active
     // ANSI code page. Keep native paths until a UTF-8 source name is needed.
@@ -142,60 +327,7 @@ int main(int argc, char** args) try {
     using namespace typiset;
     std::string data;
     if ((argc == 7 || argc == 9) && argv[1] == "read" && argv[5] == "--target") {
-        ReadingMode mode;
-        if (argv[3] == "topic") {
-            mode = ReadingMode::topic;
-        } else if (argv[3] == "compare") {
-            mode = ReadingMode::compare;
-        } else if (argv[3] == "evidence") {
-            mode = ReadingMode::evidence;
-        } else {
-            throw std::runtime_error("expected topic, compare or evidence");
-        }
-        const auto target = dimensions(argv[6]);
-        PublicationReader reader(argv[2]);
-        const QueryView view(reader, path_utf8(argv[4]));
-        if (view.passages().empty()) {
-            throw std::runtime_error("no matching passages");
-        }
-        if (argc == 9 && argv[7] == "--pdf") {
-            if (fs::exists(argv[8]) && fs::equivalent(argv[2], argv[8])) {
-                throw std::runtime_error("refusing to overwrite input");
-            }
-            auto bytes = pdf(paginate(view, mode, target).layout);
-            std::ofstream out(argv[8], std::ios::binary);
-            out.exceptions(std::ios::failbit | std::ios::badbit);
-            out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-            out.close();
-        } else {
-            if (argc == 9 && argv[7] != "--top") {
-                throw std::runtime_error("expected --pdf or --top");
-            }
-            const int top = argc == 9 ? number(path_utf8(argv[8])) : 0;
-            if (top < 0 || target.height < 1 || target.height > 20000 ||
-                top > std::numeric_limits<int>::max() - target.height) {
-                throw std::runtime_error("invalid viewport");
-            }
-            auto flow = continuous(view, mode, {target.width});
-            for (size_t i = 0; i < flow.lines.size(); ++i) {
-                const auto& origin = flow.origins[i];
-                if (origin.top >= top + target.height) {
-                    break;
-                }
-                if (origin.bottom <= top) {
-                    continue;
-                }
-                const auto& line = flow.lines[i];
-                if (i && origin.top == flow.origins[i - 1].top) {
-                    std::cout << "    |    ";
-                }
-                std::cout << line.text;
-                if (i + 1 == flow.lines.size() || flow.origins[i + 1].top != origin.top) {
-                    std::cout << '\n';
-                }
-            }
-        }
-        return 0;
+        return read_command(argc, argv);
     }
     if (argc == 4 && argv[1] == "search") {
         PublicationReader reader(argv[2]);
@@ -224,46 +356,7 @@ int main(int argc, char** args) try {
         return 0;
     }
     if (argc >= 7 && argv[1] == "preview" && argv[3] == "--viewport" && argv[5] == "--top") {
-        const auto [width, height] = dimensions(argv[4]);
-        const int top = number(path_utf8(argv[6]));
-        if (top < 0 || height < 1 || height > 20000 ||
-            top > std::numeric_limits<int>::max() - height) {
-            throw std::runtime_error("invalid viewport");
-        }
-        auto view = open_view(argv[2]);
-        if (argc > 7) {
-            std::vector<LogicalView> sources;
-            sources.push_back(std::move(view));
-            int i = 7;
-            while (i + 1 < argc && argv[i] == "--source") {
-                sources.push_back(open_view(argv[i + 1]));
-                i += 2;
-            }
-            if (i + 1 >= argc || argv[i] != "--blocks") {
-                throw std::runtime_error("expected --blocks followed by [source:]block numbers");
-            }
-            std::vector<BlockRef> order;
-            for (++i; i < argc; ++i) {
-                const auto token = path_utf8(argv[i]);
-                const auto split = token.find(':');
-                const bool qualified = split != std::string::npos;
-                const int source = qualified ? number(token.substr(0, split)) : 1;
-                const int block = number(qualified ? token.substr(split + 1) : token);
-                if (source < 1 || static_cast<size_t>(source) > sources.size()) {
-                    throw std::runtime_error("source number outside input list");
-                }
-                const auto index = static_cast<size_t>(source - 1);
-                if (block < 1 || static_cast<size_t>(block) > sources[index].size()) {
-                    throw std::runtime_error("block number outside document");
-                }
-                order.push_back({index, static_cast<size_t>(block - 1)});
-            }
-            view = LogicalView::compose(sources, std::move(order));
-        }
-        for (const auto& fragment : viewport(view, {width}, top, top + height)) {
-            std::cout << fragment.line.text << '\n';
-        }
-        return 0;
+        return preview_command(argc, argv);
     }
     if (argc == 3 && argv[1] == "indexes") {
         BookReader book(argv[2]);
@@ -282,90 +375,7 @@ int main(int argc, char** args) try {
         return 0;
     }
     if (argc >= 4 && argv[1] == "build") {
-        std::vector<Target> targets;
-        std::vector<PackageSource> packages;
-        std::vector<fs::path> fonts;
-        std::vector<fs::path> bold_fonts;
-        std::vector<fs::path> italic_fonts;
-        std::vector<fs::path> bold_italic_fonts;
-        const fs::path* script = nullptr;
-        const fs::path* style = nullptr;
-        std::string numbering;
-        std::string document_id;
-        std::string revision_id;
-        for (int i = 4; i < argc; i += 2) {
-            const auto flag = path_utf8(argv[i]);
-            if (i + 1 == argc) {
-                throw std::runtime_error("missing option value");
-            }
-            if (flag == "--document-id" || flag == "--revision") {
-                auto& value = flag == "--document-id" ? document_id : revision_id;
-                if (!value.empty() || argv[i + 1].empty()) {
-                    throw std::runtime_error("empty or repeated identifier");
-                }
-                value = path_utf8(argv[i + 1]);
-                continue;
-            }
-            if (flag == "--index") {
-                targets.push_back(dimensions(argv[i + 1]));
-                continue;
-            }
-            if (flag == "--font") {
-                fonts.emplace_back(argv[i + 1]);
-            } else if (flag == "--font-bold") {
-                bold_fonts.emplace_back(argv[i + 1]);
-            } else if (flag == "--font-bold-italic") {
-                bold_italic_fonts.emplace_back(argv[i + 1]);
-            } else if (flag == "--font-italic") {
-                italic_fonts.emplace_back(argv[i + 1]);
-            } else if (flag == "--package") {
-                auto name = path_utf8(argv[i + 1]);
-                if (!name.ends_with(".mjs")) {
-                    throw std::runtime_error(name + ": expected a .mjs package");
-                }
-                packages.push_back({std::move(name), read(argv[i + 1])});
-            } else if (flag == "--bib") {
-                packages.push_back({path_utf8(argv[i + 1]), read(argv[i + 1]), true});
-            } else if (flag == "--line-numbers" && numbering.empty()) {
-                numbering = path_utf8(argv[i + 1]);
-                if (numbering != "continuous" && numbering != "page" && numbering != "none") {
-                    throw std::runtime_error("expected --line-numbers page, continuous or none");
-                }
-                continue;
-            } else if (flag == "--style" && !style) {
-                style = &argv[i + 1];
-            } else if (flag == "--script" && !script) {
-                script = &argv[i + 1];
-            } else {
-                throw std::runtime_error("unknown or repeated build flag: " + std::string(flag));
-            }
-            if (fs::exists(argv[3]) && fs::equivalent(argv[i + 1], argv[3])) {
-                throw std::runtime_error("refusing to overwrite build input");
-            }
-        }
-        auto markdown = read(argv[2]);
-        std::string_view content(markdown);
-        if (content.starts_with("\xef\xbb\xbf")) {
-            content.remove_prefix(3);
-        }
-        if (fonts.empty() && (non_ascii(content) || !bold_fonts.empty() || !italic_fonts.empty() ||
-                              !bold_italic_fonts.empty())) {
-            auto face = default_font(argv[0]);
-            if (!face.empty()) {
-                fonts.push_back(std::move(face));
-            }
-        }
-        auto sheet = style ? compile_styles(*style) : Stylesheet{};
-        if (!numbering.empty()) {
-            sheet.css += "\nh1 { typiset-line-numbers: " + numbering + "; }";
-        }
-        const auto manuscript_root = fs::absolute(argv[2]).parent_path();
-        typiset::set_manuscript_root(manuscript_root);
-        auto ir = compile_ir(
-            std::move(markdown), script ? read(*script) : "", sheet, packages, manuscript_root);
-        auto doc =
-            lower_ir(ir, manuscript_root, fonts, bold_fonts, italic_fonts, bold_italic_fonts);
-        data = encode_book(ir, doc, targets, document_id, revision_id);
+        data = build_command(argc, argv);
     } else
 #endif
         if (argc == 4 && argv[1] == "upgrade") {

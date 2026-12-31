@@ -1,3 +1,5 @@
+#include "color_mix.hpp"
+#include "path_utf8.hpp"
 #include "page_units.hpp"
 #include <array>
 #include <algorithm>
@@ -21,11 +23,6 @@ namespace typiset {
 namespace fs = std::filesystem;
 
 namespace {
-std::string path_utf8(const fs::path& path) {
-    auto bytes = path.u8string();
-    return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
-}
-
 std::string load(const fs::path& file) {
     std::ifstream in(file);
     if (!in || fs::file_size(file) > 1024 * 1024) {
@@ -887,16 +884,6 @@ std::string hex_rgb(int rgb) {
     char buf[8];
     std::snprintf(buf, sizeof(buf), "#%06x", rgb & 0xffffff);
     return buf;
-}
-
-int mix_rgb(int a, int b, double percent) {
-    const double t = std::clamp(percent, 0.0, 100.0) / 100.0;
-    auto ch = [&](int shift) {
-        const int A = (a >> shift) & 255;
-        const int B = (b >> shift) & 255;
-        return int(std::lround(A * t + B * (1.0 - t)));
-    };
-    return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 
 std::string resolve_color_expr(std::string spec, const std::map<std::string, std::string>& named) {

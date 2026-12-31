@@ -1,3 +1,4 @@
+#include "color_mix.hpp"
 #include "equation_syntax.hpp"
 #include "inline_math.hpp"
 #include <algorithm>
@@ -48,16 +49,6 @@ int math_atom(std::string spec) {
     return -1;
 }
 
-int math_mix(int a, int b, double percent) {
-    const double t = std::clamp(percent, 0.0, 100.0) / 100.0;
-    auto ch = [&](int shift) {
-        const int first_channel = (a >> shift) & 255;
-        const int second_channel = (b >> shift) & 255;
-        return int(std::lround(first_channel * t + second_channel * (1.0 - t)));
-    };
-    return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-}
-
 int math_rgb(std::string spec) {
     while (!spec.empty() && (spec.front() == ' ' || spec.front() == '\t')) {
         spec.erase(spec.begin());
@@ -98,7 +89,7 @@ int math_rgb(std::string spec) {
         if (rhs < 0) {
             rhs = 0xffffff;
         }
-        current = math_mix(current, rhs, percent);
+        current = mix_rgb(current, rhs, percent);
         if (next == std::string::npos) {
             break;
         }
