@@ -5,7 +5,9 @@
 #include "localization.hpp"
 #include "utf8.hpp"
 #include "line_break.hpp"
+extern "C" {
 #include <SheenBidi.h>
+}
 #include <array>
 #include <cmath>
 #include <numeric>
@@ -423,6 +425,7 @@ std::vector<Box> unicode_wrap(const Block& b,
                                   [](const auto& u, size_t byte) { return u.byte < byte; }) -
                  units.begin();
     }
+    const auto [track, protrude, expand, kern, spacing] = engine::text_spacing(b.appearance);
     for (size_t start = resume; start < count;) {
         if ((b.appearance.whiteSpace != 2 && !code && units[start].cp == ' ') ||
             cjk::discretionary(units[start].cp)) {
@@ -448,16 +451,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         const double limit = width - inset;
         const bool justify = !code && justify_text(b, centered, ref);
-        const int track = b.appearance.letterSpacing
-                              ? b.appearance.letterSpacing / 100
-                              : engine::extra(b.appearance, engine::Extra::tracking, 0);
-        const bool micro = engine::extra(b.appearance, engine::Extra::microtype, 0) != 0;
-        const int kern = engine::extra(b.appearance, engine::Extra::extra_kern, micro ? 1 : 0);
-        const int protrude =
-            engine::extra(b.appearance, engine::Extra::protrusion, micro ? 350 : 0);
-        const int expand = engine::extra(b.appearance, engine::Extra::expansion, micro ? 20 : 0);
-        const int spacing =
-            b.appearance.wordSpacing ? b.appearance.wordSpacing / 100 : (micro ? 40 : 0);
+
         const double bound = expand > 0 ? expand / 1000.0 : 0;
         double glyph_scale = 1;
         auto tracking = [&](size_t i) {

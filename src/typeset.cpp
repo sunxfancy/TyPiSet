@@ -7,7 +7,6 @@
 #include "boxes.hpp"
 #include "flow_internal.hpp"
 #include "pagination.hpp"
-extern "C" {}
 #include <numeric>
 #include <ranges>
 #include "drawing.hpp"

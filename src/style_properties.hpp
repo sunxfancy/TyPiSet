@@ -60,4 +60,20 @@ inline void set_extra(Appearance& style, Extra property, int value) {
     style.rules.push_back(rule);
 }
 
+struct TextSpacing {
+    int tracking;
+    int protrusion;
+    int expansion;
+    int kerning;
+    int word_spacing;
+};
+
+inline TextSpacing text_spacing(const Appearance& style) {
+    const bool micro = extra(style, Extra::microtype) != 0;
+    return {style.letterSpacing ? style.letterSpacing / 100 : extra(style, Extra::tracking),
+            extra(style, Extra::protrusion, micro ? 350 : 0),
+            extra(style, Extra::expansion, micro ? 20 : 0),
+            extra(style, Extra::extra_kern, micro ? 1 : 0),
+            style.wordSpacing ? style.wordSpacing / 100 : (micro ? 40 : 0)};
+}
 } // namespace typiset::engine

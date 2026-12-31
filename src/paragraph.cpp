@@ -7,18 +7,58 @@
 #include <numeric>
 
 namespace typiset::flow {
+static std::vector<Box> display_equation(const Block& b, int width, int base, int size, Face face) {
+    std::vector<Box> rows;
+    auto f = b.formulas.front();
+    const bool multline = f.tex.find("\\begin{multline}") != std::string::npos;
+    auto label = f.number ? "(" + std::to_string(f.number) + ")" : "";
+    int label_width = 0;
+    for (char c : label) {
+        label_width += advance(face, c) * size;
+    }
+    label_width = (label_width + 999) / 1000;
+    int available = width - (label.empty() ? 0 : label_width + size);
+    if (available <= 0) {
+        throw flow::FrameFitError("no room for equation number");
+    }
+    if (multline) {
+        f = render_math(f.tex, true, available, size).formula;
+    }
+    auto cuts = flow::split(f, available, size);
+    for (size_t i = 1; i < cuts.size(); i++) {
+        auto prev = cuts[i - 1];
+        auto end = cuts[i];
+        int span = end.x - prev.x;
+        double scale = std::min(size / 1000., double(available) / span);
+        int up = static_cast<int>(std::ceil(scale * f.ascent));
+        int down = static_cast<int>(std::ceil(scale * f.descent));
+        Line line{0, 0, size, "", face};
+        const double centered =
+            std::min((width - scale * span) / 2., double(available - scale * span));
+        double left = multline ? 0. : centered;
+        line.runs.push_back(
+            {left - scale * prev.x, scale, f.paths.substr(prev.offset, end.offset - prev.offset)});
+        if (i == 1) {
+            line.runs.back().mathSource = f.tex;
+            line.runs.back().mathWidth = scale * span;
+        }
+        if (i + 1 == cuts.size() && !label.empty()) {
+            line.runs.push_back({double(width - label_width), 0, label});
+        }
+        int rise = std::max(size, up) + size / 4;
+        rows.push_back({std::move(line),
+                        rise + std::max(down, size / 4) + size / 4,
+                        i == 1 ? base / 2 : 0,
+                        i + 1 < cuts.size(),
+                        rise - size});
+    }
+    return rows;
+}
+
 std::vector<Box>
 wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool cell) {
     const int ligatures = engine::extra(b.appearance, engine::Extra::ligatures, 0);
-    const int track = b.appearance.letterSpacing
-                          ? b.appearance.letterSpacing / 100
-                          : engine::extra(b.appearance, engine::Extra::tracking, 0);
-    const bool micro = engine::extra(b.appearance, engine::Extra::microtype, 0) != 0;
-    const int protrude = engine::extra(b.appearance, engine::Extra::protrusion, micro ? 350 : 0);
-    const int expand = engine::extra(b.appearance, engine::Extra::expansion, micro ? 20 : 0);
-    const int kern = engine::extra(b.appearance, engine::Extra::extra_kern, micro ? 1 : 0);
-    const int spacing =
-        b.appearance.wordSpacing ? b.appearance.wordSpacing / 100 : (micro ? 40 : 0);
+
     const bool liga = ligatures == 2;
     const bool loose = ligatures == 1;
     const int fontset = engine::extra(b.appearance, engine::Extra::fontset, 0);
@@ -35,7 +75,7 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
                       : (b.component.style == NodeStyle::emphasis || b.role == Role::affiliation ||
                          b.role == Role::keywords)
                           ? Face::italic
-                          : (fontset == 4 ? Face::mono : Face::roman);
+                          : Face::roman;
     int size = base;
     if (b.level == 1) {
         size = 2 * base;
@@ -53,55 +93,12 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
         (b.formulas.empty() || !b.formulas.front().display)) {
         return unicode_wrap(b, width, base, size, face, centered, ref, fonts);
     }
-    std::vector<Box> rows;
-    auto& text = b.text;
     if (!b.formulas.empty() && b.formulas.front().display) {
-        auto f = b.formulas.front();
-        const bool multline = f.tex.find("\\begin{multline}") != std::string::npos;
-        auto label = f.number ? "(" + std::to_string(f.number) + ")" : "";
-        int label_width = 0;
-        for (char c : label) {
-            label_width += advance(face, c) * size;
-        }
-        label_width = (label_width + 999) / 1000;
-        int available = width - (label.empty() ? 0 : label_width + size);
-        if (available <= 0) {
-            throw flow::FrameFitError("no room for equation number");
-        }
-        if (multline) {
-            f = render_math(f.tex, true, available, size).formula;
-        }
-        auto cuts = flow::split(f, available, size);
-        for (size_t i = 1; i < cuts.size(); i++) {
-            auto prev = cuts[i - 1];
-            auto end = cuts[i];
-            int span = end.x - prev.x;
-            double scale = std::min(size / 1000., double(available) / span);
-            int up = static_cast<int>(std::ceil(scale * f.ascent));
-            int down = static_cast<int>(std::ceil(scale * f.descent));
-            Line line{0, 0, size, "", face};
-            const double centered =
-                std::min((width - scale * span) / 2., double(available - scale * span));
-            double left = multline ? 0. : centered;
-            line.runs.push_back({left - scale * prev.x,
-                                 scale,
-                                 f.paths.substr(prev.offset, end.offset - prev.offset)});
-            if (i == 1) {
-                line.runs.back().mathSource = f.tex;
-                line.runs.back().mathWidth = scale * span;
-            }
-            if (i + 1 == cuts.size() && !label.empty()) {
-                line.runs.push_back({double(width - label_width), 0, label});
-            }
-            int rise = std::max(size, up) + size / 4;
-            rows.push_back({std::move(line),
-                            rise + std::max(down, size / 4) + size / 4,
-                            i == 1 ? base / 2 : 0,
-                            i + 1 < cuts.size(),
-                            rise - size});
-        }
-        return rows;
+        return display_equation(b, width, base, size, face);
     }
+    std::vector<Box> rows;
+    const auto& text = b.text;
+    const auto [track, protrude, expand, kern, spacing] = engine::text_spacing(b.appearance);
     std::vector<Face> faces;
     if (!b.appearance.spans.empty()) {
         faces.assign(text.size(), face);
