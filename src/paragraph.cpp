@@ -162,7 +162,8 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
                     adv = adv * 85 / 100;
                 }
                 if (kern && pos > 0) {
-                    const char a = text[pos - 1], d = text[pos];
+                    const char a = text[pos - 1];
+                    const char d = text[pos];
                     if ((a == 'f' && d == 'f') ||
                         (a == 'A' && (d == 'V' || d == 'W' || d == 'Y')) ||
                         (a == 'T' && (d == 'o' || d == 'e' || d == 'a')) ||
@@ -378,7 +379,8 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
                                 adv *= 1.18;
                             }
                             if (kern && k > first) {
-                                const char a = s[k - 1], d = s[k];
+                                const char a = s[k - 1];
+                                const char d = s[k];
                                 if ((a == 'f' && d == 'f') ||
                                     (a == 'A' && (d == 'V' || d == 'W' || d == 'Y')) ||
                                     (a == 'T' && (d == 'o' || d == 'e' || d == 'a')) ||

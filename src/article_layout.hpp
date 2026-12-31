@@ -15,8 +15,10 @@ class Measurements;
 struct PreparedBody {
     flow::VBox boxes;
     std::map<size_t, size_t> starts; // first row -> source block
-    size_t resume_block = 0, resume_byte = 0;
-    size_t first = 0, limit = 0;
+    size_t resume_block = 0;
+    size_t resume_byte = 0;
+    size_t first = 0;
+    size_t limit = 0;
     std::map<std::string, const Block*> notes;
 };
 

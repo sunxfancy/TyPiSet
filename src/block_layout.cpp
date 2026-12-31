@@ -347,13 +347,13 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
                 }
                 return rows;
             }
-            const Face baseFace = Face::mono;
+            const Face base_face = Face::mono;
             if (b.appearance.spans.empty()) {
-                Line line{inset, 0, size, b.text, baseFace};
+                Line line{inset, 0, size, b.text, base_face};
                 line.color = b.appearance.color;
                 return {{line, line_height(b.appearance, size, size + 3, 0), 0, false}};
             }
-            std::vector<Face> faces(b.text.size(), baseFace);
+            std::vector<Face> faces(b.text.size(), base_face);
             for (auto span : b.appearance.spans) {
                 if (span.start >= 0 && span.end <= int(b.text.size()) && span.face >= 1 &&
                     span.face <= 4) {
@@ -368,7 +368,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
                 }
                 return (units + 999) / 1000;
             };
-            Line line{inset, 0, size, "", baseFace};
+            Line line{inset, 0, size, "", base_face};
             double x = 0;
             for (size_t i = 0; i < b.text.size();) {
                 size_t j = i + 1;
@@ -393,8 +393,8 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
             return rows;
         }
         int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
-        const Face baseFace = b.appearance.face == 1 ? Face::roman : Face::mono;
-        if (b.appearance.spans.empty() && baseFace == Face::mono && !b.appearance.letterSpacing) {
+        const Face base_face = b.appearance.face == 1 ? Face::roman : Face::mono;
+        if (b.appearance.spans.empty() && base_face == Face::mono && !b.appearance.letterSpacing) {
             int chars = (width - inset) * 10 / (size * 6);
             if (chars < 1) {
                 throw flow::FrameFitError("listing column too narrow");
@@ -424,7 +424,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
             }
             return rows;
         }
-        std::vector<Face> faces(b.text.size(), baseFace);
+        std::vector<Face> faces(b.text.size(), base_face);
         for (auto span : b.appearance.spans) {
             if (span.start >= 0 && span.end <= int(b.text.size()) && span.face >= 1 &&
                 span.face <= 4) {
@@ -458,8 +458,8 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
                 }
             }
             auto fragment = b.text.substr(pos, end - pos);
-            Line line{inset + hanging * size * 6 / 10, 0, size, fragment, baseFace};
-            if (!b.appearance.spans.empty() || baseFace != Face::mono ||
+            Line line{inset + hanging * size * 6 / 10, 0, size, fragment, base_face};
+            if (!b.appearance.spans.empty() || base_face != Face::mono ||
                 b.appearance.letterSpacing) {
                 double x = 0;
                 size_t i = pos;

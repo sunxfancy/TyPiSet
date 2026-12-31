@@ -291,7 +291,7 @@ void finish_article(Layout& result,
     const bool frame = setting(engine::Extra::show_frame) != 0;
     const int margin_notes = setting(engine::Extra::margin_par);
     const bool sided = setting(engine::Extra::twoside) != 0;
-    const bool crop = setting(engine::Extra::show_crop) != 0;
+    const bool show_crop = setting(engine::Extra::show_crop) != 0;
     const bool reverse_notes = setting(engine::Extra::reverse_notes) != 0;
     for (size_t n = 0; n < result.pages.size(); ++n) {
         auto& lines = result.pages[n];
@@ -315,7 +315,7 @@ void finish_article(Layout& result,
                                     std::to_string(-fh) + " re S"});
             lines.insert(lines.begin(), std::move(box));
         }
-        if (crop) {
+        if (show_crop) {
             const int mark = 14;
             const int w = sheet.target.width;
             const int h = sheet.target.height;

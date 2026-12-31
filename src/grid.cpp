@@ -43,18 +43,22 @@ struct Cell {
     char valign = 'c';
     int color = -1;
     int delim = 0;
-    int spanWidth = 0; // 0 keeps the column width; -1 uses the natural text width
+    int span_width = 0; // 0 keeps the column width; -1 uses the natural text width
     int rowspan = 1;
 };
 
 struct Row {
     std::vector<Cell> cells;
     int height = 0;
-    bool rule = false, joins = false;
-    int ruleGap = 0;
-    int ruleFrom = 0, ruleTo = -1, ruleWidth = 0;
-    bool ruleHeavy = false;
-    bool trimLeft = false, trimRight = false;
+    bool rule = false;
+    bool joins = false;
+    int rule_gap = 0;
+    int rule_from = 0;
+    int rule_to = -1;
+    int rule_width = 0;
+    bool rule_heavy = false;
+    bool trim_left = false;
+    bool trim_right = false;
     bool strut = false;
 };
 
@@ -179,7 +183,8 @@ size_t decimal_position(std::string_view text) {
 // values using the same shaped advances as wrap(), including adjacent spaces.
 struct Reading {
     size_t pivot = std::string_view::npos;
-    int left = 0, right = 0;
+    int left = 0;
+    int right = 0;
     bool uncertainty = false;
 };
 
@@ -237,7 +242,9 @@ Reading reading(std::string_view text, int size, const Fonts& fonts) {
 // mixed columns and keep the original alignment if the combined width would
 // wrap. Integer cells use an implicit decimal at their right edge.
 struct ColumnMetrics {
-    int before = 0, after = 0, word = 0;
+    int before = 0;
+    int after = 0;
+    int word = 0;
 
     bool automatic = false;
 
@@ -293,7 +300,9 @@ struct ColumnMetrics {
         }
     }
 
-    bool eligible = true, hasSuffix = false, uncertainty = false;
+    bool eligible = true;
+    bool has_suffix = false;
+    bool uncertainty = false;
 
     void observe(std::string_view s, int size, int pad, const Fonts& fonts) {
         if (!eligible || s.empty() || s == "^") {
@@ -305,7 +314,7 @@ struct ColumnMetrics {
             return;
         }
         uncertainty = number.uncertainty;
-        hasSuffix |= number.pivot < s.size();
+        has_suffix |= number.pivot < s.size();
         before = std::max(before, pad + (number.left + 999) / 1000);
         after = std::max(after, pad + (number.right + 999) / 1000);
     }
@@ -314,7 +323,10 @@ struct ColumnMetrics {
 // Resolve each row once. Intrinsic widths and final placement must use the
 // same target-specific font size, even when a header repeats in another column.
 struct RowStyle {
-    int size, vertical, color, ruleGap;
+    int size;
+    int vertical;
+    int color;
+    int rule_gap;
 };
 
 std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
@@ -519,7 +531,7 @@ Row measure(const Block& b,
     const bool spans = b.component.grid == "span" || b.component.grid == "span-rule";
     row.rule = b.component.grid == "span-rule" || b.component.grid == "rule" ||
                b.component.grid == "labels";
-    row.ruleGap = row.rule ? style.ruleGap : 0;
+    row.rule_gap = row.rule ? style.rule_gap : 0;
     std::string row_payload;
     {
         auto first_end = b.text.find('|', 1);
@@ -533,21 +545,21 @@ Row measure(const Block& b,
         if (dash == std::string::npos) {
             throw std::runtime_error("invalid partial rule");
         }
-        row.ruleFrom = std::stoi(cm.substr(0, dash)) - 1;
+        row.rule_from = std::stoi(cm.substr(0, dash)) - 1;
         auto rest = cm.substr(dash + 1);
-        row.ruleTo = std::stoi(rest);
+        row.rule_to = std::stoi(rest);
         auto slash = rest.find('/');
         if (slash != std::string::npos) {
             auto trim = rest.substr(slash + 1);
-            row.trimLeft = trim.find('l') != std::string::npos;
-            row.trimRight = trim.find('r') != std::string::npos;
+            row.trim_left = trim.find('l') != std::string::npos;
+            row.trim_right = trim.find('r') != std::string::npos;
         }
     }
     if (auto rw = meta_value(row_payload, "rw"); !rw.empty()) {
-        row.ruleWidth = std::stoi(rw);
+        row.rule_width = std::stoi(rw);
     }
     if (auto rk = meta_value(row_payload, "rk"); !rk.empty()) {
-        row.ruleHeavy = rk == "top" || rk == "bottom";
+        row.rule_heavy = rk == "top" || rk == "bottom";
     }
     row.strut =
         !meta_value(row_payload, "strut").empty() || row_payload.find("strut") != std::string::npos;
@@ -629,7 +641,7 @@ Row measure(const Block& b,
             cell.rowspan = std::stoi(rows);
         }
         if (auto width = meta_value(row_payload, "sw" + std::to_string(col)); !width.empty()) {
-            cell.spanWidth = width == "*" ? -1 : std::stoi(width);
+            cell.span_width = width == "*" ? -1 : std::stoi(width);
         }
         if (auto valign = meta_value(row_payload, "vp" + std::to_string(col)); !valign.empty()) {
             cell.valign = valign[0];
@@ -640,9 +652,9 @@ Row measure(const Block& b,
             content.appearance.alignment = mode == 'c' ? 2 : mode == 'r' ? 3 : 1;
         }
         int wrap_room = room;
-        if (cell.spanWidth > 0) {
-            wrap_room = std::min(room, cell.spanWidth);
-        } else if (cell.spanWidth < 0) {
+        if (cell.span_width > 0) {
+            wrap_room = std::min(room, cell.span_width);
+        } else if (cell.span_width < 0) {
             wrap_room = room;
         }
         if (cell.delim > 0) {
@@ -654,7 +666,7 @@ Row measure(const Block& b,
             int shift = 0;
             auto& num = numbers[col];
             const bool decimal_col = align.size() > col && align[col] == 'N';
-            if (!wide && !header && num.eligible && (num.hasSuffix || decimal_col) &&
+            if (!wide && !header && num.eligible && (num.has_suffix || decimal_col) &&
                 num.before + num.after <= pitch && cell.lines.size() == 1) {
                 const auto number = reading(content.text, size, fonts);
                 if (number.pivot != content.text.npos) {
@@ -717,7 +729,7 @@ Box group(std::vector<Row>& rows,
     // A separator owns space on both sides. Only cells starting on this
     // row move down. Cells spanning the rule keep their original top.
     auto content_top = [&](size_t i) {
-        return offsets[i] + 2 * rows[i].ruleGap;
+        return offsets[i] + 2 * rows[i].rule_gap;
     };
     for (size_t i = 0; i < rows.size(); ++i) {
         auto& row = rows[i];
@@ -768,18 +780,23 @@ Box group(std::vector<Row>& rows,
         }
         // Draw only the portions of a group rule that do not cross merged cells.
         if (row.rule) {
-            const int from = row.ruleTo < 0 ? 0 : std::max(0, row.ruleFrom);
-            const int to = row.ruleTo < 0 ? int(cols) : std::min(int(cols), row.ruleTo);
+            const int from = row.rule_to < 0 ? 0 : std::max(0, row.rule_from);
+            const int to = row.rule_to < 0 ? int(cols) : std::min(int(cols), row.rule_to);
             const int inset = 22;
             size_t start = size_t(from);
             auto draw = [&](int left, int right) {
-                if (row.trimLeft && left == edges[from]) {
+                if (row.trim_left && left == edges[from]) {
                     left += inset;
                 }
-                if (row.trimRight && right == edges[to]) {
+                if (row.trim_right && right == edges[to]) {
                     right -= inset;
                 }
-                rule(box, left, right, offsets[i] + row.ruleGap + 1, row.ruleHeavy, row.ruleWidth);
+                rule(box,
+                     left,
+                     right,
+                     offsets[i] + row.rule_gap + 1,
+                     row.rule_heavy,
+                     row.rule_width);
             };
             for (size_t c = size_t(from); c < size_t(to); ++c) {
                 if (!row.cells[c].span) {
@@ -859,7 +876,9 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
     }
     auto edges = grid::boundaries(blocks[first], table_width, minimum, numbers);
     std::string types;
-    std::string cont_head, foot, last_foot;
+    std::string cont_head;
+    std::string foot;
+    std::string last_foot;
     {
         auto head_end = blocks[first].text.find('|', 1);
         if (head_end != std::string::npos) {

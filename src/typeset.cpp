@@ -19,8 +19,15 @@ using namespace flow;
 
 namespace {
 void apply_geometry(Profile& profile, const std::string& text) {
-    int uniform = -1, top_m = -1, right_m = -1, bottom_m = -1, left_m = -1, cols = 0, size = 0,
-        page_w = -1, page_h = -1;
+    int uniform = -1;
+    int top_m = -1;
+    int right_m = -1;
+    int bottom_m = -1;
+    int left_m = -1;
+    int cols = 0;
+    int size = 0;
+    int page_w = -1;
+    int page_h = -1;
     std::istringstream spec(text);
     std::string tag;
     spec >> tag >> uniform >> top_m >> right_m >> bottom_m >> left_m >> cols >> size >> page_w >>
@@ -239,9 +246,11 @@ resume_paragraph(Block& block, size_t byte, std::map<std::string, const Block*>&
     const auto prefix = std::string_view(block.text).substr(0, byte);
     const auto formulas = std::ranges::count(prefix, char(1));
     block.formulas.erase(block.formulas.begin(), block.formulas.begin() + formulas);
-    for (const auto& link : block.links)
-        if (size_t(link.start) < byte)
+    for (const auto& link : block.links) {
+        if (size_t(link.start) < byte) {
             notes.erase(link.target);
+        }
+    }
     auto trim = [cut = static_cast<int>(byte)](auto& spans) {
         std::erase_if(spans, [cut](const auto& span) { return span.end <= cut; });
         for (auto& span : spans) {
@@ -306,8 +315,9 @@ Layout flow::compose_article(const Document& doc,
         prepared ? PageGeometry(profile, measure)
                  : PageGeometry(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);
     Layout result = prepared ? Layout{} : article_base(doc, profile);
-    if (prepared)
+    if (prepared) {
         result.pages.emplace_back();
+    }
     const Target origin = profile.target;
 
     std::vector<Profile> page_profiles{profile};
@@ -357,8 +367,9 @@ Layout flow::compose_article(const Document& doc,
         notes = std::move(prepared->notes);
     } else {
         for (const auto& b : doc.blocks) {
-            if (b.role == Role::footnote)
+            if (b.role == Role::footnote) {
                 notes.emplace(b.component.anchor, &b);
+            }
         }
     }
     size_t caption = 0;
@@ -385,10 +396,12 @@ Layout flow::compose_article(const Document& doc,
             listed.appearance.size = 7;
         }
         if (prepared && (listed.component.command == "geometry" ||
-                         listed.component.command == "restoregeometry"))
+                         listed.component.command == "restoregeometry")) {
             continue;
-        if (prepared && prepared->resume_byte && index == prepared->resume_block)
+        }
+        if (prepared && prepared->resume_byte && index == prepared->resume_block) {
             resume_paragraph(listed, prepared->resume_byte, notes);
+        }
         const Block& block = listed;
         if (block.role == Role::footnote) {
             continue;
@@ -416,8 +429,9 @@ Layout flow::compose_article(const Document& doc,
             top = profile.margin;
             continue;
         }
-        if (prepared)
+        if (prepared) {
             prepared->starts[body.size()] = index;
+        }
         // Carry forced breaks to the next visible block. A trailing request
         // creates no page, and a page request subsumes a column request.
         // At a shared boundary, page outranks column, then avoid and auto.
@@ -444,8 +458,9 @@ Layout flow::compose_article(const Document& doc,
                 front = false;
             }
         }
-        if (prepared)
+        if (prepared) {
             front = false;
+        }
         bool full_width = !front && profile.columns > 1 && block.appearance.columnSpan == 2;
         // A heading immediately introducing a wide object belongs with it.
         // Measure it at that width before balancing the preceding columns.
@@ -730,8 +745,9 @@ Layout flow::compose_article(const Document& doc,
         }
         place_front_matter(rows, page, result, top, after, footer);
     }
-    if (!prepared)
+    if (!prepared) {
         flush();
+    }
     if (!prepared && !notes.empty()) {
         throw std::runtime_error("unplaced footnote");
     }

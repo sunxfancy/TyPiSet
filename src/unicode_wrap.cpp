@@ -461,7 +461,8 @@ std::vector<Box> unicode_wrap(const Block& b,
                 extra += size * track / 1000.;
             }
             if (!code && kern && i > start && units[i - 1].cp < 128 && units[i].cp < 128) {
-                const auto a = units[i - 1].cp, c = units[i].cp;
+                const auto a = units[i - 1].cp;
+                const auto c = units[i].cp;
                 if ((a == 'A' && (c == 'V' || c == 'W' || c == 'Y')) ||
                     (a == 'T' && (c == 'o' || c == 'e' || c == 'a')) || (a == 'V' && c == 'a') ||
                     (a == 'W' && c == 'A')) {
