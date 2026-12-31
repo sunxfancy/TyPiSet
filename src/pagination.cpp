@@ -50,7 +50,7 @@ void place_front_matter(const std::vector<Box>& rows,
         top += row.height;
         after = row.after;
         if (!row.notes.empty()) {
-            int note_top = page.bottom - row.noteHeight;
+            int note_top = page.bottom - row.note_height;
             if (note_top < top) {
                 throw std::runtime_error("front matter footnotes overlap the byline");
             }

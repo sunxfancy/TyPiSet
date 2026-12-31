@@ -15,32 +15,32 @@ inline void require(bool ok, const char* reason = "invalid TYPS book record") {
     }
 }
 
-constexpr unsigned max_chunk = 32 * 1024 * 1024;
-constexpr unsigned group_size = 128;
+constexpr unsigned kMaxChunk = 32 * 1024 * 1024;
+constexpr unsigned kGroupSize = 128;
 
 // One field definition serves both directions. Bound allocation before resize.
 class Record {
-    bool reading = false;
-    const std::string* borrowed = nullptr;
+    bool reading_ = false;
+    const std::string* borrowed_ = nullptr;
 
     const std::string& input() const {
-        return borrowed ? *borrowed : bytes;
+        return borrowed_ ? *borrowed_ : bytes;
     }
 
-    size_t pos = 0;
-    size_t budget = 64 * 1024 * 1024;
+    size_t pos_ = 0;
+    size_t budget_ = 64 * 1024 * 1024;
 
     void reserve(size_t bytes) {
-        require(bytes <= budget, "book record allocation limit");
-        budget -= bytes;
+        require(bytes <= budget_, "book record allocation limit");
+        budget_ -= bytes;
     }
 
     void field(unsigned& n) {
-        if (reading) {
-            require(input().size() - pos >= 4, "truncated book field");
+        if (reading_) {
+            require(input().size() - pos_ >= 4, "truncated book field");
             n = 0;
             for (int j = 0; j < 32; j += 8) {
-                n |= unsigned(static_cast<unsigned char>(input()[pos++])) << j;
+                n |= unsigned(static_cast<unsigned char>(input()[pos_++])) << j;
             }
         } else {
             for (int j = 0; j < 32; j += 8) {
@@ -75,12 +75,12 @@ class Record {
     void field(std::string& v) {
         unsigned n = static_cast<unsigned>(v.size());
         field(n);
-        require(n <= max_chunk);
+        require(n <= kMaxChunk);
         reserve(n);
-        if (reading) {
-            require(n <= input().size() - pos, "truncated book string");
-            v.assign(input(), pos, n);
-            pos += n;
+        if (reading_) {
+            require(n <= input().size() - pos_, "truncated book string");
+            v.assign(input(), pos_, n);
+            pos_ += n;
         } else {
             bytes += v;
         }
@@ -92,16 +92,16 @@ class Record {
 
     // The caller keeps the cached record alive until decoding finishes.
     explicit Record(std::reference_wrapper<const std::string> data)
-        : reading(true), borrowed(&data.get()) {}
+        : reading_(true), borrowed_(&data.get()) {}
 
-    explicit Record(std::string data) : reading(true), bytes(std::move(data)) {}
+    explicit Record(std::string data) : reading_(true), bytes(std::move(data)) {}
 
     template <class... T> void operator()(T&... v) {
         (field(v), ...);
     }
 
     void finish() const {
-        require(!reading || pos == input().size(), "trailing book data");
+        require(!reading_ || pos_ == input().size(), "trailing book data");
     }
 
     template <class T, class F> void list(std::vector<T>& items, unsigned limit, F visit) {
@@ -109,8 +109,8 @@ class Record {
         field(n);
         require(n <= limit);
         reserve(sizeof(T) * n);
-        if (reading) {
-            require(n <= (input().size() - pos) / 4);
+        if (reading_) {
+            require(n <= (input().size() - pos_) / 4);
             items.resize(n);
         }
         for (auto& item : items) {
@@ -136,7 +136,7 @@ class Record {
                     c.max_height,
                     property,
                     r.declaration.value);
-            if (reading) {
+            if (reading_) {
                 r.declaration.property = static_cast<CssDeclaration::Property>(property);
                 s.append_rule(r);
             }
@@ -148,7 +148,7 @@ class Record {
         bool has = line.payload.has_value();
         (*this)(line.node, line.prefix, has);
         if (has) {
-            if (reading) {
+            if (reading_) {
                 line.payload.emplace();
             }
             field(*line.payload);
@@ -156,10 +156,10 @@ class Record {
     }
 
     void dimensions(Target& target, MediaSize& media) {
-        int w = reading ? 0 : page_units::encode(target.width, media.width);
-        int h = reading ? 0 : page_units::encode(target.height, media.height);
+        int w = reading_ ? 0 : page_units::encode(target.width, media.width);
+        int h = reading_ ? 0 : page_units::encode(target.height, media.height);
         (*this)(w, h);
-        if (reading) {
+        if (reading_) {
             target.width = page_units::decode(w, media.width);
             target.height = page_units::decode(h, media.height);
         }
@@ -225,7 +225,7 @@ class Record {
                 // Bit 2 of the face word identifies a layout-only hyphen.
                 constexpr int discretionary = 4;
                 constexpr int math = 16;
-                if (!reading) {
+                if (!reading_) {
                     require(r.face >= 0 && r.face <= 5);
                 }
                 // Bit 2 is already used by older archives, so encode face 4 in bit 3
@@ -290,6 +290,6 @@ struct Manifest {
 };
 
 inline unsigned groups(unsigned count) {
-    return (count + group_size - 1) / group_size;
+    return (count + kGroupSize - 1) / kGroupSize;
 }
 } // namespace typiset::book

@@ -133,23 +133,24 @@ Box drawing_box(const Block& b, int width, int base, int capacity, const Fonts& 
             }
         }
     }
-    if (!b.image.rgb.empty() && drawing.hasFrame) {
+    if (!b.image.rgb.empty() && drawing.has_frame) {
         Line backdrop{};
         backdrop.image = b.image;
-        backdrop.x = left + int(drawing.frameL * scale);
-        backdrop.y = int(drawing.frameT * scale);
-        backdrop.drawWidth = std::max(1, int((drawing.frameR - drawing.frameL) * scale));
-        backdrop.drawHeight = std::max(1, int((drawing.frameB - drawing.frameT) * scale));
+        backdrop.x = left + int(drawing.frame_l * scale);
+        backdrop.y = int(drawing.frame_t * scale);
+        backdrop.drawWidth = std::max(1, int((drawing.frame_r - drawing.frame_l) * scale));
+        backdrop.drawHeight = std::max(1, int((drawing.frame_b - drawing.frame_t) * scale));
         result.children.insert(result.children.begin(), std::move(backdrop));
     }
-    if (!b.image.rgb.empty() && drawing.hasFrame) {
+    if (!b.image.rgb.empty() && drawing.has_frame) {
         std::ostringstream frame;
         frame.imbue(std::locale::classic());
         // Inset corners use drawing units; the PDF cm matrix below applies scale once.
-        frame << rgb(b.appearance.color, "0.09 0.24 0.36 ") << "RG 1.45 w " << drawing.frameL << " "
-              << -drawing.frameT << " m " << drawing.frameR << " " << -drawing.frameT << " l "
-              << drawing.frameR << " " << -drawing.frameB << " l " << drawing.frameL << " "
-              << -drawing.frameB << " l " << drawing.frameL << " " << -drawing.frameT << " l S ";
+        frame << rgb(b.appearance.color, "0.09 0.24 0.36 ") << "RG 1.45 w " << drawing.frame_l
+              << " " << -drawing.frame_t << " m " << drawing.frame_r << " " << -drawing.frame_t
+              << " l " << drawing.frame_r << " " << -drawing.frame_b << " l " << drawing.frame_l
+              << " " << -drawing.frame_b << " l " << drawing.frame_l << " " << -drawing.frame_t
+              << " l S ";
         path << frame.str();
     }
     Line layer{left, 0, base, "", Face::roman};
@@ -539,7 +540,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
                 row.children.push_back(std::move(guides));
             }
             if (b.component.style == NodeStyle::heading) {
-                row.avoidAfter = true;
+                row.avoid_after = true;
             }
         }
         if (!rows.empty() && b.component.style == NodeStyle::heading) {
@@ -1013,7 +1014,7 @@ std::vector<Box> panel_rows(const Document& doc,
 
         struct Cell {
             Box box;
-            int captionY;
+            int caption_y;
         };
 
         std::vector<Cell> cells;

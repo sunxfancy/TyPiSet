@@ -94,7 +94,7 @@ struct Box {
     Line line;
     int height;
     int gap;
-    bool avoidAfter;
+    bool avoid_after;
     int rise = 0;
     std::vector<Line> children;
     size_t repeat = 0; // One-based continuation header index.
@@ -105,18 +105,18 @@ struct Box {
     bool deferred = false;
     // Continuation rows consume only footnote space. At a new column
     // reserve leading for the separator independently of paragraph spacing.
-    int continuationGap = 0;
-    int noteHeight = 0;
+    int continuation_gap = 0;
+    int note_height = 0;
     std::vector<Line> notes;
-    int breakBefore = 0; // 1 starts a column, 2 starts a page.
-    int after = 0;       // Fold into the next gap, never into the final line's height.
+    int break_before = 0; // 1 starts a column, 2 starts a page.
+    int after = 0;        // Fold into the next gap, never into the final line's height.
 
-    bool keepNextInGroup = false;
-    int noteLeft = 0, noteRight = 0;
-    size_t sourceByte = 0; // Paragraph line start before shaping or hyphenation.
+    bool keep_next_in_group = false;
+    int note_left = 0, note_right = 0;
+    size_t source_byte = 0; // Paragraph line start before shaping or hyphenation.
 
     bool in_flow() const {
-        return !(noteHeight && !height) && (placement == 0 || (placement == 3 && !deferred));
+        return !(note_height && !height) && (placement == 0 || (placement == 3 && !deferred));
     }
 
     int extent(bool first) const {
@@ -146,7 +146,7 @@ std::vector<Box> reading_lines(const Block&, int width, int size, const std::vec
 inline bool fits_fresh_column(std::span<const Box> rows, int available) {
     bool prose = false;
     for (const auto& row : rows) {
-        available -= row.extent(!prose && row.in_flow()) + row.noteHeight;
+        available -= row.extent(!prose && row.in_flow()) + row.note_height;
         if (available < 0) {
             return false;
         }
@@ -162,14 +162,14 @@ inline void paragraph_breaks(std::vector<Box>& rows, const Appearance& style) {
     for (size_t cut = 1; cut < rows.size(); ++cut) {
         if (cut < static_cast<size_t>(style.orphans) ||
             rows.size() - cut < static_cast<size_t>(style.widows)) {
-            rows[cut - 1].avoidAfter = true;
+            rows[cut - 1].avoid_after = true;
         }
     }
 }
 
 struct RowMetrics {
-    int height, gap, noteHeight, continuationGap, breakBefore, headerHeight, placement;
-    bool avoidAfter;
+    int height, gap, note_height, continuation_gap, break_before, header_height, placement;
+    bool avoid_after;
     bool operator==(const RowMetrics&) const = default;
 };
 
@@ -198,81 +198,82 @@ struct PlacedRow {
 };
 
 class VBox {
-    std::vector<Box> rows;
-    std::vector<Box> headers;
-    std::vector<Box> feet;
-    int pendingBreak = 0;
-    mutable size_t inspected = 0;
-    mutable bool touchedFloat = false;
+    std::vector<Box> rows_;
+    std::vector<Box> headers_;
+    std::vector<Box> feet_;
+    int pending_break_ = 0;
+    mutable size_t inspected_ = 0;
+    mutable bool touched_float_ = false;
 
   public:
     std::vector<RowMetrics> metrics() const {
         std::vector<RowMetrics> result;
-        result.reserve(rows.size());
-        for (const auto& r : rows) {
+        result.reserve(rows_.size());
+        for (const auto& r : rows_) {
             result.push_back({r.height,
                               r.gap,
-                              r.noteHeight,
-                              r.continuationGap,
-                              r.breakBefore,
-                              (r.repeat ? headers[r.repeat - 1].height : 0) +
-                                  (r.foot ? feet[r.foot - 1].height : 0),
+                              r.note_height,
+                              r.continuation_gap,
+                              r.break_before,
+                              (r.repeat ? headers_[r.repeat - 1].height : 0) +
+                                  (r.foot ? feet_[r.foot - 1].height : 0),
                               r.placement,
-                              r.avoidAfter});
+                              r.avoid_after});
         }
         return result;
     }
 
     void begin_page(size_t at) {
-        inspected = at;
-        touchedFloat = at < rows.size() && rows[at].deferred;
+        inspected_ = at;
+        touched_float_ = at < rows_.size() && rows_[at].deferred;
     }
 
     size_t read_end() const {
-        return inspected;
+        return inspected_;
     }
 
     bool stable_page() const {
-        return !touchedFloat;
+        return !touched_float_;
     }
 
     void request_break(int kind) {
-        pendingBreak = std::max(pendingBreak, kind);
+        pending_break_ = std::max(pending_break_, kind);
     }
 
     void group_breaks(size_t first, bool inside, bool after, bool avoid_after) {
-        if (first >= rows.size()) {
+        if (first >= rows_.size()) {
             return;
         }
         if (inside) {
-            for (size_t i = first; i + 1 < rows.size(); ++i) {
-                rows[i].keepNextInGroup = true;
+            for (size_t i = first; i + 1 < rows_.size(); ++i) {
+                rows_[i].keep_next_in_group = true;
             }
         }
-        rows.back().keepNextInGroup = after;
-        rows.back().avoidAfter |= avoid_after;
+        rows_.back().keep_next_in_group = after;
+        rows_.back().avoid_after |= avoid_after;
     }
 
     // Resolve environment keeps after packing, before pagination memoization.
     // Forced boundaries split the group. Leave local heading and paragraph
     // constraints intact if the group cannot fit even in a fresh column.
     void resolve_groups(int capacity) {
-        for (size_t first = 0; first < rows.size();) {
+        for (size_t first = 0; first < rows_.size();) {
             size_t end = first + 1;
-            while (end < rows.size() && rows[end - 1].keepNextInGroup && !rows[end].breakBefore) {
+            while (end < rows_.size() && rows_[end - 1].keep_next_in_group &&
+                   !rows_[end].break_before) {
                 ++end;
             }
             if (end > first + 1) {
-                int left = capacity - rows[first].continuationGap;
-                if (rows[first].repeat) {
-                    left -= headers[rows[first].repeat - 1].height;
+                int left = capacity - rows_[first].continuation_gap;
+                if (rows_[first].repeat) {
+                    left -= headers_[rows_[first].repeat - 1].height;
                 }
-                if (rows[first].foot) {
-                    left -= feet[rows[first].foot - 1].height;
+                if (rows_[first].foot) {
+                    left -= feet_[rows_[first].foot - 1].height;
                 }
-                if (fits_fresh_column(std::span(rows).subspan(first, end - first), left)) {
+                if (fits_fresh_column(std::span(rows_).subspan(first, end - first), left)) {
                     for (auto i = first; i + 1 < end; ++i) {
-                        rows[i].avoidAfter = true;
+                        rows_[i].avoid_after = true;
                     }
                 }
             }
@@ -281,19 +282,19 @@ class VBox {
     }
 
     void append(Box box) {
-        box.breakBefore = std::max(box.breakBefore, std::exchange(pendingBreak, 0));
-        if (!rows.empty()) {
-            box.gap = std::max(box.gap, rows.back().after);
+        box.break_before = std::max(box.break_before, std::exchange(pending_break_, 0));
+        if (!rows_.empty()) {
+            box.gap = std::max(box.gap, rows_.back().after);
         }
-        rows.push_back(std::move(box));
+        rows_.push_back(std::move(box));
     }
 
     // Translate once during measurement, including material that is drawn
     // independently of its source row during continuation.
     void inset(int dx, int right) {
         auto shift = [dx, right](Box& row) {
-            row.noteLeft = dx;
-            row.noteRight = right;
+            row.note_left = dx;
+            row.note_right = right;
             row.line.x += dx;
             for (auto& line : row.children) {
                 line.x += dx;
@@ -302,13 +303,13 @@ class VBox {
                 line.x += dx;
             }
         };
-        for (auto& row : rows) {
+        for (auto& row : rows_) {
             shift(row);
         }
-        for (auto& row : headers) {
+        for (auto& row : headers_) {
             shift(row);
         }
-        for (auto& row : feet) {
+        for (auto& row : feet_) {
             shift(row);
         }
     }
@@ -316,12 +317,12 @@ class VBox {
     // Assemble a frame-local window. Keep one overflow row for fit() to
     // backtrack over keeps. Header and footer indices belong to the source.
     void append_window(const VBox& source, size_t first, int& remaining, int boundary) {
-        const auto headerBase = headers.size(), footBase = feet.size();
-        headers.insert(headers.end(), source.headers.begin(), source.headers.end());
-        feet.insert(feet.end(), source.feet.begin(), source.feet.end());
+        const auto headerBase = headers_.size(), footBase = feet_.size();
+        headers_.insert(headers_.end(), source.headers_.begin(), source.headers_.end());
+        feet_.insert(feet_.end(), source.feet_.begin(), source.feet_.end());
         request_break(boundary);
-        for (auto i = first; i < source.rows.size() && remaining >= 0; ++i) {
-            auto row = source.rows[i];
+        for (auto i = first; i < source.rows_.size() && remaining >= 0; ++i) {
+            auto row = source.rows_[i];
             if (row.repeat) {
                 row.repeat += headerBase;
             }
@@ -329,9 +330,9 @@ class VBox {
                 row.foot += footBase;
             }
             // A lower bound suffices. The fitter includes gaps and repeated material.
-            remaining -= row.height + row.noteHeight;
+            remaining -= row.height + row.note_height;
             append(std::move(row));
-            if (rows.size() > 1 && rows.back().breakBefore) {
+            if (rows_.size() > 1 && rows_.back().break_before) {
                 break;
             }
         }
@@ -347,22 +348,22 @@ class VBox {
         Box header = table.front();
         size_t data = 1;
         Box repeat_header = header;
-        if (table.size() > 2 && table[1].continuationGap == -1) {
+        if (table.size() > 2 && table[1].continuation_gap == -1) {
             repeat_header = table[1];
-            repeat_header.continuationGap = 0;
+            repeat_header.continuation_gap = 0;
             data = 2;
         }
         Box foot{};
         bool have_foot = false;
-        if (!table.empty() && table.back().continuationGap == -2) {
+        if (!table.empty() && table.back().continuation_gap == -2) {
             foot = table.back();
-            foot.continuationGap = 0;
+            foot.continuation_gap = 0;
             table.pop_back();
             have_foot = true;
         }
-        if (table.size() >= 3 && table.back().continuationGap == -3) {
-            table.back().continuationGap = 0;
-            table[table.size() - 2].keepNextInGroup = true;
+        if (table.size() >= 3 && table.back().continuation_gap == -3) {
+            table.back().continuation_gap = 0;
+            table[table.size() - 2].keep_next_in_group = true;
         }
         int first_height = header.height;
         int extra = 0;
@@ -383,24 +384,24 @@ class VBox {
         }
         repeat_header.height += extra;
         repeat_header.children.insert(repeat_header.children.end(), label.begin(), label.end());
-        headers.push_back(std::move(repeat_header));
+        headers_.push_back(std::move(repeat_header));
         if (have_foot) {
-            feet.push_back(std::move(foot));
+            feet_.push_back(std::move(foot));
         }
-        const size_t foot_index = have_foot ? feet.size() : 0;
+        const size_t foot_index = have_foot ? feet_.size() : 0;
         for (size_t i = 0; i < table.size(); ++i) {
             if (i == 1 && data == 2) {
                 continue; // continuation head is not drawn on the first page
             }
             if (i > 0) {
                 const int need = table[i].height +
-                                 (i == data ? first_height : headers.back().height) +
-                                 (have_foot ? feet.back().height : 0);
+                                 (i == data ? first_height : headers_.back().height) +
+                                 (have_foot ? feet_.back().height : 0);
                 if (need > capacity) {
                     throw FrameFitError("table row group and header exceed column height");
                 }
                 if (i > data) {
-                    table[i].repeat = headers.size();
+                    table[i].repeat = headers_.size();
                 }
                 if (have_foot) {
                     table[i].foot = foot_index;
@@ -416,17 +417,17 @@ class VBox {
     // Pack a caption and its object into one movable unit. Large tables
     // retain their normal continuation headers and legal row breaks.
     void float_group(size_t first, int placement, int capacity) {
-        if (!placement || first >= rows.size()) {
+        if (!placement || first >= rows_.size()) {
             return;
         }
         Box group{};
-        group.gap = std::max(3, rows[first].gap);
-        group.breakBefore = rows[first].breakBefore;
+        group.gap = std::max(3, rows_[first].gap);
+        group.break_before = rows_[first].break_before;
         group.placement = placement;
-        group.avoidAfter = rows.back().avoidAfter;
-        for (size_t i = first; i < rows.size(); ++i) {
-            const auto& part = rows[i];
-            if (part.noteHeight || (i != first && part.breakBefore)) {
+        group.avoid_after = rows_.back().avoid_after;
+        for (size_t i = first; i < rows_.size(); ++i) {
+            const auto& part = rows_[i];
+            if (part.note_height || (i != first && part.break_before)) {
                 return;
             }
             group.height += part.extent(i == first);
@@ -435,8 +436,8 @@ class VBox {
             }
         }
         int y = 0;
-        for (size_t i = first; i < rows.size(); ++i) {
-            auto& part = rows[i];
+        for (size_t i = first; i < rows_.size(); ++i) {
+            auto& part = rows_[i];
             if (i != first) {
                 y += part.gap;
             }
@@ -450,8 +451,8 @@ class VBox {
             }
             y += part.height;
         }
-        rows.resize(first);
-        rows.push_back(std::move(group));
+        rows_.resize(first);
+        rows_.push_back(std::move(group));
     }
 
     // When a float just misses the remaining space, fill it with following
@@ -460,31 +461,31 @@ class VBox {
         const size_t stop = fit(start, capacity, true);
         // Moving prose ahead of a kept float would sever its trailing keep
         // and attach it to a different row on the next column.
-        if (stop == start || stop == rows.size() || !rows[stop].placement ||
-            rows[stop].breakBefore || rows[stop].deferred || rows[stop].avoidAfter) {
+        if (stop == start || stop == rows_.size() || !rows_[stop].placement ||
+            rows_[stop].break_before || rows_[stop].deferred || rows_[stop].avoid_after) {
             return stop;
         }
         // Deferral scans forward and can rotate the row order. Recompute
         // this boundary and the page beginning at the displaced float.
-        touchedFloat = true;
-        int left = capacity - rows[start].continuationGap;
-        if (rows[start].repeat) {
-            left -= headers[rows[start].repeat - 1].height;
+        touched_float_ = true;
+        int left = capacity - rows_[start].continuation_gap;
+        if (rows_[start].repeat) {
+            left -= headers_[rows_[start].repeat - 1].height;
         }
-        if (rows[start].foot) {
-            left -= feet[rows[start].foot - 1].height;
+        if (rows_[start].foot) {
+            left -= feet_[rows_[start].foot - 1].height;
         }
         bool prose = false;
         for (size_t i = start; i < stop; ++i) {
-            const auto& r = rows[i];
-            left -= r.extent(!prose && r.in_flow()) + r.noteHeight;
+            const auto& r = rows_[i];
+            left -= r.extent(!prose && r.in_flow()) + r.note_height;
             prose |= r.in_flow();
         }
         auto next = stop + 1;
-        for (size_t i = next; i < rows.size(); ++i) {
-            const auto& r = rows[i];
-            if (r.breakBefore || r.placement || r.repeat || !r.children.empty() ||
-                r.line.headingLevel || !r.line.anchor.empty() || r.noteHeight) {
+        for (size_t i = next; i < rows_.size(); ++i) {
+            const auto& r = rows_[i];
+            if (r.break_before || r.placement || r.repeat || !r.children.empty() ||
+                r.line.headingLevel || !r.line.anchor.empty() || r.note_height) {
                 break;
             }
             left -= r.extent(!prose);
@@ -492,85 +493,85 @@ class VBox {
             if (left < 0) {
                 break;
             }
-            if (!r.avoidAfter) {
+            if (!r.avoid_after) {
                 next = i + 1;
             }
         }
         if (next == stop + 1) {
             return stop;
         }
-        rows[stop].deferred = true;
-        std::rotate(rows.begin() + static_cast<std::ptrdiff_t>(stop),
-                    rows.begin() + static_cast<std::ptrdiff_t>(stop) + 1,
-                    rows.begin() + static_cast<std::ptrdiff_t>(next));
+        rows_[stop].deferred = true;
+        std::rotate(rows_.begin() + static_cast<std::ptrdiff_t>(stop),
+                    rows_.begin() + static_cast<std::ptrdiff_t>(stop) + 1,
+                    rows_.begin() + static_cast<std::ptrdiff_t>(next));
         return next - 1;
     }
 
     size_t source_byte(size_t row) const {
-        return rows.at(row).sourceByte;
+        return rows_.at(row).source_byte;
     }
 
     size_t size() const {
-        return rows.size();
+        return rows_.size();
     }
 
     // At a fresh column the first caption line loses its leading gap.
     int caption_height(size_t first, int following_gap) const {
-        if (first >= rows.size()) {
+        if (first >= rows_.size()) {
             return 0;
         }
-        int height = std::max(following_gap, rows.back().after);
-        for (size_t i = first; i < rows.size(); ++i) {
-            height += rows[i].extent(i == first);
+        int height = std::max(following_gap, rows_.back().after);
+        for (size_t i = first; i < rows_.size(); ++i) {
+            height += rows_[i].extent(i == first);
         }
         return height;
     }
 
     bool forced_start(size_t index) const {
-        return index < rows.size() && rows[index].breakBefore != 0;
+        return index < rows_.size() && rows_[index].break_before != 0;
     }
 
     bool page_start(size_t index) const {
-        inspected = std::max(inspected, std::min(rows.size(), index + 1));
-        return index < rows.size() && rows[index].breakBefore == 2;
+        inspected_ = std::max(inspected_, std::min(rows_.size(), index + 1));
+        return index < rows_.size() && rows_[index].break_before == 2;
     }
 
     // Greedily fill one column, backtracking to the latest legal break.
     size_t fit(size_t start, int capacity, bool force) const {
-        if (start < rows.size() && rows[start].repeat) {
-            capacity -= headers[rows[start].repeat - 1].height;
+        if (start < rows_.size() && rows_[start].repeat) {
+            capacity -= headers_[rows_[start].repeat - 1].height;
         }
-        size_t foot_reserve = start < rows.size() ? rows[start].foot : 0;
+        size_t foot_reserve = start < rows_.size() ? rows_[start].foot : 0;
         if (foot_reserve) {
-            capacity -= feet[foot_reserve - 1].height;
+            capacity -= feet_[foot_reserve - 1].height;
         }
-        if (start < rows.size()) {
-            capacity -= rows[start].continuationGap;
+        if (start < rows_.size()) {
+            capacity -= rows_[start].continuation_gap;
         }
         size_t end = start;
         size_t legal = start;
         bool prose = false;
-        while (end < rows.size()) {
-            inspected = std::max(inspected, end + 1);
-            auto& r = rows[end];
-            if (end != start && r.breakBefore) {
+        while (end < rows_.size()) {
+            inspected_ = std::max(inspected_, end + 1);
+            auto& r = rows_[end];
+            if (end != start && r.break_before) {
                 return end;
             }
             if (!foot_reserve && r.foot) {
                 foot_reserve = r.foot;
-                capacity -= feet[foot_reserve - 1].height;
+                capacity -= feet_[foot_reserve - 1].height;
             }
-            capacity -= r.extent(!prose && r.in_flow()) + r.noteHeight;
+            capacity -= r.extent(!prose && r.in_flow()) + r.note_height;
             prose |= r.in_flow();
             if (capacity < 0) {
                 break;
             }
-            if (!r.avoidAfter) {
+            if (!r.avoid_after) {
                 legal = end + 1;
             }
             ++end;
         }
-        if (end == rows.size()) {
+        if (end == rows_.size()) {
             return end;
         }
         return legal == start && force ? end : legal;
@@ -595,31 +596,31 @@ class VBox {
                 placements->push_back({row, page.size(), top, top + box.height, auxiliary});
             }
         };
-        const int leading = first < end ? rows[first].continuationGap : 0;
+        const int leading = first < end ? rows_[first].continuation_gap : 0;
         int height = leading;
         for (auto i = first; i < end; ++i) {
-            const auto& r = rows[i];
-            height += r.noteHeight;
+            const auto& r = rows_[i];
+            height += r.note_height;
             if (r.placement == 1 || (r.placement == 3 && r.deferred)) {
                 paint(r, i, y);
                 y += r.height + r.gap;
             }
         }
-        if (first < end && rows[first].repeat) {
-            const auto& header = headers[rows[first].repeat - 1];
+        if (first < end && rows_[first].repeat) {
+            const auto& header = headers_[rows_[first].repeat - 1];
             paint(header, first, y, true);
             y += header.height;
         }
         size_t foot_slot = 0;
         for (auto i = first; i < end; ++i) {
-            if (rows[i].foot) {
-                foot_slot = rows[i].foot;
+            if (rows_[i].foot) {
+                foot_slot = rows_[i].foot;
             }
         }
         bool prose = false;
         int floats = 0;
         for (auto i = first; i < end; ++i) {
-            const auto& r = rows[i];
+            const auto& r = rows_[i];
             if (r.placement == 2) {
                 floats += r.height + r.gap;
             }
@@ -631,9 +632,9 @@ class VBox {
             prose = true;
         }
         if (foot_slot) {
-            const auto& foot = feet[foot_slot - 1];
-            const bool continues = end < rows.size() && rows[end].foot == foot_slot;
-            const bool ends = first < end && rows[end - 1].foot == foot_slot;
+            const auto& foot = feet_[foot_slot - 1];
+            const bool continues = end < rows_.size() && rows_[end].foot == foot_slot;
+            const bool ends = first < end && rows_[end - 1].foot == foot_slot;
             if (continues || ends) {
                 // Keep the foot under the last body row on continuation and final pages.
                 paint(foot, end - 1, y, true);
@@ -646,10 +647,10 @@ class VBox {
                 throw std::runtime_error("float overlaps body");
             }
             for (auto i = first; i < end; ++i) {
-                if (rows[i].placement == 2) {
-                    cursor += rows[i].gap;
-                    paint(rows[i], i, cursor);
-                    cursor += rows[i].height;
+                if (rows_[i].placement == 2) {
+                    cursor += rows_[i].gap;
+                    paint(rows_[i], i, cursor);
+                    cursor += rows_[i].height;
                 }
             }
             y = cursor;
@@ -671,10 +672,10 @@ class VBox {
         int inset = 0;
         auto noteOwner = first;
         for (auto i = first; i < end; ++i) {
-            if (rows[i].noteHeight) {
+            if (rows_[i].note_height) {
                 noteOwner = i;
-                inset = rows[i].noteLeft;
-                column_width -= inset + rows[i].noteRight;
+                inset = rows_[i].note_left;
+                column_width -= inset + rows_[i].note_right;
                 break;
             }
         }
@@ -688,15 +689,15 @@ class VBox {
         }
         top += leading;
         for (auto i = first; i < end; ++i) {
-            for (auto line : rows[i].notes) {
+            for (auto line : rows_[i].notes) {
                 line.x += x;
                 line.y += top;
                 page.push_back(std::move(line));
             }
-            if (placements && !rows[i].notes.empty()) {
-                placements->push_back({i, page.size(), top, top + rows[i].noteHeight, true});
+            if (placements && !rows_[i].notes.empty()) {
+                placements->push_back({i, page.size(), top, top + rows_[i].note_height, true});
             }
-            top += rows[i].noteHeight;
+            top += rows_[i].note_height;
         }
         if (footer) {
             for (auto i = first_note; i < page.size(); ++i) {

@@ -12,20 +12,20 @@ struct Writer : FrameWriter {
         Record r;
         m.transfer(r);
         append(r.bytes);
-        return seal(current);
+        return seal(kCurrent);
     }
 };
 
 struct Reader : FrameReader {
     Manifest info;
 
-    explicit Reader(std::istream& stream) : FrameReader(stream, {magic, current}) {
+    explicit Reader(std::istream& stream) : FrameReader(stream, {kMagic, kCurrent}) {
         require(count >= 3, "invalid book header");
         Record r(chunk(count - 1, 65536));
         info.transfer(r);
         require(info.nodes > 0 && info.nodes <= 200000 && info.lines <= 200000 &&
                 info.doc_start == groups(info.nodes) + groups(info.lines) && info.doc_count > 0 &&
-                info.doc_count <= (format == current ? max_entries : 1024));
+                info.doc_count <= (format == kCurrent ? kMaxEntries : 1024));
         unsigned next = info.doc_start + info.doc_count;
         if (info.fonts) {
             require(info.fonts == next);
@@ -36,14 +36,14 @@ struct Reader : FrameReader {
             const auto [w, hgt] = i.target;
             require(w >= 120 && w <= 20000 && hgt >= 120 && hgt <= 20000 &&
                     targets.emplace(w, hgt).second && i.first == next && i.count > 0 &&
-                    i.count <= max_entries);
+                    i.count <= kMaxEntries);
             next += i.count;
         }
         require(next == count - 1 && !info.indexes.empty(), "invalid page index");
     }
 
     Document document() {
-        if (format == current) {
+        if (format == kCurrent) {
             return read_publication(*this, info.doc_start + info.doc_count - 1);
         }
         std::string bytes;
@@ -56,7 +56,7 @@ struct Reader : FrameReader {
 
     std::vector<FlowLine> lines(unsigned group) {
         Record r(chunk(groups(info.nodes) + group));
-        std::vector<FlowLine> result(std::min(group_size, info.lines - group * group_size));
+        std::vector<FlowLine> result(std::min(kGroupSize, info.lines - group * kGroupSize));
         for (auto& line : result) {
             r.flow(line);
             require(line.node < info.nodes, "invalid flow node");
@@ -67,7 +67,7 @@ struct Reader : FrameReader {
 
     std::vector<XmlNode> nodes(unsigned group) {
         Record r(chunk(group));
-        std::vector<XmlNode> result(std::min(group_size, info.nodes - group * group_size));
+        std::vector<XmlNode> result(std::min(kGroupSize, info.nodes - group * kGroupSize));
         for (auto& node : result) {
             r.node(node);
             require(node.parent < info.nodes && !node.tag.empty());
@@ -120,13 +120,13 @@ void validate_ir(const DocumentIR& ir) {
 
 bool is_book(std::string_view prefix) {
     if (prefix.size() < 12 ||
-        (!prefix.starts_with(book::magic) && !prefix.starts_with(book::current))) {
+        (!prefix.starts_with(book::kMagic) && !prefix.starts_with(book::kCurrent))) {
         return false;
     }
     // TYPS document versions 15 and 17 use the same first eight bytes as the book header.
     // Books store their compressed-chunk count at offset 8; article documents store 0 or 1.
     const unsigned entries = book::get(prefix, 8);
-    return entries >= 3 && entries <= book::max_entries;
+    return entries >= 3 && entries <= book::kMaxEntries;
 }
 
 std::string encode_book(const DocumentIR& ir,
@@ -142,9 +142,9 @@ std::string encode_book(const DocumentIR& ir,
     m.lines = static_cast<unsigned>(ir.flow.size());
     Writer writer;
     size_t ir_bytes = 0;
-    for (unsigned start = 0; start < m.nodes; start += group_size) {
+    for (unsigned start = 0; start < m.nodes; start += kGroupSize) {
         Record r;
-        for (unsigned i = start; i < std::min(m.nodes, start + group_size); ++i) {
+        for (unsigned i = start; i < std::min(m.nodes, start + kGroupSize); ++i) {
             auto n = ir.nodes[i];
             r.node(n);
         }
@@ -152,9 +152,9 @@ std::string encode_book(const DocumentIR& ir,
         require(ir_bytes <= 128 * 1024 * 1024, "oversized book IR");
         writer.append(r.bytes);
     }
-    for (unsigned start = 0; start < m.lines; start += group_size) {
+    for (unsigned start = 0; start < m.lines; start += kGroupSize) {
         Record r;
-        for (unsigned i = start; i < std::min(m.lines, start + group_size); ++i) {
+        for (unsigned i = start; i < std::min(m.lines, start + kGroupSize); ++i) {
             auto line = ir.flow[i];
             r.flow(line);
         }
@@ -257,22 +257,22 @@ unsigned BookReader::flow_count() const {
 
 XmlNode BookReader::node(NodeId id) {
     book::require(id < node_count(), "node outside book");
-    const auto group = id / book::group_size;
+    const auto group = id / book::kGroupSize;
     if (impl->node_group != group) {
         impl->nodes = impl->reader.nodes(group);
         impl->node_group = group;
     }
-    return impl->nodes.at(id % book::group_size);
+    return impl->nodes.at(id % book::kGroupSize);
 }
 
 FlowLine BookReader::flow_line(unsigned index) {
     book::require(index < flow_count(), "line outside book");
-    const auto group = index / book::group_size;
+    const auto group = index / book::kGroupSize;
     if (impl->flow_group != group) {
         impl->lines = impl->reader.lines(group);
         impl->flow_group = group;
     }
-    return impl->lines.at(index % book::group_size);
+    return impl->lines.at(index % book::kGroupSize);
 }
 
 DocumentIR BookReader::ir() {

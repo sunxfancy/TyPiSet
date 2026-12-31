@@ -2,11 +2,11 @@
 // subsetted CFF1 or pinned CFF2 outlines, preserving glyph IDs and OpenType
 // layout tables.
 namespace cff {
-constexpr hb_tag_t cff1 = HB_TAG('C', 'F', 'F', ' ');
-constexpr hb_tag_t cff2 = HB_TAG('C', 'F', 'F', '2');
+constexpr hb_tag_t kCff1 = HB_TAG('C', 'F', 'F', ' ');
+constexpr hb_tag_t kCff2 = HB_TAG('C', 'F', 'F', '2');
 
 bool has_outlines(hb_face_t* face) {
-    for (auto tag : {cff1, cff2}) {
+    for (auto tag : {kCff1, kCff2}) {
         Blob table(hb_face_reference_table(face, tag), hb_blob_destroy);
         if (hb_blob_get_length(table.get())) {
             return true;
@@ -245,7 +245,7 @@ hb_blob_t* convert(hb_face_t* source) {
     std::vector<hb_tag_t> tags(total);
     hb_face_get_table_tags(source, 0, &total, tags.data());
     for (auto tag : tags) {
-        if (tag == cff1 || tag == cff2 || tag == HB_TAG('m', 'a', 'x', 'p') ||
+        if (tag == kCff1 || tag == kCff2 || tag == HB_TAG('m', 'a', 'x', 'p') ||
             tag == HB_TAG('V', 'O', 'R', 'G')) {
             continue;
         }

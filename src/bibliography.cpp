@@ -275,9 +275,9 @@ class Parser {
         while (pos_ < source_.size()) {
             expect('@');
             const std::string type = lower_copy(token(bib_name_char, "entry type", true));
-            static const std::unordered_set<std::string> thesis{
+            static const std::unordered_set<std::string> kThesis{
                 "phdthesis", "mastersthesis", "thesis"};
-            static const std::unordered_set<std::string> known{"article",
+            static const std::unordered_set<std::string> kNown{"article",
                                                                "book",
                                                                "incollection",
                                                                "inproceedings",
@@ -289,7 +289,7 @@ class Parser {
                                                                "techreport",
                                                                "unpublished",
                                                                "string"};
-            if (!thesis.contains(type) && !known.contains(type)) {
+            if (!kThesis.contains(type) && !kNown.contains(type)) {
                 fail("Unsupported type " + type);
             }
             const char end = take('{') ? '}' : take('(') ? ')' : '\0';
@@ -584,9 +584,9 @@ class Parser {
                     fail("Expected four-digit year in " + key);
                 }
             }
-            static const std::unordered_set<std::string> thesis{
+            static const std::unordered_set<std::string> kThesis{
                 "phdthesis", "mastersthesis", "thesis"};
-            if (thesis.contains(entry.type)) {
+            if (kThesis.contains(entry.type)) {
                 if (!fields.contains("school") || fields["school"].empty()) {
                     fields["school"] = fields.contains("institution") ? fields["institution"] : "";
                 }

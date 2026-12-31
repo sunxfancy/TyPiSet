@@ -62,29 +62,29 @@ struct Row {
     bool strut = false;
 };
 
-constexpr std::string_view mark_bytes = "\u200b";
+constexpr std::string_view kMarkBytes = "\u200b";
 
 std::string strip_marks(std::string_view text) {
     std::string out(text);
-    while (out.starts_with(mark_bytes)) {
-        auto end = out.find(mark_bytes, mark_bytes.size());
+    while (out.starts_with(kMarkBytes)) {
+        auto end = out.find(kMarkBytes, kMarkBytes.size());
         if (end == std::string::npos) {
             break;
         }
-        out.erase(0, end + mark_bytes.size());
+        out.erase(0, end + kMarkBytes.size());
     }
     return out;
 }
 
 std::string mark_payload(std::string_view text) {
-    if (!text.starts_with(mark_bytes)) {
+    if (!text.starts_with(kMarkBytes)) {
         return {};
     }
-    auto end = text.find(mark_bytes, mark_bytes.size());
+    auto end = text.find(kMarkBytes, kMarkBytes.size());
     if (end == std::string_view::npos) {
         return {};
     }
-    return std::string(text.substr(mark_bytes.size(), end - mark_bytes.size()));
+    return std::string(text.substr(kMarkBytes.size(), end - kMarkBytes.size()));
 }
 
 std::string meta_value(std::string_view payload, std::string_view key) {
@@ -939,7 +939,7 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
         std::vector<grid::Row> one{std::move(row)};
         auto box = grid::group(one, edges, header, last, base, capacity);
         if (!header && last) {
-            box.continuationGap = -3;
+            box.continuation_gap = -3;
         }
         return box;
     };
@@ -949,7 +949,7 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
         result.front().gap = result.front().gap;
         // Continuation head travels in the first box's unused rise field? Store
         // it as a following box marked by avoidAfter and a negative gap sentinel.
-        head.continuationGap = -1;
+        head.continuation_gap = -1;
         result.insert(result.begin() + 1, std::move(head));
     }
     if (!last_foot.empty()) {
@@ -957,7 +957,7 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
     }
     if (!foot.empty()) {
         auto box = emit_row(foot, false, false);
-        box.continuationGap = -2;
+        box.continuation_gap = -2;
         result.push_back(std::move(box));
     }
     return result;

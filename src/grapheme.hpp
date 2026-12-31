@@ -7,28 +7,28 @@
 
 namespace typiset {
 namespace grapheme_detail {
-enum class H { other, L, V, T, LV, LVT };
+enum class H { other, l, v, t, lv, lvt };
 
 inline H hangul(unsigned c) {
     if ((c >= 0x1100 && c <= 0x115f) || (c >= 0xa960 && c <= 0xa97c)) {
-        return H::L;
+        return H::l;
     }
     if ((c >= 0x1160 && c <= 0x11a7) || (c >= 0xd7b0 && c <= 0xd7c6)) {
-        return H::V;
+        return H::v;
     }
     if ((c >= 0x11a8 && c <= 0x11ff) || (c >= 0xd7cb && c <= 0xd7fb)) {
-        return H::T;
+        return H::t;
     }
     if (c >= 0xac00 && c <= 0xd7a3) {
-        return (c - 0xac00) % 28 ? H::LVT : H::LV;
+        return (c - 0xac00) % 28 ? H::lvt : H::lv;
     }
     return H::other;
 }
 
 inline bool joins(H a, H b) {
-    return (a == H::L && (b == H::L || b == H::V || b == H::LV || b == H::LVT)) ||
-           ((a == H::LV || a == H::V) && (b == H::V || b == H::T)) ||
-           ((a == H::LVT || a == H::T) && b == H::T);
+    return (a == H::l && (b == H::l || b == H::v || b == H::lv || b == H::lvt)) ||
+           ((a == H::lv || a == H::v) && (b == H::v || b == H::t)) ||
+           ((a == H::lvt || a == H::t) && b == H::t);
 }
 
 inline bool regional(unsigned c) {

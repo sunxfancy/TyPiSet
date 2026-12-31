@@ -409,12 +409,12 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
                 line.runs.back().discretionaryHyphen = true;
             }
             rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
-            rows.back().sourceByte = offset;
+            rows.back().source_byte = offset;
             paint_inline_line(rows.back(), b, offset, s, size);
             continue;
         }
         rows.push_back({{inset, 0, size, s, face, extra}, height, gap, b.level != 0});
-        rows.back().sourceByte = offset;
+        rows.back().source_byte = offset;
         rows.back().line.links = std::move(areas);
         paint_inline_line(rows.back(), b, offset, s, size);
     }

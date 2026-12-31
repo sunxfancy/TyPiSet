@@ -108,12 +108,12 @@ int millipoints(std::string_view token) {
             c = char(c + 32);
         }
     }
-    static const std::map<std::string, double> units{
+    static const std::map<std::string, double> kUnits{
         {"pt", 1}, {"pc", 12}, {"in", 72}, {"cm", 72 / 2.54}, {"mm", 72 / 25.4}, {"px", 0.75}};
-    if (!units.contains(unit)) {
+    if (!kUnits.contains(unit)) {
         throw std::runtime_error("expected absolute page length");
     }
-    auto points = std::round(value * units.at(unit) * 1000);
+    auto points = std::round(value * kUnits.at(unit) * 1000);
     if (points > 20000000) {
         throw std::runtime_error("page length exceeds 20000pt");
     }
@@ -141,7 +141,7 @@ MediaSize page_size(std::string value) {
     if (first == "landscape" || first == "portrait") {
         std::swap(first, second);
     }
-    static const std::map<std::string, MediaSize> papers{
+    static const std::map<std::string, MediaSize> kPapers{
         {"a0", {millipoints("841mm"), millipoints("1189mm")}},
         {"a1", {millipoints("594mm"), millipoints("841mm")}},
         {"a2", {millipoints("420mm"), millipoints("594mm")}},
@@ -176,11 +176,11 @@ MediaSize page_size(std::string value) {
     if (paper_key.ends_with("paper")) {
         paper_key.resize(paper_key.size() - 5);
     }
-    if (papers.contains(paper_key)) {
+    if (kPapers.contains(paper_key)) {
         first = paper_key;
     }
-    if (papers.contains(first)) {
-        size = papers.at(first);
+    if (kPapers.contains(first)) {
+        size = kPapers.at(first);
         if (second == "landscape") {
             std::swap(size.width, size.height);
         } else if (!second.empty() && second != "portrait") {
@@ -301,72 +301,72 @@ Stylesheet parse(std::string css) {
             std::string fields = m[2];
             std::string rule_text = m[0];
             css = m.suffix();
-            static const std::unordered_set<std::string_view> allowed{"font-size",
-                                                                      "font-style",
-                                                                      "font-weight",
-                                                                      "margin",
-                                                                      "margin-left",
-                                                                      "margin-right",
-                                                                      "margin-top",
-                                                                      "margin-bottom",
-                                                                      "padding",
-                                                                      "padding-left",
-                                                                      "padding-right",
-                                                                      "padding-top",
-                                                                      "padding-bottom",
-                                                                      "color",
-                                                                      "background",
-                                                                      "background-color",
-                                                                      "text-indent",
-                                                                      "line-height",
-                                                                      "letter-spacing",
-                                                                      "hyphens",
-                                                                      "text-wrap",
-                                                                      "text-align",
-                                                                      "text-decoration",
-                                                                      "text-decoration-line",
-                                                                      "column-span",
-                                                                      "typiset-running-head",
-                                                                      "typiset-folio",
-                                                                      "typiset-numbering",
-                                                                      "typiset-bib-names",
-                                                                      "typiset-bib-style",
-                                                                      "typiset-bib-order",
-                                                                      "typiset-citation-ranges",
-                                                                      "typiset-line-numbers",
-                                                                      "column-gap",
-                                                                      "break-before",
-                                                                      "break-inside",
-                                                                      "break-after",
-                                                                      "page-break-before",
-                                                                      "page-break-inside",
-                                                                      "page-break-after",
-                                                                      "widows",
-                                                                      "orphans",
-                                                                      "float",
-                                                                      "table-row-padding",
-                                                                      "table-rule-gap",
-                                                                      "panel-weight",
-                                                                      "panel-columns",
-                                                                      "panel-align",
-                                                                      "caption-gap",
-                                                                      "typiset-js",
-                                                                      "font-family",
-                                                                      "font",
-                                                                      "white-space",
-                                                                      "text-transform",
-                                                                      "border",
-                                                                      "border-width",
-                                                                      "border-color",
-                                                                      "border-top",
-                                                                      "border-right",
-                                                                      "border-bottom",
-                                                                      "border-left",
-                                                                      "word-spacing",
-                                                                      "typiset-paper"};
+            static const std::unordered_set<std::string_view> kAllowed{"font-size",
+                                                                       "font-style",
+                                                                       "font-weight",
+                                                                       "margin",
+                                                                       "margin-left",
+                                                                       "margin-right",
+                                                                       "margin-top",
+                                                                       "margin-bottom",
+                                                                       "padding",
+                                                                       "padding-left",
+                                                                       "padding-right",
+                                                                       "padding-top",
+                                                                       "padding-bottom",
+                                                                       "color",
+                                                                       "background",
+                                                                       "background-color",
+                                                                       "text-indent",
+                                                                       "line-height",
+                                                                       "letter-spacing",
+                                                                       "hyphens",
+                                                                       "text-wrap",
+                                                                       "text-align",
+                                                                       "text-decoration",
+                                                                       "text-decoration-line",
+                                                                       "column-span",
+                                                                       "typiset-running-head",
+                                                                       "typiset-folio",
+                                                                       "typiset-numbering",
+                                                                       "typiset-bib-names",
+                                                                       "typiset-bib-style",
+                                                                       "typiset-bib-order",
+                                                                       "typiset-citation-ranges",
+                                                                       "typiset-line-numbers",
+                                                                       "column-gap",
+                                                                       "break-before",
+                                                                       "break-inside",
+                                                                       "break-after",
+                                                                       "page-break-before",
+                                                                       "page-break-inside",
+                                                                       "page-break-after",
+                                                                       "widows",
+                                                                       "orphans",
+                                                                       "float",
+                                                                       "table-row-padding",
+                                                                       "table-rule-gap",
+                                                                       "panel-weight",
+                                                                       "panel-columns",
+                                                                       "panel-align",
+                                                                       "caption-gap",
+                                                                       "typiset-js",
+                                                                       "font-family",
+                                                                       "font",
+                                                                       "white-space",
+                                                                       "text-transform",
+                                                                       "border",
+                                                                       "border-width",
+                                                                       "border-color",
+                                                                       "border-top",
+                                                                       "border-right",
+                                                                       "border-bottom",
+                                                                       "border-left",
+                                                                       "word-spacing",
+                                                                       "typiset-paper"};
             while (std::regex_search(fields, m, decl)) {
                 std::string name = m[1];
-                if (!allowed.contains(name)) {
+                if (!kAllowed.contains(name)) {
                     throw std::runtime_error("unsupported property " + name);
                 }
                 fields = m.suffix();
@@ -846,7 +846,7 @@ Stylesheet parse(std::string css) {
 } // namespace
 
 int named_rgb(std::string_view name) {
-    static const std::map<std::string, int, std::less<>> colors{
+    static const std::map<std::string, int, std::less<>> kColors{
         {"black", 0},           {"white", 0xffffff},       {"red", 0xff0000},
         {"green", 0x008000},    {"blue", 0x0000ff},        {"yellow", 0xffff00},
         {"cyan", 0x00ffff},     {"magenta", 0xff00ff},     {"gray", 0x808080},
@@ -860,8 +860,8 @@ int named_rgb(std::string_view name) {
             c = char(c + 32);
         }
     }
-    auto found = colors.find(key);
-    return found == colors.end() ? -1 : found->second;
+    auto found = kColors.find(key);
+    return found == kColors.end() ? -1 : found->second;
 }
 
 int parse_rgb_atom(std::string spec) {

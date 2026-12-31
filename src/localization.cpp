@@ -236,14 +236,14 @@ const char* caption_word(int id, std::string_view kind) {
     struct Row {
         const char* figure;
         const char* table;
-        const char* abstract_;
+        const char* abstract;
         const char* keywords;
         const char* references;
         const char* appendix;
         const char* theorem;
     };
 
-    static constexpr Row rows[] = {
+    static constexpr Row kRows[] = {
         {"Figure", "Table", "Abstract.  ", "Keywords: ", "References", "Appendix", "Theorem"},
         {"Figure", "Table", "Abstract.  ", "Keywords: ", "References", "Appendix", "Theorem"},
         {"Figure", "Table", "Abstract.  ", "Keywords: ", "References", "Appendix", "Theorem"},
@@ -354,7 +354,7 @@ const char* caption_word(int id, std::string_view kind) {
         {"Figuur", "Tabel", "Opsomming.  ", "Sleutelwoorde: ", "Verwysings", "Bylae", "Stelling"},
         {"Слика", "Табела", "Апстракт.  ", "Кључне речи: ", "Литература", "Додатак", "Теорема"},
     };
-    const auto& row = rows[id >= 0 && id <= 42 ? id : 1];
+    const auto& row = kRows[id >= 0 && id <= 42 ? id : 1];
     if (kind == "figure") {
         return row.figure;
     }
@@ -362,7 +362,7 @@ const char* caption_word(int id, std::string_view kind) {
         return row.table;
     }
     if (kind == "abstract") {
-        return row.abstract_;
+        return row.abstract;
     }
     if (kind == "keywords") {
         return row.keywords;
@@ -920,16 +920,16 @@ void apply_shorthands(std::string& text, int locale) {
         }
     };
     if (locale == 5) {
-        static constexpr std::pair<std::string_view, std::string_view> pairs[] = {{"\"a", "ä"},
-                                                                                  {"\"o", "ö"},
-                                                                                  {"\"u", "ü"},
-                                                                                  {"\"A", "Ä"},
-                                                                                  {"\"O", "Ö"},
-                                                                                  {"\"U", "Ü"},
-                                                                                  {"\"s", "ß"},
-                                                                                  {"\"`", "„"},
-                                                                                  {"\"'", "“"}};
-        for (auto [from, to] : pairs) {
+        static constexpr std::pair<std::string_view, std::string_view> kPairs[] = {{"\"a", "ä"},
+                                                                                   {"\"o", "ö"},
+                                                                                   {"\"u", "ü"},
+                                                                                   {"\"A", "Ä"},
+                                                                                   {"\"O", "Ö"},
+                                                                                   {"\"U", "Ü"},
+                                                                                   {"\"s", "ß"},
+                                                                                   {"\"`", "„"},
+                                                                                   {"\"'", "“"}};
+        for (auto [from, to] : kPairs) {
             replace_all(from, to);
         }
         return;

@@ -114,7 +114,7 @@ struct PropertySpec {
     int minimum, maximum, initial;
 };
 
-constexpr PropertySpec property_specs[] = {
+constexpr PropertySpec kPropertySpecs[] = {
     {CssDeclaration::size, &Appearance::size, 6, 72, 0},
     {CssDeclaration::face, &Appearance::face, 1, 4, 0},
     {CssDeclaration::inset, &Appearance::inset, 0, 256, 0},
@@ -176,7 +176,7 @@ struct ExtraSpec {
     int maximum;
 };
 
-constexpr ExtraSpec extra_specs[] = {
+constexpr ExtraSpec kExtraSpecs[] = {
     {engine::Extra::protrusion, 0, 1000},
     {engine::Extra::expansion, 0, 40},
     {engine::Extra::tracking, 0, 500},
@@ -212,7 +212,7 @@ constexpr ExtraSpec extra_specs[] = {
 
 const ExtraSpec* extra_property(CssDeclaration d) {
     const auto id = static_cast<int>(d.property);
-    for (const auto& spec : extra_specs) {
+    for (const auto& spec : kExtraSpecs) {
         if (static_cast<int>(spec.property) == id) {
             if (d.value < spec.minimum || d.value > spec.maximum) {
                 throw std::runtime_error("invalid conditional style");
@@ -225,10 +225,10 @@ const ExtraSpec* extra_property(CssDeclaration d) {
 
 const PropertySpec& checked_property(CssDeclaration d) {
     const auto id = static_cast<unsigned>(d.property);
-    if (id == 0 || id > std::size(property_specs)) {
+    if (id == 0 || id > std::size(kPropertySpecs)) {
         throw std::runtime_error("invalid conditional style");
     }
-    const auto& spec = property_specs[id - 1];
+    const auto& spec = kPropertySpecs[id - 1];
     if (spec.property != d.property || d.value < spec.minimum || d.value > spec.maximum) {
         throw std::runtime_error("invalid conditional style");
     }
@@ -246,7 +246,7 @@ void checked_declaration(CssDeclaration d) {
 // leading, unrestricted declarations, preserving the order of media overrides.
 std::size_t Appearance::wire_rule_count() const {
     auto count = rules.size();
-    for (const auto& spec : property_specs) {
+    for (const auto& spec : kPropertySpecs) {
         if (spec.property > CssDeclaration::first_indent && this->*spec.slot != spec.initial) {
             ++count;
         }
@@ -257,7 +257,7 @@ std::size_t Appearance::wire_rule_count() const {
 std::vector<StyleRule> Appearance::wire_rules() const {
     std::vector<StyleRule> encoded;
     encoded.reserve(wire_rule_count());
-    for (const auto& spec : property_specs) {
+    for (const auto& spec : kPropertySpecs) {
         const int v = this->*spec.slot;
         if (spec.property > CssDeclaration::first_indent && v != spec.initial) {
             encoded.push_back({{}, {spec.property, v}});
@@ -286,7 +286,7 @@ void Appearance::append_rule(StyleRule r) {
 Appearance Appearance::resolved(Target target) const {
     Appearance style;
     style.spans = spans;
-    for (const auto& spec : property_specs) {
+    for (const auto& spec : kPropertySpecs) {
         style.*spec.slot = this->*spec.slot;
     }
     for (const auto& r : rules) {
@@ -324,7 +324,7 @@ Appearance Appearance::resolved(Target target) const {
 }
 
 void Appearance::validate_style() const {
-    for (const auto& spec : property_specs) {
+    for (const auto& spec : kPropertySpecs) {
         const int v = this->*spec.slot;
         if (v != spec.initial && (v < spec.minimum || v > spec.maximum)) {
             throw std::runtime_error("invalid block style");
@@ -1012,16 +1012,16 @@ void objects::detail::write_fields(const Document& doc, const objects::detail::S
 
 namespace {
 class DocumentReader {
-    const std::string& s;
-    size_t pos = 4;
+    const std::string& s_;
+    size_t pos_ = 4;
 
     int get(unsigned limit = 8388608) {
-        if (s.size() - pos < 4) {
+        if (s_.size() - pos_ < 4) {
             throw std::runtime_error("truncated TYPS");
         }
         unsigned v = 0;
         for (int i = 0; i < 4; i++) {
-            v |= static_cast<unsigned>(static_cast<unsigned char>(s[pos++])) << (8 * i);
+            v |= static_cast<unsigned>(static_cast<unsigned char>(s_[pos_++])) << (8 * i);
         }
         if (v > limit) {
             throw std::runtime_error("oversized field");
@@ -1030,11 +1030,11 @@ class DocumentReader {
     }
 
     std::string read_bytes(size_t length, const char* error) {
-        if (length > s.size() - pos) {
+        if (length > s_.size() - pos_) {
             throw std::runtime_error(error);
         }
-        auto value = s.substr(pos, length);
-        pos += length;
+        auto value = s_.substr(pos_, length);
+        pos_ += length;
         return value;
     }
 
@@ -1112,7 +1112,7 @@ class DocumentReader {
             }
             while (count-- > 0) {
                 b.links.push_back(
-                    {get(), get(), field(max_reference_url_bytes, "invalid link length")});
+                    {get(), get(), field(kMaxReferenceUrlBytes, "invalid link length")});
             }
         }
         if (version >= 9) {
@@ -1154,12 +1154,12 @@ class DocumentReader {
     }
 
   public:
-    explicit DocumentReader(const std::string& bytes) : s(bytes) {}
+    explicit DocumentReader(const std::string& bytes) : s_(bytes) {}
 
     std::vector<FontResource> font_fields() {
         Document doc;
         read_fonts(doc, 16);
-        if (pos != s.size()) {
+        if (pos_ != s_.size()) {
             throw std::runtime_error("trailing font data");
         }
         doc.blocks.push_back({0, "."});
@@ -1168,7 +1168,7 @@ class DocumentReader {
     }
 
     Document read(std::span<const size_t> ends = {}, bool detached = false) {
-        int version = s.starts_with("TYPS") ? get() : 0;
+        int version = s_.starts_with("TYPS") ? get() : 0;
         if (version < 1 || version > 18 || version == 15) {
             throw std::runtime_error("unsupported TYPS file");
         }
@@ -1189,7 +1189,7 @@ class DocumentReader {
             throw std::runtime_error("too many profiles");
         }
         while (n--) {
-            const unsigned dimension_limit = version >= 14 ? page_units::marker + 20000000 : 20000;
+            const unsigned dimension_limit = version >= 14 ? page_units::kMarker + 20000000 : 20000;
             Profile p{{get(dimension_limit), get(dimension_limit)}, get(), get(), 0};
             if (version >= 14) {
                 p.target.width = page_units::decode(p.target.width, p.media.width);
@@ -1283,11 +1283,11 @@ class DocumentReader {
                     }
                 }
             }
-            if (!ends.empty() && pos != ends[d.blocks.size() - 1]) {
+            if (!ends.empty() && pos_ != ends[d.blocks.size() - 1]) {
                 throw std::runtime_error("inconsistent block extent");
             }
         }
-        if (pos != s.size()) {
+        if (pos_ != s_.size()) {
             throw std::runtime_error("trailing data");
         }
         validate_impl(d, detached);

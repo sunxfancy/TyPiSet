@@ -136,14 +136,14 @@ std::string author_text(const Record& record, bool chinese, int mode) {
 }
 
 std::string thesis_label(const Record& record, bool chinese, int style) {
-    static const std::unordered_map<std::string, std::array<const char*, 4>> labels{
+    static const std::unordered_map<std::string, std::array<const char*, 4>> kLabels{
         {"phdthesis", {"Ph.D. thesis", "Ph.D. dissertation", "Ph.D. Dissertation", "博士学位论文"}},
         {"mastersthesis",
          {"Master's thesis", "Master's thesis", "Master's Thesis", "硕士学位论文"}},
         {"thesis", {"Thesis", "Thesis", "Thesis", "学位论文"}},
     };
-    const auto found = labels.find(record.type);
-    if (found == labels.end()) {
+    const auto found = kLabels.find(record.type);
+    if (found == kLabels.end()) {
         return {};
     }
     const auto degree = record.field("degree");

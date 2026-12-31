@@ -3,7 +3,7 @@
 namespace typiset::flow {
 // PDF base fonts, ASCII advance widths in thousandths of an em.
 // Rows correspond to Times Roman, Bold, Italic and Bold Italic in WinAnsi encoding.
-constexpr int widths[4][95] = {
+constexpr int kWidths[4][95] = {
     {250, 333, 408, 500, 500, 833, 778, 180, 333, 333, 500, 564, 250, 333, 250, 278, 500, 500, 500,
      500, 500, 500, 500, 500, 500, 500, 278, 278, 564, 564, 564, 444, 921, 722, 667, 667, 722, 611,
      556, 722, 722, 333, 389, 722, 611, 889, 722, 722, 556, 722, 667, 556, 611, 722, 722, 944, 722,
@@ -28,7 +28,7 @@ constexpr int widths[4][95] = {
      500, 500, 389, 389, 278, 556, 444, 667, 500, 444, 389, 348, 220, 348, 570}};
 
 // Helvetica WinAnsi advances, thousandths of an em.
-constexpr int sans_widths[95] = {
+constexpr int kSansWidths[95] = {
     278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333,  278, 278, 556, 556, 556,
     556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
     611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667,  611, 722, 667, 944, 667,
@@ -40,9 +40,9 @@ int advance(Face face, char c) {
         return 600;
     }
     if (face == Face::sans) {
-        return sans_widths[c - 32];
+        return kSansWidths[c - 32];
     }
-    return widths[static_cast<int>(face) - 1][c - 32];
+    return kWidths[static_cast<int>(face) - 1][c - 32];
 }
 
 static int span_color_at(const Appearance& style, size_t pos) {

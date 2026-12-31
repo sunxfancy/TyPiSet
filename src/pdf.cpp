@@ -104,11 +104,11 @@ std::string link_annotations(const Layout& doc,
                                   : destinations.find(area.target);
             std::string action;
             if (reference_url(area.target)) {
-                static constexpr char hex[] = "0123456789ABCDEF";
+                static constexpr char kHex[] = "0123456789ABCDEF";
                 action = " /A << /S /URI /URI <";
                 for (unsigned char c : area.target) {
-                    action += hex[c >> 4];
-                    action += hex[c & 15];
+                    action += kHex[c >> 4];
+                    action += kHex[c & 15];
                 }
                 action += "> >>";
             } else if (dest != destinations.end()) {

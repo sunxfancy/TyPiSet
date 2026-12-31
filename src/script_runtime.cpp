@@ -310,38 +310,38 @@ namespace {
 // Own each temporary property until the native copy has succeeded. No JS values
 // survive the build context, including on a malformed package result.
 class Field {
-    JSContext* ctx;
-    JSValue value;
+    JSContext* ctx_;
+    JSValue value_;
 
   public:
-    Field(JSContext* context, JSValue owned) : ctx(context), value(owned) {}
+    Field(JSContext* context, JSValue owned) : ctx_(context), value_(owned) {}
 
     Field(const Field&) = delete;
     Field& operator=(const Field&) = delete;
 
     ~Field() {
-        JS_FreeValue(ctx, value);
+        JS_FreeValue(ctx_, value_);
     }
 
     Field operator[](unsigned i) const {
-        return Field(ctx, JS_GetPropertyUint32(ctx, value, i));
+        return Field(ctx_, JS_GetPropertyUint32(ctx_, value_, i));
     }
 
     int integer() const {
         int32_t v = 0;
         double raw = 0;
-        if (!JS_IsNumber(value) || JS_ToInt32(ctx, &v, value) < 0 ||
-            JS_ToFloat64(ctx, &raw, value) < 0 || raw != v) {
+        if (!JS_IsNumber(value_) || JS_ToInt32(ctx_, &v, value_) < 0 ||
+            JS_ToFloat64(ctx_, &raw, value_) < 0 || raw != v) {
             throw std::runtime_error("invalid IR integer");
         }
         return v;
     }
 
     unsigned count(unsigned limit) const {
-        if (!JS_IsArray(value)) {
+        if (!JS_IsArray(value_)) {
             throw std::runtime_error("expected IR array");
         }
-        int n = Field(ctx, JS_GetPropertyStr(ctx, value, "length")).integer();
+        int n = Field(ctx_, JS_GetPropertyStr(ctx_, value_, "length")).integer();
         if (n < 0 || static_cast<unsigned>(n) > limit) {
             throw std::runtime_error("invalid IR array length");
         }
@@ -349,16 +349,16 @@ class Field {
     }
 
     std::string text(size_t& remaining) const {
-        if (!JS_IsString(value)) {
+        if (!JS_IsString(value_)) {
             throw std::runtime_error("expected IR string");
         }
         size_t len = 0;
-        const char* data = JS_ToCStringLen(ctx, &len, value);
+        const char* data = JS_ToCStringLen(ctx_, &len, value_);
         if (!data) {
             throw std::bad_alloc();
         }
         auto release = [this](const char* p) {
-            JS_FreeCString(ctx, p);
+            JS_FreeCString(ctx_, p);
         };
         std::unique_ptr<const char, decltype(release)> owner(data, release);
         if (len > remaining) {

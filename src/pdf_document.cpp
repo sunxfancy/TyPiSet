@@ -9,9 +9,9 @@ using std::to_string;
 
 std::vector<std::string> resolve_labels(const Layout& input, std::optional<Layout>& copy) {
     auto roman = [](int value) {
-        static constexpr const char* tens[] = {
+        static constexpr const char* kTens[] = {
             "", "x", "xx", "xxx", "xl", "l", "lx", "lxx", "lxxx", "xc"};
-        static constexpr const char* ones[] = {
+        static constexpr const char* kOnes[] = {
             "", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"};
         if (value < 1 || value > 3999) {
             return std::to_string(value);
@@ -19,12 +19,12 @@ std::vector<std::string> resolve_labels(const Layout& input, std::optional<Layou
         std::string out;
         out += std::string(value / 1000, 'm');
         value %= 1000;
-        static constexpr const char* hundreds[] = {
+        static constexpr const char* kHundreds[] = {
             "", "c", "cc", "ccc", "cd", "d", "dc", "dcc", "dccc", "cm"};
-        out += hundreds[value / 100];
+        out += kHundreds[value / 100];
         value %= 100;
-        out += tens[value / 10];
-        out += ones[value % 10];
+        out += kTens[value / 10];
+        out += kOnes[value % 10];
         return out;
     };
     bool needs_copy = false;

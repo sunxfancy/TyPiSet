@@ -28,7 +28,7 @@ class Dictionary {
         bool terminal = false;
     };
 
-    std::vector<Node> nodes{1};
+    std::vector<Node> nodes_{1};
 
     static unsigned index(char c) {
         return c == '.' ? 26 : c - 'a';
@@ -39,22 +39,22 @@ class Dictionary {
         unsigned node = 0;
         size_t length = 0;
         std::array<unsigned char, 14> weights{};
-        for (char c : std::string_view(patterns)) {
+        for (char c : std::string_view(kPatterns)) {
             if (c == ' ') {
                 // Digits inside the pattern belong to the complete match, not its prefixes.
-                nodes[node].terminal = true;
-                nodes[node].scores = weights;
+                nodes_[node].terminal = true;
+                nodes_[node].scores = weights;
                 weights.fill(0);
                 node = 0;
                 length = 0;
             } else if (c >= '0' && c <= '9') {
                 weights[length] = static_cast<unsigned char>(c - '0');
             } else {
-                auto next = nodes[node].children[index(c)];
+                auto next = nodes_[node].children[index(c)];
                 if (!next) {
-                    next = static_cast<unsigned>(nodes.size());
-                    nodes[node].children[index(c)] = next;
-                    nodes.emplace_back();
+                    next = static_cast<unsigned>(nodes_.size());
+                    nodes_[node].children[index(c)] = next;
+                    nodes_.emplace_back();
                 }
                 node = next;
                 ++length;
@@ -78,22 +78,22 @@ class Dictionary {
         for (size_t i = 0; i < padded.size(); ++i) {
             unsigned node = 0;
             for (size_t j = i; j < padded.size(); ++j) {
-                node = nodes[node].children[index(padded[j])];
+                node = nodes_[node].children[index(padded[j])];
                 if (!node) {
                     break;
                 }
-                if (!nodes[node].terminal) {
+                if (!nodes_[node].terminal) {
                     continue;
                 }
                 for (size_t k = 0; k <= j - i + 1; ++k) {
-                    scores[i + k] = std::max(scores[i + k], nodes[node].scores[k]);
+                    scores[i + k] = std::max(scores[i + k], nodes_[node].scores[k]);
                 }
             }
         }
         for (size_t i = 2; i + 3 <= word.size(); ++i) {
             output[i] = scores[i + 1] % 2;
         }
-        std::string_view list = exceptions;
+        std::string_view list = kExceptions;
         while (!list.empty()) {
             auto token = list.substr(0, list.find(' '));
             list.remove_prefix(token.size() + 1);
@@ -207,8 +207,8 @@ inline std::vector<unsigned char> opportunities(const Block& b) {
                    locale == 16 || locale == 22) {
             engine::romance_mark(text.substr(begin, i - begin), marks.data() + begin);
         } else {
-            static const Dictionary dict;
-            dict.mark(text.substr(begin, i - begin), marks.data() + begin);
+            static const Dictionary kDict;
+            kDict.mark(text.substr(begin, i - begin), marks.data() + begin);
         }
     }
     return marks;
@@ -260,34 +260,34 @@ inline void german_mark(std::string_view word, unsigned char* output) {
         }
         return 1;
     };
-    static constexpr std::string_view prefixes[] = {"durch",
-                                                    "nach",
-                                                    "ver",
-                                                    "ge",
-                                                    "be",
-                                                    "er",
-                                                    "ent",
-                                                    "emp",
-                                                    "zer",
-                                                    "miss",
-                                                    "auf",
-                                                    "aus",
-                                                    "ein",
-                                                    "ab",
-                                                    "an",
-                                                    "vor",
-                                                    "mit",
-                                                    "zu"};
-    for (auto prefix : prefixes) {
+    static constexpr std::string_view kPrefixes[] = {"durch",
+                                                     "nach",
+                                                     "ver",
+                                                     "ge",
+                                                     "be",
+                                                     "er",
+                                                     "ent",
+                                                     "emp",
+                                                     "zer",
+                                                     "miss",
+                                                     "auf",
+                                                     "aus",
+                                                     "ein",
+                                                     "ab",
+                                                     "an",
+                                                     "vor",
+                                                     "mit",
+                                                     "zu"};
+    for (auto prefix : kPrefixes) {
         if (lower.size() >= prefix.size() + 3 && lower.compare(0, prefix.size(), prefix) == 0) {
             protect(0, prefix.size());
             mark(prefix.size());
             break;
         }
     }
-    static constexpr std::string_view suffixes[] = {
+    static constexpr std::string_view kSuffixes[] = {
         "schaft", "keit", "heit", "chen", "lein", "lich", "isch", "tion", "ung", "nis"};
-    for (auto suffix : suffixes) {
+    for (auto suffix : kSuffixes) {
         if (lower.size() >= suffix.size() + 3 &&
             lower.compare(lower.size() - suffix.size(), suffix.size(), suffix) == 0) {
             const size_t at = lower.size() - suffix.size();

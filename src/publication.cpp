@@ -10,12 +10,12 @@ std::string encode_reflow(const Document&, size_t);
 
 namespace {
 using book::require;
-constexpr std::string_view signature = "TYPSNAP2", legacy = "TYPSNAP1";
-constexpr unsigned piece = 256 * 1024, metadata_limit = 8 * 1024 * 1024;
+constexpr std::string_view kSignature = "TYPSNAP2", kLegacy = "TYPSNAP1";
+constexpr unsigned kPiece = 256 * 1024, kMetadataLimit = 8 * 1024 * 1024;
 using Identity = std::pair<std::string, std::string>;
 
 // A negative trigram filter skips unrelated segments. Exact hits always come from postings.
-constexpr size_t filter_bytes = 256;
+constexpr size_t kFilterBytes = 256;
 
 void mark(std::string& bits, std::string_view text) {
     unsigned window = 0;
@@ -54,13 +54,13 @@ struct Directory {
     }
 
     void read(book::FrameReader& reader, unsigned root) {
-        book::Record record(reader.chunk(root, metadata_limit));
-        transfer(record, root, reader.format == legacy);
+        book::Record record(reader.chunk(root, kMetadataLimit));
+        transfer(record, root, reader.format == kLegacy);
     }
 
     void open(book::FrameReader& reader) {
         unsigned root = reader.count - 1;
-        if (reader.format == book::current) {
+        if (reader.format == book::kCurrent) {
             book::Manifest m;
             book::Record record(reader.chunk(root, 65536));
             m.transfer(record);
@@ -87,10 +87,10 @@ struct Directory {
                     "duplicate publication revision");
             if (!old) {
                 r(p.manifest, p.segment, p.filter);
-                require(p.filter.size() == filter_bytes);
+                require(p.filter.size() == kFilterBytes);
                 require(p.manifest < count && p.segment < count);
             }
-            r.list(p.chunks, old ? 1024 : book::max_entries, [&](unsigned& id) {
+            r.list(p.chunks, old ? 1024 : book::kMaxEntries, [&](unsigned& id) {
                 r(id);
                 require(id < count && id != p.keys, "invalid publication frame");
             });
@@ -147,7 +147,7 @@ struct Directory {
             }
         }
         r.finish();
-        require(r.bytes.size() <= metadata_limit, "publication directory too large");
+        require(r.bytes.size() <= kMetadataLimit, "publication directory too large");
     }
 };
 
@@ -174,19 +174,19 @@ struct Store {
                                 : (doc.blocks[i].component.anchor.empty()
                                        ? "block/" + std::to_string(i + 1)
                                        : "anchor/" + doc.blocks[i].component.anchor);
-            require(key.size() <= 1024 && keys.bytes.size() + 4 + key.size() <= metadata_limit,
+            require(key.size() <= 1024 && keys.bytes.size() + 4 + key.size() <= kMetadataLimit,
                     "publication key limit");
             keys(key);
         }
         p.keys = writer.append(keys.bytes);
         auto manifest = objects::build(doc, [&](std::string_view bytes) {
-            require(bytes.size() <= piece);
+            require(bytes.size() <= kPiece);
             p.chunks.push_back(writer.append(bytes, &bodies));
             return static_cast<unsigned>(p.chunks.size() - 1);
         });
-        require(manifest.size() <= metadata_limit);
+        require(manifest.size() <= kMetadataLimit);
         p.manifest = writer.append(manifest, &manifests);
-        p.filter.resize(filter_bytes);
+        p.filter.resize(kFilterBytes);
         for (const auto& block : doc.blocks) {
             mark(p.filter, block.text);
         }
@@ -195,9 +195,9 @@ struct Store {
 };
 
 Document materialize(book::FrameReader& reader, const Payload& p) {
-    return objects::load(reader.chunk(p.manifest, metadata_limit), [&](unsigned i) {
+    return objects::load(reader.chunk(p.manifest, kMetadataLimit), [&](unsigned i) {
         require(i < p.chunks.size());
-        return reader.chunk(p.chunks[i], piece);
+        return reader.chunk(p.chunks[i], kPiece);
     });
 }
 } // namespace
@@ -241,7 +241,7 @@ std::string encode_publication(std::span<const DocumentSnapshot> snapshots) {
         store.add(snapshot.view().document(), {ref.document, ref.revision}, &snapshot);
     }
     store.dir.append_root(writer);
-    return writer.seal(signature);
+    return writer.seal(kSignature);
 }
 
 std::string merge_publications(std::span<const std::filesystem::path> paths, BookIO* io) {
@@ -257,7 +257,7 @@ std::string merge_publications(std::span<const std::filesystem::path> paths, Boo
     BookIO stats{};
     for (const auto& path : paths) {
         std::ifstream file(path, std::ios::binary);
-        book::FrameReader reader(file, {signature, book::current});
+        book::FrameReader reader(file, {kSignature, book::kCurrent});
         Directory input;
         input.open(reader);
         std::vector<unsigned> mapping;
@@ -274,11 +274,11 @@ std::string merge_publications(std::span<const std::filesystem::path> paths, Boo
         for (size_t i = 0; i < input.entries.size(); ++i) {
             const auto& entry = input.entries[i];
             auto& payload = input.payloads[i];
-            payload.keys = copy(payload.keys, metadata_limit, keys);
-            payload.manifest = copy(payload.manifest, metadata_limit, manifests);
-            payload.segment = copy(payload.segment, book::max_chunk, segments);
+            payload.keys = copy(payload.keys, kMetadataLimit, keys);
+            payload.manifest = copy(payload.manifest, kMetadataLimit, manifests);
+            payload.segment = copy(payload.segment, book::kMaxChunk, segments);
             for (auto& id : payload.chunks) {
-                id = copy(id, piece, bodies);
+                id = copy(id, kPiece, bodies);
             }
             const auto [it, added] =
                 seen.emplace(Identity{entry.document, entry.revision}, result.entries.size());
@@ -310,7 +310,7 @@ std::string merge_publications(std::span<const std::filesystem::path> paths, Boo
     }
     result.shelves.push_back(std::move(parent));
     result.append_root(writer);
-    auto bytes = writer.seal(signature);
+    auto bytes = writer.seal(kSignature);
     if (io) {
         *io = stats;
     }
@@ -334,14 +334,14 @@ struct PublicationReader::Impl {
 
     const std::string& manifest(unsigned id) {
         if (current_manifest != id) {
-            manifest_data = reader.chunk(id, metadata_limit);
+            manifest_data = reader.chunk(id, kMetadataLimit);
             current_manifest = id;
         }
         return manifest_data;
     }
 
     explicit Impl(const std::filesystem::path& path)
-        : file(path, std::ios::binary), reader(file, {signature, book::current, legacy}) {
+        : file(path, std::ios::binary), reader(file, {kSignature, book::kCurrent, kLegacy}) {
         dir.open(reader);
     }
 
@@ -349,7 +349,7 @@ struct PublicationReader::Impl {
         if (cached == id) {
             return table;
         }
-        book::Record record(reader.chunk(id, metadata_limit));
+        book::Record record(reader.chunk(id, kMetadataLimit));
         KeyTable next;
         record.list(next.names, 100000, [&](std::string& key) {
             record(key);
@@ -387,15 +387,15 @@ DocumentSnapshot PublicationReader::load(const PublicationEntry& entry) {
     const auto i = impl->dir.index.at({entry.document, entry.revision});
     const auto& payload = impl->dir.payloads[i];
     const auto& keys = impl->keys(payload.keys);
-    if (impl->reader.format != legacy) {
+    if (impl->reader.format != kLegacy) {
         auto doc = materialize(impl->reader, payload);
         require(doc.blocks.size() == keys.names.size(), "publication key count mismatch");
         return {std::move(doc), entry.document, entry.revision, keys.names};
     }
     std::string bytes;
     for (size_t j = 0; j < payload.chunks.size(); ++j) {
-        auto data = impl->reader.chunk(payload.chunks[j], piece);
-        require(j + 1 == payload.chunks.size() || data.size() == piece, "short publication frame");
+        auto data = impl->reader.chunk(payload.chunks[j], kPiece);
+        require(j + 1 == payload.chunks.size() || data.size() == kPiece, "short publication frame");
         bytes += data;
     }
     require(!is_book(bytes), "nested publication book");
@@ -409,46 +409,46 @@ std::span<const Shelf> PublicationReader::shelves() const& {
 }
 
 std::vector<FontResource> PublicationReader::fonts(const PublicationEntry& entry) {
-    if (impl->reader.format == legacy) {
+    if (impl->reader.format == kLegacy) {
         auto snapshot = load(entry);
         return snapshot.view().document().fonts;
     }
     const auto& payload = impl->dir.payloads[impl->dir.index.at({entry.document, entry.revision})];
     return objects::fonts(impl->manifest(payload.manifest), [&](unsigned i) {
         require(i < payload.chunks.size());
-        return impl->reader.chunk(payload.chunks[i], piece);
+        return impl->reader.chunk(payload.chunks[i], kPiece);
     });
 }
 
 Block PublicationReader::block(const ContentRef& ref) {
     auto index = locate(ref);
-    if (impl->reader.format == legacy) {
+    if (impl->reader.format == kLegacy) {
         auto snapshot = load({ref.document, ref.revision});
         return snapshot.view().document().blocks.at(index);
     }
     const auto& payload = impl->dir.payloads[impl->dir.index.at({ref.document, ref.revision})];
     return objects::block(impl->manifest(payload.manifest), index, [&](unsigned i) {
         require(i < payload.chunks.size());
-        return impl->reader.chunk(payload.chunks[i], piece);
+        return impl->reader.chunk(payload.chunks[i], kPiece);
     });
 }
 
 void PublicationReader::visit_hits(std::string_view query,
                                    const std::function<bool(const SearchHit&)>& visit) {
-    require(impl->reader.format != legacy, "legacy snapshot requires migration before search");
+    require(impl->reader.format != kLegacy, "legacy snapshot requires migration before search");
 
     require(!query.empty() && query.size() <= 8 * 1024 * 1024, "invalid search query length");
     for (size_t i = 0; i < query.size();) {
         next_utf8(query, i);
     }
-    std::string required(filter_bytes, 0);
+    std::string required(kFilterBytes, 0);
     mark(required, query);
     bool more = true;
     for (size_t i = 0; i < impl->dir.entries.size() && more; ++i) {
         const auto& e = impl->dir.entries[i];
         const auto& p = impl->dir.payloads[i];
         bool possible = true;
-        for (size_t j = 0; j < filter_bytes; ++j) {
+        for (size_t j = 0; j < kFilterBytes; ++j) {
             if ((p.filter[j] & required[j]) != required[j]) {
                 possible = false;
                 break;

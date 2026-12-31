@@ -13,8 +13,8 @@ struct Drawing {
     };
 
     int width = 0, height = 0;
-    int frameL = 0, frameT = 0, frameR = 0, frameB = 0;
-    bool hasFrame = false;
+    int frame_l = 0, frame_t = 0, frame_r = 0, frame_b = 0;
+    bool has_frame = false;
     std::vector<Item> items;
 
     explicit Drawing(const std::string& data) {
@@ -38,19 +38,19 @@ struct Drawing {
         } else if (dims.size() == 6) {
             width = dims[0];
             height = dims[1];
-            frameL = dims[2];
-            frameT = dims[3];
-            frameR = dims[4];
-            frameB = dims[5];
-            hasFrame = true;
+            frame_l = dims[2];
+            frame_t = dims[3];
+            frame_r = dims[4];
+            frame_b = dims[5];
+            has_frame = true;
         } else {
             bad();
         }
         if (width < 1 || height < 1 || width > 2000 || height > 2000) {
             bad();
         }
-        if (hasFrame && (frameL < 0 || frameT < 0 || frameR <= frameL || frameB <= frameT ||
-                         frameR > width || frameB > height)) {
+        if (has_frame && (frame_l < 0 || frame_t < 0 || frame_r <= frame_l || frame_b <= frame_t ||
+                          frame_r > width || frame_b > height)) {
             bad();
         }
         while (std::getline(stream, token, '|')) {

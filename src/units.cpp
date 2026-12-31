@@ -37,7 +37,7 @@ struct Spec {
     std::array<int, 7> powers;
 };
 
-const std::unordered_map<std::string, Spec> catalog{
+const std::unordered_map<std::string, Spec> kCatalog{
     {"m", {1, {1, 0, 0, 0, 0, 0, 0}}},
     {"g", {1e-3, {0, 1, 0, 0, 0, 0, 0}}},
     {"s", {1, {0, 0, 1, 0, 0, 0, 0}}},
@@ -57,7 +57,7 @@ const std::unordered_map<std::string, Spec> catalog{
     {"V", {1, {2, 1, -3, -1, 0, 0, 0}}},
 };
 
-const std::unordered_map<char, double> prefixes{
+const std::unordered_map<char, double> kPrefixes{
     {'G', 1e9}, {'M', 1e6}, {'k', 1e3}, {'c', 1e-2}, {'m', 1e-3}, {'u', 1e-6}, {'n', 1e-9}};
 
 std::string collapse_spaces(std::string_view input) {
@@ -169,17 +169,17 @@ Unit parse_unit(std::string_view input) {
         }
         std::string resolved = name;
         double prefix = 1;
-        if (!catalog.contains(resolved) && prefixes.contains(resolved[0])) {
-            prefix = prefixes.at(resolved[0]);
+        if (!kCatalog.contains(resolved) && kPrefixes.contains(resolved[0])) {
+            prefix = kPrefixes.at(resolved[0]);
             resolved = resolved.substr(1);
             if (resolved == "min" || resolved == "h") {
                 fail("Unexpected prefix on " + resolved);
             }
         }
-        if (!catalog.contains(resolved)) {
+        if (!kCatalog.contains(resolved)) {
             fail("Unknown unit " + name);
         }
-        const auto& spec = catalog.at(resolved);
+        const auto& spec = kCatalog.at(resolved);
         unit.scale *= std::pow(spec.factor * prefix, power * sign);
         for (int i = 0; i < 7; ++i) {
             unit.dims[static_cast<size_t>(i)] += spec.powers[static_cast<size_t>(i)] * power * sign;

@@ -121,11 +121,22 @@ JSValue options(JSContext* c, host::Cursor cur) {
     return out.release();
 }
 
-enum Method { Header, Options, Tag, Inline, Image, ReadLabel, Label, StripComment, SplitAligned };
+enum class Method {
+    header,
+    options,
+    tag,
+    Inline,
+    image,
+    read_label,
+    label,
+    strip_comment,
+    split_aligned
+};
 
-JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int method) {
+JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int code) {
+    const auto method = static_cast<Method>(code);
     return protect(c, [&]() -> JSValue {
-        if (method == SplitAligned) {
+        if (method == Method::split_aligned) {
             if (!argc) {
                 throw std::invalid_argument("Missing aligned expression");
             }
@@ -140,7 +151,7 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             result.set("numbered", JS_NewBool(c, row.numbered));
             return result.release();
         }
-        if (method == StripComment) {
+        if (method == Method::strip_comment) {
             if (!argc) {
                 throw std::invalid_argument("Missing equation line");
             }
@@ -148,13 +159,13 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             const auto text = equation_line(input);
             return JS_NewStringLen(c, text.data(), text.size());
         }
-        if (method == Label || method == ReadLabel) {
+        if (method == Method::label || method == Method::read_label) {
             if (!argc) {
                 throw std::invalid_argument("Missing equation source");
             }
             const auto input = string_arg(c, argv[0]);
             const auto pos = equation_command(input, "label");
-            if (method == Label) {
+            if (method == Method::label) {
                 return JS_NewBool(c, pos != View::npos);
             }
             if (pos == View::npos) {
@@ -163,18 +174,18 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             const auto name = equation_argument(input, pos + 6).first;
             return JS_NewStringLen(c, name.data(), name.size());
         }
-        if (argc < ((method == Header || method == Image) ? 2 : 3)) {
+        if (argc < ((method == Method::header || method == Method::image) ? 2 : 3)) {
             throw std::invalid_argument("Missing host arguments");
         }
         auto input = string_arg(c, argv[0]);
         host::Cursor cur{input, integer(c, argv[1])};
-        if (method == Options || method == Tag) {
+        if (method == Method::options || method == Method::tag) {
             cur.pos = host::bytes(input, integer(c, argv[2]));
         }
-        if (method == Options) {
+        if (method == Method::options) {
             return options(c, cur);
         }
-        if (method == Image) {
+        if (method == Method::image) {
             const View line = input;
             const auto split = image_separator(line);
             if (split == line.npos) {
@@ -215,7 +226,7 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             return parts.release();
         }
         Value obj(c, JS_NewObject(c));
-        if (method == Tag) {
+        if (method == Method::tag) {
             auto t = host::tag(cur);
             if (t.name.empty()) {
                 return JS_NULL;
@@ -303,23 +314,24 @@ JSValue new_grammar(JSContext* c, JSValueConst, int, JSValueConst*, int id) {
 
 struct Entry {
     const char* name;
-    int arity, method;
+    int arity;
+    Method method;
 };
 
-constexpr Entry methods[] = {{"readHeader", 2, Header},
-                             {"readOptions", 3, Options},
-                             {"readTag", 3, Tag},
-                             {"splitAligned", 1, SplitAligned},
-                             {"stripEquationComment", 1, StripComment},
-                             {"hasEquationLabel", 1, Label},
-                             {"readEquationLabel", 1, ReadLabel},
-                             {"readImage", 2, Image},
-                             {"scanInline", 3, Inline}};
+constexpr Entry kMethods[] = {{"readHeader", 2, Method::header},
+                              {"readOptions", 3, Method::options},
+                              {"readTag", 3, Method::tag},
+                              {"splitAligned", 1, Method::split_aligned},
+                              {"stripEquationComment", 1, Method::strip_comment},
+                              {"hasEquationLabel", 1, Method::label},
+                              {"readEquationLabel", 1, Method::read_label},
+                              {"readImage", 2, Method::image},
+                              {"scanInline", 3, Inline}};
 } // namespace
 
 int grammar_exports(JSContext* c, JSModuleDef* module, bool declare) {
     if (declare) {
-        for (auto m : methods) {
+        for (auto m : kMethods) {
             if (JS_AddModuleExport(c, module, m.name) < 0) {
                 return -1;
             }
@@ -337,9 +349,9 @@ int grammar_exports(JSContext* c, JSModuleDef* module, bool declare) {
     if (JS_NewClass(rt, id, &def) < 0) {
         return -1;
     }
-    for (auto m : methods) {
-        auto value =
-            JS_NewCFunctionMagic(c, host_parse, m.name, m.arity, JS_CFUNC_generic_magic, m.method);
+    for (auto m : kMethods) {
+        auto value = JS_NewCFunctionMagic(
+            c, host_parse, m.name, m.arity, JS_CFUNC_generic_magic, static_cast<int>(m.method));
         if (JS_SetModuleExport(c, module, m.name, value) < 0) {
             return -1;
         }

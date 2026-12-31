@@ -331,11 +331,11 @@ MathResult render_math(const std::string& source, bool display, int column_width
     }
     static std::mutex mutex;
     std::lock_guard lock(mutex);
-    static const bool initialized = []() {
+    static const bool kInitialized = []() {
         tex::LaTeX::init();
         return true;
     }();
-    (void)initialized;
+    (void)kInitialized;
     tex::Formula formula;
     try {
         tex::TeXParser parser(false, std::wstring(source.begin(), source.end()), &formula);

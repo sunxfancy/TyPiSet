@@ -68,53 +68,54 @@ Citation read_citation(const std::string& text, size_t start, bool author_year) 
 }
 
 class SectionNumbers {
-    std::array<int, 7> counters{};
-    int last_level = 1;
-    int hidden_level = 0;
-    int main_sections = 0;
-    int appendices = 0;
-    bool appendix = false;
+    std::array<int, 7> counters_{};
+    int last_level_ = 1;
+    int hidden_level_ = 0;
+    int main_sections_ = 0;
+    int appendices_ = 0;
+    bool appendix_ = false;
 
   public:
     bool in_appendix() const {
-        return appendix;
+        return appendix_;
     }
 
     std::string next(int level, int style, bool chinese) {
-        if (level < 2 || level > 6 || level > last_level + 1) {
+        if (level < 2 || level > 6 || level > last_level_ + 1) {
             throw std::runtime_error("skipped section level");
         }
         if (style == 4 && level != 2) {
             throw std::runtime_error("appendix numbering requires h2");
         }
-        last_level = level;
+        last_level_ = level;
         // Structural nesting remains valid even without a printed counter.
-        if (hidden_level && level > hidden_level) {
+        if (hidden_level_ && level > hidden_level_) {
             return {};
         }
-        hidden_level = style == 3 ? level : 0;
-        if (hidden_level) {
+        hidden_level_ = style == 3 ? level : 0;
+        if (hidden_level_) {
             return {};
         }
-        std::fill(counters.begin() + level + 1, counters.end(), 0);
+        std::fill(counters_.begin() + level + 1, counters_.end(), 0);
         if (level == 2) {
-            appendix = style == 4;
-            counters[2] = appendix ? ++appendices : ++main_sections;
+            appendix_ = style == 4;
+            counters_[2] = appendix_ ? ++appendices_ : ++main_sections_;
         } else {
-            ++counters[level];
+            ++counters_[level];
         }
-        if (appendix && level == 2) {
-            return (chinese ? "附录 " : "Appendix ") + alphabetic_section(appendices);
+        if (appendix_ && level == 2) {
+            return (chinese ? "附录 " : "Appendix ") + alphabetic_section(appendices_);
         }
         if (style == 2) {
-            return alphabetic_section(counters[level]) + ".";
+            return alphabetic_section(counters_[level]) + ".";
         }
         if (style == 1) {
-            return roman_section(counters[level]) + ".";
+            return roman_section(counters_[level]) + ".";
         }
-        std::string label = appendix ? alphabetic_section(appendices) : std::to_string(counters[2]);
+        std::string label =
+            appendix_ ? alphabetic_section(appendices_) : std::to_string(counters_[2]);
         for (int i = 3; i <= level; ++i) {
-            label += "." + std::to_string(counters[i]);
+            label += "." + std::to_string(counters_[i]);
         }
         return label;
     }

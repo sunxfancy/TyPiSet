@@ -722,7 +722,7 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         const int gap = code || !rows.empty() ? 0 : (b.level ? base : base / 2);
         rows.push_back({std::move(line), up + down, gap, b.level != 0, up - size});
-        rows.back().sourceByte = units[start].byte;
+        rows.back().source_byte = units[start].byte;
         paint_inline_line(rows.back(), b, units[start].byte, rows.back().line.text, size);
         start = next;
     }

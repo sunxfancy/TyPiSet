@@ -137,7 +137,7 @@ void link_reference(Block& block) {
         }
         const bool short_form = expect_doi && token.starts_with("10.");
         expect_doi = false;
-        if (token.size() > max_reference_url_bytes ||
+        if (token.size() > kMaxReferenceUrlBytes ||
             (!short_form && !token.starts_with("https://"))) {
             continue;
         }
@@ -207,7 +207,7 @@ void lower_inline_markers(Block& b) {
         } else if (c == 4 || c == 7) {
             // Target/key markers are independent of inline face changes.
             const auto end = b.text.find(char(c + 1), i + 1);
-            if (end == b.text.npos || end <= i + 1 || end - i - 1 > max_reference_url_bytes) {
+            if (end == b.text.npos || end <= i + 1 || end - i - 1 > kMaxReferenceUrlBytes) {
                 throw std::runtime_error("invalid reference target");
             }
             auto id = b.text.substr(i + 1, end - i - 1);

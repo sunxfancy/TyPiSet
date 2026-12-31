@@ -6,9 +6,9 @@ namespace typiset::objects {
 namespace {
 using book::put;
 using book::require;
-constexpr size_t piece = 256 * 1024;
-constexpr size_t metadata_limit = 8 * 1024 * 1024;
-constexpr size_t payload_limit = 256 * 1024 * 1024;
+constexpr size_t kPiece = 256 * 1024;
+constexpr size_t kMetadataLimit = 8 * 1024 * 1024;
+constexpr size_t kPayloadLimit = 256 * 1024 * 1024;
 
 // OB16 or OB18 | article | font count | block count | profile size | profile bytes
 //      | first-frame offsets (one per font and block, plus end) | local frame IDs.
@@ -22,7 +22,7 @@ struct Manifest {
 
     explicit Manifest(std::string_view bytes) : data(bytes) {
         require((data.starts_with("OB16") || data.starts_with("OB18")) &&
-                    data.size() <= metadata_limit,
+                    data.size() <= kMetadataLimit,
                 "unknown publication object schema");
         article = book::get(data, 4);
         fonts = book::get(data, 8);
@@ -49,8 +49,8 @@ struct Manifest {
         require(first < end && end <= (data.size() - ids) / 4, "invalid object range");
         for (auto i = first; i < end; ++i) {
             const auto frame = get(book::get(data, ids + 4 * i));
-            require(!frame.empty() && frame.size() <= piece &&
-                        frame.size() <= payload_limit - dest.size(),
+            require(!frame.empty() && frame.size() <= kPiece &&
+                        frame.size() <= kPayloadLimit - dest.size(),
                     "invalid publication object size");
             dest += frame;
         }
@@ -68,7 +68,7 @@ struct Manifest {
             for (unsigned i = 0; i < fonts; ++i) {
                 append(bytes, i, get);
             }
-            require(profiles.size() + 4 <= payload_limit - bytes.size(),
+            require(profiles.size() + 4 <= kPayloadLimit - bytes.size(),
                     "publication object budget exceeded");
             bytes.append(profiles);
         } else {
@@ -104,9 +104,9 @@ std::string build(const Document& doc, const Put& put_frame) {
             put(offsets, ids.size() / 4);
         }
         while (!field.empty()) {
-            require(manifest.size() + offsets.size() + ids.size() + 8 <= metadata_limit,
+            require(manifest.size() + offsets.size() + ids.size() + 8 <= kMetadataLimit,
                     "publication object directory too large");
-            const auto bytes = field.substr(0, piece);
+            const auto bytes = field.substr(0, kPiece);
             put(ids, put_frame(bytes));
             field.remove_prefix(bytes.size());
         }

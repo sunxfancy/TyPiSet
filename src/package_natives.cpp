@@ -229,34 +229,35 @@ JSValue record_value(JSContext* c, const bib::Record& record) {
     return object;
 }
 
-enum Method {
-    ResolveLocale,
-    Translate,
-    Label,
-    Heading,
-    AcademicHeading,
-    StepReference,
-    JoinList,
-    Pluralize,
-    AuthorList,
-    ParseNumber,
-    Summarize,
-    LinearAxis,
-    LogAxis,
-    CategoryScale,
-    ExpandSpans,
-    ParseUnit,
-    FormatMeasurement,
-    Convert,
-    ReadRef,
-    ReadBib,
-    FormatBib,
-    ReadCiteStyle,
-    Cite,
-    GroupRefs
+enum class Method {
+    resolve_locale,
+    translate,
+    label,
+    heading,
+    academic_heading,
+    step_reference,
+    join_list,
+    pluralize,
+    author_list,
+    parse_number,
+    summarize,
+    linear_axis,
+    log_axis,
+    category_scale,
+    expand_spans,
+    parse_unit,
+    format_measurement,
+    convert,
+    read_ref,
+    read_bib,
+    format_bib,
+    read_cite_style,
+    cite,
+    group_refs
 };
 
-JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int method) {
+JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int code) {
+    const auto method = static_cast<Method>(code);
     return protect(c, [&]() -> JSValue {
         auto need = [&](int n) {
             if (argc < n) {
@@ -264,56 +265,56 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
             }
         };
         switch (method) {
-        case ResolveLocale:
+        case Method::resolve_locale:
             return string_value(c, i18n::resolve_locale(optional_string(c, argc, argv, 0, {}, 32)));
-        case Translate:
+        case Method::translate:
             need(2);
             return string_value(c,
                                 i18n::translate(optional_string(c, argc, argv, 0, {}, 32),
                                                 string_arg(c, argv[1], 64)));
-        case Label:
+        case Method::label:
             need(2);
             return string_value(
                 c,
                 i18n::label(optional_string(c, argc, argv, 0, {}, 32), string_arg(c, argv[1], 64)));
-        case Heading:
+        case Method::heading:
             need(2);
             return string_value(c,
                                 i18n::heading(optional_string(c, argc, argv, 0, {}, 32),
                                               string_arg(c, argv[1], 256),
                                               optional_string(c, argc, argv, 2, {}, 4096)));
-        case AcademicHeading:
+        case Method::academic_heading:
             need(2);
             return string_value(c,
                                 i18n::academic_heading(optional_string(c, argc, argv, 0, {}, 32),
                                                        string_arg(c, argv[1], 256),
                                                        optional_string(c, argc, argv, 2, {}, 4096),
                                                        optional_bool(c, argc, argv, 3)));
-        case StepReference:
+        case Method::step_reference:
             need(3);
             return string_value(c,
                                 i18n::step_reference(optional_string(c, argc, argv, 0, {}, 32),
                                                      string_arg(c, argv[1], 256),
                                                      integer(c, argv[2])));
-        case JoinList:
+        case Method::join_list:
             need(2);
             return string_value(c,
                                 i18n::join_list(optional_string(c, argc, argv, 0, {}, 32),
                                                 string_list(c, argv[1])));
-        case Pluralize:
+        case Method::pluralize:
             need(2);
             return string_value(c,
                                 i18n::pluralize(optional_string(c, argc, argv, 0, {}, 32),
                                                 string_arg(c, argv[1], 128)));
-        case AuthorList:
+        case Method::author_list:
             need(2);
             return string_value(c,
                                 i18n::author_list(optional_string(c, argc, argv, 0, {}, 32),
                                                   string_list(c, argv[1])));
-        case ParseNumber:
+        case Method::parse_number:
             need(1);
             return JS_NewFloat64(c, numeric::parse_number(string_arg(c, argv[0], 128)));
-        case Summarize: {
+        case Method::summarize: {
             need(1);
             const auto sample = numeric::summarize(string_arg(c, argv[0]));
             JSValue object = JS_NewObject(c);
@@ -325,12 +326,12 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
             JS_SetPropertyStr(c, object, "high", JS_NewFloat64(c, sample.high));
             return object;
         }
-        case LinearAxis:
-        case LogAxis: {
+        case Method::linear_axis:
+        case Method::log_axis: {
             need(3);
             JSValue object = JS_NewObject(c);
             JSValue ticks = JS_NewArray(c);
-            if (method == LinearAxis) {
+            if (method == Method::linear_axis) {
                 const auto axis = numeric::linear_axis(
                     number_list(c, argv[0]), integer(c, argv[1]), integer(c, argv[2]));
                 JS_SetPropertyStr(c, object, "step", JS_NewFloat64(c, axis.step));
@@ -358,7 +359,7 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
             JS_SetPropertyStr(c, object, "ticks", ticks);
             return object;
         }
-        case CategoryScale: {
+        case Method::category_scale: {
             need(1);
             const auto scale = numeric::category_scale(number_list(c, argv[0]));
             JSValue object = JS_NewObject(c);
@@ -369,7 +370,7 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
             JS_SetPropertyStr(c, object, "high", JS_NewInt32(c, scale.high));
             return object;
         }
-        case ExpandSpans: {
+        case Method::expand_spans: {
             need(1);
             if (!JS_IsArray(argv[0])) {
                 throw std::invalid_argument("Expected table rows");
@@ -394,7 +395,7 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
             }
             return out;
         }
-        case ParseUnit: {
+        case Method::parse_unit: {
             need(1);
             const auto unit = units::parse_unit(string_arg(c, argv[0], 120));
             JSValue object = JS_NewObject(c);
@@ -407,10 +408,10 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
             JS_SetPropertyStr(c, object, "dims", dims);
             return object;
         }
-        case FormatMeasurement:
+        case Method::format_measurement:
             need(1);
             return string_value(c, units::format_measurement(string_arg(c, argv[0], 256)));
-        case Convert: {
+        case Method::convert: {
             need(1);
             const auto converted = units::convert(string_arg(c, argv[0], 512));
             JSValue object = JS_NewObject(c);
@@ -420,7 +421,7 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
             JS_SetPropertyStr(c, object, "toTex", string_value(c, converted.to_tex));
             return object;
         }
-        case ReadRef: {
+        case Method::read_ref: {
             need(1);
             const auto ref = bib::read_ref(string_arg(c, argv[0]));
             JSValue object = JS_NewObject(c);
@@ -429,7 +430,7 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
             JS_SetPropertyStr(c, object, "text", string_value(c, ref.text));
             return object;
         }
-        case ReadBib: {
+        case Method::read_bib: {
             need(1);
             const auto records = bib::read_bib(string_arg(c, argv[0]));
             JSValue array = JS_NewArray(c);
@@ -438,17 +439,17 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
             }
             return array;
         }
-        case FormatBib: {
+        case Method::format_bib: {
             need(2);
             const int mode = argc > 2 && !JS_IsUndefined(argv[2]) ? integer(c, argv[2]) : 0;
             const int style = argc > 3 && !JS_IsUndefined(argv[3]) ? integer(c, argv[3]) : 0;
             return string_value(
                 c, bib::format_bib(record_arg(c, argv[0]), boolean(c, argv[1]), mode, style));
         }
-        case ReadCiteStyle:
+        case Method::read_cite_style:
             need(1);
             return string_value(c, bib::read_cite_style(string_arg(c, argv[0], 64)));
-        case Cite: {
+        case Method::cite: {
             need(4);
             const auto locale = argc > 4 ? string_arg(c, argv[4], 32) : std::string("en");
             return string_value(c,
@@ -458,7 +459,7 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
                                           boolean(c, argv[3]),
                                           locale));
         }
-        case GroupRefs: {
+        case Method::group_refs: {
             need(2);
             std::map<std::string, std::string> labels;
             if (!JS_IsObject(argv[1])) {
@@ -512,45 +513,45 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int m
 struct Entry {
     const char* name;
     int arity;
-    int method;
+    Method method;
 };
 
-constexpr Entry methods[] = {{"resolveLocale", 1, ResolveLocale},
-                             {"translate", 2, Translate},
-                             {"label", 2, Label},
-                             {"heading", 2, Heading},
-                             {"academicHeading", 2, AcademicHeading},
-                             {"stepReference", 3, StepReference},
-                             {"joinList", 2, JoinList},
-                             {"pluralize", 2, Pluralize},
-                             {"authorList", 2, AuthorList},
-                             {"parseNumber", 1, ParseNumber},
-                             {"summarize", 1, Summarize},
-                             {"linearAxis", 3, LinearAxis},
-                             {"logAxis", 3, LogAxis},
-                             {"categoryScale", 1, CategoryScale},
-                             {"expandSpans", 1, ExpandSpans},
-                             {"parseUnit", 1, ParseUnit},
-                             {"formatMeasurement", 1, FormatMeasurement},
-                             {"convertUnits", 1, Convert},
-                             {"readRef", 1, ReadRef},
-                             {"readBib", 1, ReadBib},
-                             {"formatBib", 2, FormatBib},
-                             {"readCiteStyle", 1, ReadCiteStyle},
-                             {"cite", 4, Cite},
-                             {"groupRefs", 2, GroupRefs}};
+constexpr Entry kMethods[] = {{"resolveLocale", 1, Method::resolve_locale},
+                              {"translate", 2, Method::translate},
+                              {"label", 2, Method::label},
+                              {"heading", 2, Method::heading},
+                              {"academicHeading", 2, Method::academic_heading},
+                              {"stepReference", 3, Method::step_reference},
+                              {"joinList", 2, Method::join_list},
+                              {"pluralize", 2, Method::pluralize},
+                              {"authorList", 2, Method::author_list},
+                              {"parseNumber", 1, Method::parse_number},
+                              {"summarize", 1, Method::summarize},
+                              {"linearAxis", 3, Method::linear_axis},
+                              {"logAxis", 3, Method::log_axis},
+                              {"categoryScale", 1, Method::category_scale},
+                              {"expandSpans", 1, Method::expand_spans},
+                              {"parseUnit", 1, Method::parse_unit},
+                              {"formatMeasurement", 1, Method::format_measurement},
+                              {"convertUnits", 1, Method::convert},
+                              {"readRef", 1, Method::read_ref},
+                              {"readBib", 1, Method::read_bib},
+                              {"formatBib", 2, Method::format_bib},
+                              {"readCiteStyle", 1, Method::read_cite_style},
+                              {"cite", 4, Method::cite},
+                              {"groupRefs", 2, Method::group_refs}};
 } // namespace
 
 int package_exports(JSContext* c, JSModuleDef* module, bool declare) {
-    for (auto m : methods) {
+    for (auto m : kMethods) {
         if (declare) {
             if (JS_AddModuleExport(c, module, m.name) < 0) {
                 return -1;
             }
             continue;
         }
-        auto value =
-            JS_NewCFunctionMagic(c, dispatch, m.name, m.arity, JS_CFUNC_generic_magic, m.method);
+        auto value = JS_NewCFunctionMagic(
+            c, dispatch, m.name, m.arity, JS_CFUNC_generic_magic, static_cast<int>(m.method));
         if (JS_SetModuleExport(c, module, m.name, value) < 0) {
             return -1;
         }

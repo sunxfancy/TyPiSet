@@ -18,8 +18,8 @@ int glyph_width(unsigned char c, int face) {
     return flow::advance(static_cast<Face>(std::max(face, 0)), static_cast<char>(c));
 }
 
-constexpr int link_blue = 0x1f4e79;
-constexpr int link_green = 0x0b7340;
+constexpr int kLinkBlue = 0x1f4e79;
+constexpr int kLinkGreen = 0x0b7340;
 
 struct LinkColours {
     std::string text;
@@ -47,7 +47,7 @@ LinkColours link_colours(const Line& line, bool& citation_continues) {
     std::vector<double> origin(colour_text.size(), 0);
     auto mark_bytes = [&](size_t from, size_t to, int color) {
         for (size_t i = from; i < to && i < tint.size(); ++i) {
-            if (tint[i] < 0 || color == link_green) {
+            if (tint[i] < 0 || color == kLinkGreen) {
                 tint[i] = color;
             }
         }
@@ -105,7 +105,7 @@ LinkColours link_colours(const Line& line, bool& citation_continues) {
                         if (mid + 0.01 >= area.left && mid < area.right) {
                             mark_bytes(at + b,
                                        at + b + 1,
-                                       reference_url(area.target) ? link_green : link_blue);
+                                       reference_url(area.target) ? kLinkGreen : kLinkBlue);
                         }
                     }
                     x += width;
@@ -134,7 +134,7 @@ LinkColours link_colours(const Line& line, bool& citation_continues) {
                     if (mid + 0.01 >= area.left && mid < area.right) {
                         mark_bytes(i,
                                    i + width_bytes,
-                                   reference_url(area.target) ? link_green : link_blue);
+                                   reference_url(area.target) ? kLinkGreen : kLinkBlue);
                     }
                 }
                 i += width_bytes;
@@ -143,7 +143,7 @@ LinkColours link_colours(const Line& line, bool& citation_continues) {
         // Single-page export drops links whose destinations sit on another
         // page. Citation, URL and page-reference text stays identifiable,
         // so the same glyphs keep their colour on the extracted page.
-        static const std::regex patterns[] = {
+        static const std::regex kPatterns[] = {
             std::regex(R"(https://[^\s]+)"),
             std::regex(R"(\[[0-9][^\]]*\])"),
             std::regex(R"([A-Z][A-Za-z.'-]+, [0-9]{4}[a-z]?(?:, pp\.)?)"),
@@ -156,9 +156,9 @@ LinkColours link_colours(const Line& line, bool& citation_continues) {
         // URL and page-reference colour on those linkless lines, and
         // leave bold headings alone when the same words are not links.
         if (line.links.empty() && line.face != Face::bold && line.face != Face::boldItalic) {
-            static const std::regex parenthesized_year(R"(\([0-9]{4}[a-z]?\))");
-            static const std::regex bibliography_year(R"(\([0-9]{4}[a-z]?\)\.)");
-            static const std::regex locator_number(R"(^[0-9]+(?:-[0-9]+)?)");
+            static const std::regex kParenthesizedYear(R"(\([0-9]{4}[a-z]?\))");
+            static const std::regex kBibliographyYear(R"(\([0-9]{4}[a-z]?\)\.)");
+            static const std::regex kLocatorNumber(R"(^[0-9]+(?:-[0-9]+)?)");
             // Numeric bibliography lines start with the entry marker.
             // Author-year text later on that line is not itself a link.
             const bool bibliography = (line.text.size() > 2 && line.text[0] == '[' &&
@@ -168,38 +168,38 @@ LinkColours link_colours(const Line& line, bool& citation_continues) {
                                           const auto year = line.text.find('(');
                                           return year != std::string::npos &&
                                                  line.text.find(", ") < year &&
-                                                 std::regex_search(line.text, parenthesized_year);
+                                                 std::regex_search(line.text, kParenthesizedYear);
                                       }();
             const bool author_year_bibliography =
-                std::regex_search(line.text, bibliography_year) &&
+                std::regex_search(line.text, kBibliographyYear) &&
                 !(line.text.size() > 2 && line.text[0] == '[' &&
                   std::isdigit(static_cast<unsigned char>(line.text[1])));
-            for (size_t p = 0; p < std::size(patterns); ++p) {
+            for (size_t p = 0; p < std::size(kPatterns); ++p) {
                 if ((bibliography || author_year_bibliography) && (p == 1 || p == 2 || p == 3)) {
                     continue;
                 }
-                for (std::sregex_iterator it(line.text.begin(), line.text.end(), patterns[p]), end;
+                for (std::sregex_iterator it(line.text.begin(), line.text.end(), kPatterns[p]), end;
                      it != end;
                      ++it) {
                     mark_bytes(size_t(it->position()),
                                size_t(it->position() + it->length()),
-                               p == 0 ? link_green : link_blue);
+                               p == 0 ? kLinkGreen : kLinkBlue);
                 }
             }
             if (citation_continues) {
                 std::smatch locator;
-                if (std::regex_search(line.text, locator, locator_number)) {
-                    mark_bytes(0, size_t(locator.length()), link_blue);
+                if (std::regex_search(line.text, locator, kLocatorNumber)) {
+                    mark_bytes(0, size_t(locator.length()), kLinkBlue);
                 }
             }
             if (author_year_bibliography) {
-                static const std::regex year(R"(\(([0-9]{4}[a-z]?)\))");
-                for (std::sregex_iterator it(line.text.begin(), line.text.end(), year), end;
+                static const std::regex kYear(R"(\(([0-9]{4}[a-z]?)\))");
+                for (std::sregex_iterator it(line.text.begin(), line.text.end(), kYear), end;
                      it != end;
                      ++it) {
                     mark_bytes(size_t(it->position(1)),
                                size_t(it->position(1) + it->length(1)),
-                               link_blue);
+                               kLinkBlue);
                 }
             }
         }
@@ -433,7 +433,7 @@ paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontReso
                                 continue;
                             }
                             if (mid + 0.01 >= area.left && mid < area.right) {
-                                color = reference_url(area.target) ? link_green : link_blue;
+                                color = reference_url(area.target) ? kLinkGreen : kLinkBlue;
                                 break;
                             }
                         }
