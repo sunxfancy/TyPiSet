@@ -57,6 +57,8 @@ add_library(typiset_engine STATIC
   src/pagination.cpp
   src/paragraph.cpp
   src/pdf.cpp
+  src/pdf_content.cpp
+  src/pdf_document.cpp
   src/publication.cpp
   src/reading.cpp
   src/search_segment.cpp
