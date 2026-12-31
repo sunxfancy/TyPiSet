@@ -146,7 +146,7 @@ Always-on syntax modules are not command tables. [`citations.mjs`](../packages/c
 | `node.image(path, caption, options?)` | Figure |
 | `node.panel(path, caption, options)` | Panel inside a figure group |
 
-A package may `export const styles` as a map of synchronous callbacks. A stylesheet names a callback with `typiset-js: name`. The callback receives `tag`, `attrs`, `index`, `ordinal` and `text` and returns a property object. Document strings live in [i18n.mjs](../packages/i18n.mjs). A package may `import {heading, t} from 'typiset:/packages/i18n.mjs'`. Shared numeric, unit, tick, table-span, statistics and bibliography kernels run in C++ and are also exported from `typiset:native`.
+A package may `export const styles` as a map of synchronous callbacks. A stylesheet names a callback with `typiset-js: name`. The callback receives `tag`, `attrs`, `index`, `ordinal` and `text` and returns a property object. Document strings live in [translation packages](../packages/locales/). A package may `import {heading, t} from 'typiset:/packages/i18n.mjs'`. Shared numeric, unit, tick, table-span, statistics and bibliography kernels run in C++ and are also exported from `typiset:native`.
 
 ```js
 export default {
@@ -161,6 +161,43 @@ export default {
 ```
 
 `--script build.js` is a classic script. It sees the global string `markdown` and must evaluate to a Markdown string. It may call `typiset.math`, `typiset.style`, `typiset.configure` and `typiset.package`. Load only trusted scripts and packages. See the [custom parser example](../examples/domains.md) and [stats.mjs](../examples/stats.mjs).
+
+### Third-party translations
+
+Register the file with `typiset build paper.md paper.typs --package korean.mjs`. Import it at the start of the document. A translation-only module needs no default export. Use a font that covers the target language.
+
+```js
+// korean.mjs
+export const locales = {
+  ko: {Theorem: '정리', Lemma: '보조정리', Proof: '증명', References: '참고문헌'}
+};
+```
+
+```markdown
+@import korean
+@locale ko-KR
+@theorem #bound
+  A ≤ B.
+
+See [#bound].
+```
+
+Packages can also import `registerLocale` from `typiset:/packages/i18n.mjs` and call `registerLocale('ko', {Figure: '그림'})`. See the [English catalog](../packages/locales/en.mjs) for keys. Values must be strings. Later registrations replace matching keys for this document only. Missing keys fall back from region to base language to English. Articles can use `@article ko-KR`. Packs extend script strings. Layout uses the existing base language ID or the English ID for unsupported languages.
+
+Built-in and third-party modules export `locales` and optionally `localeOptions`. The compiler registers the [bundled modules](../packages/locales/index.mjs) first, then third-party modules in document import order. This example inherits German translations and formatting, replaces one term and the date format, and adds the alias `austrian`.
+
+```js
+// regional.mjs
+export const locales = {'de-AT': {Lemma: 'Hilfssatz'}};
+export const localeOptions = {
+  'de-AT': {
+    aliases: ['austrian'],
+    formatDate: (year, month, day) => day + '.' + month + '.' + year
+  }
+};
+```
+
+Optional rules include `heading`, `academicHeading`, `stepReference`, `joinList`, `pluralize`, `formatDate`, `pageWord`, `pageReference` and the `abbreviations` map. See [formatting functions](../packages/format.mjs) for callback arguments. Pass the same options as the third argument to `registerLocale` for dynamic registration.
 
 ## 9. Shipped commands
 

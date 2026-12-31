@@ -1,0 +1,33 @@
+@use "conference" with ($body: 10pt, $gap: 27pt, $inset: 54pt, $title: 14pt, $indent: 10pt);
+@include conference.paper(54pt 54pt 89pt);
+reference { margin-top: 1pt; typiset-bib-style: default; typiset-bib-names: full; }
+
+h1 { typiset-column-align: justify; letter-spacing: 0.13pt; font-size: 14pt; font-weight: bold; text-align: center; margin-top: 41pt; margin-bottom: 16pt; typiset-folio: none; }
+@media (min-width: 540pt) {
+  figure, table { float: top; }
+  abstract, keywords { column-span: none; }
+  figure[id^="wide-"], panels[id^="wide-"], table[id^="wide-"] { column-span: all; }
+}
+h2 { margin-top: 19pt; font-size: 12pt; font-weight: bold; text-align: center; typiset-numbering: none; }
+h3 { font-size: 11pt; font-weight: bold; }
+abstract { font-size: 9pt; line-height: 10pt; margin-left: 10pt; margin-right: 10pt; }
+author { letter-spacing: 0.55pt; font-size: 11pt; text-align: center; }
+affiliation { font-style: normal; margin-bottom: 56pt; font-size: 9pt; text-align: center; }
+figure > heading, panels > heading, table > heading { font-size: 9pt; }
+section > p, subsection > p { widows: 2; orphans: 1; line-height: 11pt; margin-top: 0; margin-bottom: 0; }
+reference { margin-top: 1pt; font-size: 9pt; line-height: 10pt; }
+
+abstract { typiset-label-display: block; margin-top: 0; }
+abstract > field-label { font-size: 10pt; font-weight: bold; text-align: center; margin-top: 0pt; margin-bottom: 6pt; }
+h4, h5, h6 { typiset-run-in: auto; font-style: italic; }
+h4 { font-weight: bold; font-style: normal; }
+equation { font-size: 9pt; margin-top: 0; margin-bottom: 0; }
+ol > li, ul > li { line-height: 11pt; margin-top: 0; margin-bottom: 1pt; }
+ol > li { margin-top: 6pt; margin-bottom: 4pt; }
+figure > image { margin-top: 10pt; }
+figure[id^="wide-"] > image { margin-top: 5pt; }
+table { table-row-padding: 1pt; font-size: 8pt; }
+table[id^="wide-"] { font-size: 7pt; }
+table > heading { margin-top: 15pt; }
+table[id^="wide-"] > heading { margin-top: 10pt; }
+h4 + p { text-wrap: auto; }

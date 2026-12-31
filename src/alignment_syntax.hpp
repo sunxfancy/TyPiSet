@@ -3,24 +3,26 @@
 
 namespace typiset::host {
 struct Alignment {
-    View left, right;
+    std::string left, right;
     bool numbered = true;
-    View label{};
+    std::string label;
 };
 
 // An explicit marker wins over the first top-level relation. Do not
 // mistake matrix tabs, subscripts or escaped delimiters for the row axis.
-inline Alignment split_aligned(View tex) {
-    if (tex.size() > 32768 || units(tex) > 8192 || tex.find('$') != tex.npos) {
+inline Alignment split_aligned(View input) {
+    if (input.size() > 32768 || units(input) > 8192 || input.find('$') != input.npos) {
         throw std::invalid_argument("Expected a bare equation up to 8192 characters");
     }
+    std::string owned(input);
+    View tex = owned;
     constexpr View relations[] = {
         "le",         "leq",           "ge",       "geq",    "lt",       "gt",     "ne",
         "neq",        "approx",        "equiv",    "sim",    "simeq",    "propto", "in",
         "notin",      "subset",        "subseteq", "supset", "supseteq", "to",     "rightarrow",
         "Rightarrow", "Leftrightarrow"};
     bool numbered = true;
-    View label{};
+    std::string label;
     size_t axis = tex.npos;
     size_t relation = tex.npos;
     int braces = 0;
@@ -44,17 +46,27 @@ inline Alignment split_aligned(View tex) {
             }
             const auto word = tex.substr(begin, i - begin);
             if (word == "notag" || word == "nonumber") {
-                if (!top || tex.find_first_not_of(" \t\r\n", i) != tex.npos) {
+                if (!top || !numbered) {
                     throw std::invalid_argument("Number suppression must end an aligned row");
                 }
-                tex = tex.substr(0, start);
                 numbered = false;
-                break;
+                owned.erase(start, i - start);
+                tex = owned;
+                i = 0;
+                axis = tex.npos;
+                relation = tex.npos;
+                braces = 0;
+                fences = 0;
+                env.clear();
+                continue;
             }
             if (word == "label") {
                 auto open = tex.find_first_not_of(" \t\r\n", i);
-                auto close = tex.find_last_not_of(" \t\r\n");
-                if (!top || open == tex.npos || tex[open] != '{' || tex[close] != '}') {
+                if (!top || open == tex.npos || tex[open] != '{') {
+                    throw std::invalid_argument("Expected a trailing equation label");
+                }
+                auto close = tex.find('}', open + 1);
+                if (close == tex.npos) {
                     throw std::invalid_argument("Expected a trailing equation label");
                 }
                 auto a = tex.find_first_not_of(" \t\r\n", open + 1);
@@ -62,14 +74,24 @@ inline Alignment split_aligned(View tex) {
                 if (a > b || b - a >= 96) {
                     throw std::invalid_argument("Invalid equation label length");
                 }
-                label = tex.substr(a, b - a + 1);
+                if (!label.empty()) {
+                    throw std::invalid_argument("Expected a trailing equation label");
+                }
+                label = std::string(tex.substr(a, b - a + 1));
                 if (label.find_first_not_of(
                         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:.-") !=
-                    View::npos) {
+                    std::string::npos) {
                     throw std::invalid_argument("Invalid equation label");
                 }
-                tex = tex.substr(0, start);
-                break;
+                owned.erase(start, close + 1 - start);
+                tex = owned;
+                i = 0;
+                axis = tex.npos;
+                relation = tex.npos;
+                braces = 0;
+                fences = 0;
+                env.clear();
+                continue;
             }
             if (word == "tag") {
                 throw std::invalid_argument("Use a leading #id for row references");
@@ -129,8 +151,8 @@ inline Alignment split_aligned(View tex) {
     }
     auto trimmed = [](View v) {
         const auto first = v.find_first_not_of(" \t\r\n");
-        return first == v.npos ? View{}
-                               : v.substr(first, v.find_last_not_of(" \t\r\n") - first + 1);
+        return first == v.npos ? std::string{}
+                               : std::string(v.substr(first, v.find_last_not_of(" \t\r\n") - first + 1));
     };
     Alignment result{trimmed(tex.substr(0, split)),
                      trimmed(tex.substr(split + (axis != tex.npos))),
@@ -139,9 +161,10 @@ inline Alignment split_aligned(View tex) {
     if ((result.left.empty() && axis == tex.npos) || result.right.empty() || result.right == "=" ||
         result.right == "<" || result.right == ">" ||
         (result.right.starts_with('\\') &&
-         std::ranges::find(relations, result.right.substr(1)) != std::end(relations))) {
+         std::ranges::find(relations, View(result.right).substr(1)) != std::end(relations))) {
         throw std::invalid_argument("Expected both sides of the equation");
     }
     return result;
 }
+
 } // namespace typiset::host

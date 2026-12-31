@@ -422,3 +422,168 @@ TEST_CASE("css: unsupported paint and relative values still fail closed") {
         CHECK(failed);
     }
 }
+
+TEST_CASE("css: aligned bottom spacing applies once after the last row") {
+    using namespace typiset;
+    auto measure = [](int margin) {
+        Stylesheet sheet;
+        sheet.pages.push_back({{360, 640}, 24, 1, 12});
+        sheet.css = "aligned { padding-bottom: 3pt; margin-bottom: " +
+                    std::to_string(margin) + "pt; } p { margin-top: 0; }";
+        const auto sample = layout(
+            compile("@import align\n\n@align\n  a &= b\n  c &= d\n\nFollowing\n", "", sheet),
+            {360, 640});
+        for (const auto& line : sample.pages.front())
+            if (line.text == "Following") return line.y;
+        throw std::runtime_error("missing following paragraph");
+    };
+    CHECK(measure(17) - measure(2) == 15);
+}
+
+TEST_CASE("css: lettered items can resume indentation after a display") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "equation + p { text-indent:0; } equation + p.lettered-item { text-indent:12pt; }";
+    const auto doc = decode(encode(compile(
+        "@article\n# Paper\n@theorem\n  (a) First.\n\n  $$\n  x=y\n  $$\n\n"
+        "  (b) Second.\n\n  $$\n  y=z\n  $$\n\n  where z is positive.",
+        "", sheet)));
+    int checked = 0;
+    for (const auto& block : doc.blocks) {
+        if (block.text == "(b) Second." || block.text == "where z is positive.") {
+            CHECK(block.appearance.firstIndent == (block.text.front() == '(' ? 12 : 0));
+            ++checked;
+        }
+    }
+    CHECK(checked == 2);
+}
+
+TEST_CASE("css: alignment numbering styles the entire display and stops at prose") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "aligned { margin-top:2pt; } aligned.numbered-display { margin-top:11pt; }";
+    const auto doc = decode(encode(compile(R"(@article
+# Paper
+@proof
+  First display.
+
+  @align
+    x &= y \nonumber
+    &= z
+    &= w \nonumber
+
+  Second display.
+
+  @align
+    a &= b \nonumber
+    &= c \nonumber
+)", "", sheet)));
+    std::vector<int> margins;
+    for (const auto& block : doc.blocks) {
+        if (!block.formulas.empty())
+            margins.push_back(block.appearance.marginTop);
+    }
+    const std::vector<int> expected{11, 11, 11, 2, 2};
+    CHECK(margins == expected);
+}
+
+TEST_CASE("css: left alignment requires empty left sides throughout a display") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "aligned { margin-top:2pt; } aligned.left-aligned { margin-top:11pt; }";
+    const auto doc = decode(encode(compile(R"(@import align
+@article
+# Paper
+@align
+  &a = b
+  &c = d
+
+@align
+  x &= y
+  &= z
+)", "", sheet)));
+    std::vector<int> margins;
+    for (const auto& block : doc.blocks) {
+        if (!block.formulas.empty())
+            margins.push_back(block.appearance.marginTop);
+    }
+    const std::vector<int> expected{11, 11, 2, 2};
+    CHECK(margins == expected);
+}
+
+TEST_CASE("css: piecewise displays are recognized across lines and inside statements") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "equation { margin-top:2pt; } equation.piecewise { margin-top:11pt; }";
+    const auto doc = decode(encode(compile(R"(@article
+# Paper
+
+$$
+f(x) =
+\begin{cases}
+1 & x>0 \\
+0 & x=0
+\end{cases}
+$$
+
+$$x=y$$
+
+@proof
+  $$
+  g(x)=\begin{cases}1 & x>0 \\ 0 & x=0\end{cases}
+  $$
+)", "", sheet)));
+    std::vector<int> margins;
+    for (const auto& block : doc.blocks) {
+        if (!block.formulas.empty() && block.formulas.front().display)
+            margins.push_back(block.appearance.marginTop);
+    }
+    const std::vector<int> expected{11, 2, 11};
+    CHECK(margins == expected);
+}
+
+TEST_CASE("css: explicit display padding replaces only the corresponding default clearance") {
+    using namespace typiset;
+    auto render = [](const std::string& padding) {
+        Stylesheet sheet;
+        sheet.css = "p {margin-top:0; margin-bottom:0;} equation {font-size:12pt;"
+                    "margin-top:0; margin-bottom:0;" + padding + "}";
+        auto doc = decode(encode(compile("Before\n\n$$\nx=y\n$$\n\nAfter", "", sheet)));
+        return layout(doc, {360, 640}).pages.front();
+    };
+    auto normal = render("");
+    auto top = render("padding-top:0;");
+    auto bottom = render("padding-bottom:0;");
+    auto both = render("padding-top:5pt; padding-bottom:4pt;");
+    REQUIRE(normal.size() >= 3);
+    CHECK(top.at(1).y == normal.at(1).y - 3);
+    CHECK(bottom.at(1).y == normal.at(1).y);
+    CHECK(bottom.at(2).y == normal.at(2).y - 3);
+    CHECK(both.at(1).y == normal.at(1).y + 2);
+    CHECK(both.at(2).y == normal.at(2).y + 3);
+}
+
+TEST_CASE("css: run-in notes can use a roman face without changing label punctuation") {
+    using namespace typiset;
+    for (const std::string mode : {"auto", "normal-note"}) {
+        Stylesheet sheet;
+        sheet.css = "lemma > heading { font-weight:bold; typiset-run-in:" + mode + "; }";
+        const auto doc = decode(encode(compile(
+            "@article\n# Paper\n## Results\n@lemma Bounds (local)\n  Assume $x$ exists.",
+            "", sheet)));
+        const auto& block = doc.blocks.back();
+        const auto& spans = block.appearance.spans;
+        REQUIRE(!spans.empty());
+        CHECK(spans.front().face == static_cast<int>(Face::bold));
+        if (mode == "normal-note") {
+            REQUIRE(spans.size() >= 3);
+            CHECK(spans[1].face == static_cast<int>(Face::roman));
+            CHECK(block.text.substr(spans[1].start, spans[1].end - spans[1].start) == " (Bounds (local))");
+            CHECK(spans[2].face == static_cast<int>(Face::bold));
+            CHECK(block.text.substr(spans[2].start, 1) == ".");
+        } else {
+            CHECK(block.text.substr(0, spans.front().end).ends_with(" (Bounds (local))."));
+        }
+        CHECK(block.formulas.size() == 1);
+    }
+}

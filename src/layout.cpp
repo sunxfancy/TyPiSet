@@ -1,3 +1,4 @@
+#include "paragraph_tail.hpp"
 #include "flow_internal.hpp"
 #include "doi.hpp"
 #include <set>
@@ -59,6 +60,18 @@ LogicalView LogicalView::select(std::vector<size_t> blocks) const {
     refs.reserve(blocks.size());
     for (auto block : blocks) {
         refs.push_back({0, block});
+    }
+    return reorder(std::move(refs));
+}
+
+LogicalView LogicalView::select_occurrences(const std::vector<size_t>& positions) const {
+    if (positions.size() > 100000) {
+        throw std::invalid_argument("invalid view block count");
+    }
+    std::vector<BlockRef> refs;
+    refs.reserve(positions.size());
+    for (auto position : positions) {
+        refs.push_back(origin(position));
     }
     return reorder(std::move(refs));
 }
@@ -306,6 +319,14 @@ struct Composer {
                                                               f.top,
                                                               f.bottom,
                                                               {}});
+                        }
+                        const auto& block = (view ? view->document(f.source) : doc).blocks[f.block];
+                        if (!block.level && block.role == Role::normal) {
+                            f.line.paragraphRow = true;
+                            f.line.paragraphStart = f.begin == 0;
+                            f.line.paragraphEnd = f.end == block.text.size();
+                            f.line.columnOrigin = bounds.x;
+                            f.line.lastLineTooShort = f.line.paragraphEnd && short_tail(f.line.text);
                         }
                         if (font_base)
                             for (auto& run : f.line.runs)

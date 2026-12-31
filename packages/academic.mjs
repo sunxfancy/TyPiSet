@@ -9,15 +9,64 @@ const styles = {
   names: new Map()
 };
 
+function splitDisplays(text) {
+  const parts = [];
+  const pattern = /\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g;
+  let at = 0;
+  for (const match of text.matchAll(pattern)) {
+    const before = text.slice(at, match.index).trim();
+    if (before) parts.push({kind:'prose', text:before});
+    const tex = (match[1] || match[2] || '').trim();
+    if (!tex) throw Error('Empty display equation');
+    parts.push({kind:'equation', text:tex.replace(/\s+/g, ' ')});
+    at = match.index + match[0].length;
+  }
+  const rest = text.slice(at).trim();
+  if (rest) parts.push({kind:'prose', text:rest});
+  return parts;
+}
+
 function paragraphs(body, style) {
   const parts = [];
-  let prose = [], equation = [], closing = '';
+  let prose = [], equation = [], closing = '', align = null;
   function flush() {
-    if (prose.length) parts.push({kind:style, text:prose.join(' ')});
+    if (prose.length) {
+      for (const piece of splitDisplays(prose.join(' ')))
+        parts.push(piece.kind === 'prose' ? {kind:style, text:piece.text} : piece);
+    }
     prose = [];
+  }
+  function flushAlign() {
+    if (!align) return;
+    if (!align.rows.length) throw Error('Expected one equation per line');
+    parts.push({kind:'align', rows:align.rows, anchor:align.anchor});
+    align = null;
   }
   for (const line of body.split('\n')) {
     let text = line.trim();
+    const indent = line.length - line.trimStart().length;
+    if (align) {
+      if (!text) {
+        flushAlign();
+        continue;
+      }
+      // A dedent closes an indented alignment even without a blank line.
+      // Preserve legacy flat blocks and indented rows starting with minus.
+      if ((align.indented && indent <= align.indent) || text.startsWith('@') || text.startsWith('$$') || text.startsWith('\\[')) {
+        flushAlign();
+      } else {
+        if (!align.rows.length) align.indented = indent > align.indent;
+        align.rows.push(text);
+        continue;
+      }
+    }
+    if (!closing && text.startsWith('@align')) {
+      flush();
+      const spec = text.slice(6).trim();
+      const named = /^#([\w:.-]{1,96})(?:\s+(.*))?$/.exec(spec);
+      align = {anchor: named ? named[1] : '', rows: [], indent, indented:false};
+      continue;
+    }
     if (!closing && (text.startsWith('$$') || text.startsWith('\\['))) {
       flush();
       closing = text.startsWith('$$') ? '$$' : '\\]';
@@ -33,10 +82,14 @@ function paragraphs(body, style) {
         equation = [];
         closing = '';
       }
-    } else if (text) prose.push(text);
+    } else if (text) {
+      if (/^(?:[-+*]|\d+[.)])\s+/.test(text)) flush();
+      prose.push(text);
+    }
     else flush();
   }
   if (closing) throw Error('Expected closing ' + closing);
+  flushAlign();
   flush();
   return parts;
 }
@@ -66,7 +119,8 @@ function bodyStyle(config, fallback) {
   return config.style;
 }
 
-function parse({title,body,reference,config,locale}, node, proof=false) {
+function parse({title,body,reference,config,locale,equationStart}, node, proof=false) {
+  body = body.replace(/\t/g, ' ');
   if (!body.trim()) throw Error('Expected an indented body');
   let qed = 'auto';
   const lines = body.split('\n');
@@ -82,7 +136,7 @@ function parse({title,body,reference,config,locale}, node, proof=false) {
   if (proof && qed !== 'none') {
     const mark = qed === 'display' || qed === 'auto';
     const last = parts.at(-1);
-    if (qed === 'here') {
+    if (qed === 'here' && last.kind !== 'align') {
       last.text += last.kind === 'equation' ? '\\qquad\\square' : ' $\\square$';
     } else if (last.kind === 'equation' && mark) {
       if (!/\\(?:square|Box|blacksquare)(?:\s*\\label\{[^}]+\})?$/.test(last.text))
@@ -91,7 +145,7 @@ function parse({title,body,reference,config,locale}, node, proof=false) {
       parts.push({kind:'equation', text:'\\square'});
     } else if (qed === 'last') {
       last.text += last.kind === 'equation' ? '\\quad\\square' : ' $\\square$';
-    } else if (!/\\(?:square|Box|blacksquare)\s*(?:\$|\\\))$/.test(last.text)) {
+    } else if (last.kind !== 'align' && !/\\(?:square|Box|blacksquare)\s*(?:\$|\\\))$/.test(last.text || '')) {
       last.text += ' $\\square$';
     }
   }
@@ -99,7 +153,41 @@ function parse({title,body,reference,config,locale}, node, proof=false) {
     ? node.emphasis(head)
     : node.heading(head);
   if (styleName === 'remark') headingNode.styleHint = 'remark';
-  return [headingNode, ...parts.map(({kind,text}) => node[kind](text))];
+  let next = equationStart || 1;
+  const bodyNodes = [];
+  for (const part of parts) {
+    if (part.kind !== 'align') {
+      bodyNodes.push(node[part.kind](part.text));
+      continue;
+    }
+    for (const raw of part.rows) {
+      let tex = raw, id = '';
+      if (tex.startsWith('#')) {
+        const named = /^#([\w:.-]{1,96})\s+(.+)$/.exec(tex);
+        if (!named) throw Error('Expected #id followed by an equation');
+        id = named[1];
+        tex = named[2];
+      }
+      const suppress = /\\(?:notag|nonumber)\b/.test(tex);
+      tex = tex.replace(/\\(?:notag|nonumber)\b/g, ' ').replace(/\\tag\*?\{[^{}]*\}/g, ' ').replace(/\$/g, '').replace(/\s+/g, ' ').trim();
+      let split;
+      try {
+        split = typiset.math.splitAligned(tex);
+      } catch (error) {
+        if (!/relation|alignment point|both sides/.test(String(error.message || error))) throw error;
+        split = {left: '', right: tex, numbered: true, label: ''};
+      }
+      if (split.label && id) throw Error("Use only one row label");
+      id = split.label || id;
+      const number = suppress ? 0 : next++;
+      bodyNodes.push(node.aligned(split.left, split.right, {
+        id: suppress ? '' : id,
+        number,
+        reference: number ? 'Equation ' + number : ''
+      }));
+    }
+  }
+  return [headingNode, ...bodyNodes];
 }
 
 function named(kind, spec) {
@@ -129,6 +217,8 @@ export default {
   definition:make('definition','Definition','definition'),
   example:make('example','Example','example'),
   remark:make('remark','Remark',false),
+  question:make('question','Question','question'),
+  openproblem:make('openproblem','Open Problem','openproblem'),
   proof: named('proof', {
     label: 'Proof', counter: false, style: 'text', scope: 'section',
     parse: (input, node) => parse(input, node, true)

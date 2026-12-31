@@ -1,14 +1,29 @@
-# Keep starter projects available when the compiler runs away from its checkout.
+# Each starter pairs examples/starters/NAME.md with examples/NAME.scss.
 function(typiset_embed_papers target)
   set(header "#pragma once\nnamespace paper_source {\n")
-  foreach(asset IN ITEMS ieee.scss acm.scss _conference.scss review.js
-      starters/ieee.md starters/acm.md LICENSE)
+  file(GLOB manuscripts CONFIGURE_DEPENDS RELATIVE "${PROJECT_SOURCE_DIR}/examples"
+       "${PROJECT_SOURCE_DIR}/examples/starters/*.md")
+  set(assets _conference.scss review.js LICENSE)
+  set(entries "")
+  foreach(manuscript IN LISTS manuscripts)
+    get_filename_component(name "${manuscript}" NAME_WE)
+    if(NOT name MATCHES "^[a-zA-Z][a-zA-Z0-9_-]*$")
+      message(FATAL_ERROR "Invalid starter name: ${name}")
+    endif()
+    list(APPEND assets "${manuscript}" "${name}.scss")
+    string(MAKE_C_IDENTIFIER "${manuscript}" md)
+    string(MAKE_C_IDENTIFIER "${name}.scss" style)
+    string(APPEND entries "  {\"${name}\", ${md}, ${style}},\n")
+  endforeach()
+  foreach(asset IN LISTS assets)
     set(path "${PROJECT_SOURCE_DIR}/examples/${asset}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
     file(READ "${path}" body)
     string(MAKE_C_IDENTIFIER "${asset}" id)
     string(APPEND header "constexpr char ${id}[] = R\"Paper(${body})Paper\";\n")
   endforeach()
+  string(APPEND header "struct Starter { const char *name, *source, *style; };\n")
+  string(APPEND header "constexpr Starter starters[] = {\n${entries}};\n")
   file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/papers.hpp"
     CONTENT "${header}}\n")
   target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")

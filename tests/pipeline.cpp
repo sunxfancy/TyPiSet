@@ -394,6 +394,35 @@ TEST_CASE("package strings follow the document locale") {
 }
 #endif
 
+TEST_CASE("translation packages are scoped to imports and inherit missing strings") {
+    std::vector<PackageSource> packs = {
+        {"locale-pack.mjs", R"(export const locales = {
+          ko: {Theorem: "Base", Lemma: "Inherited"},
+          "ko-KR": {Theorem: "Regional"}
+        })"}};
+    auto doc = compile("@import locale-pack\n@locale ko-KR\n@theorem #a\n  Body\n"
+                       "@lemma\n  Body\nSee [#a].", "", {}, {}, packs);
+    CHECK(doc.blocks.at(0).text.find("Regional") != std::string::npos);
+    CHECK(doc.blocks.at(2).text.find("Inherited") != std::string::npos);
+    CHECK(doc.blocks.back().text.find("See regional 1.") != std::string::npos);
+    CHECK(rejects([&] { compile("@locale ko-KR\nText", "", {}, {}, packs); }));
+    packs = {{"bad.mjs", "export const locales = {ko: {Lemma: 1}}"}};
+    CHECK(rejects([&] { compile("@import bad\nText", "", {}, {}, packs); }));
+}
+
+TEST_CASE("regional packs inherit built-in strings and override formatting") {
+    std::vector<PackageSource> packs = {
+        {"regional.mjs", R"(export const locales = {'de-AT': {Lemma: 'Regional'}};
+export const localeOptions = {'de-AT': {
+  aliases: ['austrian'],
+  academicHeading: ref => '[' + ref + ']'
+}};)"}};
+    auto doc = compile("@import regional\n@article austrian\n# Title\n"
+                       "@theorem\n  Body\n@lemma\n  Body", "", {}, {}, packs);
+    CHECK(doc.blocks.at(1).text == "[Satz 1]");
+    CHECK(doc.blocks.at(3).text == "[Regional 2]");
+}
+
 TEST_CASE("packages load on import") {
     std::vector<PackageSource> broken = {{"broken.mjs", "throw Error('unused')"}};
     CHECK(compile("Text", "", {}, {}, broken).blocks.at(0).text == "Text");
@@ -976,9 +1005,9 @@ TEST_CASE("BibTeX inputs are data and only cited records appear") {
     CHECK(d.blocks.back().text.find("A Nested Title") != std::string::npos);
     CHECK(encode(d).find("Unused") == std::string::npos);
     CHECK(rejects([&] { compile("@article\n# Test", "", {}, {}, {bib, bib}); }));
-    CHECK(rejects([] {
-        compile("@article\n# T", "", {}, {}, {{"bad.bib", "@book{bad,title={No year}}", true}});
-    }));
+    auto incomplete = compile("@article\n# T\nSee [@bad].", "", {}, {},
+                              {{"bad.bib", "@book{bad,title={No year}}", true}});
+    CHECK(incomplete.blocks.back().text.find("n.d.") != std::string::npos);
 }
 
 TEST_CASE("author-year narrative and parenthetical forms") {
@@ -1088,6 +1117,65 @@ TEST_CASE("weighted grids and block-spanning rows repeat headers without "
     CHECK(rejects([] {
         layout(compile("@import tables\n@table\n  widths: 900,*\n  a|b\n  1|2"), {280, 540});
     }));
+}
+
+TEST_CASE("aligned numbers move below a full-width formula without detaching") {
+    auto doc = compile("@import align\n@align\n  #wide x &= a+b+c+d+e+f+g+h+i+j+k+l+m+n");
+    const auto& operands = doc.blocks.back().formulas;
+    const int size = 12;
+    const int natural = (operands.at(0).width + operands.at(1).width + 320) * size / 1000;
+    for (int extra : {6, 60, -60}) {
+        const Target target{natural + extra + 40, 540};
+        doc.profiles = {{target, 20, 1, size}};
+        auto pages = layout(doc, target);
+        int formula = -1, tag = -1, rows = 0, labels = 0;
+        for (const auto& line : pages.pages.at(0)) {
+            if (line.anchor == "wide") formula = line.y;
+            if (!line.runs.empty() && line.runs.front().scale > 0) ++rows;
+            for (const auto& run : line.runs) {
+                if (!run.scale && run.content == "(1)") {
+                    ++labels;
+                    tag = line.y;
+                }
+            }
+        }
+        CHECK(formula > 0);
+        CHECK(labels == 1);
+        if (extra < 0) {
+            CHECK(rows > 1);
+        } else {
+            CHECK(rows == 1);
+            if (extra == 6) {
+                CHECK(tag >= formula + size);
+            } else {
+                CHECK(tag == formula);
+            }
+        }
+    }
+}
+
+TEST_CASE("leading alignment points share the left edge without an empty formula") {
+    auto doc = compile("@import align\nSee [#u] and [#v].\n@align\n"
+                       "  #u &u = 1\n  #v &v = 2 + 3 + 4");
+    auto restored = decode(encode(doc));
+    CHECK(restored.blocks.at(0).links.size() == 2);
+    for (int i = 1; i <= 2; ++i) {
+        const auto& row = restored.blocks.at(i);
+        CHECK(row.component.indent == (i == 1));
+        CHECK(row.formulas.size() == 1);
+        CHECK(row.formulas.front().number == i);
+    }
+    auto pages = layout(restored, {595, 540});
+    std::vector<double> starts;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (line.anchor == "u" || line.anchor == "v") {
+                starts.push_back(line.runs.at(0).offset);
+            }
+        }
+    }
+    REQUIRE(starts.size() == 2);
+    CHECK(starts[0] == starts[1]);
 }
 
 TEST_CASE("aligned rows share an axis and reflow with a single linked number") {

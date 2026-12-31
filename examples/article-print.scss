@@ -1,0 +1,80 @@
+@page letter { size: 612pt 792pt; margin: 72pt 72pt 60pt 72pt; column-count: 1; font-size: 10pt; }
+@page a4 { size: 595pt 842pt; margin: 72pt 72pt 60pt 72pt; column-count: 1; font-size: 10pt; }
+h1 { font-size: 17pt; font-weight: normal; margin-top: 35pt; margin-bottom: 12pt; text-align: center; }
+author { font-size: 12pt; margin-bottom: 8pt; }
+affiliation { font-size: 12pt; font-style: normal; margin-bottom: 21pt; }
+abstract { font-size: 9pt; margin-left: 36pt; margin-right: 36pt; line-height: 11pt; }
+h2 { font-size: 14pt; margin-top: 17pt; margin-bottom: 6pt; }
+section + section > h2 { margin-top: 12pt; }
+h3 { font-size: 12pt; }
+h3 + p { typiset-expansion: 35; }
+subsection + subsection > h3 { margin-top: 13pt; margin-bottom: 6pt; }
+p { text-wrap: pretty; hyphens: auto; text-align: justify; line-height: 12pt; margin-top: 0; margin-bottom: 0; text-indent: 15pt; }
+h2 + p, h3 + p, h4 + p { text-indent: 0; }
+reference { margin-top: 1pt; font-size: 9pt; line-height: 10pt; text-indent: 12pt hanging; }
+
+abstract { typiset-label-display: block; margin-top: 0; }
+abstract > field-label { font-size: 10pt; font-weight: bold; text-align: center; margin-top: 0pt; margin-bottom: 1pt; }
+aligned { line-height: normal; }
+// Cases arrays include clearance below the last row.
+equation.piecewise { padding-bottom: 1pt; }
+
+ul { list-style-type: disc; }
+ul > li, ol > li {
+    margin-left: 15pt;
+    text-indent: 10pt hanging;
+    margin-bottom: 6pt;
+    line-height: 12pt;
+}
+ul + p + p, ol + p + p { margin-top: 6pt; }
+equation + p { margin-top: 5pt; }
+p + ul > li:first-child, p + ol > li:first-child { margin-top: 12pt; }
+example > aligned { margin-top: 8pt; margin-bottom: 6pt; }
+example > heading, remark > heading, lemma > heading, proof > heading,
+theorem > heading, proposition > heading, definition > heading, corollary > heading {
+    typiset-run-in: auto;
+    margin-top: 8pt;
+    font-weight: bold;
+}
+
+// Keep consecutive rows within one display closer than separate displays.
+example > aligned + aligned, remark > aligned + aligned { line-height: 15pt; margin-bottom: 6pt; }
+// Leave space when prose separates two displays in an example.
+example > aligned + p + aligned { margin-top: 9pt; }
+example > p { font-style: italic; }
+// Keep short item introductions with the display that follows.
+example > p + p { break-after: avoid; }
+example > equation { margin-top: 2pt; margin-bottom: 2pt; }
+lemma { break-inside: avoid; break-after: avoid; }
+remark > equation, remark > aligned { margin-top: 10pt; margin-bottom: 10pt; }
+algorithm > heading { margin-top: 22pt; margin-bottom: 14pt; }
+algorithm > step { font-size: 9pt; line-height: 11pt; margin-top: 0; margin-bottom: 0; }
+proof > heading { font-style: italic; font-weight: normal; }
+proof > heading + p + equation { margin-top: 3pt; margin-bottom: 3pt; }
+proof > p + aligned + p { margin-top: 10pt; }
+
+// Continue at the text edge of a hanging list item, including after a display.
+p.list-continuation {
+    margin-left: 25pt;
+    text-indent: 0;
+    margin-top: 0;
+}
+p.list-continuation + p.list-continuation { margin-top: 6pt; }
+p.list-continuation + ul > li:first-child,
+p.list-continuation + ol > li:first-child { margin-top: 8pt; }
+equation + p.list-continuation + equation { margin-top: 0; margin-bottom: 0; }
+
+// A subsection following prose needs clearance above its heading.
+p + subsection > h3 { margin-top: 15pt; }
+theorem > heading { font-weight: normal; margin-top: 6pt; }
+
+// Separate displays from their surrounding text, keeping proof rows compact.
+proof > aligned + aligned { line-height: 14pt; }
+align > aligned, proof > aligned.numbered-display { margin-top: 15pt; margin-bottom: 15pt; }
+align > aligned.numbered-display { margin-top: 3pt; margin-bottom: 0; }
+align > aligned.left-aligned { line-height: 22pt; }
+// Share the gap around a remark when the preceding display supplies clearance.
+align + remark > heading { margin-top: 6pt; }
+align + remark > p:last-child { margin-bottom: 2pt; }
+remark > aligned + p + equation { margin-top: 11pt; margin-bottom: 12pt; }
+equation + equation { margin-top: 10pt; margin-bottom: 10pt; }

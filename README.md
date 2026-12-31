@@ -20,6 +20,7 @@ The compiler and reader are separate. The compiler resolves source syntax, style
 - **Academic structure.** Articles, sections, equations, figures, tables, code, citations, bibliographies, and cross-references are represented as document elements.
 - **Portable typography.** Embedded font subsets, OpenType shaping, bidirectional text handling, and vector math travel with the compiled document.
 - **Programmable styling.** Page profiles and element rules can be expressed with the supported Sass and CSS-like properties; an optional QuickJS build script can prepare the manuscript.
+- **Incremental rebuilds.** `typiset build ... --watch` rebuilds after direct source input changes and reuses eligible text and layout work.
 
 ## Write and style a paper
 

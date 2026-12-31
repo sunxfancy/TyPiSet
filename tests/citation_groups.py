@@ -56,10 +56,12 @@ def locations(doc, numeric=True):
 
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
-    for style, compact in (("numeric", False), ("numeric", True), ("author-year", True)):
+    for style, compact in (("numeric", False), ("numeric", True), ("numeric", "grouped"), ("author-year", True)):
         css = root / "ranges.scss"
-        css.write_text("p { typiset-citation-ranges: compact; }" if compact else "", encoding="utf8")
-        compressed = compact and style == "numeric"
+        grouped = compact == "grouped"
+        mode = "grouped" if grouped else "compact" if compact else "none"
+        css.write_text(f"p {{ typiset-citation-ranges: {mode}; }}", encoding="utf8")
+        compressed = compact is True and style == "numeric"
         expected = order[:-2] + [2] if compressed else order
         md = root / "groups.md"
         md.write_text(source.replace("@cite-style numeric", "@cite-style " + style), encoding="utf8")
@@ -74,7 +76,7 @@ with tempfile.TemporaryDirectory() as temp:
 
             with export("full.pdf") as doc:
                 text = " ".join(" ".join(p.get_text() for p in doc).split())
-                assert ("[1]-[3]" if compressed else "[1], [2], [3]" if style == "numeric" else
+                assert ("[1, 2, 3]" if grouped else "[1]-[3]" if compressed else "[1], [2], [3]" if style == "numeric" else
                         "(Hopper, 1952; Knuth, 1984; Knuth, 1997)") in text, text
                 assert ("[2, pp. 97-99]" if style == "numeric" else
                         "Knuth, 1984, pp. 97-99") in text, text
@@ -249,7 +251,7 @@ See [#trace].
     md.write_text("@article\n# Strings\nSee [@knuth1984].\n", encoding="utf8")
     bib = md.with_suffix(".bib")
     literal = (samples / "references.bib").read_text(encoding="utf8")
-    expanded = ('@string(pub = "The " # {Computer},)\n@STRING{J = PUB # " Journal"}\n'
+    expanded = ('@string{Jan = "Jan."}\n' + '@string(pub = "The " # {Computer},)\n@STRING{J = PUB # " Journal"}\n'
                 + literal.replace("{The Computer Journal}", "j")
                 .replace("year = 1984", 'month = JAN, year = 19 # "84"'))
     for venue in ("ieee", "acm"):
@@ -263,6 +265,7 @@ See [#trace].
         assert copies[0] == copies[1] and "Computer Journal" in copies[1], copies
     for prefix, error in [("@string{x=x}", "Undefined string"),
                           ("@string{x=1} @string{X=2}", "Duplicate string"),
+                          ('@string{jan="Jan."} @string{JAN="January"}', "Duplicate string"),
                           ("@string{x=1 #}", "Expected string name"),
                           ("@string{x0=1}" + "".join(
                               f"@string{{x{i}=x{i-1} # x{i-1}}}" for i in range(1, 26)),

@@ -221,7 +221,7 @@ const panels = {
     const parsed = takeOptions(title);
     const rows = body.trim().split(/\n+/);
     const count = rows.length;
-    if (count < 2 || count > 4) throw Error('Expected two to four panels');
+    if (count < 2 || count > 12) throw Error('Expected two to twelve panels');
     const ids = new Set([anchor]);
     const groupSpec = settings(parsed.options);
     const group = heading(locale, reference, parsed.title);
@@ -242,7 +242,7 @@ const panels = {
         ? (shown ? '(' + suffix + ') ' + shown : '(' + suffix + ')')
         : '\u200b';
       nodes.push(node.panel(withPath(path, spec), caption, {
-        ...spec, id, reference: reference + 'abcd'[index], index, count, caption: group
+        ...spec, id, reference: reference + panelLabel('a', index), index, count, caption: group
       }));
     });
     return nodes;

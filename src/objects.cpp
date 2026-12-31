@@ -124,6 +124,30 @@ Document load(const std::string& manifest, const Get& get) {
     return Manifest(manifest).read(get, std::nullopt);
 }
 
+std::string text(const std::string& manifest, size_t index, size_t budget, const Get& get) {
+    const Manifest m(manifest);
+    require(index < m.blocks, "invalid text block");
+    const auto group = m.fonts + index;
+    auto id = m.start(group);
+    const auto end = m.start(group + 1);
+    require(id < end && end <= (m.data.size() - m.ids) / 4, "invalid text frame range");
+    // OB16 and OB18 both start each block with level, role and UTF-8 byte count.
+    auto next = [&] {
+        require(id < end, "truncated block text");
+        return get(book::get(m.data, m.ids + 4 * id++));
+    };
+    auto bytes = next();
+    const auto length = book::get(bytes, 8);
+    require(length && length <= budget, "invalid block text size");
+    while (bytes.size() < 12 + length) {
+        require(bytes.size() % piece == 0, "short block text frame");
+        bytes += next();
+    }
+    bytes.erase(0, 12);
+    bytes.resize(length);
+    return bytes;
+}
+
 Block block(const std::string& manifest, size_t index, const Get& get) {
     auto doc = Manifest(manifest).read(get, index);
     return std::move(doc.blocks.front());

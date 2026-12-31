@@ -377,7 +377,12 @@ markdown;
         for i, page in enumerate(doc):
             with export("280x540", "selected-page.pdf", "--page", str(i + 1)) as single:
                 assert page.get_pixmap().digest == single[0].get_pixmap().digest
-    for row in (r"#bad a = b \notag", r"x = 1 \nonumber + y", r"x = 1 \notag \notag"):
+    source.write_text("@import align\n@article\n@page 280 540 18 1 10\n# Mid\n\n@align\n  x = 1 \\nonumber + y", encoding="utf8")
+    subprocess.run([cli, "build", source, book], check=True)
+    with export("280x540", "mid-nonumber.pdf") as doc:
+        text = " ".join(page.get_text() for page in doc)
+        assert "1" in text and "(1)" not in text, text
+    for row in (r"#bad a = b \notag",):
         source.write_text("@import align\n@align\n  " + row, encoding="utf8")
         assert subprocess.run([cli, "build", source, book], capture_output=True).returncode != 0
 
@@ -527,6 +532,20 @@ markdown;
         source.write_text(manuscript.replace("rotate=90", "rotate=" + value), encoding="utf8")
         result = subprocess.run([cli, "build", source, book], capture_output=True)
         assert result.returncode != 0 and b"rotate" in result.stderr, result.stderr
+
+    # The parser and the wire format share the same panel limit.
+    for count in (7, 12, 13):
+        rows = "".join(f"  profile.png | #part{i} Label{i} | width=10%\n" for i in range(count))
+        source.write_text("@import figures\n@article\n@page 612 792 45 1 10\n# Test\n"
+                          f"See [#part{count - 1}].\n@panels #grid Group\n" + rows, encoding="utf8")
+        result = subprocess.run([cli, "build", source, book], capture_output=True)
+        if count > 12:
+            assert result.returncode and b"panels" in result.stderr, result.stderr
+        else:
+            assert not result.returncode, result.stderr
+            with export("612x792", "panel-limit.pdf") as doc:
+                assert sum(len(page.get_image_info()) for page in doc) == count
+                assert doc[0].search_for("Figure 1" + chr(96 + count)), doc[0].get_text()
 
     # Compare relative distances so font metrics and page origins cancel.
     source.write_text("""@import figures
