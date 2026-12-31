@@ -209,20 +209,61 @@ LinkColours link_colours(const Line& line, bool& citation_continues) {
 }
 } // namespace
 
+static std::string rgb_components(int color) {
+    std::ostringstream rgb;
+    rgb.imbue(std::locale::classic());
+    rgb << std::fixed << std::setprecision(6);
+    for (int shift : {16, 8, 0}) {
+        rgb << ((color >> shift) & 255) / 255.0 << ' ';
+    }
+    return rgb.str();
+}
+
+static void push_tint(std::string& stream, int color) {
+    const auto rgb = rgb_components(color);
+    stream += "q " + rgb + "rg " + rgb + "RG\n";
+}
+
+static void paint_text(PageContent& content,
+                       const Line& line,
+                       int page_h,
+                       double offset,
+                       std::string_view fragment,
+                       int face = 0) {
+    auto& [stream, local, blend_states] = content;
+    stream += "BT /";
+    const auto slot = face ? face : static_cast<int>(line.face);
+    if (slot < 0 || slot >= 6) {
+        throw std::runtime_error("invalid PDF font face");
+    }
+    local[slot] = true;
+    stream += kBaseNames[slot];
+    stream += " " + to_string(line.size) + " Tf ";
+    if (line.face != Face::mono) {
+        std::ostringstream tw;
+        tw.imbue(std::locale::classic());
+        tw << std::fixed << std::setprecision(4) << line.spacing << " Tw ";
+        stream += tw.str();
+    }
+    stream += (offset == 0 ? to_string(line.x) : to_string(line.x + offset)) + " " +
+              to_string(page_h - line.y) + " Td (";
+    for (char c : fragment) {
+        if (c == '(' || c == ')' || c == '\\') {
+            stream += '\\';
+        }
+        stream += c;
+    }
+    stream += ") Tj ET\n";
+}
+
 static bool
 paint_nontext(const Line& line, int page_w, int page_h, std::string& stream, size_t& image_index) {
     if (line.anchor == "pagesize") {
         return true;
     }
     if (line.anchor == "pagecolor" && line.color >= 0) {
-        std::ostringstream rgb;
-        rgb.imbue(std::locale::classic());
-        rgb << std::fixed << std::setprecision(6);
-        for (int shift : {16, 8, 0}) {
-            rgb << ((line.color >> shift) & 255) / 255.0 << ' ';
-        }
-        stream += "q " + rgb.str() + "rg 0 0 " + to_string(page_w) + " " + to_string(page_h) +
-                  " re f Q\n";
+        stream += "q " + rgb_components(line.color) + "rg 0 0 " + to_string(page_w) + " " +
+                  to_string(page_h) + " re f Q\n";
         return true;
     }
     if (line.anchor.starts_with("pl:")) {
@@ -355,62 +396,22 @@ paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontReso
             if (line.color < 0 || line.color > 0xffffff) {
                 throw std::runtime_error("invalid PDF text color");
             }
-            std::ostringstream rgb;
-            rgb.imbue(std::locale::classic());
-            rgb << std::fixed << std::setprecision(6);
-            for (int shift : {16, 8, 0}) {
-                rgb << ((line.color >> shift) & 255) / 255.0 << ' ';
-            }
-            stream += "q " + rgb.str() + "rg " + rgb.str() + "RG\n";
+            push_tint(stream, line.color);
         }
         if (line.anchor == "blend") {
             stream += "q /GS gs\n";
         }
 
-        auto text = [&](double offset, const std::string& fragment, int face = 0) {
-            stream += "BT /";
-            const auto slot = face ? face : static_cast<int>(line.face);
-            if (slot < 0 || slot >= 6) {
-                throw std::runtime_error("invalid PDF font face");
-            }
-            local[slot] = true;
-            stream += kBaseNames[slot];
-            stream += " " + to_string(line.size) + " Tf ";
-            if (line.face != Face::mono) {
-                std::ostringstream tw;
-                tw.imbue(std::locale::classic());
-                tw << std::fixed << std::setprecision(4) << line.spacing << " Tw ";
-                stream += tw.str();
-            }
-            stream += (offset == 0 ? to_string(line.x) : to_string(line.x + offset)) + " " +
-                      to_string(page_h - line.y) + " Td (";
-            for (char c : fragment) {
-                if (c == '(' || c == ')' || c == '\\') {
-                    stream += '\\';
-                }
-                stream += c;
-            }
-            stream += ") Tj ET\n";
-        };
         auto colours = link_colours(line, citation_continues);
         const auto& [colour_text, tint, origin, numbered_entry] = colours;
         auto return_marker = [&](std::string_view target) {
             return numbered_entry && (target.starts_with("@bib:") || target.starts_with("@@bib:"));
         };
-        auto push_tint = [&](int color) {
-            std::ostringstream rgb;
-            rgb.imbue(std::locale::classic());
-            rgb << std::fixed << std::setprecision(6);
-            for (int shift : {16, 8, 0}) {
-                rgb << ((color >> shift) & 255) / 255.0 << ' ';
-            }
-            stream += "q " + rgb.str() + "rg " + rgb.str() + "RG\n";
-        };
         if (line.runs.empty()) {
             const bool coloured =
                 line.color == -1 && std::ranges::any_of(tint, [](int color) { return color >= 0; });
             if (!coloured) {
-                text(0, line.text);
+                paint_text(content, line, page_h, 0, line.text);
             } else {
                 size_t i = 0;
                 while (i < line.text.size()) {
@@ -420,9 +421,10 @@ paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontReso
                         ++i;
                     }
                     if (color >= 0) {
-                        push_tint(color);
+                        push_tint(stream, color);
                     }
-                    text(origin[start], line.text.substr(start, i - start));
+                    paint_text(
+                        content, line, page_h, origin[start], line.text.substr(start, i - start));
                     if (color >= 0) {
                         stream += "Q\n";
                     }
@@ -534,22 +536,27 @@ paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontReso
                             ++b;
                         }
                         if (piece >= 0) {
-                            push_tint(piece);
+                            push_tint(stream, piece);
                         }
-                        text(start_x, run.content.substr(start, b - start), run.face);
+                        paint_text(content,
+                                   line,
+                                   page_h,
+                                   start_x,
+                                   run.content.substr(start, b - start),
+                                   run.face);
                         if (piece >= 0) {
                             stream += "Q\n";
                         }
                     }
                 } else {
                     if (color >= 0) {
-                        push_tint(color);
+                        push_tint(stream, color);
                     }
                     if (run.font >= 0) {
                         stream += pdf_fonts::show(
                             fonts[run.font], line, run, page_h - line.y, coverage[run.font]);
                     } else {
-                        text(run.offset, run.content, run.face);
+                        paint_text(content, line, page_h, run.offset, run.content, run.face);
                     }
                     if (color >= 0) {
                         stream += "Q\n";

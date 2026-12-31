@@ -314,6 +314,77 @@ static void apply_paper_style(std::vector<Block>& result, int paper) {
     }
 }
 
+static void resolve_citations(Block& b,
+                              bool author_year,
+                              std::map<std::string, int>& ids,
+                              std::vector<std::string>& order) {
+    std::string resolved;
+    // Track boundaries before lowering link and emphasis markers. Number
+    // every key even when its label disappears inside a range.
+    int previous = 0;
+    size_t run = 0;
+    size_t first_end = 0;
+    size_t prior_end = 0;
+    size_t cursor = 0;
+    for (;;) {
+        auto start = b.text.find("[@", cursor);
+        if (start == std::string::npos) {
+            break;
+        }
+        if (author_year && !(start >= 1 && b.text[start - 1] == '\x05') &&
+            !(start >= 3 && b.text[start - 3] == '\x05' && b.text[start - 2] == '\x02')) {
+            throw std::runtime_error("author-year citation requires a prose context");
+        }
+        const auto [end, key, locator] = read_citation(b.text, start, author_year);
+        if (!ids.contains(key)) {
+            order.push_back(key);
+            ids.emplace(key, static_cast<int>(order.size()));
+        }
+        resolved.append(b.text, cursor, start - cursor);
+        if (!author_year) {
+            const int number = ids.at(key);
+            if (b.appearance.citationRanges && locator.empty()) {
+                const auto prefix = "\x04"
+                                    "bib:" +
+                                    key + "\x05";
+                const bool styled = start >= 2 && b.text[start - 2] == '\x02';
+                const size_t skip = styled ? 2 : 0;
+                const size_t tail = end + 1 + (styled ? 1 : 0);
+                const size_t length = prefix.size() + skip;
+                if (start >= length && b.text.compare(start - length, prefix.size(), prefix) == 0 &&
+                    tail < b.text.size() && b.text[tail] == '\x06') {
+                    const auto begin = start - length;
+                    if (run && number - previous == 1 && begin == prior_end + 2 &&
+                        b.text.compare(prior_end, 2, ", ") == 0) {
+                        ++run;
+                        if (run >= 3) {
+                            resolved.resize(first_end);
+                            resolved += '-';
+                            resolved.append(b.text, begin, length);
+                        }
+                    } else {
+                        run = 1;
+                    }
+                    previous = number;
+                    prior_end = tail + 1;
+                } else {
+                    run = 0;
+                }
+            } else {
+                run = 0;
+            }
+            resolved += "[" + std::to_string(number) + locator + "]";
+            if (run == 1) {
+                first_end = resolved.size() + prior_end - (end + 1);
+            }
+        }
+        cursor = end + 1;
+    }
+    if (cursor) {
+        b.text = resolved + b.text.substr(cursor);
+    }
+}
+
 void prepare_article(Document& doc,
                      bool chinese,
                      const Appearance& bibliography_heading,
@@ -477,72 +548,7 @@ void prepare_article(Document& doc,
             result.push_back(std::move(b));
             continue;
         }
-        std::string resolved;
-        // Track boundaries before lowering link and emphasis markers. Number
-        // every key even when its label disappears inside a range.
-        int previous = 0;
-        size_t run = 0;
-        size_t first_end = 0;
-        size_t prior_end = 0;
-        size_t cursor = 0;
-        for (;;) {
-            auto start = b.text.find("[@", cursor);
-            if (start == std::string::npos) {
-                break;
-            }
-            if (author_year && !(start >= 1 && b.text[start - 1] == '\x05') &&
-                !(start >= 3 && b.text[start - 3] == '\x05' && b.text[start - 2] == '\x02')) {
-                throw std::runtime_error("author-year citation requires a prose context");
-            }
-            const auto [end, key, locator] = read_citation(b.text, start, author_year);
-            if (!ids.contains(key)) {
-                order.push_back(key);
-                ids.emplace(key, static_cast<int>(order.size()));
-            }
-            resolved.append(b.text, cursor, start - cursor);
-            if (!author_year) {
-                const int number = ids.at(key);
-                if (b.appearance.citationRanges && locator.empty()) {
-                    const auto prefix = "\x04"
-                                        "bib:" +
-                                        key + "\x05";
-                    const bool styled = start >= 2 && b.text[start - 2] == '\x02';
-                    const size_t skip = styled ? 2 : 0;
-                    const size_t tail = end + 1 + (styled ? 1 : 0);
-                    const size_t length = prefix.size() + skip;
-                    if (start >= length &&
-                        b.text.compare(start - length, prefix.size(), prefix) == 0 &&
-                        tail < b.text.size() && b.text[tail] == '\x06') {
-                        const auto begin = start - length;
-                        if (run && number - previous == 1 && begin == prior_end + 2 &&
-                            b.text.compare(prior_end, 2, ", ") == 0) {
-                            ++run;
-                            if (run >= 3) {
-                                resolved.resize(first_end);
-                                resolved += '-';
-                                resolved.append(b.text, begin, length);
-                            }
-                        } else {
-                            run = 1;
-                        }
-                        previous = number;
-                        prior_end = tail + 1;
-                    } else {
-                        run = 0;
-                    }
-                } else {
-                    run = 0;
-                }
-                resolved += "[" + std::to_string(number) + locator + "]";
-                if (run == 1) {
-                    first_end = resolved.size() + prior_end - (end + 1);
-                }
-            }
-            cursor = end + 1;
-        }
-        if (cursor) {
-            b.text = resolved + b.text.substr(cursor);
-        }
+        resolve_citations(b, author_year, ids, order);
         result.push_back(std::move(b));
     }
     if (paper == 2) {

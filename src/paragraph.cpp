@@ -61,6 +61,17 @@ struct LineBreak {
     bool insert;
 };
 
+constexpr bool kern_pair(char left, char right) {
+    return (left == 'f' && right == 'f') ||
+           (left == 'A' && (right == 'V' || right == 'W' || right == 'Y')) ||
+           (left == 'T' && (right == 'o' || right == 'e' || right == 'a')) ||
+           (left == 'V' && right == 'a') || (left == 'W' && right == 'A');
+}
+
+constexpr bool ligature_pair(char left, char right) {
+    return left == 'f' && (right == 'i' || right == 'l');
+}
+
 struct LatinMeasure {
     const Block& b;
     const std::vector<unsigned char>& marks;
@@ -69,27 +80,98 @@ struct LatinMeasure {
     int expand;
     bool kern;
     int track;
+    bool loose;
+    int protrude;
+    int spacing;
 
-    int glyph_advance(size_t pos, size_t planned, const auto& at) const {
+    std::vector<LinkArea> link_areas(std::string_view s,
+                                     size_t offset,
+                                     size_t& link_index,
+                                     size_t formula_index,
+                                     int limit,
+                                     double scale,
+                                     double extra,
+                                     const auto& at)
+        const { // Intersect ordered spans with this line. Count the same glyph advances,
+        // justified spaces and scaled inline formula widths as the text renderer.
+        std::vector<LinkArea> areas;
+        while (link_index < b.links.size() && size_t(b.links[link_index].end) <= offset) {
+            ++link_index;
+        }
+        if (link_index < b.links.size() && size_t(b.links[link_index].start) < offset + s.size()) {
+            size_t index = link_index;
+            size_t formula = formula_index;
+            double x = 0;
+            for (size_t i = 0; i < s.size() && index < b.links.size(); ++i) {
+                const auto& link = b.links[index];
+                if (offset + i >= size_t(link.start) && (!i || offset + i == size_t(link.start))) {
+                    areas.push_back({x, x, link.target});
+                }
+                x +=
+                    s[i] == 1
+                        ? std::min(limit, size * b.formulas.at(formula++).width) / 1000.
+                        : advance(at(offset + i), s[i]) * size / 1000. * scale +
+                              (s[i] == ' ' ? extra + spacing / 10.0 : 0) +
+                              (track && s[i] != ' ' && i + 1 < s.size() ? size * track / 1000. : 0);
+                if (offset + i >= size_t(link.start)) {
+                    areas.back().right = x;
+                }
+                if (offset + i + 1 == size_t(link.end)) {
+                    ++index;
+                }
+            }
+        }
+        return areas;
+    }
+
+    void paint_letters(Line& line,
+                       std::string_view s,
+                       Face current,
+                       size_t first,
+                       size_t i,
+                       double origin,
+                       double scale,
+                       double extra) const {
+        double pen = origin;
+        for (size_t k = first; k < i; ++k) {
+            line.runs.push_back({pen, 0, std::string(1, s[k]), int(current)});
+            double adv = advance(current, s[k]) * size / 1000. * scale;
+            if (expand > 0) {
+                adv *= (1000.0 + expand) / 1000.0;
+            }
+            if (k + 1 < s.size() && ligature_pair(s[k], s[k + 1])) {
+                if (liga) {
+                    adv *= 0.85;
+                } else if (loose) {
+                    adv *= 1.18;
+                }
+            }
+            if (kern && k > first && kern_pair(s[k - 1], s[k])) {
+                adv -= size * 0.04;
+            }
+            if (protrude > 0 && k == first) {
+                const double hang =
+                    cjk::hang_amount(static_cast<unsigned char>(s[k]), adv, protrude, true);
+                line.runs.back().offset -= hang;
+            }
+            pen += adv + (s[k] == ' ' ? extra + spacing / 10.0 : 0) +
+                   (track && s[k] != ' ' && k + 1 < i ? size * track / 1000. : 0);
+        }
+    }
+
+    int glyph_advance(char c, size_t pos, Face face, bool tracked) const {
         const auto& text = b.text;
-        int adv = size * advance(at(pos), text[pos]);
+        int adv = size * advance(face, c);
         if (expand > 0) {
             adv = adv * (1000 + expand) / 1000;
         }
-        if (liga && pos + 1 < text.size() && text[pos] == 'f' &&
-            (text[pos + 1] == 'i' || text[pos + 1] == 'l')) {
+        if (liga && pos + 1 < text.size() && ligature_pair(c, text[pos + 1])) {
             adv = adv * 85 / 100;
         }
-        if (kern && pos > 0) {
-            const char a = text[pos - 1];
-            const char d = text[pos];
-            if ((a == 'f' && d == 'f') || (a == 'A' && (d == 'V' || d == 'W' || d == 'Y')) ||
-                (a == 'T' && (d == 'o' || d == 'e' || d == 'a')) || (a == 'V' && d == 'a') ||
-                (a == 'W' && d == 'A')) {
-                adv -= size * 40;
-            }
+        if (kern && pos && kern_pair(text[pos - 1], c)) {
+            adv -= size * 40;
         }
-        if (track && pos + 1 < planned) {
+        if (tracked) {
             adv += size * track;
         }
         return std::max(0, adv);
@@ -116,7 +198,7 @@ struct LatinMeasure {
             }
             Atom atom{c == 1     ? std::min(limit, size * b.formulas.at(probe++).width)
                       : c == ' ' ? glue.natural
-                                 : glyph_advance(end, planned, at),
+                                 : glyph_advance(c, end, at(end), end + 1 < planned),
                       c == ' '};
             if (end > start) {
                 atom.advance += b.appearance.letterSpacing;
@@ -225,7 +307,8 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
             b.appearance.hyphens);
     }
     const auto marks = breaks.empty() ? english::opportunities(b) : std::vector<unsigned char>{};
-    const LatinMeasure measure{b, marks, size, liga, expand, kern != 0, track};
+    const LatinMeasure measure{
+        b, marks, size, liga, expand, kern != 0, track, loose, protrude, spacing};
     size_t formula_index = 0;
     size_t link_index = 0;
     for (size_t start = 0; start < text.size();) {
@@ -262,28 +345,9 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
         size_t probe = formula_index;
         size_t cursor = offset;
         const double bound = expand > 0 ? expand / 1000.0 : 0;
-        auto glyph = [&](char c, size_t pos) {
-            int adv = size * advance(at(pos), c);
-            if (expand > 0) {
-                adv = adv * (1000 + expand) / 1000;
-            }
-            if (liga && pos + 1 < text.size() && c == 'f' &&
-                (text[pos + 1] == 'i' || text[pos + 1] == 'l')) {
-                adv = adv * 85 / 100;
-            }
-            if (kern && pos > 0) {
-                const char a = text[pos - 1];
-                if ((a == 'f' && c == 'f') || (a == 'A' && (c == 'V' || c == 'W' || c == 'Y')) ||
-                    (a == 'T' && (c == 'o' || c == 'e' || c == 'a')) || (a == 'V' && c == 'a') ||
-                    (a == 'W' && c == 'A')) {
-                    adv -= size * 40;
-                }
-            }
-            return std::max(0, adv);
-        };
         for (char c : s) {
-            used +=
-                c == 1 ? std::min(limit, size * b.formulas.at(probe++).width) : glyph(c, cursor);
+            used += c == 1 ? std::min(limit, size * b.formulas.at(probe++).width)
+                           : measure.glyph_advance(c, cursor, at(cursor), false);
             if (c != ' ' && track && cursor + 1 < offset + s.size()) {
                 used += size * track;
             }
@@ -319,35 +383,8 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
             inset += std::max(0, (limit - used) / 1000);
         }
         int gap = rows.empty() ? (b.level ? base : base / 2) : 0;
-        // Intersect ordered spans with this line. Count the same glyph advances,
-        // justified spaces and scaled inline formula widths as the text renderer.
-        std::vector<LinkArea> areas;
-        while (link_index < b.links.size() && size_t(b.links[link_index].end) <= offset) {
-            ++link_index;
-        }
-        if (link_index < b.links.size() && size_t(b.links[link_index].start) < offset + s.size()) {
-            size_t index = link_index;
-            size_t formula = formula_index;
-            double x = 0;
-            for (size_t i = 0; i < s.size() && index < b.links.size(); ++i) {
-                const auto& link = b.links[index];
-                if (offset + i >= size_t(link.start) && (!i || offset + i == size_t(link.start))) {
-                    areas.push_back({x, x, link.target});
-                }
-                x +=
-                    s[i] == 1
-                        ? std::min(limit, size * b.formulas.at(formula++).width) / 1000.
-                        : advance(at(offset + i), s[i]) * size / 1000. * scale +
-                              (s[i] == ' ' ? extra + spacing / 10.0 : 0) +
-                              (track && s[i] != ' ' && i + 1 < s.size() ? size * track / 1000. : 0);
-                if (offset + i >= size_t(link.start)) {
-                    areas.back().right = x;
-                }
-                if (offset + i + 1 == size_t(link.end)) {
-                    ++index;
-                }
-            }
-        }
+        auto areas =
+            measure.link_areas(s, offset, link_index, formula_index, limit, scale, extra, at);
         const int height = line_height(b.appearance, size, size + (size + 3) / 4, rows.size());
         if (insert || !faces.empty() || probe != formula_index || track || scale != 1 ||
             expand > 0 || protrude > 0 || kern || liga || loose || spacing > 0) {
@@ -392,40 +429,7 @@ wrap(const Block& b, int width, int base, const Fonts& fonts, bool bold, bool ce
                     }
                     if (track || scale != 1 || expand > 0 || protrude > 0 || kern || liga ||
                         loose || spacing > 0) {
-                        double pen = origin;
-                        for (size_t k = first; k < i; ++k) {
-                            line.runs.push_back({pen, 0, std::string(1, s[k]), int(current)});
-                            double adv = advance(current, s[k]) * size / 1000. * scale;
-                            if (expand > 0) {
-                                adv *= (1000.0 + expand) / 1000.0;
-                            }
-                            if (liga && k + 1 < s.size() && s[k] == 'f' &&
-                                (s[k + 1] == 'i' || s[k + 1] == 'l')) {
-                                adv *= 0.85;
-                            }
-                            if (loose && k + 1 < s.size() && s[k] == 'f' &&
-                                (s[k + 1] == 'i' || s[k + 1] == 'l')) {
-                                // Separate letters stay wider than a joined pair.
-                                adv *= 1.18;
-                            }
-                            if (kern && k > first) {
-                                const char a = s[k - 1];
-                                const char d = s[k];
-                                if ((a == 'f' && d == 'f') ||
-                                    (a == 'A' && (d == 'V' || d == 'W' || d == 'Y')) ||
-                                    (a == 'T' && (d == 'o' || d == 'e' || d == 'a')) ||
-                                    (a == 'V' && d == 'a') || (a == 'W' && d == 'A')) {
-                                    adv -= size * 0.04;
-                                }
-                            }
-                            if (protrude > 0 && k == first) {
-                                const double hang = cjk::hang_amount(
-                                    static_cast<unsigned char>(s[k]), adv, protrude, true);
-                                line.runs.back().offset -= hang;
-                            }
-                            pen += adv + (s[k] == ' ' ? extra + spacing / 10.0 : 0) +
-                                   (track && s[k] != ' ' && k + 1 < i ? size * track / 1000. : 0);
-                        }
+                        measure.paint_letters(line, s, current, first, i, origin, scale, extra);
                     } else {
                         line.runs.push_back({origin, 0, s.substr(first, i - first), int(current)});
                     }

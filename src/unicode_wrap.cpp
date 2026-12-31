@@ -507,6 +507,57 @@ static void add_discretionary_breaks(const Block& b,
     local = std::move(expanded);
 }
 
+static void append_glyphs(Line& line,
+                          const cjk::Unit& u,
+                          std::string_view literal,
+                          double x,
+                          double glyph_scale,
+                          double hang) {
+    const int size = line.size;
+    double pen = x;
+    bool first = true;
+    for (auto& g : u.glyphs) {
+        double ox = pen + g.x * size / 1000.;
+        if (first) {
+            ox -= hang;
+        }
+        line.runs.push_back({ox,
+                             0,
+                             first ? std::string(literal) : std::string{},
+                             int(u.face),
+                             u.font,
+                             g.gid,
+                             g.y * size / 1000.,
+                             int(std::lround(g.advance * glyph_scale))});
+        first = false;
+        pen += g.advance * size / 1000. * glyph_scale;
+    }
+}
+
+static void extend_link(Line& line,
+                        const Block& b,
+                        const cjk::Unit& u,
+                        double x,
+                        double w,
+                        size_t& link,
+                        size_t& active) {
+    while (link && size_t(b.links[link - 1].end) > u.byte) {
+        --link;
+    }
+    while (link < b.links.size() && size_t(b.links[link].end) <= u.byte) {
+        ++link;
+    }
+    if (link < b.links.size() && u.byte >= size_t(b.links[link].start)) {
+        if (active != link) {
+            line.links.push_back({x, x, b.links[link].target});
+            active = link;
+        }
+        line.links.back().right = x + w;
+    } else {
+        active = b.links.size();
+    }
+}
+
 std::vector<Box> unicode_wrap(const Block& b,
                               int width,
                               int base,
@@ -724,43 +775,12 @@ std::vector<Box> unicode_wrap(const Block& b,
                 up = std::max(up, int(std::ceil(scale * f.ascent)) + 1);
                 down = std::max(down, int(std::ceil(scale * f.descent)) + 1);
             } else if (!u.glyphs.empty()) {
-                double pen = x;
-                bool first = true;
-                for (auto& g : u.glyphs) {
-                    double ox = pen + g.x * size / 1000.;
-                    if (first && i == hang_first) {
-                        ox -= left_hang;
-                    }
-                    line.runs.push_back({ox,
-                                         0,
-                                         first ? std::string(literal) : std::string{},
-                                         int(u.face),
-                                         u.font,
-                                         g.gid,
-                                         g.y * size / 1000.,
-                                         int(std::lround(g.advance * glyph_scale))});
-                    first = false;
-                    pen += g.advance * size / 1000. * glyph_scale;
-                }
+                append_glyphs(line, u, literal, x, glyph_scale, i == hang_first ? left_hang : 0.);
             } else if (u.cp == 0xad) {
                 line.runs.push_back({x, 0, "-", int(u.face), u.font});
                 line.runs.back().discretionaryHyphen = true;
             }
-            while (link && size_t(b.links[link - 1].end) > u.byte) {
-                --link;
-            }
-            while (link < b.links.size() && size_t(b.links[link].end) <= u.byte) {
-                ++link;
-            }
-            if (link < b.links.size() && u.byte >= size_t(b.links[link].start)) {
-                if (active != link) {
-                    line.links.push_back({x, x, b.links[link].target});
-                    active = link;
-                }
-                line.links.back().right = x + w;
-            } else {
-                active = b.links.size();
-            }
+            extend_link(line, b, u, x, w, link, active);
             x += w;
         }
         if (active_flow) {
