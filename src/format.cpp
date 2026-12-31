@@ -1,3 +1,4 @@
+#include "footnote_calls.hpp"
 #include "outline_cache.hpp"
 #include "objects.hpp"
 #include "pipe_row.hpp"
@@ -148,7 +149,7 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::slant, &Appearance::slant, 0, 1, -1},
     {CssDeclaration::orphans, &Appearance::orphans, 1, 255, 2},
     {CssDeclaration::widows, &Appearance::widows, 1, 255, 2},
-    {CssDeclaration::citationRanges, &Appearance::citationRanges, 0, 1, 0},
+    {CssDeclaration::citationRanges, &Appearance::citationRanges, 0, 2, 0},
     {CssDeclaration::lineNumbers, &Appearance::lineNumbers, 0, 2, 0},
     {CssDeclaration::hangingIndent, &Appearance::hangingIndent, 0, 100, -1},
     {CssDeclaration::bibNames, &Appearance::bibNames, 0, 2, 0},
@@ -176,7 +177,6 @@ constexpr PropertySpec property_specs[] = {
     {CssDeclaration::borderWidth, &Appearance::borderWidth, 0, 16, 0},
     {CssDeclaration::borderColor, &Appearance::borderColor, 0, 0xffffff, -1},
     {CssDeclaration::wordSpacing, &Appearance::wordSpacing, 0, 20000, 0},
-    {CssDeclaration::paper, &Appearance::paper, 0, 2, 0},
 };
 
 struct ExtraSpec {
@@ -184,6 +184,7 @@ struct ExtraSpec {
 };
 
 constexpr ExtraSpec extra_specs[] = {
+    {53, 0, 9}, // Reserved legacy declaration. Keep old documents readable.
     {54, 0, 1000}, {55, 0, 40}, {56, 0, 500}, {57, 0, 1}, {58, 0, 2},
     {59, 0, 42}, {60, 0, 0xffffff}, {61, 0, 1}, {62, 0, 1}, {63, 0, 1},
     {64, 0, 144}, {65, 0, 100}, {66, 0, 1}, {67, 0, 100}, {68, 0, 2000},
@@ -191,6 +192,8 @@ constexpr ExtraSpec extra_specs[] = {
     {74, 0, 1}, {75, 0, 0xffffff}, {76, 0, 1}, {77, 0, 1}, {78, 0, 1},
     {79, 0, 1}, {80, 0, 2000}, {81, 0, 100}, {82, 0, 3}, {83, 1, 3},
     {84, 0, 3},
+    {85, 1, 12}, {86, 1, 512}, {87, 0, 16}, {88, 0, 16}, {89, 0, 256}, {90, 0, 256},
+    {91, 0, 1}, {92, 0, 2}, {93, 0, 1}, {94, 0, 1}, {95, 0, 1}, {96, 0, 32}, {97, 0, 1}, {98, 0, 1}, {99, 0, 1},
 };
 
 const ExtraSpec* extra_property(CssDeclaration d) {
@@ -451,7 +454,7 @@ static void validate_impl(const Document& d, bool detached) {
                            r.declaration.property != CssDeclaration::borderWidth &&
                            r.declaration.property != CssDeclaration::borderColor &&
                            r.declaration.property != CssDeclaration::wordSpacing &&
-                           (id < 54 || id > 84);
+                           (id < 53 || id > 99);
                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||
@@ -519,12 +522,14 @@ static void validate_impl(const Document& d, bool detached) {
         } else if (!detached && c.panelIndex) {
             throw std::runtime_error("unexpected panel index");
         }
+        constexpr auto anchor_chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-";
+        constexpr auto bib_chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:+-";
+        const bool bib_anchor = b.role == Role::reference && c.anchor.starts_with("bib:");
         if (c.command.size() > 97 ||
             c.command.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") !=
                 c.command.npos ||
             c.anchor.size() > 96 ||
-            c.anchor.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
-                                       "RSTUVWXYZ0123456789_.:-") != c.anchor.npos ||
+            c.anchor.find_first_not_of(bib_anchor ? bib_chars : anchor_chars) != c.anchor.npos ||
             (!c.anchor.empty() && !anchors.insert(c.anchor).second) || c.indent < 0 ||
             c.indent > 8 || unsigned(c.style) > 7 ||
             (c.command.empty()
@@ -534,11 +539,11 @@ static void validate_impl(const Document& d, bool detached) {
             throw std::runtime_error("invalid component");
         }
         if (c.style == NodeStyle::aligned) {
-            const bool continuation = b.text == "\x01" && b.formulas.size() == 1 &&
-                                      (detached || in_alignment) && !c.indent;
+            const bool single = b.text == "\x01" && b.formulas.size() == 1 &&
+                                (c.indent || detached || in_alignment);
             const bool pair = b.text == "\x01\x01" && b.formulas.size() == 2 &&
                               b.formulas.front().display && !b.formulas.front().number;
-            if ((!continuation && !pair) || !b.formulas.back().display ||
+            if ((!single && !pair) || !b.formulas.back().display ||
                 (!b.formulas.back().number && !c.anchor.empty()) || c.indent > 1 ||
                 !a.spans.empty()) {
                 throw std::runtime_error("invalid aligned equation");
@@ -658,8 +663,7 @@ static void validate_impl(const Document& d, bool detached) {
     // Resolve forward references only after collecting the complete anchor set.
     for (const auto& b : d.blocks) {
         for (const auto& link : b.links) {
-            if ((b.role == Role::normal || b.role == Role::author) && !b.level &&
-                b.component.command.empty()) {
+            if (accepts_footnote_call(b)) {
                 footnotes.erase(link.target);
             }
             if (!anchors.contains(link.target) && !reference_url(link.target)) {

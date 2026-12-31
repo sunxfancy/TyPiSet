@@ -1,3 +1,4 @@
+#include "footnote_calls.hpp"
 #include "pipe_row.hpp"
 #include <typiset/article_session.hpp>
 #include <map>
@@ -151,6 +152,24 @@ void paint_inline_line(Box& row, const Block& b, size_t source, std::string_view
     row.line = {};
 }
 
+// A specified baseline already reserves space for ordinary descenders.
+// Only add external clearance when the formula exceeds the text box.
+static void fit_inline_math(int& up, int& down, int size, int leading,
+                            const Formula& formula, double scale, bool compact) {
+    const int ascent = int(std::ceil(scale * formula.ascent));
+    const int descent = int(std::ceil(scale * formula.descent));
+    if (compact && leading >= size) {
+        // Reserve the upper fifth of the following em for subscripts.
+        // Any ascender entering that space adds its excess to the line.
+        const int reserve = size / 5;
+        up = std::max(up, ascent + reserve);
+        down = std::max(down, descent - reserve);
+        return;
+    }
+    up = std::max(up, ascent + (!leading || ascent > size));
+    down = std::max(down, descent + (!leading || descent > leading - size));
+}
+
 #include "unicode_wrap.hpp"
 
 thread_local bool body_mono = false;
@@ -249,9 +268,15 @@ std::vector<Box> wrap(
             if (i + 1 == cuts.size() && !label.empty()) {
                 line.runs.push_back({double(width - label_width), 0, label});
             }
-            int rise = std::max(size, up) + size / 4;
+            // Explicit outer padding is applied by apply_block_spacing.
+            // Preserve the default clearance at internal line breaks.
+            const int top = i == 1 && b.appearance.paddingTop >= 0 ? 0 : size / 4;
+            const int bottom = i + 1 == cuts.size() && b.appearance.paddingBottom >= 0
+                                   ? 0
+                                   : size / 4;
+            const int rise = std::max(size, up) + top;
             rows.push_back({std::move(line),
-                            rise + std::max(down, size / 4) + size / 4,
+                            rise + std::max(down, size / 4) + bottom,
                             i == 1 ? base / 2 : 0,
                             i + 1 < cuts.size(),
                             rise - size});
@@ -493,8 +518,8 @@ std::vector<Box> wrap(
                     if (i + 1 < source_length) {
                         x += b.appearance.letterSpacing / 1000.;
                     }
-                    up = std::max(up, static_cast<int>(std::ceil(scale * f.ascent)) + 1);
-                    down = std::max(down, static_cast<int>(std::ceil(scale * f.descent)) + 1);
+                    fit_inline_math(up, down, size, b.appearance.lineHeight ? height : 0, f, scale,
+                                engine::extra(b.appearance, engine::compactMath, 0));
                     ++i;
                 } else if (b.appearance.letterSpacing) {
                     auto current = at(offset + i);
@@ -1552,8 +1577,8 @@ void aligned_boxes(flow::VBox& body,
     if (room < 2 * size) {
         throw flow::FrameFitError("equation column too narrow");
     }
-    const double gap = size * .32;
-    const double left_scale = std::min(size / 1000., room * .43 / lhs);
+    const double gap = lhs ? size * .32 : 0.;
+    const double left_scale = lhs ? std::min(size / 1000., room * .43 / lhs) : 0.;
     const double left_width = lhs * left_scale;
     const int margin = std::max(0, int((room - left_width - gap - rhs * size / 1000.) / 2));
     const double axis = margin + left_width + gap;
@@ -1561,12 +1586,17 @@ void aligned_boxes(flow::VBox& body,
     for (auto i = begin; i < end; ++i) {
         const auto& block = blocks[i];
         const auto& b = block.formulas.back();
-        const bool continues = i + 1 < end && blocks[i + 1].formulas.size() == 1;
-        auto cuts = flow::split(b, available, size);
+        const bool continues = lhs && i + 1 < end && blocks[i + 1].formulas.size() == 1;
+        // A number should not split a formula that fits across the full
+        // column. Keep the shared axis and give the tag its own baseline.
+        const double natural = b.width * (size / 1000.);
+        const bool full_row = labels && natural > available && axis + natural <= width;
+        const int row_room = full_row ? width - int(axis) : available;
+        auto cuts = flow::split(b, row_room, size);
         for (size_t j = 1; j < cuts.size(); ++j) {
             auto prev = cuts[j - 1];
             auto next = cuts[j];
-            const double scale = std::min(size / 1000., double(available) / (next.x - prev.x));
+            const double scale = std::min(size / 1000., double(row_room) / (next.x - prev.x));
             Line line{0, 0, size, "", Face::roman};
             line.color = block.appearance.color;
             double up = std::max(double(size), scale * b.ascent);
@@ -1595,12 +1625,31 @@ void aligned_boxes(flow::VBox& body,
                 double w = size * (static_cast<double>(num.size()) * .5 + .666);
                 line.runs.push_back({width - w, 0, "(" + num + ")"});
             }
-            int rise = int(std::ceil(up)) + size / 4;
+            // Explicit leading replaces the default math padding, but never
+            // reduce the box below the ascent and descent of either operand.
+            const int ascent = int(std::ceil(up));
+            const int ink = ascent + int(std::ceil(down));
+            const bool explicit_height = block.appearance.lineHeight != 0;
+            const int height = explicit_height
+                                   ? std::max(ink, line_height(block.appearance, size, ink, i - begin))
+                                   : ink + 2 * (size / 4);
+            const int rise = ascent + (height - ink) / 2;
             Box row{std::move(line),
-                    rise + int(std::ceil(down)) + size / 4,
-                    j == 1 ? size / 3 : 0,
+                    height,
+                    j == 1 && (!explicit_height || i == begin) ? size / 3 : 0,
                     !last || continues,
                     rise - size};
+            if (full_row && b.number && last) {
+                Line tag{0, height + size, size, "", Face::roman};
+                tag.color = row.line.color;
+                tag.runs.push_back(std::move(row.line.runs.back()));
+                row.line.runs.pop_back();
+                row.line.y = rise;
+                row.children.push_back(std::move(row.line));
+                row.children.push_back(std::move(tag));
+                row.line = {};
+                row.height += size + (size + 3) / 4;
+            }
             shift_box(row, left);
             decorate_box(row, block.appearance, track);
             if (i == begin && j == 1) {
@@ -1610,6 +1659,10 @@ void aligned_boxes(flow::VBox& body,
                 } else {
                     row.gap += pad_top;
                 }
+            }
+            if (last && i + 1 == end) {
+                row.after = std::max(0, block.appearance.marginBottom) +
+                            padding_or_zero(block.appearance.paddingBottom);
             }
             body.append(std::move(row));
         }
@@ -1784,7 +1837,7 @@ int balanced_height(const flow::VBox& body, size_t at, int capacity, int columns
         return pos == body.size();
     };
     // Minimize the height of the closing columns without relaxing keeps.
-    if (columns > 1 && fits(capacity)) {
+    if (!body.sequentialColumns && columns > 1 && fits(capacity)) {
         int low = 0;
         while (low < capacity) {
             int mid = (low + capacity) / 2;
@@ -1805,24 +1858,25 @@ void place_front_matter(const std::vector<Box>& rows,
                         int& after,
                         flow::PageFooter& footer) {
     for (auto& row : rows) {
-        if (row.height > page.available_height) {
+        if (row.height + row.noteHeight > page.available_height) {
             throw std::runtime_error("front matter too tall");
         }
         if (top != page.profile.margin) {
             top += std::max(row.gap, after);
         }
-        if (top + row.height > page.bottom) {
+        if (top + row.height + row.noteHeight > footer.top) {
             result.pages.emplace_back();
             top = page.profile.margin;
+            footer = {page.bottom, {}};
         }
         row.place(result.pages.back(), page.left(result.pages.size()), top);
         top += row.height;
         after = row.after;
         if (!row.notes.empty()) {
-            int note_top = page.bottom - row.noteHeight;
-            if (note_top < top) {
-                throw std::runtime_error("front matter footnotes overlap the byline");
-            }
+            const int limit = footer.top;
+            const int note_top = limit - row.noteHeight;
+            const auto previous = footer.lines.size();
+            const auto first = result.pages.back().size();
             const auto extent = std::to_string(std::min(64, page.content_width / 3) * 100);
             Line divider{page.left(result.pages.size()), note_top + 3, 1, "", Face::roman};
             divider.runs.push_back(
@@ -1833,26 +1887,92 @@ void place_front_matter(const std::vector<Box>& rows,
                 line.y += note_top;
                 result.pages.back().push_back(std::move(line));
             }
-            footer.top = std::min(footer.top, note_top);
+            footer.top = note_top;
+            for (size_t i = first; i < result.pages.back().size(); ++i)
+                footer.lines.push_back(i);
+            footer.stack(result.pages.back(), previous, limit, page.bottom);
         }
     }
 }
+
+static size_t append_grid(flow::VBox& body, const Document& doc, const PageGeometry& page,
+                          const Block& block, size_t index, int track_width) {
+    const auto& style = block.appearance;
+    size_t end = index + 1;
+    while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
+           doc.blocks[end].component.command == block.component.command) {
+        ++end;
+    }
+    const int left = left_inset(style, track_width);
+    auto table = advanced_grid(doc.blocks,
+                               index,
+                               end,
+                               content_width(style, track_width),
+                               page.profile.size,
+                               page.available_height,
+                               doc.fonts,
+                               page.profile.target);
+    for (auto& row : table) {
+        shift_box(row, left);
+        decorate_box(row, style, track_width);
+    }
+    apply_block_spacing(table, style);
+    if (!block.component.anchor.empty()) {
+        auto& children = table.front().children;
+        auto ink = std::ranges::find_if(children, ink_line);
+        (ink == children.end() ? children.front() : *ink).anchor = block.component.anchor;
+    }
+    const int caption_size = std::max(6, page.profile.size - 2);
+    std::vector<Box> caption;
+    if (!block.component.continuation().empty()) {
+        Block label{};
+        label.text = block.component.continuation();
+        label.component.style = NodeStyle::emphasis;
+        caption = wrap(label, track_width, caption_size, doc.fonts);
+    }
+    body.append_table(std::move(table), caption_size, page.available_height, caption);
+    return end;
+}
+
+struct WideFloat {
+    size_t after_row;
+    Box box;
+};
 
 int paginate(flow::VBox& body,
              const PageGeometry& page,
              Layout& result,
              int top,
              flow::PageFooter& footer,
-             flow::PaginationMemo* memo) {
+             flow::PaginationMemo* memo,
+             std::deque<WideFloat>& pending) {
     const int count = static_cast<int>(page.regions.size());
     flow::PaginationPass pass(memo, body, count);
     size_t at = 0;
-    while (at < body.size()) {
+    // A spanning top float is eligible once both columns have passed its
+    // source position. Reserve its full height before balancing the next sheet.
+    while (at < body.size() || !pending.empty()) {
+        while (!pending.empty() && pending.front().after_row <= at) {
+            const auto& box = pending.front().box;
+            if (top + box.height > footer.top) {
+                // Leave the next float queued while prose fills the space
+                // below an earlier float. Drain the queue after the last row.
+                if (at < body.size() && top > page.profile.margin) break;
+                result.pages.emplace_back();
+                top = page.profile.margin;
+                footer = {page.bottom, {}};
+            }
+            box.place(result.pages.back(), page.left(result.pages.size()), top);
+            top += box.height + std::max(box.gap, box.after);
+            pending.pop_front();
+        }
+        if (at == body.size())
+            return top;
         const int limit = footer.top;
         const auto previous_notes = footer.lines.size();
         int capacity = limit - top;
         body.begin_page(at);
-        const auto* saved = body.stable_page() ? pass.lookup(at, capacity) : nullptr;
+        const auto* saved = pending.empty() && body.stable_page() ? pass.lookup(at, capacity) : nullptr;
         if (!saved && (top != page.profile.margin || limit != page.bottom) &&
             body.fit(at, capacity, false) == at) {
             result.pages.emplace_back();
@@ -1873,7 +1993,8 @@ int paginate(flow::VBox& body,
             if (saved && !plan.ends[c]) {
                 break;
             }
-            const auto end = saved ? start + plan.ends[c] : body.fit_column(at, capacity);
+            const auto end = saved ? start + plan.ends[c] : body.fit_column(
+                at, capacity, pending.empty() ? SIZE_MAX : pending.front().after_row);
             if (!saved && c > 0 && end == at) {
                 break;
             }
@@ -1903,7 +2024,7 @@ int paginate(flow::VBox& body,
             plan.inspected = body.read_end() - start;
         }
         pass.save(start, plan, saved != nullptr, body.stable_page());
-        if (at == body.size()) {
+        if (at == body.size() && pending.empty()) {
             return bottom;
         }
         result.pages.emplace_back();
@@ -2088,10 +2209,11 @@ static size_t author_row(const Document& doc,
                          std::map<std::string, const Block*>& notes) {
     const auto& blocks = doc.blocks;
     const int gap = page.column_gap;
-    const int count =
-        std::max(1,
-                 std::min(page.profile.columns,
-                          (page.content_width + gap) / (18 * page.profile.size + gap)));
+    // The byline grid is independent of the number of body columns.
+    const auto byline = blocks[first].appearance.resolved(page.profile.target);
+    const int requested = engine::extra(byline, engine::authorColumns, page.profile.columns);
+    const int measure = engine::extra(byline, engine::authorMinWidth, 18 * page.profile.size);
+    const int count = std::clamp((page.content_width + gap) / (measure + gap), 1, requested);
     size_t end = first;
     std::vector<size_t> starts;
     while (end < blocks.size() && blocks[end].role == Role::author &&
@@ -2598,6 +2720,7 @@ static Layout compose_article(const Document& doc,
     wide_profile.columns = 1;
     auto wide = prepared ? page : PageGeometry(wide_profile, 0);
     bool spanning = false;
+    std::deque<WideFloat> pending;
     // Spanning transitions can reuse the gap above an existing footer.
     flow::PageFooter footer{page.bottom, {}};
     // Close and balance the preceding columns before changing the available
@@ -2607,6 +2730,9 @@ static Layout compose_article(const Document& doc,
             return;
         }
         const auto& geometry = spanning ? wide : page;
+        body.justifyColumns = engine::extra(title, engine::justifyColumns, 0);
+        body.sequentialColumns = engine::extra(title, engine::sequentialColumns, 0);
+        body.topFloatLimit = engine::extra(title, engine::topFloatLimit, 0);
         body.resolve_groups(geometry.available_height);
         if (body.page_start(0) && !result.pages.back().empty()) {
             footer = {page.bottom, {}};
@@ -2619,7 +2745,7 @@ static Layout compose_article(const Document& doc,
             gap = 0;
         }
         top = paginate(
-            body, geometry, result, top + gap, footer, cache ? &cache->pagination : nullptr);
+            body, geometry, result, top + gap, footer, cache ? &cache->pagination : nullptr, pending);
         sync_pages();
         body = flow::VBox{};
         after = 0;
@@ -2776,6 +2902,83 @@ static Layout compose_article(const Document& doc,
             full_width = (next.rules.empty() ? next.columnSpan
                                              : next.resolved(profile.target).columnSpan) == 2;
         }
+        const bool caption_notes = block.role == Role::figure && !block.component.panelCount &&
+            std::ranges::any_of(block.links, [&](const auto& link) {
+                return notes.contains(link.target);
+            });
+        if (full_width && !spanning && !prepared && body.size() && !boundary &&
+            !after_policy && style.floating == 1 && block.role == Role::figure &&
+            !block.component.panelCount && !style.groupKeep && caption_command.empty()) {
+            auto rows = block_boxes(block, page.content_width, page.profile.size,
+                                    page.available_height, true, doc.fonts);
+            // A short caption note travels below its spanning float. Trial
+            // layout must not consume notes needed by the split-flow fallback.
+            bool ready = rows.size() == 1 && rows.front().height <= page.available_height &&
+                         !rows.front().noteHeight;
+            if (ready && caption_notes) {
+                auto remaining = notes;
+                std::vector<Box> trial(1);
+                for (const auto& link : block.links)
+                    trial.front().line.links.push_back({0, 0, link.target});
+                attach_footnotes(trial, remaining, doc, page, page.content_width);
+                auto& box = rows.front();
+                ready = !box.children.empty() && trial.size() == 1 &&
+                        box.height + trial.front().noteHeight <= page.available_height;
+                if (ready) {
+                    for (auto& line : trial.front().notes) {
+                        line.y += box.height;
+                        box.children.push_back(std::move(line));
+                    }
+                    box.height += trial.front().noteHeight;
+                    notes = std::move(remaining);
+                }
+            }
+            if (ready) {
+                auto& box = rows.front();
+                if (!block.component.anchor.empty()) {
+                    auto& first = box.children.empty() ? box.line : box.children.front();
+                    first.anchor = block.component.anchor;
+                }
+                pending.push_back({body.size(), std::move(box)});
+                continue;
+            }
+        }
+        // A caption and a short spanning table can share the same top queue
+        // as figures. Measure separately so a split table keeps its normal
+        // continuation headers and the preceding columns remain untouched.
+        if (full_width && !spanning && !prepared && body.size() && !boundary &&
+            !after_policy && !style.groupKeep && style.floating == 1 &&
+            block.component.style == NodeStyle::heading && index + 1 < limit &&
+            doc.blocks[index + 1].role == Role::tableHead &&
+            !block.component.command.empty() &&
+            doc.blocks[index + 1].component.command == block.component.command) {
+            Block head_scratch{};
+            const auto& head = resolve_style(doc.blocks[index + 1], profile.target, head_scratch);
+            const auto& look = head.appearance;
+            if (look.columnSpan == 2 && look.floating == 1 && !look.breakBefore &&
+                !look.breakAfter && !look.groupAfter && !look.groupKeep) {
+                flow::VBox candidate;
+                auto rows = block_boxes(block, page.content_width, page.profile.size,
+                                        page.available_height, false, doc.fonts);
+                if (!rows.empty() && !block.component.anchor.empty()) {
+                    auto& first = rows.front();
+                    (first.children.empty() ? first.line : first.children.front()).anchor =
+                        block.component.anchor;
+                }
+                for (auto& row : rows) candidate.append(std::move(row));
+                const auto end = append_grid(candidate, doc, page, head, index + 1, page.content_width);
+                const auto tail = doc.blocks[end - 1].appearance.resolved(profile.target);
+                if (!tail.breakAfter && !tail.groupAfter && !tail.groupKeep) {
+                    candidate.float_group(0, 1, page.available_height);
+                    if (candidate.size() == 1) {
+                        pending.push_back({body.size(), std::move(candidate).take_single_float()});
+                        index = end - 1;
+                        caption_command = {};
+                        continue;
+                    }
+                }
+            }
+        }
         if (full_width != spanning) {
             flush();
             spanning = full_width;
@@ -2899,39 +3102,7 @@ static Layout compose_article(const Document& doc,
             continue;
         }
         if (block.role == Role::tableHead && !block.component.command.empty()) {
-            size_t end = index + 1;
-            while (end < doc.blocks.size() && doc.blocks[end].role == Role::tableRow &&
-                   doc.blocks[end].component.command == block.component.command) {
-                ++end;
-            }
-            const int left = left_inset(style, track_width);
-            auto table = advanced_grid(doc.blocks,
-                                       index,
-                                       end,
-                                       content_width(style, track_width),
-                                       page.profile.size,
-                                       page.available_height,
-                                       doc.fonts,
-                                       page.profile.target);
-            for (auto& row : table) {
-                shift_box(row, left);
-                decorate_box(row, style, track_width);
-            }
-            apply_block_spacing(table, style);
-            if (!block.component.anchor.empty()) {
-                auto& children = table.front().children;
-                auto ink = std::ranges::find_if(children, ink_line);
-                (ink == children.end() ? children.front() : *ink).anchor = block.component.anchor;
-            }
-            const int caption_size = std::max(6, page.profile.size - 2);
-            std::vector<Box> caption;
-            if (!block.component.continuation().empty()) {
-                Block label{};
-                label.text = block.component.continuation();
-                label.component.style = NodeStyle::emphasis;
-                caption = wrap(label, track_width, caption_size, doc.fonts);
-            }
-            body.append_table(std::move(table), caption_size, page.available_height, caption);
+            const auto end = append_grid(body, doc, page, block, index, track_width);
             body.float_group(group_start, block.appearance.floating, page.available_height);
             finish_group(end - 1);
             continue;
@@ -2964,6 +3135,11 @@ static Layout compose_article(const Document& doc,
                     auto& item = first.children.empty() ? first.line : first.children.front();
                     item.anchor = caption_block.component.anchor;
                 }
+                // The heading is now below its panels. Its implicit keep
+                // applies to the panels, not the next paragraph.
+                if (!caption_rows.empty()) {
+                    caption_rows.back().avoidAfter = caption_block.appearance.breakAfter == 1;
+                }
                 for (auto& row : caption_rows) {
                     body.append(std::move(row));
                 }
@@ -2993,15 +3169,36 @@ static Layout compose_article(const Document& doc,
                 }
                 cache->erase(index);
             }
-            auto rows = block_boxes(block, box_width, box_size, page.available_height,
+            // Reserve the caption's notes before scaling the image. As with body
+            // text, only the first callout owns the note and any continuation.
+            std::vector<Box> note_rows;
+            if (caption_notes) {
+                note_rows.emplace_back();
+                for (const auto& link : block.links)
+                    note_rows.front().line.links.push_back({0, 0, link.target});
+                attach_footnotes(note_rows, notes, doc, page, box_width);
+            }
+            const int reserved = caption_notes ? note_rows.front().noteHeight : 0;
+            auto rows = block_boxes(block, box_width, box_size, page.available_height - reserved,
                                     last, doc.fonts);
+            if (caption_notes) {
+                auto& figure = rows.front();
+                figure.noteHeight = reserved;
+                figure.notes = std::move(note_rows.front().notes);
+                if (note_rows.size() > 1) {
+                    note_rows.back().after = std::exchange(figure.after, 0);
+                    figure.avoidAfter = note_rows.front().avoidAfter;
+                    std::move(note_rows.begin() + 1, note_rows.end(), std::back_inserter(rows));
+                }
+            }
             if (memoize) {
                 cache->remember(index, context, rows);
             }
             return rows;
         };
         auto rows = measure();
-        if (is_paragraph(block) || block.role == Role::author) {
+        if (is_paragraph(block) || package_note_prose(block) || block.role == Role::author || block.role == Role::abstract ||
+            (block.role == Role::normal && block.level >= 2)) {
             if (title.lineNumbers && is_paragraph(block) &&
                 (block.formulas.empty() || !block.formulas.front().display)) {
                 for (auto& row : rows) {
@@ -3010,6 +3207,18 @@ static Layout compose_article(const Document& doc,
                 }
             }
             attach_footnotes(rows, notes, doc, page, track_width);
+        }
+        if (!rows.empty() && doc.article) {
+            const auto display = [](const Block& b) {
+                return !b.formulas.empty() && b.formulas.front().display;
+            };
+            auto& first = rows.front();
+            if (block.level >= 2) {
+                first.stretchBefore = std::max(0, first.gap);
+            } else if (index && is_paragraph(block) && !display(block) &&
+                       is_paragraph(doc.blocks[index - 1]) && !display(doc.blocks[index - 1])) {
+                first.stretchBefore = std::max(1, page.profile.size / 3);
+            }
         }
         if (doc.article && block.level >= 2 && !rows.empty()) {
             auto& first = rows.front();
@@ -3054,7 +3263,32 @@ static Layout compose_article(const Document& doc,
             }
             continue;
         }
+        // At a page boundary ordinary paragraph glue is discarded. An explicit
+        // title offset is part of the first-page design and must still fit.
+        const bool title_start = block.level == 1 && result.pages.size() == 1 &&
+                                 top == profile.margin && !rows.empty();
+        if (title_start && style.marginTop > 0 &&
+            style.marginTop <= page.bottom - top - rows.front().height) {
+            top += style.marginTop;
+            rows.front().gap = 0;
+        }
+        const int above = engine::extra(title, engine::ruleAbove);
+        const int below = engine::extra(title, engine::ruleBelow);
+        const int before_gap = engine::extra(title, engine::ruleAboveGap);
+        const int after_gap = engine::extra(title, engine::ruleBelowGap);
+        auto rule = [&](int y, int thickness) {
+            Line bar{page.left(result.pages.size()), y, 1, "", Face::roman};
+            bar.runs.push_back({0, 1, "0 0 " + std::to_string(page.content_width) + " " +
+                                      std::to_string(thickness) + " re f"});
+            result.pages.back().push_back(std::move(bar));
+        };
+        if (title_start && above && top >= above + before_gap)
+            rule(top - before_gap, above);
         place_front_matter(rows, page, result, top, after, footer);
+        if (title_start && below && result.pages.size() == 1 && top + after_gap + below <= page.bottom) {
+            rule(top + after_gap + below, below);
+            after = std::max(after_gap + below, after);
+        }
     }
     if (!prepared)
         flush();
@@ -3285,7 +3519,8 @@ struct flow::LayoutObject::Impl {
             for (auto j = i; j < end; ++j) {
                 if (end > i + 1)
                     node.children.push_back({j, j + 1, {}, NodeKind::source});
-                if (!is_paragraph(blocks[j]) && blocks[j].role != Role::author)
+                if (!is_paragraph(blocks[j]) && blocks[j].role != Role::author &&
+                    blocks[j].role != Role::abstract && blocks[j].role != Role::figure)
                     continue;
                 for (const auto& link : blocks[j].links) {
                     // Assign the definition to the first citing object once.

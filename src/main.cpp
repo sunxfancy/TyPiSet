@@ -618,7 +618,7 @@ int main(int argc, char** args) try {
         }
     } else {
 #ifndef TYPISET_READER_ONLY
-        std::cerr << "typiset init ieee|acm NEW_DIRECTORY\n"
+        std::cerr << "typiset init TEMPLATE NEW_DIRECTORY\n"
                   << "typiset build INPUT.md OUTPUT.typs [--watch] [--document-id ID] [--revision REV] "
                      "[--font face.ttf] "
                      "[--font-bold bold.ttf] [--font-italic italic.ttf] [--font-bold-italic "

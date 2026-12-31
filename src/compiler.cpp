@@ -1,3 +1,4 @@
+#include "footnote_calls.hpp"
 #include "incremental.hpp"
 #include "doi.hpp"
 #include "compiler_internal.hpp"
@@ -37,7 +38,7 @@ void lower_footnotes(Document& doc) {
 
     std::map<std::string, Note> definitions;
     auto eligible = [](const Block& b) {
-        return (b.role == Role::normal || b.role == Role::author) && !b.level &&
+        return (b.role == Role::normal || b.role == Role::author || b.role == Role::abstract) && !b.level &&
                b.component.command.empty();
     };
     auto key = [](const std::string& text, size_t start, size_t end) {
@@ -77,7 +78,7 @@ void lower_footnotes(Document& doc) {
     }
     int count = 0;
     for (auto& b : doc.blocks) {
-        if (!eligible(b)) {
+        if (!accepts_footnote_call(b)) {
             continue;
         }
         auto start = b.text.find("[^");

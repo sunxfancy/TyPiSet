@@ -1,0 +1,95 @@
+@page letter { size: 612pt 792pt; margin: 72pt 72pt 70pt 72pt; column-count: 1; font-size: 11pt; }
+@page a4 { size: 595pt 842pt; margin: 68pt; column-count: 1; font-size: 11pt; }
+
+h1 { font-size: 11pt; font-weight: bold; margin-top: 21pt; text-align: center; margin-bottom: 15pt; }
+h2 { font-size: 11pt; font-weight: bold; text-align: center; typiset-numbering: decimal; margin-top: 8pt; margin-bottom: 6pt; }
+h3 { font-size: 11pt; font-weight: bold; font-style: normal; text-align: left; typiset-run-in: auto; }
+author { text-transform: uppercase; margin-bottom: 14pt; font-size: 11pt; text-align: center; }
+affiliation { font-size: 10pt; text-align: center; }
+abstract { line-height: 11pt; font-size: 10pt; text-align: justify; margin-left: 36pt; margin-right: 36pt; }
+keywords { font-size: 9pt; }
+p, section > p, subsection > p { text-wrap: pretty; hyphens: auto; text-align: justify; text-indent: 12pt; line-height: 13pt; margin-top: 0; margin-bottom: 0; }
+figure > heading, panels > heading, table > heading { font-size: 10pt; }
+reference { margin-top: 1pt; font-size: 10pt; text-indent: 16pt hanging; }
+
+h1 { font-variant-caps: small-caps; }
+abstract { typiset-label: "ABSTRACT. "; }
+keywords { typiset-label: none; }
+h2, h3 { typiset-number-suffix: period; }
+h4, h5, h6 { typiset-run-in: auto; font-style: italic; }
+
+theorem > heading, example > heading, definition > heading, corollary > heading,
+proposition > heading, lemma > heading, question > heading, openproblem > heading {
+    typiset-run-in: normal-note;
+    margin-top: 7pt;
+    font-weight: bold;
+    font-style: normal;
+}
+// Keep word spaces natural in run-in statements with long labels.
+definition > heading + p, theorem > heading + p, corollary > heading + p {
+    text-align: left;
+}
+remark > heading, proof > heading { typiset-run-in: auto; margin-top: 7pt; }
+equation { margin-top: 5pt; margin-bottom: 5pt; }
+equation + p, proof > aligned + p { text-indent: 0; }
+equation + p.lettered-item { text-indent: 12pt; }
+p { typiset-expansion: 15; }
+
+p, proof, lemma, theorem, definition, example, proposition, corollary,
+remark, question, openproblem {
+    typiset-math-leading: compact;
+    line-height: 13pt;
+}
+proof > heading { margin-top: 4pt; }
+corollary + proof > heading { margin-top: 7pt; }
+corollary + proof + p { margin-top: 3pt; }
+corollary + proof > equation { padding-top: 0; padding-bottom: 0; }
+
+// Display boxes already include the space needed for tall operators.
+example > equation { margin-top: 2pt; margin-bottom: 2pt; }
+theorem > equation, corollary > equation {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+proof > equation { margin-top: 1pt; margin-bottom: 2pt; }
+proposition > equation { margin-bottom: 2pt; }
+proof > aligned { margin-top: 5pt; margin-bottom: 5pt; }
+// Use a smaller type size for aligned derivations that open a proposition proof.
+proposition + proof > heading + p + aligned { font-size: 10pt; }
+proposition + proof > aligned { margin-bottom: 1pt; }
+lemma + proof > aligned { margin-top: 7pt; margin-bottom: 7pt; }
+example > aligned { margin-top: 13pt; margin-bottom: 13pt; }
+proof > heading + p + aligned { margin-top: 1pt; }
+definition + p { margin-top: 5pt; }
+theorem + p { margin-top: 10pt; }
+example + p { margin-top: 7pt; }
+
+// Leave room for tall operators throughout a numbered alignment.
+aligned.numbered-display { line-height: normal; margin-bottom: 11pt; }
+panels > image { text-align: center; }
+panels > heading { font-weight: normal; margin-top: 12pt; margin-bottom: 16pt; }
+proof > aligned:last-child { margin-bottom: 13pt; }
+
+// Group consecutive inequalities and separate the next lettered item.
+theorem > equation + equation { padding-top: 0; padding-bottom: 0; }
+theorem > equation + p.lettered-item { margin-top: 6pt; }
+
+// The cases array already provides vertical clearance in standalone displays.
+section > equation.piecewise { margin-top: 0; margin-bottom: 0; }
+
+// Separate an isolated closing display from the proof and the following text.
+proof > heading + p + equation:last-child { margin-top: 9pt; margin-bottom: 10pt; }
+
+// In a chain of displays, keep the final equation close to its introduction.
+// A proof ending in prose instead needs space before the next paragraph.
+proposition + proof > equation + p + equation:last-child {
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+}
+proposition + proof > equation + p:last-child { margin-bottom: 5pt; }
+
+lemma > heading { margin-top: 6pt; }
+lemma > p.lettered-item:last-child { margin-bottom: 7pt; }
+proof > p.lettered-item { margin-top: 12pt; }

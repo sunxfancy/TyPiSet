@@ -117,6 +117,7 @@ struct EquationTag {
     bool starred = false;
     bool left = false;
     bool present = false;
+    bool math = false;
 };
 
 std::string trim_copy(std::string_view text) {
@@ -167,7 +168,14 @@ EquationTag take_equation_tag(std::string& tex) {
         throw std::runtime_error("unclosed equation tag");
     }
     tag.text = trim_copy(std::string_view(tex).substr(open + 1, close - open - 1));
-    if (tag.text.empty() || tag.text.size() > 64 || tag.text.find_first_of("$\\\x01") != std::string::npos) {
+    if (tag.text.size() >= 2 && tag.text.front() == '$' && tag.text.back() == '$') {
+        tag.text = trim_copy(std::string_view(tag.text).substr(1, tag.text.size() - 2));
+        tag.math = true;
+    }
+    if (tag.text.find('\\') != std::string::npos) {
+        tag.math = true;
+    }
+    if (tag.text.empty() || tag.text.size() > 64 || tag.text.find_first_of("$\x01") != std::string::npos) {
         throw std::runtime_error("invalid equation tag");
     }
     tex.erase(pos, close - pos + 1);
@@ -184,6 +192,9 @@ EquationTag take_equation_tag(std::string& tex) {
 std::string render_tag(const EquationTag& tag) {
     if (!tag.present) {
         return {};
+    }
+    if (tag.math) {
+        return tag.starred ? tag.text : "(" + tag.text + ")";
     }
     return tag.starred ? "\\mathrm{" + tag.text + "}" : "\\mathrm{(" + tag.text + ")}";
 }
@@ -271,7 +282,7 @@ void prepare_math(Document& doc, const CompileCache* previous, CompileCache& cur
             auto first = s.find('\t');
             auto second = s.find('\t', first + 1);
             if (first == s.npos || second == s.npos ||
-                (second == first + 1 && b.component.indent) || second + 1 >= s.size()) {
+                second + 1 >= s.size()) {
                 throw std::runtime_error("invalid aligned equation");
             }
             int number = std::stoi(s.substr(0, first));

@@ -486,6 +486,20 @@ TEST_CASE("paper citations: groups preserve numbering, links and per-key emphasi
     CHECK(pdf(layout(doc, {240, 400})).find("/Dest [") != std::string::npos);
 }
 
+TEST_CASE("paper citations: plus signs in BibTeX keys survive grouped links and archiving") {
+    using namespace typiset;
+    PackageSource bib{"work.bib",
+                      "@book{a+,author={Knuth, Donald E.},title={Alpha},year=1984}\n"
+                      "@book{b,author={Hopper, Grace},title={Beta},year=1952}",
+                      true};
+    auto doc = decode(encode(compile(
+        "@article\n@cite-style author-year\n# Test\nSee [@a+; @b] and [@a+].", "", {}, {}, {bib})));
+    const auto& line = doc.blocks.at(1);
+    CHECK(line.text == "See (Knuth, 1984; Hopper, 1952) and (Knuth, 1984).");
+    CHECK(line.links.at(0).target == "bib:a+");
+    CHECK(line.links.at(2).target == "bib:a+");
+}
+
 TEST_CASE("paper citations: grouped author-year labels have independent link spans") {
     using namespace typiset;
     PackageSource bib{"work.bib",
@@ -1092,6 +1106,21 @@ TEST_CASE("conference: contributions form selectable list items with stable numb
     CHECK(wrapped);
 }
 
+TEST_CASE("conference: unordered markers cascade without changing ordered numbering") {
+    using namespace typiset;
+    const std::string source = "@article\n# Notes\n- First item\n- Second item\n- Third item\n\n3. Ordered";
+    Stylesheet sheet;
+    sheet.css = "ul {list-style-type:disc;} ul > li:nth-of-type(2) {list-style-type:circle;}"
+                "ul > li:nth-of-type(3) {list-style-type:square;}";
+    auto doc = decode(encode(compile(source, "", sheet)));
+    REQUIRE(doc.blocks.size() == 5);
+    CHECK(doc.blocks[1].text == "• First item");
+    CHECK(doc.blocks[2].text == "◦ Second item");
+    CHECK(doc.blocks[3].text == "▪ Third item");
+    CHECK(doc.blocks[4].text == "3. Ordered");
+    CHECK(compile(source).blocks.at(1).text == "- First item");
+}
+
 TEST_CASE("conference: mixed nested lists resume counters and resolve target margins") {
     using namespace typiset;
     Stylesheet sheet;
@@ -1418,4 +1447,173 @@ TEST_CASE("conference: custom internal link labels resolve to sections, tables a
         }
         CHECK(rejected);
     }
+}
+
+TEST_CASE("conference: custom byline grid spans a single body column") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 72, 1, 10});
+    sheet.css = "h1{margin-top:24pt;font-size:17pt;}author{typiset-author-columns:2;}";
+    auto doc = decode(encode(compile("@article\n# Paper\n@author Alice\n@affiliation East\n"
+                                     "@author Bob\n@affiliation West\n@abstract Summary\n## Start\nText",
+                                     "", sheet)));
+    auto page = layout(doc, {612, 792}).pages.front();
+    int alice = 0, bob = 0, baseline = 0;
+    for (const auto& line : page) {
+        if (line.text == "Paper") baseline = line.y;
+        if (line.text == "Alice" && line.x < 306) alice = line.y;
+        if (line.text == "Bob" && line.x > 306) bob = line.y;
+    }
+    CHECK(baseline == 113);
+    CHECK(alice > baseline);
+    CHECK(alice == bob);
+}
+
+TEST_CASE("conference: print abstract keeps opening space above its caption") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 72, 1, 10});
+    sheet.css = "abstract{typiset-label-display:block;margin-top:0;} abstract > field-label{margin-top:24pt;}";
+    auto doc = decode(encode(compile("@article\n# Paper\n@abstract Summary\n## Start\nText",
+                                     "", sheet)));
+    CHECK(doc.blocks.at(1).text == "Abstract");
+    CHECK(doc.blocks.at(1).appearance.marginTop == 24);
+    CHECK(doc.blocks.at(2).text == "Summary");
+    CHECK(doc.blocks.at(2).appearance.marginTop == 0);
+}
+
+TEST_CASE("conference: inline math fits the requested baseline until it exceeds the strut") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 72, 1, 10});
+    sheet.css = "p{line-height:12pt;margin-top:0;margin-bottom:0;}";
+    auto doc = compile("@article\n# Title\nFirst $x$\n\nSecond", "", sheet);
+    auto& formula = doc.blocks.at(1).formulas.at(0);
+    formula.ascent = 1000;
+    formula.descent = 200;
+    auto page = layout(doc, {612, 792}).pages.front();
+    CHECK(page.at(2).y - page.at(1).y == 12);
+    formula.descent = 500;
+    page = layout(doc, {612, 792}).pages.front();
+    CHECK(page.at(2).y - page.at(1).y == 16);
+}
+
+TEST_CASE("conference: arbitrary labels, author grid and title rules compose without a preset") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 72, 1, 10});
+    sheet.css = R"(h1 { typiset-rule-above: 2pt; typiset-rule-above-gap: 8pt; }
+        abstract { typiset-label: "Overview"; typiset-label-display: block; }
+        abstract > field-label { font-size: 13pt; margin-bottom: 3pt; }
+        keywords { typiset-label: "Tags — "; }
+        h2 { typiset-number-suffix: period; }
+        author { typiset-author-columns: 3; typiset-author-min-width: 120pt; })";
+    auto doc = decode(encode(compile("@article\n# Example\n@author A\n@author B\n@author C\n"
+                                     "@abstract Summary\n@keywords Data\n## Prompts\nFigure 1",
+                                     "", sheet)));
+    CHECK(doc.blocks.at(4).text == "Overview");
+    CHECK(doc.blocks.at(4).appearance.size == 13);
+    CHECK(doc.blocks.at(5).text == "Summary");
+    CHECK(doc.blocks.at(6).text == "Tags — Data");
+    CHECK(doc.blocks.at(7).text == "1. Prompts");
+    CHECK(doc.blocks.at(7).appearance.columnSpan == 0);
+    CHECK(doc.blocks.at(8).text == "Figure 1");
+    auto page = layout(doc, {612, 792}).pages.front();
+    CHECK(page.front().y == 64);
+    CHECK(page.at(2).y == page.at(4).y);
+    CHECK(page.at(2).x < page.at(4).x);
+}
+
+TEST_CASE("conference: tagged appendix follows references and respects aligned leading") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = R"(h1{typiset-appendix-position:after-references;}
+                   section.appendix > h2{typiset-numbering:appendix;}
+                   aligned{line-height:24pt;})";
+    auto doc = decode(encode(compile(R"(@import align
+@article
+# Study
+See [@a].
+
+## Proof {.appendix} {#proof}
+
+@align
+  x &= x
+  x &= x
+
+@ref a Example
+)", "", sheet)));
+    int refs = -1, proof = -1;
+    std::vector<int> equations;
+    auto result = layout(doc, {595, 842});
+    for (const auto& line : result.pages.front()) {
+        if (line.text == "References") refs = line.y;
+        if (line.text.starts_with("Appendix A") && line.text.ends_with("Proof")) proof = line.y;
+        if (!line.runs.empty() && line.runs.front().scale > 0) equations.push_back(line.y);
+    }
+    CHECK(refs > 0);
+    CHECK(proof > refs);
+    CHECK(equations.size() == 2);
+    CHECK(equations.at(1) - equations.at(0) == 24);
+}
+
+TEST_CASE("conference: top panels retain separation below the final caption") {
+    using namespace typiset;
+    auto baseline = [](int gap) {
+        Stylesheet sheet;
+        sheet.pages.push_back({{612, 792}, 45, 1, 10});
+        sheet.css = "panels {float:top;panel-columns:2;} panels > heading {margin-bottom:" +
+                    std::to_string(gap) + "pt;}";
+        auto doc = compile("@import figures\n@panels #pair Pair\n"
+                           "  profile.png | #left Left\n  profile.png | #right Right\n\n"
+                           "Following paragraph.",
+                           "", sheet, TYPISET_EXAMPLES);
+        const auto pages = layout(decode(encode(doc)), {612, 792});
+        for (const auto& line : pages.pages.front()) {
+            if (line.text == "Following paragraph.") return line.y;
+        }
+        return -1;
+    };
+    const auto first = baseline(16);
+    CHECK(first > 0);
+    CHECK(baseline(24) == first + 8);
+}
+
+TEST_CASE("conference: column-fill auto keeps short final text in the first column") {
+    using namespace typiset;
+    auto last_x = [](const std::string& css) {
+        Stylesheet sheet;
+        sheet.pages.push_back({{612, 792}, 45, 2, 10});
+        sheet.css = css;
+        auto doc = compile("@article\n# Study\n\nFirst.\n\nSecond.\n\nThird.\n\nLast.", "", sheet);
+        const auto pages = layout(decode(encode(doc)), {612, 792});
+        for (const auto& line : pages.pages.front()) {
+            if (line.text == "Last.") return line.x;
+        }
+        return -1;
+    };
+    const auto balanced = last_x("");
+    CHECK(balanced > 306);
+    CHECK(last_x("h1 {column-fill:balance;}") == balanced);
+    const auto sequential = last_x("h1 {column-fill:auto;}");
+    CHECK(sequential > 0);
+    CHECK(sequential < 306);
+}
+
+TEST_CASE("conference: compact math leading shares clearance across successive baselines") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.pages.push_back({{612, 792}, 72, 1, 10});
+    sheet.css = "p { line-height:12pt; margin-top:0; margin-bottom:0; typiset-math-leading:compact; }";
+    auto doc = decode(encode(compile("@article\n# Title\nFirst $x$\n\nSecond $y$", "", sheet)));
+    auto& first = doc.blocks.at(1).formulas.at(0);
+    auto& second = doc.blocks.at(2).formulas.at(0);
+    first.descent = 400;
+    second.ascent = 800;
+    auto page = layout(doc, {612, 792}).pages.front();
+    CHECK(page.at(2).y - page.at(1).y == 12);
+    first.descent = 600;
+    second.ascent = 1100;
+    page = layout(doc, {612, 792}).pages.front();
+    CHECK(page.at(2).y - page.at(1).y >= 17);
 }

@@ -14,11 +14,8 @@ function takeTag(tex) {
            .replace(/\\reqno\b/g, () => { side = 'right'; return ''; });
   const suppressMarks = [...tex.matchAll(/\\(?:notag|nonumber)\b/g)];
   if (suppressMarks.length) {
-    const mark = suppressMarks[0];
-    if (suppressMarks.length !== 1 || tex.slice(mark.index + mark[0].length).trim())
-      throw Error('Number suppression must end an aligned row');
     suppress = true;
-    tex = tex.slice(0, mark.index).trim();
+    tex = tex.replace(/\\(?:notag|nonumber)\b/g, ' ').replace(/\s+/g, ' ').trim();
   }
   const starredMatch = /\\tag\*\s*\{([^{}]{1,64})\}/.exec(tex);
   const plainMatch = /\\tag\s*\{([^{}]{1,64})\}/.exec(tex);
@@ -184,7 +181,13 @@ export default {
             throw Error('Use a bare math expression up to 8192 characters');
           const tagged = takeTag(tex);
           tex = tagged.tex;
-          const split = typiset.math.splitAligned(tex);
+          let split;
+          try {
+            split = typiset.math.splitAligned(tex);
+          } catch (error) {
+            if (!/relation|alignment point/.test(String(error.message || error))) throw error;
+            split = {left: '', right: tex, numbered: true, label: ''};
+          }
           const {left, right, numbered, label} = split;
           if (label && id) throw Error('Use only one row label');
           id = label || id;

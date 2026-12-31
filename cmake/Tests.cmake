@@ -213,6 +213,9 @@ if(Python3_Interpreter_FOUND AND TYPISET_SCRIPT_FONTS)
 endif()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME convert_latex COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/convert_latex.py" "$<TARGET_FILE:typiset>")
+  typiset_optional_python_test(convert_latex)
   add_test(NAME wide_proof COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/wide_proof.py" "$<TARGET_FILE:typiset>" "${sample}")
   typiset_optional_python_test(wide_proof)

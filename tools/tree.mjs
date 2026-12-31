@@ -52,7 +52,10 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
   }
   const root=add(null,'document',{lang:locale});
   let bibliographyTitle, cited=false;
-  let table=false;let parent=root, para=null, group, env, display='';
+  function classifyEquation(node,text){
+    if(/\\begin\s*\{cases\}/.test(text))node.attrs.class='piecewise';
+  }
+  let table=false;let parent=root, para=null, group, env, display='', displayNode;
   const stack=[], lists=[], destinations=new Set();
   const article=chinese||parts.find(p=>p.text.trim())?.text==='@article';
   function destination(n){
@@ -89,6 +92,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
   for(const part of parts){
     let {text,at}=part;
     if(display){
+      classifyEquation(displayNode,text);
       rows.push({raw:text});
       if(text.trimEnd().endsWith(display))display='';
       continue;
@@ -100,12 +104,26 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         group=part.group;
         const envTag=part.kind==='code'?'code':part.tag;
         env=add(parent,envTag,group.anchor?{id:group.anchor,ref:group.anchor}:{});
+        if(part.styleClass)env.attrs.class=part.styleClass;
         env.packageGroup=true;
+      }
+      if(part.columns){
+        check(Number.isInteger(part.columns) && part.columns>=1 && part.columns<=8,
+              'line '+at+': invalid panel columns');
+        check(!env.panelColumns || env.panelColumns===part.columns,
+              'line '+at+': inconsistent panel columns');
+        env.panelColumns=part.columns;
       }
       if(part.sub)destinations.add(part.sub);
       const attrs=part.sub?{id:part.sub,ref:part.sub}:{};
       if(part.highlight)attrs.class='highlight';
+      if(part.numberedDisplay)attrs.class='numbered-display';
+      if(part.leftAligned)attrs.class=[attrs.class,'left-aligned'].filter(Boolean).join(' ');
       const n=add(env,part.kind==='text'||part.kind==='emphasis'?'p':part.kind,attrs,text);
+      if(n.tag==='equation')classifyEquation(n,text);
+      // A parenthesized item after a display starts a new paragraph.
+      if(n.tag==='p' && /^\([a-z]\)\s+/i.test(text))
+        attrs.class=[attrs.class,'lettered-item'].filter(Boolean).join(' ');
       rows.push({n,prefix:part.prefix,at,opaque:part.opaque,packageNode:true});continue;
     }
     if(!text.startsWith('|'))table=false;
@@ -134,7 +152,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         // the heading and its entries belong in the final reading order.
         bibliographyTitle=add(root,'h2',{class:'bibliography'},chinese?'\u53c2\u8003\u6587\u732e':'References');
       }
-      if(article&&/^[\w:.-]{1,92}$/.test(bib.key))destinations.add('bib:'+bib.key);
+      if(article&&/^[\w:.+-]{1,92}$/.test(bib.key))destinations.add('bib:'+bib.key);
       const n=add(root,'reference',{ref:bib.key,id:bib.key},bib.entry);
       rows.push({n,at,prefix:'@ref '+bib.key+' '});para=null;continue;
     }
@@ -240,6 +258,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       const level=h[1].length;
       let title=h[2], a={};
       title=title.replace(/\s+\{#([\w:.-]+)\}$/,(_,id)=>{a.id=id;return '';});
+      title=title.replace(/\s+\{\.([a-zA-Z_][\w-]*)\}$/,(_,name)=>{a.class=name;return '';});
       identify(a,title);
       if(a.id){
         literalTitles.add(a.id);
@@ -260,6 +279,8 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
       const id=part.equationId;
       if(id)destinations.add(id);
       n=add(parent,'equation',id?{id,ref:id}:{},text);
+      displayNode=n;
+      classifyEquation(n,text);
     }else{
       const bracket = bracketListingLine(text);
       if (bracket) {
@@ -305,6 +326,13 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     if(mode===1)return text.replace(/[a-z]/g,ch=>ch.toUpperCase());
     if(mode===2)return text.replace(/[A-Z]/g,ch=>ch.toLowerCase());
     return text.replace(/(^|[^A-Za-z])([a-z])/g,(_,a,ch)=>a+ch.toUpperCase());
+  }
+  // Flow rows capture inline content before the cascade. Apply the same
+  // marker to that content and the node stored in the document tree.
+  function listText(n,text){
+    if(n.listDepth===undefined || n.parent.tag!=='ul' || !n.style?.listMarker)return text;
+    const marker={disc:'•',circle:'◦',square:'▪'}[n.style.listMarker];
+    return text.replace(/^- /,marker+' ');
   }
   const emit = rows.map(row=>{
     const {raw,n,imagePath,rowText,at,opaque,packageNode}=row;
@@ -405,7 +433,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         groupedYear=citationStyle==='author-year' && !narrative;
         for(const item of items) {
           const trimmed=item.trim();
-          const entry=/^(\+?@[\w:.-]{1,92})(?:\s*,\s*(p{1,2})\.\s*([1-9]\d{0,6})(?:\s*[-\u2013]\s*([1-9]\d{0,6}))?)?$/.exec(trimmed);
+          const entry=/^(\+?@[\w:.+-]{1,92})(?:\s*,\s*(p{1,2})\.\s*([1-9]\d{0,6})(?:\s*[-\u2013]\s*([1-9]\d{0,6}))?)?$/.exec(trimmed);
           check(entry && (entry[1][0]==='+')===narrative, 'line '+at+': invalid citation group');
           const [,key,unit,first,last]=entry;
           if(unit) {
@@ -484,7 +512,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         return linkedProse(part.text);
       }).join('');
     return ()=>{
-      let source=n.tag==='reference'?n.text:text;
+      let source=n.tag==='reference'?n.text:listText(n,text);
       if(n.tag!=='reference'&&n.style?.transform)source=transformText(source,n.style.transform);
       const content=source.replace(/\x0b(\d+)\x0c/g,(_,index)=>{
         const {child,key}=spans[index];
@@ -551,6 +579,12 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
   }
   function apply(n) {
     compute(n,list);
+    if ((n.tag === 'abstract' || n.tag === 'keywords') && n.style.blockLabel) {
+      const fallback = n.tag === 'abstract' ? (chinese ? '摘要' : 'Abstract')
+                                            : (chinese ? '关键词' : 'Keywords');
+      const label = n.style.fieldLabel ?? fallback;
+      if (label) n.caption = add(n,'field-label',{},label);
+    }
     if((n.tag==='tr'||n.tag==='thead') && n.parent?.tag==='table'){
       for(const key of ['size','color','background','columnSpan','floating','tableRowPadding','tableRuleGap',
                         'inset','insetRight','paddingLeft','paddingRight','paddingTop','paddingBottom',
@@ -595,6 +629,7 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
         if(n.linkedEntry)n.linkedEntry+=' '+note;
       }
     }
+    n.text=listText(n,n.text);
     if(n.style?.transform){
       n.text=transformText(n.text,n.style.transform);
       if(n.linkedEntry){
@@ -652,12 +687,20 @@ export function tree(parts,labels,css,citationStyle,bibliography,chinese=false,o
     entries.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
     slots.forEach((slot,i)=>{flow[slot].line=entries[i].line;});
   }
-  const outLines=flow.map(({row,line})=>{
+  const outLines=[];
+  for(const {row,line} of flow){
+    const n=row.n;
+    if ((row.prefix === '@abstract ' || row.prefix === '@keywords ') &&
+        (n.style.fieldLabel != null || n.style.blockLabel)) {
+      if (n.caption) outLines.push([n.caption.nodeId,'@field-label ',n.caption.text,0]);
+      line[1]='@'+n.tag+'-text ';
+      if (!n.style.blockLabel) line[2]=n.style.fieldLabel+line[2];
+    }
     // Source position is build-only metadata. Joined and transformed text
     // is checked against the original line by the incremental compiler.
     if(row.proseLine && !row.n.style?.transform)line[4]=row.proseLine;
-    return line;
-  });
+    outLines.push(line);
+  }
   // A blank flow record binds the generated heading to its exact node.
   // User XML can have the same tag and class without becoming this title.
   if(bibliographyTitle)outLines.push([bibliographyTitle.nodeId,'','',0]);

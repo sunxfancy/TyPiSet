@@ -1005,9 +1005,9 @@ TEST_CASE("BibTeX inputs are data and only cited records appear") {
     CHECK(d.blocks.back().text.find("A Nested Title") != std::string::npos);
     CHECK(encode(d).find("Unused") == std::string::npos);
     CHECK(rejects([&] { compile("@article\n# Test", "", {}, {}, {bib, bib}); }));
-    CHECK(rejects([] {
-        compile("@article\n# T", "", {}, {}, {{"bad.bib", "@book{bad,title={No year}}", true}});
-    }));
+    auto incomplete = compile("@article\n# T\nSee [@bad].", "", {}, {},
+                              {{"bad.bib", "@book{bad,title={No year}}", true}});
+    CHECK(incomplete.blocks.back().text.find("n.d.") != std::string::npos);
 }
 
 TEST_CASE("author-year narrative and parenthetical forms") {
@@ -1117,6 +1117,65 @@ TEST_CASE("weighted grids and block-spanning rows repeat headers without "
     CHECK(rejects([] {
         layout(compile("@import tables\n@table\n  widths: 900,*\n  a|b\n  1|2"), {280, 540});
     }));
+}
+
+TEST_CASE("aligned numbers move below a full-width formula without detaching") {
+    auto doc = compile("@import align\n@align\n  #wide x &= a+b+c+d+e+f+g+h+i+j+k+l+m+n");
+    const auto& operands = doc.blocks.back().formulas;
+    const int size = 12;
+    const int natural = (operands.at(0).width + operands.at(1).width + 320) * size / 1000;
+    for (int extra : {6, 60, -60}) {
+        const Target target{natural + extra + 40, 540};
+        doc.profiles = {{target, 20, 1, size}};
+        auto pages = layout(doc, target);
+        int formula = -1, tag = -1, rows = 0, labels = 0;
+        for (const auto& line : pages.pages.at(0)) {
+            if (line.anchor == "wide") formula = line.y;
+            if (!line.runs.empty() && line.runs.front().scale > 0) ++rows;
+            for (const auto& run : line.runs) {
+                if (!run.scale && run.content == "(1)") {
+                    ++labels;
+                    tag = line.y;
+                }
+            }
+        }
+        CHECK(formula > 0);
+        CHECK(labels == 1);
+        if (extra < 0) {
+            CHECK(rows > 1);
+        } else {
+            CHECK(rows == 1);
+            if (extra == 6) {
+                CHECK(tag >= formula + size);
+            } else {
+                CHECK(tag == formula);
+            }
+        }
+    }
+}
+
+TEST_CASE("leading alignment points share the left edge without an empty formula") {
+    auto doc = compile("@import align\nSee [#u] and [#v].\n@align\n"
+                       "  #u &u = 1\n  #v &v = 2 + 3 + 4");
+    auto restored = decode(encode(doc));
+    CHECK(restored.blocks.at(0).links.size() == 2);
+    for (int i = 1; i <= 2; ++i) {
+        const auto& row = restored.blocks.at(i);
+        CHECK(row.component.indent == (i == 1));
+        CHECK(row.formulas.size() == 1);
+        CHECK(row.formulas.front().number == i);
+    }
+    auto pages = layout(restored, {595, 540});
+    std::vector<double> starts;
+    for (const auto& page : pages.pages) {
+        for (const auto& line : page) {
+            if (line.anchor == "u" || line.anchor == "v") {
+                starts.push_back(line.runs.at(0).offset);
+            }
+        }
+    }
+    REQUIRE(starts.size() == 2);
+    CHECK(starts[0] == starts[1]);
 }
 
 TEST_CASE("aligned rows share an axis and reflow with a single linked number") {

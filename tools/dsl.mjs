@@ -350,6 +350,9 @@ export function expandDocument(markdown,css) {
         anchor=m[1];title=m[2]||'';
         check(!labels.has(anchor),'Duplicate anchor '+anchor);
       }
+      // An optional class styles the environment without changing its anchor.
+      const styleClass=/^\{\.([a-zA-Z_][\w-]*)\}(?:\s+|$)/.exec(title);
+      if(styleClass)title=title.slice(styleClass[0].length);
       const body=[];
       let form='line';
       if(file){
@@ -407,7 +410,10 @@ export function expandDocument(markdown,css) {
         }
         tables.set(anchor,expandSpans(rows));
       }
-      let firstAligned=true;
+      // Only a group of left-aligned rows may begin without a left operand.
+      const alignedRows=nodes.filter(item=>item?.type==='aligned');
+      const leftAligned=alignedRows.length>1 && alignedRows.every(row=>row.left==='');
+      let firstAligned=true, numberedDisplay=false;
       for(const [index,item] of nodes.entries()){
         const textOk=item.type==='code'?plainCode(item.text):plain(item.text);
         check(item && textOk && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image','aligned'].includes(item.type) &&
@@ -423,7 +429,14 @@ export function expandDocument(markdown,css) {
           fields[2]=item.id;
         }
         if(item.type==='aligned'){
-          check((plain(item.left)||(!firstAligned&&item.left===''))&&Number.isInteger(item.number)&&item.number>=0&&(!item.id||item.number>0)&&item.number<=100000,'Invalid equation');
+          check((plain(item.left)||((!firstAligned||leftAligned)&&item.left===''))&&Number.isInteger(item.number)&&item.number>=0&&(!item.id||item.number>0)&&item.number<=100000,'Invalid equation');
+          // A tag on any row belongs to the entire contiguous display.
+          if(nodes[index-1]?.type!=='aligned'){
+            numberedDisplay=false;
+            for(let j=index;nodes[j]?.type==='aligned';++j){
+              if(nodes[j].number>0){numberedDisplay=true;break;}
+            }
+          }
           fields[3]=firstAligned?1:0;
           firstAligned=false;
           equationNumber=Math.max(equationNumber,item.number);
@@ -459,7 +472,7 @@ export function expandDocument(markdown,css) {
         check(parts.length<200000,'too many expanded lines');
         const sourceLine = item.type === 'code' && Number.isInteger(item.bodyLine) &&
           item.bodyLine > 0 && item.bodyLine <= body.length ? at + item.bodyLine : at;
-        parts.push({at:sourceLine,text,sub:item.panel?.id||item.id,group:input,opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
+        parts.push({at:sourceLine,text,leftAligned:item.type==='aligned' && leftAligned,numberedDisplay:item.type==='aligned' && numberedDisplay,sub:item.panel?.id||item.id,columns:item.panel?.columns,group:input,styleClass:styleClass?.[1],opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
       }
     }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
   }
