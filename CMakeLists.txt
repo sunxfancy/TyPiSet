@@ -2,6 +2,19 @@ cmake_minimum_required(VERSION 3.28)
 project(TyPiSet VERSION 0.1.0 LANGUAGES C CXX)
 
 option(TYPISET_READER_ONLY "Build only the layout engine and export CLI" OFF)
+option(TYPISET_WARNINGS "Enable additional diagnostics on project targets" OFF)
+
+function(typiset_compile_options target)
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /utf-8)
+    if(TYPISET_WARNINGS)
+      target_compile_options(${target} PRIVATE /W4)
+    endif()
+  elseif(TYPISET_WARNINGS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+endfunction()
+
 include(CTest)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,30 +40,30 @@ include(cmake/Resources.cmake)
 # Display multline is rebroken during layout, so the reader links the math renderer.
 typiset_embed_fonts()
 add_library(typiset_engine STATIC
-  src/book.cpp
-  src/format.cpp
-  src/layout.cpp
-  src/localization.cpp
-  src/pagination.cpp
-  src/page_decoration.cpp
-  src/paragraph.cpp
-  src/grid.cpp
-  src/text_metrics.cpp
-  src/unicode_wrap.cpp
-  src/math_render.cpp
-  src/flow.cpp
-  src/structure.cpp
-  src/publication.cpp
-  src/objects.cpp
-  src/search_segment.cpp
-  src/reading.cpp
-  src/pdf.cpp
-  src/shaping.cpp
-  src/typeset.cpp
-  src/layout_object.cpp
   src/article_session.cpp
-  src/measurements.cpp
   src/block_layout.cpp
+  src/book.cpp
+  src/flow.cpp
+  src/format.cpp
+  src/grid.cpp
+  src/layout.cpp
+  src/layout_object.cpp
+  src/localization.cpp
+  src/math_render.cpp
+  src/measurements.cpp
+  src/objects.cpp
+  src/page_decoration.cpp
+  src/pagination.cpp
+  src/paragraph.cpp
+  src/pdf.cpp
+  src/publication.cpp
+  src/reading.cpp
+  src/search_segment.cpp
+  src/shaping.cpp
+  src/structure.cpp
+  src/text_metrics.cpp
+  src/typeset.cpp
+  src/unicode_wrap.cpp
   src/xml.cpp
 )
 target_include_directories(typiset_engine PUBLIC include)
@@ -59,9 +72,7 @@ target_include_directories(typiset_engine PRIVATE
   "${stb_SOURCE_DIR}"
 )
 target_link_libraries(typiset_engine PRIVATE harfbuzz harfbuzz-subset native_tex typiset_bidi libzstd_static)
-if(MSVC)
-  target_compile_options(typiset_engine PRIVATE /utf-8)
-endif()
+typiset_compile_options(typiset_engine)
 
 add_executable(typiset_flow_example EXCLUDE_FROM_ALL examples/flow/regions.cpp)
 target_link_libraries(typiset_flow_example PRIVATE typiset_engine)
@@ -73,10 +84,7 @@ if(WIN32)
 endif()
 
 add_executable(typiset src/main.cpp)
-if(MSVC)
-  target_compile_options(typiset_engine PRIVATE /utf-8)
-  target_compile_options(typiset PRIVATE /utf-8)
-endif()
+typiset_compile_options(typiset)
 if(TYPISET_READER_ONLY)
   target_compile_definitions(typiset PRIVATE TYPISET_READER_ONLY)
   target_link_libraries(typiset PRIVATE typiset_engine)
@@ -114,9 +122,7 @@ target_link_libraries(typiset_compiler
   PUBLIC typiset_engine
   PRIVATE qjs native_tex native_sass harfbuzz harfbuzz-subset
 )
-if(MSVC)
-  target_compile_options(typiset_compiler PRIVATE /utf-8)
-endif()
+typiset_compile_options(typiset_compiler)
 # Only the compiler needs transliteration. Keep indexed readers ICU-free.
 option(TYPISET_PINYIN "Enable ICU-backed pinyin bibliography sorting when available" ON)
 option(TYPISET_REQUIRE_PINYIN "Fail configuration when ICU pinyin sorting is unavailable" OFF)

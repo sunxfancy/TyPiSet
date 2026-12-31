@@ -47,9 +47,7 @@ target_link_libraries(typiset_tests PRIVATE typiset_compiler zeroerr harfbuzz)
 target_compile_definitions(typiset_tests PRIVATE
   TYPISET_EXAMPLES="${sample}"
   TYPISET_CONVERT="${PROJECT_SOURCE_DIR}/tests/convert")
-if(MSVC)
-  target_compile_options(typiset_tests PRIVATE /utf-8)
-endif()
+typiset_compile_options(typiset_tests)
 
 # Compare extracted PDF text with tests/golden/<stem>.txt when a golden exists.
 function(typiset_test_extract pdf producer)

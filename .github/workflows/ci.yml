@@ -15,7 +15,10 @@ jobs:
   format:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
       - run: pip install clang-format==20.1.8 clang-tidy==20.1.0
       - run: clang-tidy --verify-config
       - run: git ls-files -z -- 'src/*.cpp' 'src/*.hpp' 'include/*.hpp' 'tests/*.cpp' | xargs -0 clang-format --dry-run --Werror
@@ -54,6 +57,7 @@ jobs:
             -S . -B build
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
             -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
+            -DTYPISET_WARNINGS=ON
             -DCMAKE_BUILD_TYPE=Release
             -DPython3_EXECUTABLE="$python_exe"
             -DTYPISET_TEST_FONT=test-fonts/NotoSerifSC.ttf
@@ -67,11 +71,14 @@ jobs:
           fi
           cmake "${cmake_args[@]}"
       - run: cmake --build build --config Release --parallel 4
-      - name: Analyze text shaping
+      - name: Analyze layout and shaping
         if: runner.os == 'Linux'
         run: |
           pip install clang-tidy==20.1.0
-          clang-tidy -p build --warnings-as-errors='clang-analyzer-*' src/shaping.cpp
+          clang-tidy -p build --warnings-as-errors='clang-analyzer-*' src/shaping.cpp src/localization.cpp src/pagination.cpp
+          checks='-*,readability-identifier-naming,readability-isolate-declaration,readability-braces-around-statements,bugprone-use-after-move,performance-unnecessary-copy-initialization'
+          clang-tidy -p build --checks="$checks" --warnings-as-errors='bugprone-use-after-move' \
+            src/{typeset,layout_object,measurements,article_session,paragraph,unicode_wrap,grid,block_layout,page_decoration,text_metrics}.cpp
       - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
       - run: cmake -P examples/render.cmake
       - run: python tests/pdf_extract.py --from-dir build --from-dir build-examples
