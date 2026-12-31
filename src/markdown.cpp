@@ -174,7 +174,7 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
         if (auto height = take("height"); !height.empty()) {
             if (height.ends_with('%')) {
                 engine::set_extra(b.appearance,
-                                  engine::figure_heightPercent,
+                                  engine::Extra::figure_height_percent,
                                   std::max(1, std::atoi(std::string(height).c_str())));
             } else if (int pt = points(height)) {
                 engine::set_extra(b.appearance, engine::Extra::figure_height, pt);
