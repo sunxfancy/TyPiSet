@@ -180,7 +180,7 @@ constexpr ExtraSpec extra_specs[] = {
     {69, 0, 2000}, {70, 0, 400}, {71, 0, 256}, {72, 0, 4}, {73, 0, 5},
     {74, 0, 1}, {75, 0, 0xffffff}, {76, 0, 1}, {77, 0, 1}, {78, 0, 1},
     {79, 0, 1}, {80, 0, 2000}, {81, 0, 100}, {82, 0, 3}, {83, 1, 3},
-    {84, 0, 3},
+    {84, 0, 3}, {85, 0, 256}, {86, 0, 256}, {87, 0, 256}, {88, 0, 256},
 };
 
 const ExtraSpec* extra_property(CssDeclaration d) {
@@ -441,7 +441,7 @@ static void validate_impl(const Document& d, bool detached) {
                            r.declaration.property != CssDeclaration::borderWidth &&
                            r.declaration.property != CssDeclaration::borderColor &&
                            r.declaration.property != CssDeclaration::wordSpacing &&
-                           (id < 54 || id > 84);
+                           (id < 54 || id > 88);
                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||

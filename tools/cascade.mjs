@@ -496,7 +496,11 @@ const properties = [
   {key:'figureHeightPercent', inherit:false},
   {key:'captionStyle', inherit:true},
   {key:'figureOriginAlign', inherit:false},
-  {key:'captionFont', inherit:true}
+  {key:'captionFont', inherit:true},
+  {key:'minMarginTop', name:'min-margin-top', min:0, max:256},
+  {key:'maxMarginTop', name:'max-margin-top', min:0, max:256},
+  {key:'minMarginBottom', name:'min-margin-bottom', min:0, max:256},
+  {key:'maxMarginBottom', name:'max-margin-bottom', min:0, max:256}
 ];
 const byKey = new Map(properties.slice(1).map((p,i)=>[p.key,{...p,id:i+1}]));
 const lengths = new Map(properties.filter(p=>p?.name).map(p=>[p.name,p]));

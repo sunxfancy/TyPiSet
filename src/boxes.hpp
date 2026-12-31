@@ -1,4 +1,5 @@
 #pragma once
+#include "paragraph_spacing.hpp"
 #include <algorithm>
 #include <span>
 #include <stdexcept>
@@ -114,6 +115,10 @@ struct Box {
     bool keepNextInGroup = false;
     int noteLeft = 0, noteRight = 0;
     size_t sourceByte = 0; // Paragraph line start before shaping or hyphenation.
+
+    bool paragraphStart = false;
+    int gapMax = 0, preferredGap = 0;
+    int afterMin = -1, afterMax = -1;
 
     bool in_flow() const {
         return !(noteHeight && !height) && (placement == 0 || (placement == 3 && !deferred));
@@ -283,7 +288,19 @@ class VBox {
     void append(Box box) {
         box.breakBefore = std::max(box.breakBefore, std::exchange(pendingBreak, 0));
         if (!rows.empty()) {
-            box.gap = std::max(box.gap, rows.back().after);
+            const auto& prev = rows.back();
+            // Collapse each bound independently, fitting at the lower bound.
+            if (box.paragraphStart || prev.afterMin >= 0) {
+                if (!box.paragraphStart) {
+                    box.paragraphStart = true;
+                    box.preferredGap = box.gapMax = box.gap;
+                }
+                box.gap = std::max(box.gap, prev.afterMin < 0 ? prev.after : prev.afterMin);
+                box.preferredGap = std::max(box.preferredGap, prev.after);
+                box.gapMax = std::max(box.gapMax, prev.afterMax < 0 ? 2 * prev.after : prev.afterMax);
+            } else {
+                box.gap = std::max(box.gap, prev.after);
+            }
         }
         rows.push_back(std::move(box));
     }
@@ -576,7 +593,8 @@ class VBox {
               int column_width,
               PageFooter* footer = nullptr,
               bool emit = true,
-              std::vector<PlacedRow>* placements = nullptr) const {
+              std::vector<PlacedRow>* placements = nullptr,
+              int justifyBottom = 0) const {
         auto paint = [&](const Box& box, size_t row, int top, bool auxiliary = false) {
             if (!emit)
                 return;
@@ -605,7 +623,29 @@ class VBox {
                 foot_slot = rows[i].foot;
             }
         }
+        ParagraphSpacing spacing;
+        const bool stretch = justifyBottom && end < rows.size() && !rows[end].breakBefore;
+        if (first < end) {
+            int remaining = (justifyBottom ? justifyBottom : bottom) - y - height;
+            bool firstBody = true;
+            for (auto i = first; i < end; ++i) {
+                const auto& r = rows[i];
+                if (r.placement == 2)
+                    remaining -= r.height + r.gap;
+                if (!r.in_flow())
+                    continue;
+                remaining -= r.extent(firstBody);
+                if (!firstBody && r.paragraphStart)
+                    spacing.add((stretch ? r.gapMax : r.preferredGap) - r.gap);
+                firstBody = false;
+            }
+            if (foot_slot && ((end < rows.size() && rows[end].foot == foot_slot) ||
+                              rows[end - 1].foot == foot_slot))
+                remaining -= feet[foot_slot - 1].height;
+            spacing.distribute(remaining);
+        }
         bool prose = false;
+        int shift = 0;
         int floats = 0;
         for (auto i = first; i < end; ++i) {
             const auto& r = rows[i];
@@ -616,9 +656,12 @@ class VBox {
                 continue;
             }
             y += r.extent(!prose);
-            paint(r, i, y - r.height);
+            if (prose && r.paragraphStart)
+                shift = spacing.offset((stretch ? r.gapMax : r.preferredGap) - r.gap);
+            paint(r, i, y - r.height + shift);
             prose = true;
         }
+        y += shift;
         if (foot_slot) {
             const auto& foot = feet[foot_slot - 1];
             const bool continues = end < rows.size() && rows[end].foot == foot_slot;

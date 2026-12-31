@@ -1,4 +1,5 @@
 #include "flow_internal.hpp"
+#include "paragraph_spacing.hpp"
 #include "doi.hpp"
 #include <set>
 #include <queue>
@@ -287,6 +288,10 @@ struct Composer {
                 };
                 if (!place_floats())
                     continue;
+                flow::ParagraphSpacing spacing;
+                std::vector<std::pair<size_t, int>> gaps;
+                int lastBottom = bounds.y;
+                const auto firstLine = lines.size();
                 fill_text(
                     doc,
                     view,
@@ -295,6 +300,11 @@ struct Composer {
                     size,
                     cache,
                     [&](TextFragment f) {
+                        if (!map_lines && lines.size() > firstLine && !f.begin && f.top > lastBottom) {
+                            gaps.emplace_back(lines.size(), f.top - lastBottom);
+                            spacing.add(f.top - lastBottom);
+                        }
+                        lastBottom = f.bottom;
                         if (map_lines) {
                             record({story, f.occurrence}, page, f.top, f.bottom);
                             result.fragments[page].push_back({story,
@@ -331,6 +341,16 @@ struct Composer {
                         }
                         return true;
                     });
+                if (cursor.occurrence < count && !gaps.empty()) {
+                    spacing.distribute(bounds.y + bounds.height - lastBottom);
+                    size_t next = 0;
+                    int shift = 0;
+                    for (auto i = gaps.front().first; i < lines.size(); ++i) {
+                        if (next < gaps.size() && gaps[next].first == i)
+                            shift = spacing.offset(gaps[next++].second);
+                        lines[i].y += shift;
+                    }
+                }
                 if (cursor.occurrence == count && pending == floats.size())
                     break;
             }

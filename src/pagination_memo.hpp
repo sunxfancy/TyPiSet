@@ -10,6 +10,7 @@ struct PagePlan {
     int capacity = 0;
     size_t inspected = 0;
     std::array<size_t, 4> ends{};
+    int balancedHeight = 0;
 };
 
 struct FlowPlans {

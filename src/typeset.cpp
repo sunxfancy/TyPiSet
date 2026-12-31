@@ -1866,6 +1866,7 @@ int paginate(flow::VBox& body,
             plan = *saved;
         } else {
             capacity = balanced_height(body, at, capacity, count);
+            plan.balancedHeight = capacity;
         }
         for (int c = 0; c < count && at < body.size(); ++c) {
             const auto& frame = page.regions[c].bounds;
@@ -1891,7 +1892,10 @@ int paginate(flow::VBox& body,
                                          top,
                                          limit,
                                          frame.width,
-                                         &footer));
+                                         &footer,
+                                         true,
+                                         nullptr,
+                                         top + plan.balancedHeight));
             at = end;
             if (body.page_start(at)) {
                 break;
@@ -3017,6 +3021,29 @@ static Layout compose_article(const Document& doc,
         }
         if (!front) {
             if (!rows.empty()) {
+                if (is_paragraph(block)) {
+                    auto& first = rows.front();
+                    first.paragraphStart = true;
+                    auto bounds = [&](int natural, int pad, int low, int high) {
+                        pad = std::min(pad, natural);
+                        const int margin = natural - pad;
+                        int upper = extra_of(style, high, 2 * margin);
+                        int lower = extra_of(style, low, std::min(margin, upper));
+                        return std::pair{pad + lower, pad + std::max(lower, upper)};
+                    };
+                    const auto [low, high] = bounds(first.gap, padding_or_zero(style.paddingTop),
+                                                    engine::minMarginTop, engine::maxMarginTop);
+                    first.preferredGap = std::clamp(first.gap, low, high);
+                    first.gap = low;
+                    first.gapMax = high;
+                    auto& last = rows.back();
+                    const auto [afterMin, afterMax] =
+                        bounds(last.after, padding_or_zero(style.paddingBottom),
+                               engine::minMarginBottom, engine::maxMarginBottom);
+                    last.afterMin = afterMin;
+                    last.afterMax = afterMax;
+                    last.after = std::clamp(last.after, afterMin, afterMax);
+                }
                 const bool keep_inside =
                     block.appearance.breakInside &&
                     (!is_paragraph(block) || flow::fits_fresh_column(rows, page.available_height));
