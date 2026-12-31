@@ -231,13 +231,14 @@ target_link_libraries(typiset_layout_benchmark PRIVATE typiset_compiler)
 typiset_compile_options(typiset_layout_benchmark)
 
 if(Python3_Interpreter_FOUND)
+  get_target_property(cli_sources typiset SOURCES)
   get_target_property(engine_sources typiset_engine SOURCES)
   get_target_property(compiler_sources typiset_compiler SOURCES)
   add_test(NAME architecture_rules COMMAND "${Python3_EXECUTABLE}" -B
     "${PROJECT_SOURCE_DIR}/tests/test_architecture.py")
   add_test(NAME architecture COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/check_architecture.py"
-    --engine ${engine_sources} --compiler ${compiler_sources})
+    --engine ${engine_sources} --compiler ${compiler_sources} --cli ${cli_sources})
 endif()
 
 # Previously standalone compatibility probes. Compile all of them even when the

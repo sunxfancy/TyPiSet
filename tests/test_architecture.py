@@ -27,6 +27,27 @@ class ArchitectureTests(unittest.TestCase):
             "src/script_runtime.cpp": "#include <quickjs.h>",
         }))
 
+    def test_target_ownership_and_storage_boundaries(self):
+        errors = self.verify({
+            "src/paragraph.cpp": '#include "helper.hpp"',
+            "src/helper.hpp": '#include "objects.hpp"',
+            "src/script_runtime.cpp": '#include "pagination.hpp"',
+            "src/orphan.cpp": "",
+        })
+        self.assertIn("Missing target for orphan.cpp", errors)
+        self.assertIn("forbidden dependency: paragraph.cpp -> helper.hpp -> objects.hpp", errors)
+        self.assertIn("forbidden dependency: script_runtime.cpp -> pagination.hpp", errors)
+
+    def test_cli_and_codec_do_not_own_compression(self):
+        cli = self.root / "src/main.cpp"
+        codec = self.root / "src/format.cpp"
+        cli.write_text('#include "compiler_internal.hpp"', encoding="utf-8")
+        codec.write_text('#include <zstd.h>', encoding="utf-8")
+        self.assertEqual(["forbidden dependency: format.cpp -> zstd.h"],
+                         check(self.root, {codec}, set(), {cli}))
+        self.assertIn("Multiple targets for main.cpp",
+                      check(self.root, {codec}, {cli}, {cli}))
+
     def test_indirect_dependencies_and_cycles(self):
         errors = self.verify({
             "src/paragraph.cpp": '#include "shared.hpp"',
