@@ -42,6 +42,8 @@ add_library(typiset_engine STATIC
   src/pdf.cpp
   src/shaping.cpp
   src/typeset.cpp
+  src/layout_object.cpp
+  src/article_session.cpp
   src/xml.cpp
 )
 target_include_directories(typiset_engine PUBLIC include)
