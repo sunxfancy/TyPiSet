@@ -225,3 +225,7 @@ if(Python3_Interpreter_FOUND)
     "${PROJECT_SOURCE_DIR}/tests/split_notes.py" "$<TARGET_FILE:typiset>")
   typiset_optional_python_test(split_notes)
 endif()
+
+add_executable(typiset_layout_benchmark EXCLUDE_FROM_ALL tests/layout_benchmark.cpp)
+target_link_libraries(typiset_layout_benchmark PRIVATE typiset_compiler)
+typiset_compile_options(typiset_layout_benchmark)
