@@ -38,6 +38,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check(article, [], "160x240", "text-wrap: pretty;")
     check(article, [], "160x240", "text-wrap: pretty; min-last-line: 50%;")
     check(article, ["runt on page 1"], "160x240", "min-last-line: 100%;")
+    # The percentage and margin lengths must survive distinct style records.
+    check(article, ["runt on page 1"], "160x240",
+          "min-last-line: 100%; min-margin-top: 2pt; max-margin-top: 8pt; "
+          "min-margin-bottom: 3pt; max-margin-bottom: 9pt;")
     check("@article\n# Paper\n\nShort.", [], "160x240", "min-last-line: 100%;")
     check("@article\n# Paper\n\nabcdefghijklmno abcdefghijklmno", ["runt on page 1"],
           "160x240", "text-wrap: pretty;")

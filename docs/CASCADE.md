@@ -79,3 +79,25 @@ Bounds lie in 0–20000 and must be ordered. Limits are 256 rules per block and 
 | 47 | letter-spacing | 0–20000 thousandths of a point |
 
 IDs 6–39 keep the properties already implemented for leading, breaks, tables and bibliography. Weight and italic share one face slot and cannot be combined. Inline elements support only static face overrides. Paragraphs, listings, tables, figures, drawings and aligned formulas apply the box, paint and tracking properties above during layout and PDF export. Tables still reject unrelated conditional text styles. Build hooks return final static overrides. This extension adds no chunk indexing or incremental input.
+
+## Paragraph spacing in paged output
+
+TyPiSet bounds the top margin of a body paragraph with `min-margin-top` and `max-margin-top`, and its bottom margin with `min-margin-bottom` and `max-margin-bottom`. These extensions accept CSS lengths from 0 to 256 pt and support media queries.
+
+~~~css
+p {
+  margin-top: 6pt;
+  min-margin-top: 4pt;
+  max-margin-top: 10pt;
+  margin-bottom: 6pt;
+  min-margin-bottom: 5pt;
+  max-margin-bottom: 12pt;
+}
+@media (max-width: 360pt) {
+  p { max-margin-top: 7pt; max-margin-bottom: 8pt; }
+}
+~~~
+
+Adjacent bottom and top margins collapse by taking the larger minimum, preferred value and maximum independently. The example allows gaps of 5–12 pt, or 5–8 pt on narrow pages. Pagination fits at the minimum and shares spare space in proportion to each gap's range. Final pages and forced breaks retain preferred spacing when possible.
+
+Each margin defaults to its natural value as the minimum and twice that value as the maximum. A smaller explicit maximum lowers the default minimum. An explicit minimum wins over a conflicting maximum.

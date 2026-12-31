@@ -1445,3 +1445,75 @@ TEST_CASE("flow: invalid story constraints fail before layout") {
     stories[0].start = Anchor{1, 0, AnchorEdge::firstTop, -1};
     CHECK(rejects({}));
 }
+
+TEST_CASE("pagination: distribute spare height within paragraph gap bounds") {
+    using namespace typiset;
+    auto doc = compile("One\n\nTwo\n\nThree\n\nFour\n\nFive");
+    for (int height : {125, 132}) {
+        Target target{240, height};
+        doc.profiles = {{target, 20, 1, 10}};
+        for (auto& block : doc.blocks) {
+            block.appearance.lineHeight = 20;
+            block.appearance.marginTop = 5;
+        }
+        const auto result = layout(doc, target);
+        REQUIRE(result.pages.size() == 2);
+        const auto& page = result.pages.front();
+        REQUIRE(page.size() == 4); // Three body lines and the folio.
+        CHECK(page[1].y - page[0].y == 30);
+        CHECK(page[2].y - page[1].y == 30);
+        const auto& last = result.pages.back();
+        CHECK(last.at(1).y - last.at(0).y == 25);
+    }
+}
+
+TEST_CASE("pagination: plain text distributes fractional shares without losing points") {
+    using namespace typiset;
+    auto doc = compile("One\n\nTwo\n\nThree\n\nFour\n\nFive");
+    doc.profiles = {{{240, 120}, 20, 1, 10}};
+    const auto result = layout(doc, {240, 120});
+    const auto& page = result.pages.front();
+    REQUIRE(page.size() == 4);
+    CHECK(page.back().y - page.front().y == 67);
+}
+
+TEST_CASE("pagination: CSS paragraph gap bounds respond to media after serialization") {
+    using namespace typiset;
+    Stylesheet sheet;
+    for (int width : {240, 241, 242})
+        sheet.pages.push_back({{width, 125}, 20, 1, 10});
+    sheet.css = R"(p {line-height:20pt; margin-top:5pt; min-margin-top:5pt; max-margin-top:7pt;}
+                   @media(max-width:240pt) {p {min-margin-top:0;}}
+                   @media(min-width:242pt) {p {min-margin-top:8pt; max-margin-top:8pt;}})";
+    auto doc = decode(encode(compile("One\n\nTwo\n\nThree\n\nFour\n\nFive", "", sheet)));
+    const auto compact = layout(doc, {240, 125});
+    const auto normal = layout(doc, {241, 125});
+    const auto fixed = layout(doc, {242, 125});
+    CHECK(compact.pages.front().at(3).text == "Four");
+    CHECK(normal.pages.back().front().text == "Four");
+    for (const auto* result : {&compact, &normal, &fixed}) {
+        const auto& page = result->pages.front();
+        int gap = result == &compact ? 0 : result == &normal ? 7 : 8;
+        CHECK(page.at(1).y - page.at(0).y == 20 + gap);
+        CHECK(page.at(2).y - page.at(1).y == 20 + gap);
+    }
+}
+
+TEST_CASE("pagination: bottom and top margin bounds collapse independently") {
+    using namespace typiset;
+    Stylesheet sheet;
+    for (int width : {240, 241})
+        sheet.pages.push_back({{width, 125}, 20, 1, 10});
+    sheet.css = R"(p {line-height:20pt; margin-top:5pt; margin-bottom:4pt;
+                       min-margin-top:2pt; max-margin-top:6pt;
+                       min-margin-bottom:3pt; max-margin-bottom:9pt;}
+                   @media(max-width:240pt) {p {min-margin-bottom:7pt; max-margin-bottom:7pt;}})";
+    auto doc = decode(encode(compile("One\n\nTwo\n\nThree\n\nFour\n\nFive", "", sheet)));
+    for (int width : {240, 241}) {
+        auto result = layout(doc, {width, 125});
+        const auto& first = result.pages.front();
+        const auto& last = result.pages.back();
+        CHECK(first.at(1).y - first.at(0).y == (width == 240 ? 27 : 29));
+        CHECK(last.at(1).y - last.at(0).y == (width == 240 ? 27 : 25));
+    }
+}

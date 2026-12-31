@@ -1,4 +1,5 @@
 #pragma once
+#include "paragraph_spacing.hpp"
 #include <algorithm>
 #include <span>
 #include <stdexcept>
@@ -116,6 +117,10 @@ struct Box {
     int stretchBefore = 0;
     size_t sourceByte = 0; // Paragraph line start before shaping or hyphenation.
 
+    bool paragraphStart = false, boundedBefore = false, boundedAfter = false;
+    int gapMax = 0, preferredGap = 0;
+    int afterMin = -1, afterMax = -1;
+
     bool in_flow() const {
         return !(noteHeight && !height) && (placement == 0 || (placement == 3 && !deferred));
     }
@@ -213,6 +218,7 @@ class VBox {
     // Zero leaves the top float count constrained only by available space.
     int topFloatLimit = 0;
     bool justifyColumns = false;
+    bool alignTop = false;
     bool sequentialColumns = false;
 
     std::vector<RowMetrics> metrics() const {
@@ -292,7 +298,20 @@ class VBox {
     void append(Box box) {
         box.breakBefore = std::max(box.breakBefore, std::exchange(pendingBreak, 0));
         if (!rows.empty()) {
-            box.gap = std::max(box.gap, rows.back().after);
+            const auto& prev = rows.back();
+            // Collapse each bound independently, fitting at the lower bound.
+            if (box.paragraphStart || prev.boundedAfter) {
+                box.boundedBefore |= prev.boundedAfter;
+                if (!box.paragraphStart) {
+                    box.paragraphStart = true;
+                    box.preferredGap = box.gapMax = box.gap;
+                }
+                box.gap = std::max(box.gap, prev.afterMin < 0 ? prev.after : prev.afterMin);
+                box.preferredGap = std::max(box.preferredGap, prev.after);
+                box.gapMax = std::max(box.gapMax, prev.afterMax < 0 ? 2 * prev.after : prev.afterMax);
+            } else {
+                box.gap = std::max(box.gap, prev.after);
+            }
         }
         rows.push_back(std::move(box));
     }
@@ -641,7 +660,8 @@ class VBox {
               int column_width,
               PageFooter* footer = nullptr,
               bool emit = true,
-              std::vector<PlacedRow>* placements = nullptr) const {
+              std::vector<PlacedRow>* placements = nullptr,
+              int justifyBottom = 0) const {
         auto paint = [&](const Box& box, size_t row, int top, bool auxiliary = false) {
             if (!emit)
                 return;
@@ -670,25 +690,40 @@ class VBox {
                 foot_slot = rows[i].foot;
             }
         }
-        // Justify only filled, non-final columns. Keep row geometry and
-        // line leading unchanged. A forced break or a table foot fixes the
-        // bottom, and short columns must not acquire unbounded white space.
-        int slack = 0, weight = 0;
-        if (justifyColumns && end < rows.size() && !rows[end].breakBefore && !foot_slot) {
-            slack = bottom - y - height;
-            bool started = false;
+        ParagraphSpacing spacing;
+        const bool stretch = (justifyBottom || justifyColumns) && !alignTop && end < rows.size() &&
+                             !rows[end].breakBefore && !(justifyColumns && foot_slot);
+        // Use a single budget for column justification and bounded paragraph gaps.
+        auto room = [&](const Box& row) {
+            if (stretch && justifyColumns && !row.boundedBefore)
+                return 2 * row.stretchBefore;
+            if (row.paragraphStart)
+                return std::max(0, (stretch ? row.gapMax : row.preferredGap) - row.gap);
+            return 0;
+        };
+        if (first < end) {
+            int remaining = (justifyBottom ? justifyBottom : bottom) - y - height;
+            bool firstBody = true, bounded = false;
             for (auto i = first; i < end; ++i) {
                 const auto& r = rows[i];
-                if (r.placement == 2) slack -= r.height + r.gap;
-                if (!r.in_flow()) continue;
-                slack -= r.extent(!started);
-                if (started) weight += r.stretchBefore;
-                started = true;
+                if (r.placement == 2)
+                    remaining -= r.height + r.gap;
+                if (!r.in_flow())
+                    continue;
+                remaining -= r.extent(firstBody);
+                if (!firstBody) {
+                    bounded |= r.boundedBefore;
+                    spacing.add(room(r));
+                }
+                firstBody = false;
             }
-            if (slack <= 0 || slack > 2 * weight) slack = 0;
+            if (foot_slot && ((end < rows.size() && rows[end].foot == foot_slot) ||
+                              rows[end - 1].foot == foot_slot))
+                remaining -= feet[foot_slot - 1].height;
+            spacing.distribute(remaining, stretch && justifyColumns && !bounded);
         }
-        int consumed = 0, distributed = 0;
         bool prose = false;
+        int shift = 0;
         int floats = 0;
         for (auto i = first; i < end; ++i) {
             const auto& r = rows[i];
@@ -698,16 +733,13 @@ class VBox {
             if (!r.in_flow()) {
                 continue;
             }
-            if (slack && prose && r.stretchBefore) {
-                consumed += r.stretchBefore;
-                const int extra = static_cast<int>(1LL * consumed * slack / weight);
-                y += extra - distributed;
-                distributed = extra;
-            }
             y += r.extent(!prose);
-            paint(r, i, y - r.height);
+            if (prose)
+                shift = spacing.offset(room(r));
+            paint(r, i, y - r.height + shift);
             prose = true;
         }
+        y += shift;
         if (foot_slot) {
             const auto& foot = feet[foot_slot - 1];
             const bool continues = end < rows.size() && rows[end].foot == foot_slot;

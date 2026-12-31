@@ -297,3 +297,23 @@ TEST_CASE("section footnotes stay on the heading page after decoding") {
     CHECK(call);
     CHECK(note);
 }
+
+TEST_CASE("column justification shares space with bounded margins only once") {
+    using namespace typiset::flow;
+    VBox body;
+    body.justifyColumns = true;
+    for (int i = 0; i < 4; ++i) {
+        Box row{{0, 0, 10, "Text"}, 20, 0, false};
+        row.stretchBefore = 3;
+        if (i == 2) {
+            row.paragraphStart = row.boundedBefore = true;
+            row.gap = row.preferredGap = 2;
+            row.gapMax = 5;
+        }
+        body.append(std::move(row));
+    }
+    std::vector<typiset::Line> lines;
+    CHECK(body.place(lines, 0, 3, 0, 0, 71, 200) == 71);
+    CHECK(lines.at(1).y - lines.at(0).y == 26);
+    CHECK(lines.at(2).y - lines.at(1).y == 25);
+}
