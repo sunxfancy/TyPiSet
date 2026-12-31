@@ -18,8 +18,10 @@ struct SourceCache {
     bool reused = false;
 };
 
-DocumentIR incremental_ir(std::string markdown, SourceCache& cache,
-                          const std::filesystem::path& root = {}, const Stylesheet& sheet = {});
+DocumentIR incremental_ir(std::string markdown,
+                          SourceCache& cache,
+                          const std::filesystem::path& root = {},
+                          const Stylesheet& sheet = {});
 
 struct CompileCache {
     SourceCache source;
@@ -30,8 +32,6 @@ struct CompileCache {
     std::size_t reused_paragraphs = 0;
     std::size_t reused_formulas = 0;
 };
-
-void prepare_math(Document&, const CompileCache*, CompileCache&);
 
 Document lower_incremental(const DocumentIR& ir,
                            CompileCache& cache,

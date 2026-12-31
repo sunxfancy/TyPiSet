@@ -47,7 +47,7 @@ if 1 then 2	!11
 if 1 2 else 3	!5
 if then 1 else 2	!3
 )cases",
-                                R"js(
+                                {.script = R"js(
 const g = typiset.grammar().atom('x', x=>x).unary('-',3,x=>-x)
   .infix('+',1,'left',(a,b)=>a+b).infix('-',1,'left',(a,b)=>a-b)
   .infix('*',2,'left',(a,b)=>a*b).infix('%',2,'left',(a,b)=>a%b)
@@ -73,6 +73,6 @@ for(const run of [()=>g.atom('x',()=>1),()=>typiset.grammar().expression('x'),
   if(!failed)throw Error('missing rejection');
 }
 'ok'
-)js");
+)js"});
     CHECK(doc.blocks.at(0).text == "ok");
 }

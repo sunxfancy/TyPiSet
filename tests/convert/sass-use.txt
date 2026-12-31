@@ -39,4 +39,4 @@ $unit: 2pt !default;
 @use "missing";
 p { font-size: 12pt; }
 >>>
-! missing stylesheet module: missing
+! [style] missing stylesheet module: missing

@@ -52,13 +52,10 @@ TEST_CASE("grammar: settings, fences and package bodies are distinct scopes") {
       parse:({body},n)=>[n.text(body.replaceAll('\n','|'))]
     }})"}};
     auto raw = compile("@import\tdemo\r\n ::: raw  \r\n@article bogus\r\n  <not markup>\r\n :::  ",
-                       "",
-                       {},
-                       {},
-                       pkg);
+                       {.packages = pkg});
     CHECK(raw.blocks.at(0).text == "@article bogus|  <not markup>");
-    auto nested = compile(
-        "@import demo\n  @raw\n    first\n  :::raw\n  ::::\n    :::\n  :::", "", {}, {}, pkg);
+    auto nested = compile("@import demo\n  @raw\n    first\n  :::raw\n  ::::\n    :::\n  :::",
+                          {.packages = pkg});
     CHECK(nested.blocks.at(0).text == "first");
     CHECK(nested.blocks.at(1).text == "  ::::|    :::");
 }
@@ -113,7 +110,7 @@ TEST_CASE("grammar: host headers stay generic and package syntax stays in packag
     const std::vector<PackageSource> pkg = {{"demo.mjs", R"(export default {raw:{
       parse:({body},n)=>[n.text(body)]
     }})"}};
-    auto raw = compile("@import demo\n:::raw\nSee [#missing] and [@key].\n:::", "", {}, {}, pkg);
+    auto raw = compile("@import demo\n:::raw\nSee [#missing] and [@key].\n:::", {.packages = pkg});
     CHECK(raw.blocks.at(0).text == "See [#missing] and [@key].");
 
     auto chart = compile("@import tables\n@import charts\n@table #t Values\n  "
@@ -184,7 +181,7 @@ export default {probe: {parse(_, node) {
   return [node.text('ok')];
 }}};
 )js"}};
-    CHECK(compile("@import probe\n@probe", "", {}, {}, pkg).blocks.at(0).text == "ok");
+    CHECK(compile("@import probe\n@probe", {.packages = pkg}).blocks.at(0).text == "ok");
 
     // Math spans stay opaque while references on either side still expand.
     const auto ir = compile_ir("## Bound {#bound}\n[#bound] $[#missing]$ [#bound] \\([#gone]\\)");
@@ -224,7 +221,7 @@ TEST_CASE("cascade: a serialized document reflows at inclusive media boundaries"
     )";
     auto sheet = compile_styles(file);
     std::filesystem::remove(file);
-    auto bytes = encode(compile("## Introduction {#intro}\nFirst.\n\nSecond.", "", sheet));
+    auto bytes = encode(compile("## Introduction {#intro}\nFirst.\n\nSecond.", {.styles = sheet}));
     CHECK(bytes[4] == 14);
     const auto doc = decode(bytes);
     const auto wide = layout(doc, {361, 600});
@@ -261,8 +258,8 @@ TEST_CASE("cascade: inheritance, quoted attributes, importance and source order"
         @media (width: 360pt) {p {font-size:16pt !important;} }
         #outer > p {font-size:13pt;}
     )";
-    const auto doc =
-        decode(encode(compile("<note id='outer' label='A, B > C'>\nA\n\nB\n</note>", "", sheet)));
+    const auto doc = decode(
+        encode(compile("<note id='outer' label='A, B > C'>\nA\n\nB\n</note>", {.styles = sheet})));
     auto a = layout(doc, {360, 600});
     CHECK(a.pages.at(0).at(0).color == 0xff0000);
     CHECK(a.pages.at(0).at(1).color == 0x008000);
@@ -277,7 +274,7 @@ TEST_CASE("cascade: inheritance, quoted attributes, importance and source order"
         sheet.css = invalid;
         bool failed = false;
         try {
-            compile("Hello", "", sheet);
+            compile("Hello", {.styles = sheet});
         } catch (const std::runtime_error&) {
             failed = true;
         }
@@ -293,7 +290,7 @@ TEST_CASE("cascade: XML validation precedes style hooks and malformed records fa
          {"Text <term>x</bad>", "<box>\nText\n</wrong>", "A <x id='n'>x</x> <x id='n'>y</x>"}) {
         bool structural = false;
         try {
-            compile(bad, "", sheet);
+            compile(bad, {.styles = sheet});
         } catch (const std::runtime_error& e) {
             structural =
                 std::string_view(e.what()).find("Missing style hook") == std::string_view::npos;
@@ -302,7 +299,8 @@ TEST_CASE("cascade: XML validation precedes style hooks and malformed records fa
     }
     sheet.css =
         "p { font-size:10pt; font-size:12pt; } @media (max-width: 300pt){p{font-size:24pt;}}";
-    auto bytes = encode(compile("One two three four five six seven eight nine ten.", "", sheet));
+    auto bytes =
+        encode(compile("One two three four five six seven eight nine ten.", {.styles = sheet}));
     const auto original = decode(bytes);
     CHECK(original.blocks.at(0).appearance.size == 12);
     const auto enlarged = layout(original, {300, 600});
@@ -332,7 +330,7 @@ TEST_CASE("IR: ordered XML nodes, typed CSS and reusable compilation") {
         term {font-style:italic;})";
     const std::string input =
         "## Intro {#intro}\n<note class='box'>\nFirst.\n\nA <term>word</term>.\n</note>";
-    auto ir = compile_ir(input, "", sheet);
+    auto ir = compile_ir(input, {.styles = sheet});
     const auto section = ir.nodes.at(0).children.at(0);
     CHECK(ir.nodes.at(section).tag == "section");
     const auto note = ir.nodes.at(section).children.at(1);
@@ -349,7 +347,7 @@ TEST_CASE("IR: ordered XML nodes, typed CSS and reusable compilation") {
     CHECK(p.css.size == 14);
     CHECK(p.css.resolved({360, 600}).color == 0xff0000);
     CHECK(p.css.resolved({361, 600}).color == 128);
-    CHECK(encode(lower_ir(ir)) == encode(compile(input, "", sheet)));
+    CHECK(encode(lower_ir(ir)) == encode(compile(input, {.styles = sheet})));
     p.text = "Revised.";
     p.css.rules.at(0).condition.max_width = 320;
     auto doc = decode(encode(lower_ir(ir)));
@@ -388,4 +386,85 @@ TEST_CASE("IR: invalid ownership, tree edges and style data are rejected") {
     bad = ir;
     bad.nodes.at(1).text = "extra\nline";
     CHECK(rejected(bad));
+}
+
+TEST_CASE("manuscript access belongs to the current compilation") {
+    using namespace typiset;
+    const std::string probe = "typeof typisetRead === 'function' ? 'enabled' : 'disabled'";
+    const auto rooted = compile("Input", {.script = probe, .root = TYPISET_EXAMPLES});
+    CHECK(rooted.blocks.front().text == "enabled");
+    CHECK(compile_ir("Input", {.script = probe}).nodes.back().text == "disabled");
+    CHECK(compile_ir("Input", {.script = probe, .root = TYPISET_EXAMPLES}).nodes.back().text ==
+          "enabled");
+    CHECK(compile_ir("Input", {.script = probe}).nodes.back().text == "disabled");
+}
+
+TEST_CASE("diagnostics: source coordinates, error domains and native script failures") {
+    using namespace typiset;
+    auto failure = [&](auto operation) -> Diagnostic {
+        try {
+            operation();
+        } catch (const typiset::Error& error) {
+            CHECK(format_diagnostic(error.diagnostic()) == error.what());
+            return error.diagnostic();
+        }
+        throw std::runtime_error("expected a structured error");
+    };
+    const auto source = failure([] { compile("one\r\n中\x01"); });
+    CHECK(source.code == ErrorCode::source);
+    CHECK(source.location.line.value_or(0) == 2);
+    CHECK(source.location.column.value_or(0) == 2);
+    CHECK(source.location.byte_offset.value_or(0) == 8);
+    CHECK(source.message == "reserved input character");
+    const auto invalid = failure([] { compile("x\r\xff"); });
+    CHECK(invalid.code == ErrorCode::encoding);
+    CHECK(invalid.location.line.value_or(0) == 2);
+    CHECK(invalid.location.column.value_or(0) == 1);
+    CHECK(invalid.location.byte_offset.value_or(0) == 2);
+    CHECK(failure([] { lower_ir({}); }).code == ErrorCode::ir);
+    CHECK(failure([] { decode("bad"); }).code == ErrorCode::document);
+    CHECK(failure([] { render_math("{"); }).code == ErrorCode::math);
+    const auto native = failure([] { compile("x", {.script = "typiset.math.render('{')"}); });
+    CHECK(native.code == ErrorCode::math);
+    const auto script = failure([] {
+        compile(
+            "x",
+            {.script = "try { typiset.math.render('{') } catch (e) {} throw new Error('other')"});
+    });
+    CHECK(script.code == ErrorCode::script);
+    CHECK(script.location.source == "build.js");
+    CHECK(script.message.find("other") != std::string::npos);
+}
+
+TEST_CASE("diagnostics: recover independent errors and keep warning-only snapshots") {
+    using namespace typiset;
+    const auto invalid =
+        compile_report("a\x01\r\n中\xff\n\x02", {.script = "throw Error('must not run')"});
+    CHECK(!invalid.result.has_value());
+    REQUIRE(invalid.diagnostics.size() == 3);
+    CHECK(invalid.diagnostics.at(1).code == ErrorCode::encoding);
+    CHECK(invalid.diagnostics.at(1).location.column.value_or(0) == 2);
+    CHECK(invalid.diagnostics.back().location.line.value_or(0) == 3);
+    CHECK(!invalid.diagnostics.front().suggestion.empty());
+
+    const auto notes =
+        compile_report("@article\n# Title\n\nText [^one] [^two].\n\n[^three]: Unused.");
+    CHECK(!notes.result.has_value());
+    REQUIRE(notes.diagnostics.size() == 3);
+    CHECK(notes.diagnostics.front().code == ErrorCode::link);
+    CHECK(notes.diagnostics.back().message == "unreferenced footnote three");
+    const auto equations = compile_report(R"(See \eqref{one} and \eqref{two}.)");
+    CHECK(!equations.result.has_value());
+    REQUIRE(equations.diagnostics.size() == 2);
+    CHECK(equations.diagnostics.front().code == ErrorCode::math);
+    const std::string input = "# Title\n\n### Section\n\nText.";
+    const auto warning = compile_report(input);
+    REQUIRE(warning.result.has_value());
+    REQUIRE(warning.diagnostics.size() == 1);
+    CHECK(warning.diagnostics.front().severity == Severity::warning);
+    CHECK(encode(warning.result->document) == encode(compile(input)));
+    const auto bounded = compile_report(std::string(150, '\x01'));
+    CHECK(!bounded.result.has_value());
+    REQUIRE(bounded.diagnostics.size() == 101);
+    CHECK(bounded.diagnostics.back().code == ErrorCode::limit);
 }

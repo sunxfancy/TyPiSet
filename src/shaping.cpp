@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "shaping.hpp"
 #include "utf8.hpp"
 #include <typiset/typiset.hpp>
@@ -13,18 +14,6 @@
 
 namespace typiset {
 namespace {
-thread_local bool disable_ligatures = false;
-thread_local std::string shape_language = "und";
-} // namespace
-
-namespace engine {
-void set_shape_options(bool disable, const char* language) {
-    disable_ligatures = disable;
-    shape_language = language && *language ? language : "und";
-}
-} // namespace engine
-
-namespace {
 void shape_run(hb_font_t* font,
                hb_buffer_t* buf,
                std::string_view text,
@@ -32,15 +21,15 @@ void shape_run(hb_font_t* font,
                size_t end,
                hb_script_t script,
                bool rtl,
-               bool small_caps,
+               ShapingOptions options,
                std::vector<Cluster>& out) {
     hb_buffer_reset(buf);
     hb_buffer_set_direction(buf, rtl ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
     hb_buffer_set_script(buf, script);
-    hb_buffer_set_language(buf, hb_language_from_string(shape_language.c_str(), -1));
+    hb_buffer_set_language(buf, hb_language_from_string(options.language, -1));
     hb_feature_t features[1]{};
     unsigned feature_count = 0;
-    if (disable_ligatures) {
+    if (options.disable_ligatures) {
         features[0].tag = HB_TAG('l', 'i', 'g', 'a');
         features[0].value = 0;
         features[0].start = 0;
@@ -54,19 +43,19 @@ void shape_run(hb_font_t* font,
     hb_feature_t caps[2]{};
     const hb_feature_t* shape_features = feature_count ? features : nullptr;
     unsigned shape_count = feature_count;
-    if (small_caps) {
+    if (options.small_caps) {
         if (feature_count) {
             caps[0] = features[0];
         }
-        caps[feature_count] = {HB_TAG('s', 'm', 'c', 'p'), 1, HB_FEATURE_GLOBAL_START,
-                               HB_FEATURE_GLOBAL_END};
+        caps[feature_count] = {
+            HB_TAG('s', 'm', 'c', 'p'), 1, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END};
         shape_features = caps;
         shape_count = feature_count + 1;
     }
     if (!hb_buffer_allocation_successful(buf) ||
         !hb_shape_full(font, buf, shape_features, shape_count, nullptr) ||
         !hb_buffer_allocation_successful(buf)) {
-        throw std::runtime_error("HarfBuzz shaping failed");
+        throw Error(ErrorCode::layout, "HarfBuzz shaping failed");
     }
 
     unsigned count = 0;
@@ -75,8 +64,8 @@ void shape_run(hb_font_t* font,
     const auto first = out.size();
     for (unsigned i = 0; i < count; ++i) {
         if (!info[i].codepoint) {
-            throw std::runtime_error("missing shaped glyph at UTF-8 byte " +
-                                     std::to_string(info[i].cluster));
+            throw Error(ErrorCode::layout,
+                        "missing shaped glyph at UTF-8 byte " + std::to_string(info[i].cluster));
         }
         if (i == 0 || info[i].cluster != info[i - 1].cluster) {
             out.push_back({info[i].cluster, end, {}});
@@ -98,15 +87,13 @@ void shape_run(hb_font_t* font,
 }
 } // namespace
 
-std::vector<Cluster> shape_text(const FontResource& font,
-                               std::string_view text,
-                               bool rtl,
-                               bool small_caps) {
+std::vector<Cluster>
+shape_text(const FontResource& font, std::string_view text, bool rtl, ShapingOptions options) {
     if (text.empty()) {
         return {};
     }
     if (text.size() > INT_MAX || font.data.size() > UINT_MAX) {
-        throw std::runtime_error("shaping input too large");
+        throw Error(ErrorCode::layout, "shaping input too large");
     }
     std::unique_ptr<hb_blob_t, decltype(&hb_blob_destroy)> blob(
         hb_blob_create_or_fail(font.data.data(),
@@ -118,7 +105,7 @@ std::vector<Cluster> shape_text(const FontResource& font,
     std::unique_ptr<hb_face_t, decltype(&hb_face_destroy)> face(
         blob ? hb_face_create_or_fail(blob.get(), 0) : nullptr, hb_face_destroy);
     if (!face || !hb_face_get_glyph_count(face.get())) {
-        throw std::runtime_error("invalid embedded font for shaping");
+        throw Error(ErrorCode::layout, "invalid embedded font for shaping");
     }
     std::unique_ptr<hb_font_t, decltype(&hb_font_destroy)> f(hb_font_create(face.get()),
                                                              hb_font_destroy);
@@ -140,12 +127,12 @@ std::vector<Cluster> shape_text(const FontResource& font,
             continue;
         }
         if (script != HB_SCRIPT_COMMON && script != next) {
-            shape_run(f.get(), buf.get(), text, start, byte, script, rtl, small_caps, out);
+            shape_run(f.get(), buf.get(), text, start, byte, script, rtl, options, out);
             start = byte;
         }
         script = next;
     }
-    shape_run(f.get(), buf.get(), text, start, text.size(), script, rtl, small_caps, out);
+    shape_run(f.get(), buf.get(), text, start, text.size(), script, rtl, options, out);
     return out;
 }
 } // namespace typiset

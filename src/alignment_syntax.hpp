@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include "host_grammar.hpp"
 
 namespace typiset::host {
@@ -12,7 +13,7 @@ struct Alignment {
 // mistake matrix tabs, subscripts or escaped delimiters for the row axis.
 inline Alignment split_aligned(View input) {
     if (input.size() > 32768 || units(input) > 8192 || input.find('$') != input.npos) {
-        throw std::invalid_argument("Expected a bare equation up to 8192 characters");
+        throw Error(ErrorCode::argument, "Expected a bare equation up to 8192 characters");
     }
     std::string owned(input);
     View tex = owned;
@@ -34,7 +35,7 @@ inline Alignment split_aligned(View input) {
         const bool top = !braces && !fences && env.empty();
         if (ch == '\\') {
             if (i == tex.size()) {
-                throw std::invalid_argument("Incomplete math command");
+                throw Error(ErrorCode::argument, "Incomplete math command");
             }
             if (!letter(tex[i])) {
                 ++i;
@@ -47,7 +48,7 @@ inline Alignment split_aligned(View input) {
             const auto word = tex.substr(begin, i - begin);
             if (word == "notag" || word == "nonumber") {
                 if (!top || !numbered) {
-                    throw std::invalid_argument("Number suppression must end an aligned row");
+                    throw Error(ErrorCode::argument, "Number suppression must end an aligned row");
                 }
                 numbered = false;
                 owned.erase(start, i - start);
@@ -63,25 +64,25 @@ inline Alignment split_aligned(View input) {
             if (word == "label") {
                 auto open = tex.find_first_not_of(" \t\r\n", i);
                 if (!top || open == tex.npos || tex[open] != '{') {
-                    throw std::invalid_argument("Expected a trailing equation label");
+                    throw Error(ErrorCode::argument, "Expected a trailing equation label");
                 }
                 auto close = tex.find('}', open + 1);
                 if (close == tex.npos) {
-                    throw std::invalid_argument("Expected a trailing equation label");
+                    throw Error(ErrorCode::argument, "Expected a trailing equation label");
                 }
                 auto a = tex.find_first_not_of(" \t\r\n", open + 1);
                 auto b = tex.find_last_not_of(" \t\r\n", close - 1);
                 if (a > b || b - a >= 96) {
-                    throw std::invalid_argument("Invalid equation label length");
+                    throw Error(ErrorCode::argument, "Invalid equation label length");
                 }
                 if (!label.empty()) {
-                    throw std::invalid_argument("Expected a trailing equation label");
+                    throw Error(ErrorCode::argument, "Expected a trailing equation label");
                 }
                 label = std::string(tex.substr(a, b - a + 1));
                 if (label.find_first_not_of(
                         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:.-") !=
                     std::string::npos) {
-                    throw std::invalid_argument("Invalid equation label");
+                    throw Error(ErrorCode::argument, "Invalid equation label");
                 }
                 owned.erase(start, close + 1 - start);
                 tex = owned;
@@ -94,25 +95,25 @@ inline Alignment split_aligned(View input) {
                 continue;
             }
             if (word == "tag") {
-                throw std::invalid_argument("Use a leading #id for row references");
+                throw Error(ErrorCode::argument, "Use a leading #id for row references");
             }
             if (word == "begin" || word == "end") {
                 while (i < tex.size() && (tex[i] == ' ' || tex[i] == '\t')) {
                     ++i;
                 }
                 if (i == tex.size() || tex[i++] != '{') {
-                    throw std::invalid_argument("Expected math environment");
+                    throw Error(ErrorCode::argument, "Expected math environment");
                 }
                 const auto end = tex.find('}', i);
                 if (end == tex.npos || end == i) {
-                    throw std::invalid_argument("Expected math environment");
+                    throw Error(ErrorCode::argument, "Expected math environment");
                 }
                 const auto name = tex.substr(i, end - i);
                 if (word == "begin") {
                     env.push_back(name);
                 } else {
                     if (env.empty() || env.back() != name) {
-                        throw std::invalid_argument("Mismatched math environment");
+                        throw Error(ErrorCode::argument, "Mismatched math environment");
                     }
                     env.pop_back();
                 }
@@ -121,7 +122,7 @@ inline Alignment split_aligned(View input) {
                 ++fences;
             } else if (word == "right") {
                 if (--fences < 0) {
-                    throw std::invalid_argument("Unexpected right delimiter");
+                    throw Error(ErrorCode::argument, "Unexpected right delimiter");
                 }
             } else if (top && relation == tex.npos &&
                        std::ranges::find(relations, word) != std::end(relations)) {
@@ -131,11 +132,11 @@ inline Alignment split_aligned(View input) {
             ++braces;
         } else if (ch == '}') {
             if (--braces < 0) {
-                throw std::invalid_argument("Unexpected closing brace");
+                throw Error(ErrorCode::argument, "Unexpected closing brace");
             }
         } else if (top && ch == '&') {
             if (axis != tex.npos) {
-                throw std::invalid_argument("Use only one alignment point per row");
+                throw Error(ErrorCode::argument, "Use only one alignment point per row");
             }
             axis = start;
         } else if (top && relation == tex.npos && (ch == '=' || ch == '<' || ch == '>')) {
@@ -143,16 +144,17 @@ inline Alignment split_aligned(View input) {
         }
     }
     if (braces || fences || !env.empty()) {
-        throw std::invalid_argument("Unclosed math group");
+        throw Error(ErrorCode::argument, "Unclosed math group");
     }
     const auto split = axis == tex.npos ? relation : axis;
     if (split == tex.npos) {
-        throw std::invalid_argument("Expected a relation or an explicit & alignment point");
+        throw Error(ErrorCode::argument, "Expected a relation or an explicit & alignment point");
     }
     auto trimmed = [](View v) {
         const auto first = v.find_first_not_of(" \t\r\n");
-        return first == v.npos ? std::string{}
-                               : std::string(v.substr(first, v.find_last_not_of(" \t\r\n") - first + 1));
+        return first == v.npos
+                   ? std::string{}
+                   : std::string(v.substr(first, v.find_last_not_of(" \t\r\n") - first + 1));
     };
     Alignment result{trimmed(tex.substr(0, split)),
                      trimmed(tex.substr(split + (axis != tex.npos))),
@@ -162,7 +164,7 @@ inline Alignment split_aligned(View input) {
         result.right == "<" || result.right == ">" ||
         (result.right.starts_with('\\') &&
          std::ranges::find(relations, View(result.right).substr(1)) != std::end(relations))) {
-        throw std::invalid_argument("Expected both sides of the equation");
+        throw Error(ErrorCode::argument, "Expected both sides of the equation");
     }
     return result;
 }

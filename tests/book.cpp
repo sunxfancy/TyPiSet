@@ -39,11 +39,12 @@ TEST_CASE("book: exact IR round trip, isolated chunks and target-specific page l
     sheet.pages.push_back({{320, 480}, 24, 1, 12});
     sheet.css =
         "note {color:navy;} @media (max-width: 360pt){p{font-size:10pt;}} term{font-style:italic;}";
-    auto ir = compile_ir(
-        "## Head {#a}\n<note class='entry'>\nA <term>word</term>.\n</note>\n\nTail.", "", sheet);
+    auto ir =
+        compile_ir("## Head {#a}\n<note class='entry'>\nA <term>word</term>.\n</note>\n\nTail.",
+                   {.styles = sheet});
     const auto doc = lower_ir(ir);
     const std::vector<Target> sizes = {{320, 480}, {595, 842}};
-    auto bytes = encode_book(ir, doc, sizes);
+    auto bytes = encode_book(ir, doc, {.targets = sizes});
     CHECK(is_book(bytes));
     CHECK(encode(decode(bytes)) == encode(doc));
     Sample tmp{"book-ir.typs"};
@@ -64,7 +65,7 @@ TEST_CASE("book: exact IR round trip, isolated chunks and target-specific page l
     auto restored = book.ir();
     CHECK(restored.nodes.at(4).css.rules.at(0).condition.max_width == 360);
     CHECK(restored.nodes.at(5).inline_element);
-    CHECK(encode_book(restored, lower_ir(restored), sizes) == bytes);
+    CHECK(encode_book(restored, lower_ir(restored), {.targets = sizes}) == bytes);
     for (auto t : sizes) {
         CHECK(pdf(book.page(t, 1)) == pdf(layout(doc, t)));
     }
@@ -72,7 +73,7 @@ TEST_CASE("book: exact IR round trip, isolated chunks and target-specific page l
     CHECK(rejected([&] { book.page(sizes[0], 2); }));
     CHECK(rejected([&] { book.page({321, 480}, 1); }));
     CHECK(rejected([&] { book.node(9999); }));
-    CHECK(rejected([&] { encode_book(ir, doc, {sizes[0], sizes[0]}); }));
+    CHECK(rejected([&] { encode_book(ir, doc, {.targets = {sizes[0], sizes[0]}}); }));
 }
 
 TEST_CASE("book: corrupt XML does not force a page read to touch XML") {
@@ -113,7 +114,7 @@ TEST_CASE("book: thousands of pages seek directly and match sequential layout") 
     const auto n = static_cast<unsigned>(full.pages.size());
     CHECK(n >= 3000);
     Sample file{"book-long.typs"};
-    auto bytes = encode_book(ir, doc, {target});
+    auto bytes = encode_book(ir, doc, {.targets = {target}});
     file.save(bytes);
     for (unsigned i : {1U, 2345U, n}) {
         BookReader book(file.path);
@@ -182,7 +183,8 @@ TEST_CASE("publication: embedded image, formula and links survive independent re
 
 TEST_CASE("publication: damaged key frame is isolated and invalid roots fail closed") {
     Sample file{"snapshot-corrupt.typsnap"};
-    Document a, b;
+    Document a;
+    Document b;
     a.blocks = {{0, "A"}};
     b.blocks = {{0, "B"}};
     const DocumentSnapshot input[] = {{a, "A", "1", {"a"}}, {b, "B", "1", {"b"}}};
@@ -202,8 +204,11 @@ TEST_CASE("publication: damaged key frame is isolated and invalid roots fail clo
 TEST_CASE("publication: merge compressed revisions, remove sources and merge again") {
     Sample merged{"merged.typsnap"};
     {
-        Sample a{"shelf-a.typsnap"}, b{"shelf-b.typsnap"};
-        Document manual, report, textbook;
+        Sample a{"shelf-a.typsnap"};
+        Sample b{"shelf-b.typsnap"};
+        Document manual;
+        Document report;
+        Document textbook;
         manual.blocks = {{0, "Manual"}};
         report.blocks = {{0, "Report"}};
         textbook.blocks = {{0, "Textbook"}};
@@ -212,8 +217,8 @@ TEST_CASE("publication: merge compressed revisions, remove sources and merge aga
         a.save(encode_publication(left));
         b.save(encode_publication(right));
         const std::filesystem::path paths[] = {a.path, b.path};
-        BookIO io;
-        merged.save(merge_publications(paths, &io));
+        const auto [bytes, io] = merge_publications(paths);
+        merged.save(bytes);
         CHECK(io.chunks == 2);
         const DocumentSnapshot conflict[] = {{report, "M", "1", {"a"}}};
         b.save(encode_publication(conflict));
@@ -225,7 +230,7 @@ TEST_CASE("publication: merge compressed revisions, remove sources and merge aga
     }
     Sample repeated{"remerged.typsnap"};
     const std::filesystem::path paths[] = {merged.path, merged.path};
-    repeated.save(merge_publications(paths));
+    repeated.save(merge_publications(paths).bytes);
     PublicationReader reader(repeated.path);
     CHECK(reader.entries().size() == 3);
     CHECK(reader.shelves().size() == 7);
@@ -244,8 +249,9 @@ TEST_CASE("publication: merge compressed revisions, remove sources and merge aga
     CHECK(reader.entries()[1].document == "R");
     CHECK(reader.entries()[2].document == "T");
     DocumentCatalog catalog;
-    for (const auto& entry : reader.entries())
+    for (const auto& entry : reader.entries()) {
         catalog.add(reader.load(entry));
+    }
     const auto result = catalog.compose({{{"T", "1", "a"}}, {{"M", "1", "a"}}, {{"R", "1", "a"}}});
     const auto lines = continuous(result.view(), {320});
     CHECK(lines.fragments.at(0).line.text == "Textbook");
@@ -254,16 +260,18 @@ TEST_CASE("publication: merge compressed revisions, remove sources and merge aga
 }
 
 TEST_CASE("publication: v17 builds search immediately after merge without body reads") {
-    Sample first{"indexed-a.typs"}, second{"indexed-b.typs"}, merged{"indexed-merged.typs"};
+    Sample first{"indexed-a.typs"};
+    Sample second{"indexed-b.typs"};
+    Sample merged{"indexed-merged.typs"};
     const auto ir = compile_ir("Heading\n\nBanana and BANANA.\n\nTail");
     const auto doc = lower_ir(ir);
-    auto a = encode_book(ir, doc, {}, "A", "1");
+    auto a = encode_book(ir, doc, {.document_id = "A", .revision = "1"});
     CHECK(static_cast<unsigned char>(a.at(4)) == 17);
     first.save(a);
-    second.save(encode_book(ir, doc, {}, "B", "1"));
+    second.save(encode_book(ir, doc, {.document_id = "B", .revision = "1"}));
     const std::filesystem::path paths[] = {first.path, second.path, first.path};
-    BookIO io;
-    merged.save(merge_publications(paths, &io));
+    const auto [bytes, io] = merge_publications(paths);
+    merged.save(bytes);
     CHECK(io.chunks == 6); // book and publication directories only
     PublicationReader reader(merged.path);
     CHECK(reader.entries().size() == 2);
@@ -282,10 +290,13 @@ TEST_CASE("publication: v17 builds search immediately after merge without body r
 }
 
 TEST_CASE("publication: nested shelf unions deduplicate revisions before searching") {
-    Sample a{"scope-a.typs"}, b{"scope-b.typs"}, library{"scope-lib.typs"}, out{"scope.typs"};
+    Sample a{"scope-a.typs"};
+    Sample b{"scope-b.typs"};
+    Sample library{"scope-lib.typs"};
+    Sample out{"scope.typs"};
 #ifdef TYPISET_TEST_FONT
     const std::string term = "中文";
-    auto doc = compile("A" + term, {}, {}, {}, {}, {TYPISET_TEST_FONT});
+    auto doc = compile("A" + term, {.fonts = {.regular = {TYPISET_TEST_FONT}}});
 #else
     const std::string term = "search";
     Document doc;
@@ -296,11 +307,13 @@ TEST_CASE("publication: nested shelf unions deduplicate revisions before searchi
     a.save(encode_publication(std::span(versions).first(1)));
     b.save(encode_publication(std::span(versions).last(1)));
     const std::filesystem::path pair[] = {a.path, b.path};
-    library.save(merge_publications(pair));
+    library.save(merge_publications(pair).bytes);
     const std::filesystem::path inputs[] = {b.path, library.path, library.path};
-    out.save(merge_publications(inputs));
+    out.save(merge_publications(inputs).bytes);
     PublicationReader reader(out.path);
-    const unsigned leaf[] = {1}, overlap[] = {5, 2, 3, 3}, invalid[] = {8};
+    const unsigned leaf[] = {1};
+    const unsigned overlap[] = {5, 2, 3, 3};
+    const unsigned invalid[] = {8};
     auto hits = reader.search(term, 10, leaf);
     CHECK(hits.size() == 1);
     CHECK(hits.at(0).ref.revision == "1");
@@ -315,7 +328,9 @@ TEST_CASE("publication: nested shelf unions deduplicate revisions before searchi
 }
 
 TEST_CASE("publication: inverted candidates survive mixed and overlapping shelf merges") {
-    Sample large{"grams-large.typs"}, small{"grams-small.typs"}, out{"grams-merged.typs"};
+    Sample large{"grams-large.typs"};
+    Sample small{"grams-small.typs"};
+    Sample out{"grams-merged.typs"};
     Document short_doc;
     short_doc.blocks = {{0, "ABCDEF"}};
     const DocumentSnapshot input[] = {{short_doc, "short", "1", {"node"}}};
@@ -325,15 +340,17 @@ TEST_CASE("publication: inverted candidates survive mixed and overlapping shelf 
         // All trigrams of the query occur in every book, but only one has the phrase.
         Document doc;
         auto text = std::string(4096, 'x') + " abc bcd cde def id-" + std::to_string(100 + i);
-        if (i == 15)
+        if (i == 15) {
             text += " AbCdEf";
+        }
         doc.blocks = {{0, text}};
         docs.emplace_back(doc, std::to_string(i), "1", std::vector<std::string>{"node"});
     }
     large.save(encode_publication(docs));
     const std::filesystem::path paths[] = {small.path, large.path, large.path};
-    BookIO io;
-    out.save(merge_publications(paths, &io));
+    auto merged = merge_publications(paths);
+    auto io = merged.stats;
+    out.save(merged.bytes);
     CHECK(io.chunks == 5); // three roots and two auxiliary frames
     PublicationReader reader(out.path);
     const auto before = reader.stats();
@@ -341,7 +358,8 @@ TEST_CASE("publication: inverted candidates survive mixed and overlapping shelf 
     CHECK(hits.size() == 2);
     CHECK(hits.at(0).ref.document == "short");
     CHECK(hits.at(1).ref.document == "15");
-    CHECK(reader.stats().chunks - before.chunks == 7); // bitmap, two segments, two texts, shared manifest and keys
+    CHECK(reader.stats().chunks - before.chunks ==
+          7); // bitmap, two segments, two texts, shared manifest and keys
     const unsigned scope[] = {1, 2};
     CHECK(reader.search("abcdef", 10, scope).size() == 1);
     CHECK(reader.search("abc").size() == 19); // the positive long book has two occurrences
@@ -353,16 +371,20 @@ TEST_CASE("publication: inverted candidates survive mixed and overlapping shelf 
 }
 
 TEST_CASE("publication: segmented indexes skip unrelated shelves and stop at the first hit") {
-    Sample a{"part-a.typs"}, b{"part-b.typs"}, merged{"parts.typs"}, again{"parts-again.typs"};
+    Sample a{"part-a.typs"};
+    Sample b{"part-b.typs"};
+    Sample merged{"parts.typs"};
+    Sample again{"parts-again.typs"};
     Document doc;
     doc.blocks = {{0, "Needle " + std::string(4096, 'a')}};
     std::vector<DocumentSnapshot> books;
-    for (unsigned i = 0; i < 257; ++i)
+    for (unsigned i = 0; i < 257; ++i) {
         books.emplace_back(doc, std::to_string(i), "1", std::vector<std::string>{"text"});
+    }
     a.save(encode_publication(std::span(books).first(256)));
     b.save(encode_publication(std::span(books).last(1)));
     const std::filesystem::path paths[] = {a.path, b.path};
-    auto bytes = merge_publications(paths);
+    auto bytes = merge_publications(paths).bytes;
     CHECK(bytes.starts_with("TYPSNAP5"));
     merged.save(bytes);
     {
@@ -384,7 +406,7 @@ TEST_CASE("publication: segmented indexes skip unrelated shelves and stop at the
         CHECK(reader.stats().chunks == before.chunks + 1); // only the segment, text is cached too
     }
     const std::filesystem::path reorder[] = {b.path, merged.path, a.path};
-    again.save(merge_publications(reorder));
+    again.save(merge_publications(reorder).bytes);
     PublicationReader reader(again.path);
     auto hits = reader.search("needle");
     CHECK(hits.size() == 257);
@@ -395,10 +417,12 @@ TEST_CASE("publication: segmented indexes skip unrelated shelves and stop at the
 TEST_CASE("publication: bounded Han postings preserve overlaps, offsets and fallback") {
     Document doc;
     std::string filler;
-    for (int i = 0; i < 300; ++i)
+    for (int i = 0; i < 300; ++i) {
         filler += "山";
-    for (int i = 0; i < 100; ++i)
+    }
+    for (int i = 0; i < 100; ++i) {
         doc.blocks.push_back({0, filler + "哈哈哈"});
+    }
     doc.blocks[3].text += "MixedCase中文";
     const auto index = search::build(doc);
     CHECK(index.starts_with("HOT1"));
@@ -409,13 +433,17 @@ TEST_CASE("publication: bounded Han postings preserve overlaps, offsets and fall
         return doc.blocks.at(i).text;
     };
     unsigned hits = 0;
-    search::query(index, "哈哈", [&](unsigned i, unsigned start, unsigned end) {
-        CHECK(i == hits / 2);
-        CHECK(start == 900 + (hits % 2) * 3);
-        CHECK(end == start + 6);
-        ++hits;
-        return true;
-    }, read);
+    search::query(
+        index,
+        "哈哈",
+        [&](unsigned i, unsigned start, unsigned end) {
+            CHECK(i == hits / 2);
+            CHECK(start == 900 + (hits % 2) * 3);
+            CHECK(end == start + 6);
+            ++hits;
+            return true;
+        },
+        read);
     CHECK(hits == 200);
     CHECK(reads == 0);
     hits = 0;
@@ -423,30 +451,41 @@ TEST_CASE("publication: bounded Han postings preserve overlaps, offsets and fall
     CHECK(hits == 2);
     CHECK(reads == 0);
     hits = 0;
-    search::query(index, "case中文", [&](unsigned i, unsigned start, unsigned end) {
-        CHECK(i == 3);
-        CHECK(start == 914);
-        CHECK(end == 924);
-        ++hits;
-        return true;
-    }, read);
+    search::query(
+        index,
+        "case中文",
+        [&](unsigned i, unsigned start, unsigned end) {
+            CHECK(i == 3);
+            CHECK(start == 914);
+            CHECK(end == 924);
+            ++hits;
+            return true;
+        },
+        read);
     CHECK(hits == 1);
     CHECK(reads > 0);
     CHECK(reads < doc.blocks.size());
-    search::query(index, "哈山", [&](unsigned, unsigned, unsigned) {
-        ++hits;
-        return true;
-    }, read);
+    search::query(
+        index,
+        "哈山",
+        [&](unsigned, unsigned, unsigned) {
+            ++hits;
+            return true;
+        },
+        read);
     CHECK(hits == 1);
-    search::query(index, std::string(1, '\0') + "哈", [&](unsigned, unsigned, unsigned) {
-        ++hits;
-        return true;
-    }, read);
+    search::query(
+        index,
+        std::string(1, '\0') + "哈",
+        [&](unsigned, unsigned, unsigned) {
+            ++hits;
+            return true;
+        },
+        read);
     CHECK(hits == 1);
     CHECK(rejected([&] {
-        search::query(index.substr(0, 12), "哈", [](unsigned, unsigned, unsigned) {
-            return true;
-        }, read);
+        search::query(
+            index.substr(0, 12), "哈", [](unsigned, unsigned, unsigned) { return true; }, read);
     }));
 }
 
@@ -456,8 +495,9 @@ TEST_CASE("publication: group filters skip unrelated blocks and preserve overlap
     std::vector<std::string> keys;
     for (int i = 0; i < 16; ++i) {
         auto text = std::string(4096, 'x');
-        if (i == 9)
+        if (i == 9) {
             text += "ABababab";
+        }
         doc.blocks.push_back({0, text});
         keys.push_back(std::to_string(i));
     }
@@ -522,6 +562,18 @@ TEST_CASE("publication: search streams past the materialized default limit") {
     });
     CHECK(count == 2400);
     CHECK(reader.search(std::string(65, 'A'), 2).size() == 2);
+    // The same prepared query crosses revisions at the positional/KMP boundary.
+    for (size_t width : {64u, 65u}) {
+        const std::string phrase(width, 'A');
+        const QueryView view(reader, phrase);
+        const auto passages = view.passages();
+        CHECK(passages.size() == 2);
+        for (const auto& passage : passages) {
+            CHECK(passage.matches.size() == 1201 - width);
+            CHECK(passage.matches.front().begin == 0);
+            CHECK(passage.matches.back().end == 1200);
+        }
+    }
     CHECK(reader.search("a", 0).empty());
     CHECK(rejected([&] { reader.search("\xff"); }));
 }
@@ -529,7 +581,8 @@ TEST_CASE("publication: search streams past the materialized default limit") {
 TEST_CASE("reading: pin matching blocks and compare anchors independently of source order") {
     const auto view = [&] {
         Sample file{"reading.typsnap"};
-        Document a, b;
+        Document a;
+        Document b;
         a.blocks = {{0, "Red red"}, {0, "Omitted"}, {0, "Red x"}, {0, "Red y"}};
         b.blocks = {{0, "Red Y2"}, {0, "Red X2"}, {0, "Red B"}};
         a.blocks[2].component.anchor = b.blocks[1].component.anchor = "x";
@@ -542,7 +595,8 @@ TEST_CASE("reading: pin matching blocks and compare anchors independently of sou
         CHECK(missing.passages().empty());
         CHECK(reader.stats().chunks == 1);
         QueryView pinned(reader, "red");
-        CHECK(reader.stats().chunks == 20); // seven text reads plus the original thirteen view reads
+        CHECK(reader.stats().chunks ==
+              20); // seven text reads plus the original thirteen view reads
         return pinned;
     }();
     auto hits = view.passages();
@@ -598,8 +652,9 @@ TEST_CASE("reading: capture depth and restore across reflow and pagination") {
     Sample file{"reading-position.typs"};
     Document doc;
     doc.blocks = {{0, "Red first"}, {0, "Red second"}};
-    for (int i = 0; i < 100; ++i)
+    for (int i = 0; i < 100; ++i) {
         doc.blocks[1].text += " some more words";
+    }
     const DocumentSnapshot docs[] = {{doc, "A", "1", {"first", "second"}}};
     file.save(encode_publication(docs));
     PublicationReader reader(file.path);
@@ -639,7 +694,7 @@ TEST_CASE("reading: evidence keeps link provenance and projects inline formulas"
     auto ir = compile_ir("See $x$ here.");
     auto doc = lower_ir(ir);
     doc.blocks[0].links = {{0, 3, "https://github.com/example/repo"}};
-    file.save(encode_book(ir, doc, {}, "math", "1"));
+    file.save(encode_book(ir, doc, {.document_id = "math", .revision = "1"}));
     PublicationReader reader(file.path);
     QueryView view(reader, "see");
     CHECK(view.passages()[0].block.formulas.size() == 1);
@@ -655,10 +710,10 @@ TEST_CASE("publication: distinguish v17 image documents from books and retain im
     doc.blocks = {{0, "Image", Role::figure}};
     auto& img = doc.blocks[0].image;
     img = {2, 1, "abcdef"};
-    img.pivotX = -2;
-    img.pivotY = 4;
-    img.refWidth = 5;
-    img.refHeight = 3;
+    img.pivot_x = -2;
+    img.pivot_y = 4;
+    img.ref_width = 5;
+    img.ref_height = 3;
     auto raw = encode(doc);
     CHECK(raw.at(4) == 17);
     CHECK(!is_book(raw));
@@ -668,4 +723,30 @@ TEST_CASE("publication: distinguish v17 image documents from books and retain im
     PublicationReader reader(file.path);
     auto loaded = reader.load({"image", "one"});
     CHECK(encode(loaded.view().document()) == raw);
+}
+
+TEST_CASE(
+    "book: a reusable configuration produces matching snapshots and independent PDF exports") {
+    const CompileOptions options{.styles = {.css = "p {text-align:right; white-space:nowrap;}"}};
+    const std::string source = "@article\n# Sample\n\n## Heading\n\nA paragraph.";
+    const auto snapshot = compile_snapshot(source, options);
+    const auto expected = encode(snapshot.document);
+    CHECK(encode(compile(source, options)) == expected);
+    CHECK(encode(lower_ir(snapshot.ir, options)) == expected);
+    const auto bytes =
+        encode_book(snapshot, {.targets = {{320, 480}}, .document_id = "sample", .revision = "v1"});
+    const auto restored = decode(bytes);
+    CHECK(encode(restored) == expected);
+    const auto& paragraph = restored.blocks.back().appearance.paragraph;
+    CHECK(paragraph.alignment == TextAlign::right);
+    CHECK(paragraph.white_space == WhiteSpace::nowrap);
+
+    auto pages = layout(restored, {320, 480});
+    pages.paper.title = "Sample";
+    const auto plain = pdf(pages, {.include_outlines = false, .include_metadata = false});
+    CHECK(plain.find("/Outlines") == std::string::npos);
+    CHECK(plain.find("/Info ") == std::string::npos);
+    const auto full = pdf(pages);
+    CHECK(full.find("/Outlines") != std::string::npos);
+    CHECK(full.find("/Info ") != std::string::npos);
 }

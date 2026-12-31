@@ -1,16 +1,19 @@
+#include <typiset/error.hpp>
+#include "native_module.hpp"
 #include "alignment_syntax.hpp"
 #include "equation_syntax.hpp"
 #include "image_syntax.hpp"
 #include "host_grammar.hpp"
 #include <typiset/syntax.hpp>
-#include <quickjs.h>
 #include <memory>
 
 namespace typiset {
 namespace {
 using host::View;
 
-struct Pending {};
+using js::integer;
+using js::Pending;
+using js::string_arg;
 
 struct Value {
     JSContext* ctx;
@@ -54,46 +57,27 @@ struct Value {
     }
 };
 
-std::string string_arg(JSContext* c, JSValueConst v, size_t limit = 16 * 1024 * 1024) {
-    if (!JS_IsString(v)) {
-        throw std::invalid_argument("Expected string");
-    }
-    size_t n = 0;
-    auto raw = JS_ToCStringLen(c, &n, v);
-    if (!raw) {
-        throw Pending{};
-    }
-    auto release = [c](const char* text) {
-        JS_FreeCString(c, text);
-    };
-    std::unique_ptr<const char, decltype(release)> text(raw, release);
-    if (n > limit) {
-        throw std::invalid_argument("Input too long");
-    }
-    return {raw, n};
-}
-
-int integer(JSContext* c, JSValueConst v) {
-    int32_t n = 0;
-    double raw = 0;
-    if (!JS_IsNumber(v) || JS_ToInt32(c, &n, v) < 0 || JS_ToFloat64(c, &raw, v) < 0 || n != raw) {
-        throw std::invalid_argument("Expected integer");
-    }
-    return n;
-}
-
 JSValue protect(JSContext* c, auto fn) {
     try {
         return fn();
     } catch (const Pending&) {
         return JS_EXCEPTION;
     } catch (const syntax::Error& e) {
-        JS_ThrowSyntaxError(c, "%s at byte %zu", e.what(), e.offset);
+        JS_ThrowSyntaxError(c, "%s at byte %zu", e.diagnostic().message.c_str(), e.offset);
         auto error = JS_GetException(c);
         JS_SetPropertyStr(c, error, "offset", JS_NewInt32(c, static_cast<int>(e.offset)));
-        return JS_Throw(c, error);
+        JS_Throw(c, error);
+        return js::NativeFailure::remember(c);
     } catch (const std::bad_alloc&) {
         return JS_ThrowOutOfMemory(c);
+    } catch (const typiset::Error& e) {
+        JS_ThrowSyntaxError(c, "%s", e.what());
+        if (auto line = e.diagnostic().location.line) {
+            auto error = JS_GetException(c);
+            JS_SetPropertyStr(c, error, "sourceLine", JS_NewInt64(c, static_cast<int64_t>(*line)));
+            JS_Throw(c, error);
+        }
+        return js::NativeFailure::remember(c);
     } catch (const std::exception& e) {
         return JS_ThrowSyntaxError(c, "%s", e.what());
     }
@@ -146,13 +130,24 @@ JSValue options(JSContext* c, host::Cursor cur) {
     return out.release();
 }
 
-enum Method { Header, Options, Tag, Inline, Image, ReadLabel, Label, StripComment, SplitAligned };
+enum class Method {
+    header,
+    options,
+    tag,
+    inline_text,
+    image,
+    read_label,
+    label,
+    strip_comment,
+    split_aligned
+};
 
-JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int method) {
+JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int code) {
+    const auto method = static_cast<Method>(code);
     return protect(c, [&]() -> JSValue {
-        if (method == SplitAligned) {
+        if (method == Method::split_aligned) {
             if (!argc) {
-                throw std::invalid_argument("Missing aligned expression");
+                throw Error(ErrorCode::argument, "Missing aligned expression");
             }
             const auto input = string_arg(c, argv[0], 32768);
             const auto row = host::split_aligned(input);
@@ -165,21 +160,21 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             result.set("numbered", JS_NewBool(c, row.numbered));
             return result.release();
         }
-        if (method == StripComment) {
+        if (method == Method::strip_comment) {
             if (!argc) {
-                throw std::invalid_argument("Missing equation line");
+                throw Error(ErrorCode::argument, "Missing equation line");
             }
             const auto input = string_arg(c, argv[0]);
             const auto text = equation_line(input);
             return JS_NewStringLen(c, text.data(), text.size());
         }
-        if (method == Label || method == ReadLabel) {
+        if (method == Method::label || method == Method::read_label) {
             if (!argc) {
-                throw std::invalid_argument("Missing equation source");
+                throw Error(ErrorCode::argument, "Missing equation source");
             }
             const auto input = string_arg(c, argv[0]);
             const auto pos = equation_command(input, "label");
-            if (method == Label) {
+            if (method == Method::label) {
                 return JS_NewBool(c, pos != View::npos);
             }
             if (pos == View::npos) {
@@ -188,18 +183,18 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             const auto name = equation_argument(input, pos + 6).first;
             return JS_NewStringLen(c, name.data(), name.size());
         }
-        if (argc < ((method == Header || method == Image) ? 2 : 3)) {
-            throw std::invalid_argument("Missing host arguments");
+        if (argc < ((method == Method::header || method == Method::image) ? 2 : 3)) {
+            throw Error(ErrorCode::argument, "Missing host arguments");
         }
         auto input = string_arg(c, argv[0]);
         host::Cursor cur{input, integer(c, argv[1])};
-        if (method == Options || method == Tag) {
+        if (method == Method::options || method == Method::tag) {
             cur.pos = host::bytes(input, integer(c, argv[2]));
         }
-        if (method == Options) {
+        if (method == Method::options) {
             return options(c, cur);
         }
-        if (method == Image) {
+        if (method == Method::image) {
             const View line = input;
             const auto split = image_separator(line);
             if (split == line.npos) {
@@ -210,7 +205,7 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             result.str("imagePath", line.substr(split));
             return result.release();
         }
-        if (method == Inline) {
+        if (method == Method::inline_text) {
             Value parts(c, JS_NewArray(c));
             unsigned index = 0;
             host::inline_parts(cur,
@@ -240,7 +235,7 @@ JSValue host_parse(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int
             return parts.release();
         }
         Value obj(c, JS_NewObject(c));
-        if (method == Tag) {
+        if (method == Method::tag) {
             auto t = host::tag(cur);
             if (t.name.empty()) {
                 return JS_NULL;
@@ -273,11 +268,11 @@ JSValue add_rule(JSContext* c, JSValueConst self, int argc, JSValueConst* argv, 
             throw Pending{};
         }
         if (argc < 4 || argc > 36) {
-            throw std::invalid_argument("Invalid rule");
+            throw Error(ErrorCode::argument, "Invalid rule");
         }
         int kind = integer(c, argv[0]);
         if (kind < 0 || kind > static_cast<int>(syntax::Kind::atom)) {
-            throw std::invalid_argument("Unknown rule kind");
+            throw Error(ErrorCode::argument, "Unknown rule kind");
         }
         syntax::Rule rule{static_cast<syntax::Kind>(kind),
                           string_arg(c, argv[1], 64),
@@ -297,7 +292,7 @@ JSValue parse_expression(JSContext* c, JSValueConst self, int argc, JSValueConst
             throw Pending{};
         }
         if (argc != 1) {
-            throw std::invalid_argument("Expected one expression");
+            throw Error(ErrorCode::argument, "Expected one expression");
         }
         auto terms = g->parse(string_arg(c, argv[0], 8192));
         Value result(c, JS_NewArray(c));
@@ -326,54 +321,48 @@ JSValue new_grammar(JSContext* c, JSValueConst, int, JSValueConst*, int id) {
     });
 }
 
-struct Entry {
-    const char* name;
-    int arity, method;
-};
+JSValue fail_at(JSContext* c, JSValueConst, int argc, JSValueConst* argv) {
+    return protect(c, [&]() -> JSValue {
+        if (argc != 2) {
+            throw Error(ErrorCode::argument, "expected a source line and message");
+        }
+        const int line = integer(c, argv[0]);
+        if (line < 1) {
+            throw Error(ErrorCode::argument, "invalid source line");
+        }
+        throw Error(ErrorCode::source, string_arg(c, argv[1]), {.line = static_cast<size_t>(line)});
+    });
+}
 
-constexpr Entry methods[] = {{"readHeader", 2, Header},
-                             {"readOptions", 3, Options},
-                             {"readTag", 3, Tag},
-                             {"splitAligned", 1, SplitAligned},
-                             {"stripEquationComment", 1, StripComment},
-                             {"hasEquationLabel", 1, Label},
-                             {"readEquationLabel", 1, ReadLabel},
-                             {"readImage", 2, Image},
-                             {"scanInline", 3, Inline}};
+constexpr js::Entry<Method> kMethods[] = {{"readHeader", 2, Method::header},
+                                          {"readOptions", 3, Method::options},
+                                          {"readTag", 3, Method::tag},
+                                          {"splitAligned", 1, Method::split_aligned},
+                                          {"stripEquationComment", 1, Method::strip_comment},
+                                          {"hasEquationLabel", 1, Method::label},
+                                          {"readEquationLabel", 1, Method::read_label},
+                                          {"readImage", 2, Method::image},
+                                          {"scanInline", 3, Method::inline_text}};
 } // namespace
 
-int grammar_exports(JSContext* c, JSModuleDef* module, bool declare) {
-    if (declare) {
-        for (auto m : methods) {
-            if (JS_AddModuleExport(c, module, m.name) < 0) {
-                return -1;
-            }
-        }
-        return JS_AddModuleExport(c, module, "newGrammar");
-    }
+int js::grammar_exports(const Exports& exports) {
     JSClassID id = 0;
-    auto rt = JS_GetRuntime(c);
-    JS_NewClassID(rt, &id);
-    JSClassDef def{};
-    def.class_name = "ExpressionGrammar";
-    def.finalizer = [](JSRuntime*, JSValue v) {
-        delete static_cast<syntax::Grammar*>(JS_GetOpaque(v, JS_GetClassID(v)));
-    };
-    if (JS_NewClass(rt, id, &def) < 0) {
-        return -1;
-    }
-    for (auto m : methods) {
-        auto value =
-            JS_NewCFunctionMagic(c, host_parse, m.name, m.arity, JS_CFUNC_generic_magic, m.method);
-        if (JS_SetModuleExport(c, module, m.name, value) < 0) {
+    if (exports.phase == ExportPhase::initialize) {
+        auto* c = exports.context;
+        auto rt = JS_GetRuntime(c);
+        JS_NewClassID(rt, &id);
+        JSClassDef def{};
+        def.class_name = "ExpressionGrammar";
+        def.finalizer = [](JSRuntime*, JSValue v) {
+            delete static_cast<syntax::Grammar*>(JS_GetOpaque(v, JS_GetClassID(v)));
+        };
+        if (JS_NewClass(rt, id, &def) < 0) {
             return -1;
         }
     }
-    return JS_SetModuleExport(
-        c,
-        module,
-        "newGrammar",
-        JS_NewCFunctionMagic(
-            c, new_grammar, "newGrammar", 0, JS_CFUNC_generic_magic, static_cast<int>(id)));
+    if (exports.function("failAt", 2, fail_at) < 0 || exports.methods(kMethods, host_parse) < 0) {
+        return -1;
+    }
+    return exports.magic("newGrammar", 0, new_grammar, static_cast<int>(id));
 }
 } // namespace typiset

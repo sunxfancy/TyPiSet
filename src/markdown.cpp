@@ -1,7 +1,10 @@
+#include <typiset/error.hpp>
+#include "document_limits.hpp"
 #include "image_syntax.hpp"
 #include "pipe_row.hpp"
 #include "compiler_internal.hpp"
-#include "hyphen.hpp"
+#include "style_properties.hpp"
+#include "localization.hpp"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -28,19 +31,19 @@ void integers(std::string_view input, const char* expected, Fields&... fields) {
         const auto stop = input.find_first_of(" \t");
         const auto token = input.substr(0, stop);
         if (token.empty()) {
-            throw std::runtime_error(expected);
+            throw Error(ErrorCode::source, expected);
         }
         const auto* end = token.data() + token.size();
         const auto result = std::from_chars(token.data(), end, field);
         if (result.ec != std::errc{} || result.ptr != end) {
-            throw std::runtime_error(expected);
+            throw Error(ErrorCode::source, expected);
         }
         input.remove_prefix(token.size());
     };
     (next(fields), ...);
     skip();
     if (!input.empty()) {
-        throw std::runtime_error(expected);
+        throw Error(ErrorCode::source, expected);
     }
 }
 
@@ -71,11 +74,11 @@ std::string read_separator(SourceLines& lines, size_t columns) {
     std::string alignment;
     std::string raw;
     if (!lines.next(raw)) {
-        throw std::runtime_error("missing table separator");
+        throw Error(ErrorCode::source, "missing table separator");
     }
     auto row = trim(raw);
     if (!row.starts_with('|')) {
-        throw std::runtime_error("expected |---|---| table separator");
+        throw Error(ErrorCode::source, "expected |---|---| table separator");
     }
     row.remove_prefix(1);
     for (size_t cell = 0; cell < columns; ++cell) {
@@ -91,12 +94,13 @@ std::string read_separator(SourceLines& lines, size_t columns) {
         }
         alignment += right ? (left ? 'c' : 'r') : (left ? 'l' : 'd');
         if (end == row.npos || rule.size() < 3 || rule.find_first_not_of('-') != rule.npos) {
-            throw std::runtime_error("invalid table separator in cell " + std::to_string(cell + 1));
+            throw Error(ErrorCode::source,
+                        "invalid table separator in cell " + std::to_string(cell + 1));
         }
         row.remove_prefix(end + 1);
     }
     if (!row.empty()) {
-        throw std::runtime_error("too many separator cells");
+        throw Error(ErrorCode::source, "too many separator cells");
     }
     return alignment.find_first_not_of('d') == alignment.npos ? std::string{} : alignment;
 }
@@ -109,7 +113,7 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
     std::string caption;
     if (!std::getline(fields, path, '\t') || !std::getline(fields, options, '\t') ||
         !std::getline(fields, caption)) {
-        throw std::runtime_error("missing image parameters");
+        throw Error(ErrorCode::source, "missing image parameters");
     }
     int x;
     int y;
@@ -119,22 +123,22 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
     int rotation;
     integers(options,
              "invalid image parameters",
-             meta.widthPercent,
+             meta.width_percent,
              top,
-             meta.panelIndex,
-             meta.panelCount,
+             meta.panel_index,
+             meta.panel_count,
              x,
              y,
              w,
              h,
              rotation);
     if (rotation < -270 || rotation > 270 || rotation % 90 != 0) {
-        throw std::runtime_error("invalid image rotation");
+        throw Error(ErrorCode::source, "invalid image rotation");
     }
     if (top != 0 && top != 1) {
-        throw std::runtime_error("invalid caption position");
+        throw Error(ErrorCode::source, "invalid caption position");
     }
-    meta.captionTop = top;
+    meta.caption_top = top;
     if (auto hash = path.find('#'); hash != std::string::npos) {
         std::string_view fragment = std::string_view(path).substr(hash + 1);
         auto take = [&](std::string_view key) {
@@ -172,39 +176,41 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
         };
         if (auto height = take("height"); !height.empty()) {
             if (height.ends_with('%')) {
-                engine::set_extra(b.appearance, engine::figureHeightPercent,
+                engine::set_extra(b.appearance,
+                                  engine::Extra::figure_height_percent,
                                   std::max(1, std::atoi(std::string(height).c_str())));
             } else if (int pt = points(height)) {
-                engine::set_extra(b.appearance, engine::figureHeight, pt);
+                engine::set_extra(b.appearance, engine::Extra::figure_height, pt);
             }
         }
         if (auto total = take("totalheight"); !total.empty()) {
             if (int pt = points(total)) {
-                engine::set_extra(b.appearance, engine::figureTotalHeight, pt);
+                engine::set_extra(b.appearance, engine::Extra::figure_total_height, pt);
             }
         }
         if (auto scale = take("scale"); !scale.empty()) {
-            const int pct = std::max(1, int(std::lround(std::strtod(std::string(scale).c_str(), nullptr) * 100)));
-            engine::set_extra(b.appearance, engine::figureScale, std::min(400, pct));
+            const int pct = std::max(
+                1, int(std::lround(std::strtod(std::string(scale).c_str(), nullptr) * 100)));
+            engine::set_extra(b.appearance, engine::Extra::figure_scale, std::min(400, pct));
         }
         if (auto widthpt = take("widthpt"); !widthpt.empty()) {
             if (widthpt.ends_with('%')) {
-                meta.widthPercent = std::max(1, std::atoi(std::string(widthpt).c_str()));
+                meta.width_percent = std::max(1, std::atoi(std::string(widthpt).c_str()));
             } else if (int pt = points(widthpt)) {
-                engine::set_extra(b.appearance, engine::figureWidth, pt);
+                engine::set_extra(b.appearance, engine::Extra::figure_width, pt);
             }
         }
         if (auto align = take("capalign"); !align.empty()) {
-            const int value = align == "left" ? 1 : align == "center" ? 2 : align == "right" ? 3 : 4;
-            engine::set_extra(b.appearance, engine::captionAlign, value);
+            const int value = align == "left"     ? 1
+                              : align == "center" ? 2
+                              : align == "right"  ? 3
+                                                  : 4;
+            engine::set_extra(b.appearance, engine::Extra::caption_align, value);
         }
         if (auto style = take("capstyle"); !style.empty()) {
-            const int value = style == "ruled"   ? 1
-                              : style == "hang"  ? 2
-                              : style == "plain" ? 3
-                                                 : 0;
+            const int value = style == "ruled" ? 1 : style == "hang" ? 2 : style == "plain" ? 3 : 0;
             if (value) {
-                engine::set_extra(b.appearance, engine::captionStyle, value);
+                engine::set_extra(b.appearance, engine::Extra::caption_style, value);
             }
         }
         if (auto font = take("capfont"); !font.empty()) {
@@ -213,13 +219,15 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
                               : font == "it" || font == "italic"        ? 3
                                                                         : 0;
             if (value) {
-                engine::set_extra(b.appearance, engine::captionFont, value);
+                engine::set_extra(b.appearance, engine::Extra::caption_font, value);
             }
         }
         // graphicx origin= is a rotation pivot only; horizontal placement uses capalign=.
         (void)take("origin");
         if (auto margin = take("capmargin"); !margin.empty()) {
-            engine::set_extra(b.appearance, engine::captionMargin, std::max(0, std::atoi(std::string(margin).c_str())));
+            engine::set_extra(b.appearance,
+                              engine::Extra::caption_margin,
+                              std::max(0, std::atoi(std::string(margin).c_str())));
         }
     }
     b.image = read_figure(root, path, remaining);
@@ -229,7 +237,7 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
         h = src.height;
     }
     if (x < 0 || y < 0 || w < 1 || h < 1 || x > src.width - w || y > src.height - h) {
-        throw std::runtime_error("crop exceeds source dimensions: " + path);
+        throw Error(ErrorCode::source, "crop exceeds source dimensions: " + path);
     }
     if (rotation || w != src.width || h != src.height) {
         // Crop in source coordinates. Write straight into the final RGB buffer.
@@ -255,7 +263,7 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
     }
     b.text = std::move(caption);
     b.role = Role::figure;
-    if (meta.panelIndex <= 1) {
+    if (meta.panel_index <= 1) {
         ++figure;
     }
 }
@@ -275,7 +283,7 @@ Block parse_component(const std::string& line,
         !std::getline(record, meta.anchor, '\t') || !std::getline(record, indent, '\t') ||
         !std::getline(record, b.text) || indent.size() != 1 || indent.front() < '0' ||
         indent.front() > '9') {
-        throw std::runtime_error("invalid component record");
+        throw Error(ErrorCode::source, "invalid component record");
     }
     meta.indent = indent.front() - '0';
     if (type == "heading") {
@@ -305,7 +313,7 @@ Block parse_component(const std::string& line,
             std::getline(extra, inset, '\t');
             std::getline(extra, body);
             if (path.empty() || body.empty()) {
-                throw std::runtime_error("invalid plot graphic drawing");
+                throw Error(ErrorCode::source, "invalid plot graphic drawing");
             }
             std::string figure = path;
             if (!crop.empty() && crop != "0,0,0,0") {
@@ -317,15 +325,15 @@ Block parse_component(const std::string& line,
     } else if (type == "thead" || type == "tr") {
         const auto sep = b.text.find('\t');
         if (sep == b.text.npos) {
-            throw std::runtime_error("missing table metadata");
+            throw Error(ErrorCode::source, "missing table metadata");
         }
         meta.grid = b.text.substr(0, sep);
         b.text.erase(0, sep + 1);
-        b.role = type == "thead" && meta.grid != "labels" ? Role::tableHead : Role::tableRow;
+        b.role = type == "thead" && meta.grid != "labels" ? Role::table_head : Role::table_row;
     } else if (type == "image") {
         parse_image(b, root, remaining, figure);
     } else if (type != "text") {
-        throw std::runtime_error("unsupported component node");
+        throw Error(ErrorCode::source, "unsupported component node");
     }
     return b;
 }
@@ -366,7 +374,7 @@ Token classify(std::string_view line, bool article, bool in_table) {
     if (line.starts_with("![")) {
         const auto split = image_separator(line);
         if (split == line.npos) {
-            throw std::runtime_error("expected ![caption](path)");
+            throw Error(ErrorCode::source, "expected ![caption](path)");
         }
         return {Kind::image, split};
     }
@@ -396,18 +404,18 @@ std::string read_display(SourceLines& lines, std::string math) {
     std::string next;
     while (math.size() <= 2 || !math.ends_with(end)) {
         if (!lines.next(next)) {
-            throw std::runtime_error("unclosed display formula starting on line " +
-                                     std::to_string(opening));
+            throw Error(ErrorCode::source,
+                        "unclosed display formula starting on line " + std::to_string(opening));
         }
         auto content = trim(next);
         if (math.size() + content.size() + 1 > 8196) {
-            throw std::runtime_error("display formula too long");
+            throw Error(ErrorCode::source, "display formula too long");
         }
         math += ' ';
         math += content;
     }
     if (math.size() > 8196) {
-        throw std::runtime_error("display formula too long");
+        throw Error(ErrorCode::source, "display formula too long");
     }
     return math;
 }
@@ -444,7 +452,7 @@ int page_points(std::string_view token) {
         end = token.data() + token.size();
     }
     if (std::from_chars(token.data(), end, value).ec != std::errc{} || value < 0 || value > 10000) {
-        throw std::runtime_error("invalid geometry length");
+        throw Error(ErrorCode::source, "invalid geometry length");
     }
     return value;
 }
@@ -472,7 +480,9 @@ void rewrite_caption(std::string& text, int locale) {
 }
 
 std::string localize_date_tag(std::string_view text, int locale) {
-    int year = 0, month = 0, day = 0;
+    int year = 0;
+    int month = 0;
+    int day = 0;
     const auto body = trim(text);
     if (body.size() >= 10 && body[4] == '-' && body[7] == '-') {
         year = std::stoi(std::string(body.substr(0, 4)));
@@ -501,21 +511,72 @@ void apply_environment_breaks(Block& block, const DocumentIR& ir, NodeId id) {
     const bool last = parent.children.back() == id;
     const int keep = last ? 1 : 2;
     auto& style = block.appearance;
-    style.groupKeep = parent.css.breakInside ? keep : 0;
-    style.groupBefore = first ? parent.css.breakBefore : 0;
-    style.groupAfter = last ? parent.css.breakAfter : 0;
+    style.group.keep = parent.css.breaks.inside ? keep : 0;
+    style.group.before = first ? parent.css.breaks.before : 0;
+    style.group.after = last ? parent.css.breaks.after : 0;
     for (const auto& rule : parent.css.rules) {
         const auto [property, value] = rule.declaration;
-        if (property == CssDeclaration::breakInside) {
-            style.rules.push_back({rule.condition, {CssDeclaration::groupKeep, value ? keep : 0}});
-        } else if (first && property == CssDeclaration::breakBefore) {
-            style.rules.push_back({rule.condition, {CssDeclaration::groupBefore, value}});
-        } else if (last && property == CssDeclaration::breakAfter) {
-            style.rules.push_back({rule.condition, {CssDeclaration::groupAfter, value}});
+        if (property == CssDeclaration::break_inside) {
+            style.rules.push_back({rule.condition, {CssDeclaration::group_keep, value ? keep : 0}});
+        } else if (first && property == CssDeclaration::break_before) {
+            style.rules.push_back({rule.condition, {CssDeclaration::group_before, value}});
+        } else if (last && property == CssDeclaration::break_after) {
+            style.rules.push_back({rule.condition, {CssDeclaration::group_after, value}});
         }
     }
 }
 } // namespace
+
+static bool append_geometry(Document& doc, const XmlNode& node, const Appearance& look) {
+    if (node.tag == "restoregeometry") {
+        Block marker{0, "restoregeometry"};
+        marker.component.command = "restoregeometry";
+        marker.appearance = look;
+        doc.blocks.push_back(std::move(marker));
+        return true;
+    }
+    if (node.tag == "geometry" || node.tag == "newgeometry") {
+        Block marker{0, "geometry"};
+        marker.component.command = "geometry";
+        marker.appearance = look;
+        const int left = page_points(node_attr(node, "margin-left"));
+        const int right = page_points(node_attr(node, "margin-right"));
+        const int top = page_points(node_attr(node, "margin-top"));
+        const int bottom = page_points(node_attr(node, "margin-bottom"));
+        const int uniform = page_points(node_attr(node, "margin"));
+        const int width = page_points(node_attr(node, "width"));
+        const int height = page_points(node_attr(node, "height"));
+        marker.text = "geometry " + std::to_string(uniform) + " " + std::to_string(top) + " " +
+                      std::to_string(right) + " " + std::to_string(bottom) + " " +
+                      std::to_string(left) + " 0 0 " + std::to_string(width) + " " +
+                      std::to_string(height);
+        doc.blocks.push_back(std::move(marker));
+        return true;
+    }
+    return false;
+}
+
+static void append_page(Document& doc, const std::string& line) {
+    // Author-year manuscripts keep a style marker before the title.
+    // Page setup that follows that marker is still a profile, not a body geometry change.
+    if (!doc.blocks.empty() &&
+        !(doc.blocks.size() == 1 && doc.blocks.front().text == "@cite-style author-year")) {
+        auto page = parse_page(line);
+        Block marker{0,
+                     "geometry " + std::to_string(page.margin) + " -1 -1 -1 -1 " +
+                         std::to_string(page.columns) + " " + std::to_string(page.size) + " " +
+                         std::to_string(page.target.width) + " " +
+                         std::to_string(page.target.height)};
+        marker.component.command = "geometry";
+        doc.blocks.push_back(std::move(marker));
+        return;
+    }
+    if (doc.profiles.size() >= limits::kProfiles) {
+        throw Error(ErrorCode::source, "too many page profiles");
+    }
+    doc.profiles.push_back(parse_page(line));
+    return;
+}
 
 Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root) {
     SourceLines lines{ir};
@@ -531,9 +592,9 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
     size_t remaining = 192 * 1024 * 1024;
     int title_bib_order = 0;
     if (!ir.nodes.empty()) {
-        locale = engine::extra(ir.nodes.front().css, engine::locale, 1);
+        locale = engine::extra(ir.nodes.front().css, engine::Extra::locale, 1);
         chinese = locale == 3 || locale == 4;
-        title_bib_order = ir.nodes.front().css.bibOrder;
+        title_bib_order = ir.nodes.front().css.bibliography.order;
     }
     try {
         while (lines.next(line)) {
@@ -548,47 +609,25 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 if (switched) {
                     active = switched;
                 }
-            } else if (engine::extra(look, engine::locale, 0) > 0) {
-                active = engine::extra(look, engine::locale, locale);
+            } else if (engine::extra(look, engine::Extra::locale, 0) > 0) {
+                active = engine::extra(look, engine::Extra::locale, locale);
             }
             chinese = active == 3 || active == 4;
-            if (active > 1 && engine::extra(look, engine::locale, 0) == 0) {
-                engine::set_extra(look, engine::locale, active);
+            if (active > 1 && engine::extra(look, engine::Extra::locale, 0) == 0) {
+                engine::set_extra(look, engine::Extra::locale, active);
             }
             engine::apply_shorthands(line, active);
             if (node.tag == "date") {
                 int dated = active;
                 if (lang.empty()) {
-                    const int inherited = engine::extra(look, engine::locale, active);
+                    const int inherited = engine::extra(look, engine::Extra::locale, active);
                     if (inherited > 0) {
                         dated = inherited;
                     }
                 }
                 line = localize_date_tag(line, dated > 0 ? dated : active);
             }
-            if (node.tag == "restoregeometry") {
-                Block marker{0, "restoregeometry"};
-                marker.component.command = "restoregeometry";
-                marker.appearance = look;
-                doc.blocks.push_back(std::move(marker));
-                continue;
-            }
-            if (node.tag == "geometry" || node.tag == "newgeometry") {
-                Block marker{0, "geometry"};
-                marker.component.command = "geometry";
-                marker.appearance = look;
-                const int left = page_points(node_attr(node, "margin-left"));
-                const int right = page_points(node_attr(node, "margin-right"));
-                const int top = page_points(node_attr(node, "margin-top"));
-                const int bottom = page_points(node_attr(node, "margin-bottom"));
-                const int uniform = page_points(node_attr(node, "margin"));
-                const int width = page_points(node_attr(node, "width"));
-                const int height = page_points(node_attr(node, "height"));
-                marker.text = "geometry " + std::to_string(uniform) + " " + std::to_string(top) +
-                              " " + std::to_string(right) + " " + std::to_string(bottom) + " " +
-                              std::to_string(left) + " 0 0 " + std::to_string(width) + " " +
-                              std::to_string(height);
-                doc.blocks.push_back(std::move(marker));
+            if (append_geometry(doc, node, look)) {
                 continue;
             }
             if (line.empty() && node.tag == "h2" && !node.text.empty()) {
@@ -614,7 +653,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 continue;
             }
             if (token.kind == Kind::article && !first) {
-                throw std::runtime_error("misplaced @article");
+                throw Error(ErrorCode::source, "misplaced @article");
             }
             first = false;
             switch (token.kind) {
@@ -627,7 +666,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 } else if (line.size() > 9) {
                     const int switched = engine::locale_id(trim(line.substr(9)));
                     if (!switched) {
-                        throw std::runtime_error("unknown article locale");
+                        throw Error(ErrorCode::source, "unknown article locale");
                     }
                     locale = switched;
                     chinese = locale == 3 || locale == 4;
@@ -635,47 +674,29 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 doc.article = true;
                 break;
             case Kind::page:
-                // Author-year manuscripts keep a style marker before the title.
-                // Page setup that follows that marker is still a profile, not a body geometry change.
-                if (!doc.blocks.empty() &&
-                    !(doc.blocks.size() == 1 &&
-                      doc.blocks.front().text == "@cite-style author-year")) {
-                    auto page = parse_page(line);
-                    Block marker{0, "geometry " + std::to_string(page.margin) + " -1 -1 -1 -1 " +
-                                        std::to_string(page.columns) + " " +
-                                        std::to_string(page.size) + " " +
-                                        std::to_string(page.target.width) + " " +
-                                        std::to_string(page.target.height)};
-                    marker.component.command = "geometry";
-                    doc.blocks.push_back(std::move(marker));
-                    break;
-                }
-                if (doc.profiles.size() >= 256) {
-                    throw std::runtime_error("too many page profiles");
-                }
-                doc.profiles.push_back(parse_page(line));
+                append_page(doc, line);
                 break;
             case Kind::component: {
                 auto component_look = look;
                 for (auto cur = node.parent; cur;) {
                     const auto& anc = ir.nodes.at(cur);
-                    const int cap_align =
-                        engine::extra(anc.css, engine::captionAlign, 0);
+                    const int cap_align = engine::extra(anc.css, engine::Extra::caption_align, 0);
                     if (cap_align) {
-                        engine::set_extra(component_look, engine::captionAlign, cap_align);
+                        engine::set_extra(component_look, engine::Extra::caption_align, cap_align);
                         break;
                     }
                     cur = anc.parent;
                 }
-                doc.blocks.push_back(parse_component(line, component_look, root, remaining, figure));
+                doc.blocks.push_back(
+                    parse_component(line, component_look, root, remaining, figure));
                 apply_environment_breaks(doc.blocks.back(), ir, ir.flow[lines.number - 1].node);
                 break;
             }
             case Kind::image: {
                 const auto split = token.offset;
                 Block image{0,
-                            std::string(engine::caption_word(chinese ? 3 : locale, "figure")) + " " +
-                                std::to_string(++figure) + (chinese ? "  " : ". ") +
+                            std::string(engine::caption_word(chinese ? 3 : locale, "figure")) +
+                                " " + std::to_string(++figure) + (chinese ? "  " : ". ") +
                                 line.substr(2, split - 2),
                             Role::figure};
                 image.appearance = look;
@@ -683,9 +704,10 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                     const auto& parent = ir.nodes.at(node.parent);
                     if (parent.tag == "figure") {
                         const int cap_align =
-                            engine::extra(parent.css, engine::captionAlign, 0);
+                            engine::extra(parent.css, engine::Extra::caption_align, 0);
                         if (cap_align) {
-                            engine::set_extra(image.appearance, engine::captionAlign, cap_align);
+                            engine::set_extra(
+                                image.appearance, engine::Extra::caption_align, cap_align);
                         }
                     }
                 }
@@ -702,12 +724,12 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
             case Kind::table: {
                 const auto columns = token.offset;
                 if (columns > 16) {
-                    throw std::runtime_error("too many table columns");
+                    throw Error(ErrorCode::source, "too many table columns");
                 }
                 if (table_columns && table_columns != columns) {
-                    throw std::runtime_error("table row has wrong column count");
+                    throw Error(ErrorCode::source, "table row has wrong column count");
                 }
-                doc.blocks.push_back({0, line, table_columns ? Role::tableRow : Role::tableHead});
+                doc.blocks.push_back({0, line, table_columns ? Role::table_row : Role::table_head});
                 doc.blocks.back().appearance = look;
                 // The table node owns one set of conditions and flow boundaries.
                 if (!table_columns) {
@@ -732,28 +754,36 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                     doc.blocks.push_back({static_cast<int>(level), std::move(text)});
                     doc.blocks.back().appearance = look;
                     if (level == 1) {
-                        if (look.bibOrder) {
-                            title_bib_order = look.bibOrder;
-                        } else if (title_bib_order && !doc.blocks.back().appearance.bibOrder) {
-                            doc.blocks.back().appearance.bibOrder = title_bib_order;
+                        if (look.bibliography.order) {
+                            title_bib_order = look.bibliography.order;
+                        } else if (title_bib_order &&
+                                   !doc.blocks.back().appearance.bibliography.order) {
+                            doc.blocks.back().appearance.bibliography.order = title_bib_order;
                         }
                     }
                     if (doc.blocks.back().text.starts_with("[margin]")) {
-                        engine::set_extra(doc.blocks.back().appearance, engine::marginPar, 48);
+                        engine::set_extra(
+                            doc.blocks.back().appearance, engine::Extra::margin_par, 48);
                     }
                 }
                 paragraph = token.kind == Kind::paragraph;
                 break;
             }
-            if (doc.blocks.size() > before)
-                doc.blocks.back().sourceLine = source.sourceLine;
-            if (doc.blocks.size() > 100000) {
-                throw std::runtime_error("too many blocks");
+            if (doc.blocks.size() > before) {
+                doc.blocks.back().source_line = source.source_line;
+            }
+            if (doc.blocks.size() > limits::kBlocks) {
+                throw Error(ErrorCode::source, "too many blocks");
             }
         }
-    } catch (const std::runtime_error& error) {
-        throw std::runtime_error("expanded line " + std::to_string(lines.number) + ": " +
-                                 error.what());
+    } catch (const typiset::Error& error) {
+        auto diagnostic = error.diagnostic();
+        if (diagnostic.location.line || !diagnostic.location.source.empty()) {
+            throw;
+        }
+        diagnostic.location.source = "expanded";
+        diagnostic.location.line = lines.number;
+        throw typiset::Error(std::move(diagnostic));
     }
     if (doc.article) {
         prepare_article(doc, chinese, bibliography_heading, title_bib_order);

@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include <typiset/syntax.hpp>
 #include <algorithm>
 #include <charconv>
@@ -6,7 +7,7 @@
 
 namespace typiset::syntax {
 Error::Error(std::size_t at, const std::string& message)
-    : std::runtime_error(message), offset(at) {}
+    : typiset::Error(ErrorCode::syntax, message, {.byte_offset = at}), offset(at) {}
 
 namespace {
 using View = std::string_view;
@@ -35,79 +36,79 @@ struct Token {
 };
 
 class Descent {
-    const std::vector<Rule>& rules;
-    View text;
-    std::size_t cursor = 0;
-    Token current{};
-    std::vector<Term> result;
-    unsigned count = 0;
+    const std::vector<Rule>& rules_;
+    View text_;
+    std::size_t cursor_ = 0;
+    Token current_{};
+    std::vector<Term> result_;
+    unsigned count_ = 0;
 
     void advance() {
-        while (cursor < text.size() && View(" \t\r\n\f\v").find(text[cursor]) != View::npos) {
-            ++cursor;
+        while (cursor_ < text_.size() && View(" \t\r\n\f\v").find(text_[cursor_]) != View::npos) {
+            ++cursor_;
         }
-        current = {text.substr(cursor, 0), cursor};
-        if (cursor == text.size()) {
+        current_ = {text_.substr(cursor_, 0), cursor_};
+        if (cursor_ == text_.size()) {
             return;
         }
-        if (++count > 96) {
-            throw Error(cursor, "Expression too long");
+        if (++count_ > 96) {
+            throw Error(cursor_, "Expression too long");
         }
-        const auto start = cursor;
-        if (letter(text[start])) {
-            while (cursor < text.size() && (letter(text[cursor]) || digit(text[cursor]))) {
-                ++cursor;
+        const auto start = cursor_;
+        if (letter(text_[start])) {
+            while (cursor_ < text_.size() && (letter(text_[cursor_]) || digit(text_[cursor_]))) {
+                ++cursor_;
             }
-        } else if (digit(text[start]) || text[start] == '.') {
-            current.number = true;
+        } else if (digit(text_[start]) || text_[start] == '.') {
+            current_.number = true;
             auto digits = [&] {
-                auto begin = cursor;
-                while (cursor < text.size() && digit(text[cursor])) {
-                    ++cursor;
+                auto begin = cursor_;
+                while (cursor_ < text_.size() && digit(text_[cursor_])) {
+                    ++cursor_;
                 }
-                return cursor != begin;
+                return cursor_ != begin;
             };
             const bool whole = digits();
-            if (cursor < text.size() && text[cursor] == '.') {
-                ++cursor;
+            if (cursor_ < text_.size() && text_[cursor_] == '.') {
+                ++cursor_;
                 if (!digits() && !whole) {
                     throw Error(start, "Expected number");
                 }
             }
-            if (cursor < text.size() && (text[cursor] == 'e' || text[cursor] == 'E')) {
-                ++cursor;
-                if (cursor < text.size() && (text[cursor] == '+' || text[cursor] == '-')) {
-                    ++cursor;
+            if (cursor_ < text_.size() && (text_[cursor_] == 'e' || text_[cursor_] == 'E')) {
+                ++cursor_;
+                if (cursor_ < text_.size() && (text_[cursor_] == '+' || text_[cursor_] == '-')) {
+                    ++cursor_;
                 }
                 if (!digits()) {
-                    throw Error(cursor, "Expected exponent");
+                    throw Error(cursor_, "Expected exponent");
                 }
             }
         } else {
-            std::size_t length = View("(),").find(text[start]) == View::npos ? 0 : 1;
-            for (const auto& rule : rules) {
-                if (rule.symbol.size() > length && text.substr(start).starts_with(rule.symbol)) {
+            std::size_t length = View("(),").find(text_[start]) == View::npos ? 0 : 1;
+            for (const auto& rule : rules_) {
+                if (rule.symbol.size() > length && text_.substr(start).starts_with(rule.symbol)) {
                     length = rule.symbol.size();
                 }
             }
             if (!length) {
                 throw Error(start, "Unexpected character");
             }
-            cursor += length;
+            cursor_ += length;
         }
-        current.text = text.substr(start, cursor - start);
+        current_.text = text_.substr(start, cursor_ - start);
     }
 
     void expect(View expected) {
-        if (current.text != expected) {
-            throw Error(current.offset, "Expected " + std::string(expected));
+        if (current_.text != expected) {
+            throw Error(current_.offset, "Expected " + std::string(expected));
         }
         advance();
     }
 
     int lookup(bool infix) const {
-        for (std::size_t i = 0; i < rules.size(); ++i) {
-            if ((rules[i].kind == Kind::infix) == infix && current.text == rules[i].symbol) {
+        for (std::size_t i = 0; i < rules_.size(); ++i) {
+            if ((rules_[i].kind == Kind::infix) == infix && current_.text == rules_[i].symbol) {
                 return static_cast<int>(i);
             }
         }
@@ -115,18 +116,19 @@ class Descent {
     }
 
     void primary() {
-        if (current.number) {
+        if (current_.number) {
             double number = 0;
-            const auto begin = current.text.data();
-            auto [ptr, ec] = std::from_chars(begin, begin + current.text.size(), number);
-            if (ec != std::errc{} || ptr != begin + current.text.size() || !std::isfinite(number)) {
-                throw Error(current.offset, "Expected finite number");
+            const auto begin = current_.text.data();
+            auto [ptr, ec] = std::from_chars(begin, begin + current_.text.size(), number);
+            if (ec != std::errc{} || ptr != begin + current_.text.size() ||
+                !std::isfinite(number)) {
+                throw Error(current_.offset, "Expected finite number");
             }
-            result.push_back({-1, number, 0});
+            result_.push_back({-1, number, 0});
             advance();
             return;
         }
-        if (current.text == "(") {
+        if (current_.text == "(") {
             advance();
             parse(0);
             expect(")");
@@ -134,9 +136,9 @@ class Descent {
         }
         int id = lookup(false);
         if (id < 0) {
-            throw Error(current.offset, "Expected a number, x, or known function");
+            throw Error(current_.offset, "Expected a number, x, or known function");
         }
-        const auto& r = rules[id];
+        const auto& r = rules_[id];
         advance();
         unsigned arity = 0;
         switch (r.kind) {
@@ -173,37 +175,38 @@ class Descent {
             }
             break;
         case Kind::infix:
-            throw Error(current.offset, "Expected operand");
+            throw Error(current_.offset, "Expected operand");
         }
-        result.push_back({id, 0, arity});
+        result_.push_back({id, 0, arity});
     }
 
     void parse(int minimum) {
         primary();
         for (;;) {
             const int id = lookup(true);
-            if (id < 0 || rules[id].priority < minimum) {
+            if (id < 0 || rules_[id].priority < minimum) {
                 return;
             }
             advance();
-            parse(rules[id].priority + (rules[id].right ? 0 : 1));
-            result.push_back({id, 0, 2});
+            parse(rules_[id].priority + (rules_[id].right ? 0 : 1));
+            result_.push_back({id, 0, 2});
         }
     }
 
   public:
-    Descent(const std::vector<Rule>& definitions, View source) : rules(definitions), text(source) {}
+    Descent(const std::vector<Rule>& definitions, View source)
+        : rules_(definitions), text_(source) {}
 
     std::vector<Term> run() {
-        if (text.size() > 8192) {
+        if (text_.size() > 8192) {
             throw Error(0, "Expression too long");
         }
         advance();
         parse(0);
-        if (!current.text.empty()) {
-            throw Error(current.offset, "Unexpected token " + std::string(current.text));
+        if (!current_.text.empty()) {
+            throw Error(current_.offset, "Unexpected token " + std::string(current_.text));
         }
-        return std::move(result);
+        return std::move(result_);
     }
 };
 } // namespace
@@ -212,20 +215,20 @@ int Grammar::add(Rule rule) {
     const bool punctuation =
         rule.kind == Kind::infix || rule.kind == Kind::unary || rule.kind == Kind::surround;
     if (definitions.size() >= 128 || !(punctuation ? symbol(rule.symbol) : word(rule.symbol))) {
-        throw std::invalid_argument("Invalid syntax symbol");
+        throw typiset::Error(typiset::ErrorCode::argument, "Invalid syntax symbol");
     }
     if ((rule.kind == Kind::infix || rule.kind == Kind::unary || rule.kind == Kind::call) &&
         (rule.priority < 1 || rule.priority > (rule.kind == Kind::call ? 16 : 64))) {
-        throw std::invalid_argument("Invalid precedence or arity");
+        throw typiset::Error(typiset::ErrorCode::argument, "Invalid precedence or arity");
     }
     if (rule.kind == Kind::prefix) {
         if (rule.pattern.empty() || rule.pattern.size() > 32 ||
             std::ranges::none_of(rule.pattern, [](const auto& s) { return s.empty(); })) {
-            throw std::invalid_argument("Invalid prefix pattern");
+            throw typiset::Error(typiset::ErrorCode::argument, "Invalid prefix pattern");
         }
         for (const auto& part : rule.pattern) {
             if (!part.empty() && !word(part)) {
-                throw std::invalid_argument("Expected delimiter word");
+                throw typiset::Error(typiset::ErrorCode::argument, "Expected delimiter word");
             }
         }
     }
@@ -237,7 +240,8 @@ int Grammar::add(Rule rule) {
             (other.kind == Kind::infix && rule.kind == Kind::unary)) {
             continue;
         }
-        throw std::invalid_argument("Duplicate syntax symbol " + rule.symbol);
+        throw typiset::Error(typiset::ErrorCode::argument,
+                             "Duplicate syntax symbol " + rule.symbol);
     }
     definitions.push_back(std::move(rule));
     return static_cast<int>(definitions.size() - 1);

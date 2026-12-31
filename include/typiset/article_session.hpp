@@ -16,7 +16,8 @@ class ArticleSession {
     ~ArticleSession();
     ArticleSession(ArticleSession&&) noexcept;
     ArticleSession& operator=(ArticleSession&&) noexcept;
-    const Document& document() const;
+    const Document& document() const&;
+    const Document& document() const&& = delete;
     void replace_paragraph(std::size_t index, Block paragraph);
     void update_document(Document article);
     void clear_cache();

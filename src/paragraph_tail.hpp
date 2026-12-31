@@ -20,8 +20,8 @@ inline bool short_tail(std::string_view text) {
                    (c >= 0xac00 && c <= 0xd7af) || (c >= 0x20000 && c <= 0x323af)) {
             ++characters;
             in_word = false;
-        } else if (!in_word && std::u32string_view(U".,!?;:，。！？、；：“”‘’（）")
-                                   .find(c) == std::u32string_view::npos) {
+        } else if (!in_word && std::u32string_view(U".,!?;:，。！？、；：“”‘’（）").find(c) ==
+                                   std::u32string_view::npos) {
             ++words;
             in_word = true;
         }

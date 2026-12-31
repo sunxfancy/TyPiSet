@@ -42,16 +42,30 @@ class PlannedView {
     std::vector<bool> incomplete;
 
   public:
-    const auto& occurrences() const& { return order; }
-    const auto& gaps() const& { return missing; }
-    const auto& items() const& { return rules; }
+    const auto& occurrences() const& {
+        return order;
+    }
+
+    const auto& gaps() const& {
+        return missing;
+    }
+
+    const auto& items() const& {
+        return rules;
+    }
+
     void occurrences() const&& = delete;
     void gaps() const&& = delete;
     void items() const&& = delete;
-    bool confirmed(size_t item) const { return !incomplete.at(item); }
+
+    bool confirmed(size_t item) const {
+        return !incomplete.at(item);
+    }
+
     ContentRef reference(size_t occurrence) const;
     ContentRef source_reference(BlockRef block) const;
-    std::string publish(std::string id, std::string revision, class PublicationReader* reader = nullptr) const;
+    std::string
+    publish(std::string id, std::string revision, class PublicationReader* reader = nullptr) const;
     const Document& document(size_t source) const&;
     const Document& document(size_t) const&& = delete;
     ResolvedView resolve() const; // Plain-text projection.

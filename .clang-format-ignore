@@ -1,7 +1,6 @@
 third_party/**
 build*/**
 test-fonts/**
-examples/**
 packages/**
 tools/**
 .github/**

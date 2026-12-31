@@ -2,11 +2,11 @@
 // subsetted CFF1 or pinned CFF2 outlines, preserving glyph IDs and OpenType
 // layout tables.
 namespace cff {
-constexpr hb_tag_t cff1 = HB_TAG('C', 'F', 'F', ' ');
-constexpr hb_tag_t cff2 = HB_TAG('C', 'F', 'F', '2');
+constexpr hb_tag_t kCff1 = HB_TAG('C', 'F', 'F', ' ');
+constexpr hb_tag_t kCff2 = HB_TAG('C', 'F', 'F', '2');
 
 bool has_outlines(hb_face_t* face) {
-    for (auto tag : {cff1, cff2}) {
+    for (auto tag : {kCff1, kCff2}) {
         Blob table(hb_face_reference_table(face, tag), hb_blob_destroy);
         if (hb_blob_get_length(table.get())) {
             return true;
@@ -17,7 +17,7 @@ bool has_outlines(hb_face_t* face) {
 
 void word(std::string& out, int value) {
     if (value < -32768 || value > 65535) {
-        throw std::runtime_error("invalid glyph field");
+        throw typiset::Error(typiset::ErrorCode::font, "invalid glyph field");
     }
     out += char((unsigned(value) >> 8) & 255);
     out += char(value & 255);
@@ -124,7 +124,7 @@ struct Outline {
     void write(std::string& out, Bounds& all) {
         if (invalid ||
             (!vertices.empty() && (ends.empty() || ends.back() + 1 != int(vertices.size())))) {
-            throw std::runtime_error("invalid or oversized CFF outline");
+            throw typiset::Error(typiset::ErrorCode::font, "invalid or oversized CFF outline");
         }
         if (vertices.empty()) {
             return;
@@ -149,7 +149,8 @@ struct Outline {
             for (auto v : vertices) {
                 int delta = v.*coord - previous;
                 if (delta > 32767) {
-                    throw std::runtime_error("CFF coordinate delta out of range");
+                    throw typiset::Error(typiset::ErrorCode::font,
+                                         "CFF coordinate delta out of range");
                 }
                 word(out, delta);
                 previous = v.*coord;
@@ -200,7 +201,7 @@ Draw callbacks() {
 hb_blob_t* convert(hb_face_t* source) {
     unsigned count = hb_face_get_glyph_count(source);
     if (!count || count > 65535 || hb_ot_var_get_axis_count(source) || !has_outlines(source)) {
-        throw std::runtime_error("invalid CFF subset");
+        throw typiset::Error(typiset::ErrorCode::font, "invalid CFF subset");
     }
     Font font(hb_font_create(source), hb_font_destroy);
     hb_ot_font_set_funcs(font.get());
@@ -218,7 +219,7 @@ hb_blob_t* convert(hb_face_t* source) {
         hb_font_draw_glyph(font.get(), gid, draw.get(), &outline);
         outline.write(glyf, bounds);
         if (glyf.size() > 128 * 1024 * 1024) {
-            throw std::runtime_error("oversized CFF conversion");
+            throw typiset::Error(typiset::ErrorCode::font, "oversized CFF conversion");
         }
         points = std::max(points, int(outline.vertices.size()));
         contours = std::max(contours, int(outline.ends.size()));
@@ -235,17 +236,17 @@ hb_blob_t* convert(hb_face_t* source) {
                 data.data(), unsigned(data.size()), HB_MEMORY_MODE_DUPLICATE, nullptr, nullptr),
             hb_blob_destroy);
         if (!blob || !hb_face_builder_add_table(builder.get(), tag, blob.get())) {
-            throw std::runtime_error("cannot write TrueType table");
+            throw typiset::Error(typiset::ErrorCode::font, "cannot write TrueType table");
         }
     };
     unsigned total = hb_face_get_table_tags(source, 0, nullptr, nullptr);
     if (!total || total > 4095) {
-        throw std::runtime_error("invalid CFF table count");
+        throw typiset::Error(typiset::ErrorCode::font, "invalid CFF table count");
     }
     std::vector<hb_tag_t> tags(total);
     hb_face_get_table_tags(source, 0, &total, tags.data());
     for (auto tag : tags) {
-        if (tag == cff1 || tag == cff2 || tag == HB_TAG('m', 'a', 'x', 'p') ||
+        if (tag == kCff1 || tag == kCff2 || tag == HB_TAG('m', 'a', 'x', 'p') ||
             tag == HB_TAG('V', 'O', 'R', 'G')) {
             continue;
         }
@@ -254,7 +255,7 @@ hb_blob_t* convert(hb_face_t* source) {
             unsigned len = 0;
             auto data = hb_blob_get_data(table.get(), &len);
             if (len < 54) {
-                throw std::runtime_error("invalid CFF head");
+                throw typiset::Error(typiset::ErrorCode::font, "invalid CFF head");
             }
             std::string head(data, len);
             std::string box;
@@ -267,7 +268,7 @@ hb_blob_t* convert(hb_face_t* source) {
             head[51] = 1; // 32-bit loca entries
             put(tag, head);
         } else if (!hb_face_builder_add_table(builder.get(), tag, table.get())) {
-            throw std::runtime_error("cannot copy OpenType table");
+            throw typiset::Error(typiset::ErrorCode::font, "cannot copy OpenType table");
         }
     }
     std::string maxp;
@@ -282,7 +283,7 @@ hb_blob_t* convert(hb_face_t* source) {
     Blob result(hb_face_reference_blob(builder.get()), hb_blob_destroy);
     FontFace check(hb_face_create_or_fail(result.get(), 0), hb_face_destroy);
     if (!check || hb_face_get_glyph_count(check.get()) != count || has_outlines(check.get())) {
-        throw std::runtime_error("invalid converted CFF subset");
+        throw typiset::Error(typiset::ErrorCode::font, "invalid converted CFF subset");
     }
     return result.release();
 }

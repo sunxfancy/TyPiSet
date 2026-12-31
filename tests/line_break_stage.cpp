@@ -13,7 +13,7 @@ TEST_CASE("balance: retain line count and redistribute a short tail") {
     auto& css = doc.blocks.front().appearance;
     css.size = 12;
     const auto greedy = typiset::layout(doc, {144, 300});
-    css.balance = true;
+    css.paragraph.balance = true;
     const auto balanced = typiset::layout(doc, {144, 300});
     CHECK(greedy.pages.front().front().text == "aaaaa aaaaa aaaaa aaaaa");
     CHECK(greedy.pages.front().size() == balanced.pages.front().size());
@@ -50,9 +50,9 @@ TEST_CASE("pretty: conference paragraph wrapping survives archive roundtrip") {
     Stylesheet sheet;
     sheet.pages.push_back({{612, 792}, 45, 2, 10});
     sheet.css = "p { text-wrap: pretty; }";
-    auto doc =
-        decode(encode(compile("@article\n# Paper\n## Heading\nA short paragraph.", "", sheet)));
-    CHECK(doc.blocks.back().appearance.balance == 2);
+    auto doc = decode(
+        encode(compile("@article\n# Paper\n## Heading\nA short paragraph.", {.styles = sheet})));
+    CHECK(doc.blocks.back().appearance.paragraph.balance == 2);
     CHECK(layout(doc, {612, 792}).pages.size() == 1);
 }
 
@@ -61,15 +61,16 @@ TEST_CASE("alignment: right edge, justified body and natural final line") {
     Stylesheet sheet;
     sheet.pages.push_back({{200, 400}, 40, 1, 12});
     sheet.css = "p { text-align: justify; } h1 {text-align:right;}";
-    auto doc = decode(encode(compile("@article\n# Test\n0000 0000 0000 0000 0000", "", sheet)));
-    CHECK(doc.blocks.front().appearance.alignment == 3);
-    CHECK(doc.blocks.back().appearance.alignment == 4);
+    auto doc =
+        decode(encode(compile("@article\n# Test\n0000 0000 0000 0000 0000", {.styles = sheet})));
+    CHECK(doc.blocks.front().appearance.paragraph.alignment == TextAlign::right);
+    CHECK(doc.blocks.back().appearance.paragraph.alignment == TextAlign::justify);
     auto page = layout(doc, {200, 400}).pages.front();
     CHECK(page.front().x > 100);
     CHECK(page.at(1).spacing == 5);
     CHECK(page.at(2).spacing == 0);
     CHECK(page.at(2).text == "0000");
-    doc.blocks.back().appearance.alignment = 3;
+    doc.blocks.back().appearance.paragraph.alignment = TextAlign::right;
     auto right = layout(doc, {200, 400}).pages.front();
     CHECK(right.at(1).spacing == 0);
     CHECK(right.at(2).x == 136);
@@ -126,7 +127,7 @@ TEST_CASE("DOI limits: only validated resolver links can exceed the anchor limit
 TEST_CASE("English automatic hyphenation: patterns, exceptions and protected terms") {
     using namespace typiset;
     Block b{};
-    b.appearance.hyphens = 1;
+    b.appearance.paragraph.hyphens = 1;
     b.text = "Associate projects CPU algorithm_identifier https://example.org computation";
     const auto cuts = english::opportunities(b);
     CHECK(cuts.at(2) == 1);
@@ -145,9 +146,9 @@ TEST_CASE("automatic hyphenation: fit visible dash and keep source intact") {
                 "manual; } }";
     style.pages.push_back({{160, 400}, 44, 1, 12});
     const std::string word = "characteristically";
-    auto doc = decode(encode(compile("@article\n# Test\n" + word, "", style)));
-    CHECK(doc.blocks.back().appearance.resolved({320, 400}).hyphens == 0);
-    CHECK(doc.blocks.back().appearance.resolved({160, 400}).hyphens == 1);
+    auto doc = decode(encode(compile("@article\n# Test\n" + word, {.styles = style})));
+    CHECK(doc.blocks.back().appearance.resolved({320, 400}).paragraph.hyphens == 0);
+    CHECK(doc.blocks.back().appearance.resolved({160, 400}).paragraph.hyphens == 1);
     auto lines = layout(doc, {160, 400}).pages.front();
     CHECK(lines.at(1).text.ends_with("-"));
     CHECK(lines.at(1).text.substr(0, lines.at(1).text.size() - 1) + lines.at(2).text == word);
@@ -159,7 +160,7 @@ TEST_CASE("American patterns overlay all matching substrings") {
     for (std::string expected :
          {"end-points", "there-fore", "char-ac-ter-ize", "syn-thetic", "char-ac-ter-is-ti-cally"}) {
         Block b{};
-        b.appearance.hyphens = 1;
+        b.appearance.paragraph.hyphens = 1;
         for (char c : expected) {
             if (c != '-') {
                 b.text += c;
@@ -235,7 +236,7 @@ TEST_CASE("hyphenation: compare trie with exhaustive matches across both paper s
         }
         Block b{};
         b.text = word;
-        b.appearance.hyphens = 1;
+        b.appearance.paragraph.hyphens = 1;
         auto marks = english::opportunities(b);
         std::string actual;
         std::string expected;
@@ -267,8 +268,7 @@ TEST_CASE("hanging text indent cascades together with the first line across targ
                 "A long paragraph must wrap across several lines in a narrow column to demonstrate "
                 "that each continuation starts at a consistent horizontal position regardless of "
                 "the spacing selected by the line breaker.",
-                "",
-                sheet)));
+                {.styles = sheet})));
     for (int width : {320, 220}) {
         auto page = layout(doc, {width, 420}).pages.front();
         CHECK(page.size() >= 6);
@@ -276,4 +276,20 @@ TEST_CASE("hanging text indent cascades together with the first line across targ
         CHECK(page.at(3).x == (width == 320 ? 48 : 24));
         CHECK(page.at(4).x == page.at(3).x);
     }
+}
+
+TEST_CASE("hyphenation uses language independently of letter spacing") {
+    using namespace typiset;
+    Block block{};
+    block.text = "Silbentrennung";
+    block.appearance.paragraph.hyphens = 1;
+    const auto english_marks = english::opportunities(block);
+    block.appearance.rules.push_back({{}, {CssDeclaration::letter_spacing, 5}});
+    CHECK(english::opportunities(block) == english_marks);
+    block.appearance.rules.clear();
+    engine::set_extra(block.appearance, engine::Extra::locale, 5);
+    std::vector<unsigned char> expected(block.text.size() + 1);
+    engine::german_mark(block.text, expected.data());
+    CHECK(expected != english_marks);
+    CHECK(english::opportunities(block) == expected);
 }

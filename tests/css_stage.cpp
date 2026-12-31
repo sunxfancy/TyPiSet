@@ -16,28 +16,28 @@ TEST_CASE("css: physical lengths, inherited leading and non-inherited margins su
         }
         p:nth-of-type(2) { line-height: 15pt; margin-bottom: 0; }
     )";
-    auto ir = compile_ir("First.\n\nSecond.", "", sheet);
+    auto ir = compile_ir("First.\n\nSecond.", {.styles = sheet});
     CHECK(ir.nodes.front().css.inset == 28);
-    CHECK(ir.nodes.front().css.marginTop == 72);
+    CHECK(ir.nodes.front().css.paragraph.margin_top == 72);
     const auto doc = lower_ir(ir);
     auto check_doc = [&](const Document& restored) {
         const auto& a = restored.blocks.at(0).appearance;
         CHECK(a.size == 10);
-        CHECK(a.marginTop == -1);
-        CHECK(a.marginBottom == 9);
-        CHECK(a.lineHeight == 12);
+        CHECK(a.paragraph.margin_top == -1);
+        CHECK(a.paragraph.margin_bottom == 9);
+        CHECK(a.paragraph.line_height == 12);
         const auto narrow = a.resolved({360, 500});
         CHECK(narrow.inset == 0);
-        CHECK(narrow.marginTop == 18);
-        CHECK(narrow.lineHeight == 16);
-        CHECK(a.resolved({361, 500}).lineHeight == 12);
+        CHECK(narrow.paragraph.margin_top == 18);
+        CHECK(narrow.paragraph.line_height == 16);
+        CHECK(a.resolved({361, 500}).paragraph.line_height == 12);
         const auto b = restored.blocks.at(1).appearance.resolved({360, 500});
-        CHECK(b.lineHeight == 15);
-        CHECK(b.marginBottom == 0);
+        CHECK(b.paragraph.line_height == 15);
+        CHECK(b.paragraph.margin_bottom == 0);
     };
     check_doc(doc);
     check_doc(decode(encode(doc)));
-    check_doc(decode(encode_book(ir, doc, {{360, 500}})));
+    check_doc(decode(encode_book(ir, doc, {.targets = {{360, 500}}})));
 }
 
 TEST_CASE("css: invalid lengths and property identifiers fail closed") {
@@ -53,7 +53,7 @@ TEST_CASE("css: invalid lengths and property identifiers fail closed") {
         sheet.css = std::string("p {") + field + ";}";
         bool failed = false;
         try {
-            compile_ir("Text", "", sheet);
+            compile_ir("Text", {.styles = sheet});
         } catch (const std::runtime_error&) {
             failed = true;
         }
@@ -82,10 +82,10 @@ TEST_CASE("css: inherited leading follows actual font sizes without cumulative r
     for (int i = 0; i < 45; ++i) {
         text += "Alpha ";
     }
-    auto ir = compile_ir(text + "\n\n" + text, "", sheet);
+    auto ir = compile_ir(text + "\n\n" + text, {.styles = sheet});
     auto doc = lower_ir(ir);
     for (const auto& restored :
-         {doc, decode(encode(doc)), decode(encode_book(ir, doc, {{180, 640}}))}) {
+         {doc, decode(encode(doc)), decode(encode_book(ir, doc, {.targets = {{180, 640}}}))}) {
         auto page = layout(restored, {180, 640}).pages.front();
         CHECK(page.at(5).y - page.front().y == 54);
         CHECK(page.at(page.size() - 2).y - page.at(page.size() - 3).y == 12);
@@ -104,10 +104,10 @@ TEST_CASE("css: font weight and style cascade independently across media and inl
       p:nth-of-type(3){font-style:italic; font-weight:bold;}
       term {font-style:italic;}
       @media(max-width:360pt){document{font-weight:normal;}p:nth-of-type(3){font-style:normal;}})";
-    auto ir = compile_ir("First\n\nSecond <term>word</term>\n\nThird", "", sheet);
+    auto ir = compile_ir("First\n\nSecond <term>word</term>\n\nThird", {.styles = sheet});
     auto doc = lower_ir(ir);
     for (const auto& restored :
-         {doc, decode(encode(doc)), decode(encode_book(ir, doc, {{420, 500}}))}) {
+         {doc, decode(encode(doc)), decode(encode_book(ir, doc, {.targets = {{420, 500}}}))}) {
         const auto& blocks = restored.blocks;
         CHECK(blocks.at(0).appearance.resolved({420, 500}).face == 4);
         CHECK(blocks.at(0).appearance.resolved({320, 500}).face == 3);
@@ -115,7 +115,7 @@ TEST_CASE("css: font weight and style cascade independently across media and inl
         CHECK(blocks.at(1).appearance.spans.at(0).face == 4);
         CHECK(blocks.at(2).appearance.resolved({320, 500}).face == 2);
         const auto page = layout(restored, {420, 500});
-        CHECK(page.pages[0][0].face == Face::boldItalic);
+        CHECK(page.pages[0][0].face == Face::bold_italic);
         CHECK(pdf(page).find("/Times-BoldItalic") != std::string::npos);
     }
 }
@@ -135,29 +135,30 @@ TEST_CASE("css: positional selectors count siblings of mixed types in source ord
         li:only-child {margin-left:9pt;}
         @media (max-width:300pt){p:last-of-type {margin-bottom:12pt;}}
     )";
-    auto doc = decode(encode(compile(
-        "@article\n# Test\n## First\nA\n\nB\n\nC\n\nD\n\n## Next\nOnly\n\n- Item", "", sheet)));
+    auto doc = decode(
+        encode(compile("@article\n# Test\n## First\nA\n\nB\n\nC\n\nD\n\n## Next\nOnly\n\n- Item",
+                       {.styles = sheet})));
     const auto& blocks = doc.blocks;
     REQUIRE(blocks.size() == 9);
-    CHECK(blocks[1].appearance.marginTop == 7);
-    CHECK(blocks[2].appearance.marginTop == 8);
+    CHECK(blocks[1].appearance.paragraph.margin_top == 7);
+    CHECK(blocks[2].appearance.paragraph.margin_top == 8);
     CHECK(blocks[2].appearance.size == 13);
     CHECK(blocks[3].appearance.size != 13);
-    CHECK(blocks[3].appearance.marginBottom != 6);
+    CHECK(blocks[3].appearance.paragraph.margin_bottom != 6);
     CHECK(blocks[4].appearance.size == 13);
-    CHECK(blocks[4].appearance.marginBottom == 6);
-    CHECK(blocks[4].appearance.breakAfter == 1);
-    CHECK(blocks[5].appearance.marginTop == 10);
-    CHECK(blocks[5].appearance.resolved({280, 540}).marginBottom == 12);
-    CHECK(blocks[6].appearance.marginBottom == 15);
-    CHECK(blocks[7].appearance.marginBottom == 11);
-    CHECK(blocks[7].appearance.marginTop == 8);
+    CHECK(blocks[4].appearance.paragraph.margin_bottom == 6);
+    CHECK(blocks[4].appearance.breaks.after == 1);
+    CHECK(blocks[5].appearance.paragraph.margin_top == 10);
+    CHECK(blocks[5].appearance.resolved({280, 540}).paragraph.margin_bottom == 12);
+    CHECK(blocks[6].appearance.paragraph.margin_bottom == 15);
+    CHECK(blocks[7].appearance.paragraph.margin_bottom == 11);
+    CHECK(blocks[7].appearance.paragraph.margin_top == 8);
     CHECK(blocks[8].appearance.inset == 9);
     for (const auto& bad : {"2n +", "n 3", "2 n", "--n", "9007199254740993", "1.2"}) {
         sheet.css = std::string("p:nth-last-child(") + bad + "){font-size:10pt;}";
         bool rejected = false;
         try {
-            (void)compile("A", "", sheet);
+            (void)compile("A", {.styles = sheet});
         } catch (const std::exception&) {
             rejected = true;
         }
@@ -174,9 +175,9 @@ TEST_CASE("css: keeping the last two items prevents a lone item in the next colu
         md += "1. Sample\n";
     }
     md += "1. Compare\n1. Report";
-    auto plain = compile(md, "", sheet);
+    auto plain = compile(md, {.styles = sheet});
     sheet.css = "li:nth-last-of-type(2){break-after:avoid;}";
-    auto kept = decode(encode(compile(md, "", sheet)));
+    auto kept = decode(encode(compile(md, {.styles = sheet})));
     auto separated = [&](const Layout& out) {
         int first = -1;
         int last = -1;
@@ -218,23 +219,22 @@ TEST_CASE("css: only prose immediately after a heading loses its first-line inde
     const auto doc = decode(encode(
         compile("@article\n# Paper\n## Results\n\nOpening.\n\nLater.\n\n### Detail\nMore.\n\n"
                 "## Protocol\n1. Sample\n1. Repeat\n\nAfter.\n\nEnd.",
-                "",
-                sheet)));
+                {.styles = sheet})));
     const auto& b = doc.blocks;
     REQUIRE(b.size() == 11);
-    CHECK(b[2].appearance.firstIndent == 0);
-    CHECK(b[3].appearance.firstIndent == 10);
-    CHECK(b[5].appearance.firstIndent == 0);
+    CHECK(b[2].appearance.paragraph.first_indent == 0);
+    CHECK(b[3].appearance.paragraph.first_indent == 10);
+    CHECK(b[5].appearance.paragraph.first_indent == 0);
     CHECK(b[7].appearance.inset == 14);
     CHECK(b[8].appearance.inset == 0);
-    CHECK(b[9].appearance.firstIndent == 10);
-    CHECK(b[9].appearance.resolved({280, 540}).marginTop == 12);
-    CHECK(b[10].appearance.marginTop == 6);
+    CHECK(b[9].appearance.paragraph.first_indent == 10);
+    CHECK(b[9].appearance.resolved({280, 540}).paragraph.margin_top == 12);
+    CHECK(b[10].appearance.paragraph.margin_top == 6);
     for (const auto& bad : {"+ p", "h2 +", "h2 + > p", "h2 ++ p"}) {
         sheet.css = std::string(bad) + "{font-size:11pt;}";
         bool rejected = false;
         try {
-            (void)compile("Text", "", sheet);
+            (void)compile("Text", {.styles = sheet});
         } catch (const std::exception&) {
             rejected = true;
         }
@@ -258,30 +258,29 @@ TEST_CASE("css: habitual shorthands, aliases, relative units and paint survive T
     )";
     auto ir = compile_ir("## Head\n\nLead paragraph with extra words for wrapping.\n\n"
                          "<p class=\"lead\">Second paragraph stays distinct.</p>",
-                         "",
-                         sheet);
+                         {.styles = sheet});
     const auto doc = decode(encode(lower_ir(ir)));
     CHECK(doc.blocks.size() >= 3);
     const auto& first = doc.blocks.at(1).appearance;
-    CHECK(first.marginTop == 6);
-    CHECK(first.marginBottom == 6);
+    CHECK(first.paragraph.margin_top == 6);
+    CHECK(first.paragraph.margin_bottom == 6);
     CHECK(first.inset == 12);
-    CHECK(first.insetRight == 6);
-    CHECK(first.paddingTop == 2);
-    CHECK(first.paddingLeft == 4);
+    CHECK(first.inset_right == 6);
+    CHECK(first.padding.top == 2);
+    CHECK(first.padding.left == 4);
     CHECK(first.background == 0xddeeff);
     CHECK(first.decoration == 1);
-    CHECK(first.letterSpacing == 500);
+    CHECK(first.font.letter_spacing == 500);
     CHECK(first.color == 0xdc143c);
-    CHECK(first.firstIndent == 18);
+    CHECK(first.paragraph.first_indent == 18);
     const auto narrow = first.resolved({300, 640});
-    CHECK(narrow.paddingLeft == 6);
+    CHECK(narrow.padding.left == 6);
     const auto& second = doc.blocks.at(2).appearance;
     CHECK(second.face == 4);
-    CHECK(second.alignment == 3);
-    CHECK(second.breakBefore == 2);
-    CHECK(second.lineHeight == 256 + 1400);
-    CHECK(second.insetRight == 12);
+    CHECK(second.paragraph.alignment == TextAlign::right);
+    CHECK(second.breaks.before == 2);
+    CHECK(second.paragraph.line_height == 256 + 1400);
+    CHECK(second.inset_right == 12);
     const auto page = layout(doc, {360, 640});
     CHECK(!page.pages.empty());
     CHECK(pdf(page).find(" h f") != std::string::npos);
@@ -298,9 +297,12 @@ TEST_CASE("css: tables, listings and aligned rows carry box paint into layout") 
         code { letter-spacing: 2pt; background-color: #eef5ff; }
         aligned { margin-left: 10pt; background-color: #eef5ff; text-decoration: underline; }
     )";
-    const auto table = layout(compile("| Left | Right |\n| --- | --- |\n| alpha | beta |", "", sheet),
-                              {360, 640});
-    bool table_text = false, table_fill = false, table_rule = false;
+    const auto table =
+        layout(compile("| Left | Right |\n| --- | --- |\n| alpha | beta |", {.styles = sheet}),
+               {360, 640});
+    bool table_text = false;
+    bool table_fill = false;
+    bool table_rule = false;
     int table_x = 1000;
     for (const auto& line : table.pages.front()) {
         if (line.text == "alpha" || (!line.runs.empty() && line.runs.front().content == "alpha")) {
@@ -320,8 +322,9 @@ TEST_CASE("css: tables, listings and aligned rows carry box paint into layout") 
     CHECK(table_x >= 24 + 12);
 
     const auto code =
-        layout(compile("@import listings\n\n:::code\nABCD\n:::", "", sheet), {360, 640});
-    bool tracked = false, code_fill = false;
+        layout(compile("@import listings\n\n:::code\nABCD\n:::", {.styles = sheet}), {360, 640});
+    bool tracked = false;
+    bool code_fill = false;
     for (const auto& line : code.pages.front()) {
         if (line.face == Face::mono && line.runs.size() >= 4) {
             tracked = line.runs[1].offset > line.size * 0.6 + 1;
@@ -333,9 +336,10 @@ TEST_CASE("css: tables, listings and aligned rows carry box paint into layout") 
     CHECK(tracked);
     CHECK(code_fill);
 
-    const auto aligned = layout(
-        compile("@import align\n\n@align\n  a &= b\n", "", sheet), {360, 640});
-    bool aligned_fill = false, aligned_shift = false;
+    const auto aligned =
+        layout(compile("@import align\n\n@align\n  a &= b\n", {.styles = sheet}), {360, 640});
+    bool aligned_fill = false;
+    bool aligned_shift = false;
     for (const auto& line : aligned.pages.front()) {
         if (line.color == 0xeef5ff) {
             aligned_fill = true;
@@ -361,18 +365,18 @@ TEST_CASE("css: inline paint, borders, families and language selectors reach lay
     )";
     const auto doc = decode(encode(compile(
         "## Intro\n\nSee <term>word</term> here and more words that would wrap on a narrow line.",
-        "",
-        sheet)));
+        {.styles = sheet})));
     CHECK(doc.blocks.at(0).text == "INTRO");
-    CHECK(doc.blocks.at(0).appearance.lineHeight == 256 + 1200);
-    CHECK(doc.blocks.at(1).appearance.fontFamily == 2);
-    CHECK(doc.blocks.at(1).appearance.borderWidth == 1);
-    CHECK(doc.blocks.at(1).appearance.whiteSpace == 1);
+    CHECK(doc.blocks.at(0).appearance.paragraph.line_height == 256 + 1200);
+    CHECK(doc.blocks.at(1).appearance.font.family == 2);
+    CHECK(doc.blocks.at(1).appearance.border.width == 1);
+    CHECK(doc.blocks.at(1).appearance.paragraph.white_space == WhiteSpace::nowrap);
     CHECK(doc.blocks.at(1).appearance.spans.at(0).color == 0xdc143c);
     CHECK(doc.blocks.at(1).appearance.spans.at(0).decoration == 1);
     CHECK(encode(doc)[4] == 16);
     const auto page = layout(doc, {360, 640});
-    bool crimson = false, border = false;
+    bool crimson = false;
+    bool border = false;
     for (const auto& line : page.pages.front()) {
         if (line.color == 0xdc143c) {
             crimson = true;
@@ -415,7 +419,7 @@ TEST_CASE("css: unsupported paint and relative values still fail closed") {
         sheet.css = css;
         bool failed = false;
         try {
-            compile_ir("Text", "", sheet);
+            compile_ir("Text", {.styles = sheet});
         } catch (const std::runtime_error&) {
             failed = true;
         }
@@ -428,13 +432,17 @@ TEST_CASE("css: aligned bottom spacing applies once after the last row") {
     auto measure = [](int margin) {
         Stylesheet sheet;
         sheet.pages.push_back({{360, 640}, 24, 1, 12});
-        sheet.css = "aligned { padding-bottom: 3pt; margin-bottom: " +
-                    std::to_string(margin) + "pt; } p { margin-top: 0; }";
-        const auto sample = layout(
-            compile("@import align\n\n@align\n  a &= b\n  c &= d\n\nFollowing\n", "", sheet),
-            {360, 640});
-        for (const auto& line : sample.pages.front())
-            if (line.text == "Following") return line.y;
+        sheet.css = "aligned { padding-bottom: 3pt; margin-bottom: " + std::to_string(margin) +
+                    "pt; } p { margin-top: 0; }";
+        const auto sample =
+            layout(compile("@import align\n\n@align\n  a &= b\n  c &= d\n\nFollowing\n",
+                           {.styles = sheet}),
+                   {360, 640});
+        for (const auto& line : sample.pages.front()) {
+            if (line.text == "Following") {
+                return line.y;
+            }
+        }
         throw std::runtime_error("missing following paragraph");
     };
     CHECK(measure(17) - measure(2) == 15);
@@ -444,14 +452,14 @@ TEST_CASE("css: lettered items can resume indentation after a display") {
     using namespace typiset;
     Stylesheet sheet;
     sheet.css = "equation + p { text-indent:0; } equation + p.lettered-item { text-indent:12pt; }";
-    const auto doc = decode(encode(compile(
-        "@article\n# Paper\n@theorem\n  (a) First.\n\n  $$\n  x=y\n  $$\n\n"
-        "  (b) Second.\n\n  $$\n  y=z\n  $$\n\n  where z is positive.",
-        "", sheet)));
+    const auto doc =
+        decode(encode(compile("@article\n# Paper\n@theorem\n  (a) First.\n\n  $$\n  x=y\n  $$\n\n"
+                              "  (b) Second.\n\n  $$\n  y=z\n  $$\n\n  where z is positive.",
+                              {.styles = sheet})));
     int checked = 0;
     for (const auto& block : doc.blocks) {
         if (block.text == "(b) Second." || block.text == "where z is positive.") {
-            CHECK(block.appearance.firstIndent == (block.text.front() == '(' ? 12 : 0));
+            CHECK(block.appearance.paragraph.first_indent == (block.text.front() == '(' ? 12 : 0));
             ++checked;
         }
     }
@@ -477,11 +485,13 @@ TEST_CASE("css: alignment numbering styles the entire display and stops at prose
   @align
     a &= b \nonumber
     &= c \nonumber
-)", "", sheet)));
+)",
+                                           {.styles = sheet})));
     std::vector<int> margins;
     for (const auto& block : doc.blocks) {
-        if (!block.formulas.empty())
-            margins.push_back(block.appearance.marginTop);
+        if (!block.formulas.empty()) {
+            margins.push_back(block.appearance.paragraph.margin_top);
+        }
     }
     const std::vector<int> expected{11, 11, 11, 2, 2};
     CHECK(margins == expected);
@@ -501,11 +511,13 @@ TEST_CASE("css: left alignment requires empty left sides throughout a display") 
 @align
   x &= y
   &= z
-)", "", sheet)));
+)",
+                                           {.styles = sheet})));
     std::vector<int> margins;
     for (const auto& block : doc.blocks) {
-        if (!block.formulas.empty())
-            margins.push_back(block.appearance.marginTop);
+        if (!block.formulas.empty()) {
+            margins.push_back(block.appearance.paragraph.margin_top);
+        }
     }
     const std::vector<int> expected{11, 11, 2, 2};
     CHECK(margins == expected);
@@ -532,11 +544,13 @@ $$x=y$$
   $$
   g(x)=\begin{cases}1 & x>0 \\ 0 & x=0\end{cases}
   $$
-)", "", sheet)));
+)",
+                                           {.styles = sheet})));
     std::vector<int> margins;
     for (const auto& block : doc.blocks) {
-        if (!block.formulas.empty() && block.formulas.front().display)
-            margins.push_back(block.appearance.marginTop);
+        if (!block.formulas.empty() && block.formulas.front().display) {
+            margins.push_back(block.appearance.paragraph.margin_top);
+        }
     }
     const std::vector<int> expected{11, 2, 11};
     CHECK(margins == expected);
@@ -547,8 +561,9 @@ TEST_CASE("css: explicit display padding replaces only the corresponding default
     auto render = [](const std::string& padding) {
         Stylesheet sheet;
         sheet.css = "p {margin-top:0; margin-bottom:0;} equation {font-size:12pt;"
-                    "margin-top:0; margin-bottom:0;" + padding + "}";
-        auto doc = decode(encode(compile("Before\n\n$$\nx=y\n$$\n\nAfter", "", sheet)));
+                    "margin-top:0; margin-bottom:0;" +
+                    padding + "}";
+        auto doc = decode(encode(compile("Before\n\n$$\nx=y\n$$\n\nAfter", {.styles = sheet})));
         return layout(doc, {360, 640}).pages.front();
     };
     auto normal = render("");
@@ -568,9 +583,9 @@ TEST_CASE("css: run-in notes can use a roman face without changing label punctua
     for (const std::string mode : {"auto", "normal-note"}) {
         Stylesheet sheet;
         sheet.css = "lemma > heading { font-weight:bold; typiset-run-in:" + mode + "; }";
-        const auto doc = decode(encode(compile(
-            "@article\n# Paper\n## Results\n@lemma Bounds (local)\n  Assume $x$ exists.",
-            "", sheet)));
+        const auto doc = decode(encode(
+            compile("@article\n# Paper\n## Results\n@lemma Bounds (local)\n  Assume $x$ exists.",
+                    {.styles = sheet})));
         const auto& block = doc.blocks.back();
         const auto& spans = block.appearance.spans;
         REQUIRE(!spans.empty());
@@ -578,7 +593,8 @@ TEST_CASE("css: run-in notes can use a roman face without changing label punctua
         if (mode == "normal-note") {
             REQUIRE(spans.size() >= 3);
             CHECK(spans[1].face == static_cast<int>(Face::roman));
-            CHECK(block.text.substr(spans[1].start, spans[1].end - spans[1].start) == " (Bounds (local))");
+            CHECK(block.text.substr(spans[1].start, spans[1].end - spans[1].start) ==
+                  " (Bounds (local))");
             CHECK(spans[2].face == static_cast<int>(Face::bold));
             CHECK(block.text.substr(spans[2].start, 1) == ".");
         } else {

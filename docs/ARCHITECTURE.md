@@ -1,6 +1,6 @@
 # TyPiSet architecture for adaptive reading and publishing
 
-[简体中文](ARCHITECTURE.zh-CN.md) · [Direction](DIRECTION.md) · [Current format](BOOK.md) · [Documentation](README.md)
+[简体中文](ARCHITECTURE.zh-CN.md) · [Direction](DIRECTION.md) · [Current format](BOOK.md) · [Documentation](README.md) · [C++ module map in Chinese](MODULES.zh-CN.md)
 
 **Design and implementation.** Section 2 retains historical baseline 7ee0fa9. See [Book](BOOK.md) for current commands, formats, saved views, library tracing and publication. Individual sections identify implemented contracts.
 

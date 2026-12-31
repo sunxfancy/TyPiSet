@@ -17,7 +17,7 @@ class LogicalView {
   public:
     explicit LogicalView(Document document);
     // Select by source block, including repeated occurrences. Plain text only.
-    LogicalView select(std::vector<size_t> blocks) const;
+    LogicalView select(const std::vector<size_t>& blocks) const;
 
     // Index the current view, retaining source numbers and the pagination profile.
     LogicalView select_occurrences(const std::vector<size_t>& positions) const;
@@ -28,7 +28,10 @@ class LogicalView {
     BlockRef origin(size_t occurrence) const;
 
     const Document& document(size_t source = 0) const& {
-        return *sources.at(source);
+        if (source >= sources.size()) {
+            throw Error(ErrorCode::range, "view source out of range");
+        }
+        return *sources[source];
     }
 
     const Document& document(size_t = 0) const&& = delete;

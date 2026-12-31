@@ -87,3 +87,5 @@ On Windows with Visual Studio, use `build\\Release\\typiset.exe` in place of `./
 The [compiler](src/compiler.cpp) parses source and produces `.typs`; the [layout engine](src/layout.cpp) selects page geometry and places content; the [PDF backend](src/pdf.cpp) writes the result. Start with the [public C++ interface](include/typiset/typiset.hpp), [architecture and module guide](cmake/README.md), and [examples](examples/README.md). Run `ctest --test-dir build -C Release --output-on-failure` after building. [CI](.github/workflows/ci.yml) covers Windows, macOS, and Linux.
 
 Project code and documentation are [MPL-2.0](LICENSE); original [examples and templates](examples/LICENSE) are MIT. See the [brand policy](TRADEMARKS.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+[C++ API](docs/IR.md) · [Module guide (Chinese)](docs/MODULES.zh-CN.md)

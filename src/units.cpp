@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "units.hpp"
 #include "numeric.hpp"
 #include <cmath>
@@ -9,7 +10,7 @@
 namespace typiset::units {
 namespace {
 [[noreturn]] void fail(const std::string& message) {
-    throw std::runtime_error(message);
+    throw Error(ErrorCode::script, message);
 }
 
 bool digit(char c) {
@@ -21,7 +22,8 @@ bool letter(char c) {
 }
 
 std::string trim(std::string_view text) {
-    size_t start = 0, end = text.size();
+    size_t start = 0;
+    size_t end = text.size();
     while (start < end && (text[start] == ' ' || text[start] == '\t')) {
         ++start;
     }
@@ -36,7 +38,7 @@ struct Spec {
     std::array<int, 7> powers;
 };
 
-const std::unordered_map<std::string, Spec> catalog{
+const std::unordered_map<std::string, Spec> kCatalog{
     {"m", {1, {1, 0, 0, 0, 0, 0, 0}}},
     {"g", {1e-3, {0, 1, 0, 0, 0, 0, 0}}},
     {"s", {1, {0, 0, 1, 0, 0, 0, 0}}},
@@ -56,7 +58,7 @@ const std::unordered_map<std::string, Spec> catalog{
     {"V", {1, {2, 1, -3, -1, 0, 0, 0}}},
 };
 
-const std::unordered_map<char, double> prefixes{
+const std::unordered_map<char, double> kPrefixes{
     {'G', 1e9}, {'M', 1e6}, {'k', 1e3}, {'c', 1e-2}, {'m', 1e-3}, {'u', 1e-6}, {'n', 1e-9}};
 
 std::string collapse_spaces(std::string_view input) {
@@ -168,17 +170,17 @@ Unit parse_unit(std::string_view input) {
         }
         std::string resolved = name;
         double prefix = 1;
-        if (!catalog.contains(resolved) && prefixes.contains(resolved[0])) {
-            prefix = prefixes.at(resolved[0]);
+        if (!kCatalog.contains(resolved) && kPrefixes.contains(resolved[0])) {
+            prefix = kPrefixes.at(resolved[0]);
             resolved = resolved.substr(1);
             if (resolved == "min" || resolved == "h") {
                 fail("Unexpected prefix on " + resolved);
             }
         }
-        if (!catalog.contains(resolved)) {
+        if (!kCatalog.contains(resolved)) {
             fail("Unknown unit " + name);
         }
-        const auto& spec = catalog.at(resolved);
+        const auto& spec = kCatalog.at(resolved);
         unit.scale *= std::pow(spec.factor * prefix, power * sign);
         for (int i = 0; i < 7; ++i) {
             unit.dims[static_cast<size_t>(i)] += spec.powers[static_cast<size_t>(i)] * power * sign;
@@ -201,7 +203,7 @@ Unit parse_unit(std::string_view input) {
             fail("Invalid unit factor ");
         }
     }
-    if (!std::isfinite(unit.scale) || !unit.scale) {
+    if (!std::isfinite(unit.scale) || unit.scale == 0) {
         fail("Unit scale out of range");
     }
     return unit;
@@ -220,7 +222,10 @@ std::string format_measurement(std::string_view source) {
     };
     const std::string expected = "Expected value, optional uncertainty and unit: " + text;
     const std::string value = take_number(text, pos, true, expected.c_str());
-    std::string digits, exponent, uncertainty, error_exponent;
+    std::string digits;
+    std::string exponent;
+    std::string uncertainty;
+    std::string error_exponent;
     if (pos < text.size() && text[pos] == '(') {
         ++pos;
         const size_t start = pos;
@@ -341,7 +346,7 @@ Conversion convert(std::string_view line) {
     if (!std::isfinite(out.result)) {
         fail("Conversion out of range");
     }
-    if (!out.result) {
+    if (out.result == 0) {
         // Match JS: reject underflow when the source mantissa still has a nonzero digit.
         std::string mantissa = number;
         const auto exp = mantissa.find_first_of("eE");

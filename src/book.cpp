@@ -1,5 +1,9 @@
+#include <typiset/error.hpp>
+#include "document_limits.hpp"
+#include "page_units.hpp"
 #include "book_cache.hpp"
 #include "book_frames.hpp"
+#include "objects.hpp"
 #include <algorithm>
 #include <fstream>
 #include <list>
@@ -13,20 +17,21 @@ struct Writer : FrameWriter {
         Record r;
         m.transfer(r);
         append(r.bytes);
-        return seal(current);
+        return seal(kCurrent);
     }
 };
 
 struct Reader : FrameReader {
     Manifest info;
 
-    explicit Reader(std::istream& stream) : FrameReader(stream, {magic, current}) {
+    explicit Reader(std::istream& stream) : FrameReader(stream, {kMagic, kCurrent}) {
         require(count >= 3, "invalid book header");
         Record r(chunk(count - 1, 65536));
         info.transfer(r);
-        require(info.nodes > 0 && info.nodes <= 200000 && info.lines <= 200000 &&
+        require(info.nodes > 0 && info.nodes <= limits::kNodes &&
+                info.lines <= limits::kFlowLines &&
                 info.doc_start == groups(info.nodes) + groups(info.lines) && info.doc_count > 0 &&
-                info.doc_count <= (format == current ? max_entries : 1024));
+                info.doc_count <= (format == kCurrent ? kMaxEntries : 1024));
         unsigned next = info.doc_start + info.doc_count;
         if (info.fonts) {
             require(info.fonts == next);
@@ -35,28 +40,29 @@ struct Reader : FrameReader {
         std::set<std::pair<int, int>> targets;
         for (const auto& i : info.indexes) {
             const auto [w, hgt] = i.target;
-            require(w >= 120 && w <= 20000 && hgt >= 120 && hgt <= 20000 &&
+            require(page_units::valid_dimension(w) && page_units::valid_dimension(hgt) &&
                     targets.emplace(w, hgt).second && i.first == next && i.count > 0 &&
-                    i.count <= max_entries);
+                    i.count <= kMaxEntries);
             next += i.count;
         }
         require(next == count - 1 && !info.indexes.empty(), "invalid page index");
     }
 
     Document document() {
-        if (format == current)
+        if (format == kCurrent) {
             return read_publication(*this, info.doc_start + info.doc_count - 1);
+        }
         std::string bytes;
         for (unsigned i = 0; i < info.doc_count; ++i) {
-            bytes += chunk(info.doc_start + i, 262144);
+            bytes += chunk(info.doc_start + i, objects::kFrameBytes);
         }
         require(!is_book(bytes), "nested TYPS book");
-        return decode(bytes);
+        return objects::decode_reflow(bytes);
     }
 
     std::vector<FlowLine> lines(unsigned group) {
         Record r(chunk(groups(info.nodes) + group));
-        std::vector<FlowLine> result(std::min(group_size, info.lines - group * group_size));
+        std::vector<FlowLine> result(std::min(kGroupSize, info.lines - group * kGroupSize));
         for (auto& line : result) {
             r.flow(line);
             require(line.node < info.nodes, "invalid flow node");
@@ -67,7 +73,7 @@ struct Reader : FrameReader {
 
     std::vector<XmlNode> nodes(unsigned group) {
         Record r(chunk(group));
-        std::vector<XmlNode> result(std::min(group_size, info.nodes - group * group_size));
+        std::vector<XmlNode> result(std::min(kGroupSize, info.nodes - group * kGroupSize));
         for (auto& node : result) {
             r.node(node);
             require(node.parent < info.nodes && !node.tag.empty());
@@ -82,9 +88,9 @@ struct Reader : FrameReader {
 } // namespace book
 
 void validate_ir(const DocumentIR& ir) {
-    if (ir.nodes.empty() || ir.nodes.size() > 200000 || ir.nodes[0].tag != "document" ||
-        ir.nodes[0].parent || ir.flow.size() > 200000) {
-        throw std::runtime_error("invalid IR root or count");
+    if (ir.nodes.empty() || ir.nodes.size() > limits::kNodes || ir.nodes[0].tag != "document" ||
+        ir.nodes[0].parent || ir.flow.size() > limits::kFlowLines) {
+        throw Error(ErrorCode::ir, "invalid IR root or count");
     }
     std::vector<bool> seen(ir.nodes.size());
     seen[0] = true;
@@ -92,13 +98,14 @@ void validate_ir(const DocumentIR& ir) {
     for (size_t i = 0; i < ir.nodes.size(); ++i) {
         const auto& node = ir.nodes[i];
         count += node.css.wire_rule_count();
-        if (!seen[i] || node.tag.empty() || node.css.wire_rule_count() > 256 || count > 262144) {
-            throw std::runtime_error("invalid IR node or rule count");
+        if (!seen[i] || node.tag.empty() || node.css.wire_rule_count() > limits::kRulesPerNode ||
+            count > limits::kTotalRules) {
+            throw Error(ErrorCode::ir, "invalid IR node or rule count");
         }
         node.css.validate_style();
         for (auto child : node.children) {
             if (child <= i || child >= seen.size() || seen[child] || ir.nodes[child].parent != i) {
-                throw std::runtime_error("invalid IR child");
+                throw Error(ErrorCode::ir, "invalid IR child");
             }
             seen[child] = true;
         }
@@ -106,12 +113,12 @@ void validate_ir(const DocumentIR& ir) {
     size_t remaining = 16 * 1024 * 1024;
     for (const auto& line : ir.flow) {
         if (line.node >= ir.nodes.size() || ir.nodes[line.node].inline_element) {
-            throw std::runtime_error("invalid IR flow node");
+            throw Error(ErrorCode::ir, "invalid IR flow node");
         }
         for (const auto* part : {&line.prefix, &line.content(ir.nodes)}) {
             if (part->size() > remaining || part->find_first_of("\r\n") != part->npos ||
                 part->find('\0') != part->npos) {
-                throw std::runtime_error("invalid IR flow content");
+                throw Error(ErrorCode::ir, "invalid IR flow content");
             }
             remaining -= part->size();
         }
@@ -120,13 +127,13 @@ void validate_ir(const DocumentIR& ir) {
 
 bool is_book(std::string_view prefix) {
     if (prefix.size() < 12 ||
-        (!prefix.starts_with(book::magic) && !prefix.starts_with(book::current))) {
+        (!prefix.starts_with(book::kMagic) && !prefix.starts_with(book::kCurrent))) {
         return false;
     }
     // TYPS document versions 15 and 17 use the same first eight bytes as the book header.
     // Books store their compressed-chunk count at offset 8; article documents store 0 or 1.
     const unsigned entries = book::get(prefix, 8);
-    return entries >= 3 && entries <= book::max_entries;
+    return entries >= 3 && entries <= book::kMaxEntries;
 }
 
 static std::string write_book(BookCache* cache,
@@ -144,9 +151,9 @@ static std::string write_book(BookCache* cache,
     Writer writer;
     writer.cache = cache ? &cache->frames : nullptr;
     size_t ir_bytes = 0;
-    for (unsigned start = 0; start < m.nodes; start += group_size) {
+    for (unsigned start = 0; start < m.nodes; start += kGroupSize) {
         Record r;
-        for (unsigned i = start; i < std::min(m.nodes, start + group_size); ++i) {
+        for (unsigned i = start; i < std::min(m.nodes, start + kGroupSize); ++i) {
             auto n = ir.nodes[i];
             r.node(n);
         }
@@ -154,9 +161,9 @@ static std::string write_book(BookCache* cache,
         require(ir_bytes <= 128 * 1024 * 1024, "oversized book IR");
         writer.append(r.bytes);
     }
-    for (unsigned start = 0; start < m.lines; start += group_size) {
+    for (unsigned start = 0; start < m.lines; start += kGroupSize) {
         Record r;
-        for (unsigned i = start; i < std::min(m.lines, start + group_size); ++i) {
+        for (unsigned i = start; i < std::min(m.lines, start + kGroupSize); ++i) {
             auto line = ir.flow[i];
             r.flow(line);
         }
@@ -209,17 +216,21 @@ static std::string write_book(BookCache* cache,
     return data;
 }
 
-std::string encode_book(const DocumentIR& ir,
-                        const Document& doc,
-                        std::vector<Target> targets,
-                        std::string id,
-                        std::string revision) {
+std::string encode_book(const Compilation& snapshot, BookOptions options) {
+    return encode_book(snapshot.ir, snapshot.document, std::move(options));
+}
+
+std::string encode_book(const DocumentIR& ir, const Document& doc, BookOptions options) {
+    auto& [targets, id, revision] = options;
     return write_book(nullptr, ir, doc, std::move(targets), std::move(id), std::move(revision));
 }
 
-std::string incremental_book(const DocumentIR& ir, Document doc,
-                             std::vector<Target> targets, std::string id,
-                             std::string revision, BookCache& cache) {
+std::string incremental_book(const DocumentIR& ir,
+                             Document doc,
+                             std::vector<Target> targets,
+                             std::string id,
+                             std::string revision,
+                             BookCache& cache) {
     cache.reused_measurements = 0;
     cache.reused_plans = 0;
     if (!doc.article) {
@@ -235,8 +246,12 @@ std::string incremental_book(const DocumentIR& ir, Document doc,
     } else {
         cache.session->update_document(std::move(doc));
     }
-    return write_book(&cache, ir, cache.session->document(), std::move(targets),
-                      std::move(id), std::move(revision));
+    return write_book(&cache,
+                      ir,
+                      cache.session->document(),
+                      std::move(targets),
+                      std::move(id),
+                      std::move(revision));
 }
 
 struct BookReader::Impl {
@@ -266,7 +281,7 @@ struct BookReader::Impl {
         }
     }
 
-    explicit Impl(const std::filesystem::path& path) : file(path, std::ios::binary), reader(file) {}
+    explicit Impl(const std::filesystem::path& path) : file(book::open_input(path)), reader(file) {}
 };
 
 BookReader::BookReader(const std::filesystem::path& path) : impl(std::make_unique<Impl>(path)) {}
@@ -300,22 +315,22 @@ unsigned BookReader::flow_count() const {
 
 XmlNode BookReader::node(NodeId id) {
     book::require(id < node_count(), "node outside book");
-    const auto group = id / book::group_size;
+    const auto group = id / book::kGroupSize;
     if (impl->node_group != group) {
         impl->nodes = impl->reader.nodes(group);
         impl->node_group = group;
     }
-    return impl->nodes.at(id % book::group_size);
+    return impl->nodes.at(id % book::kGroupSize);
 }
 
 FlowLine BookReader::flow_line(unsigned index) {
     book::require(index < flow_count(), "line outside book");
-    const auto group = index / book::group_size;
+    const auto group = index / book::kGroupSize;
     if (impl->flow_group != group) {
         impl->lines = impl->reader.lines(group);
         impl->flow_group = group;
     }
-    return impl->lines.at(index % book::group_size);
+    return impl->lines.at(index % book::kGroupSize);
 }
 
 DocumentIR BookReader::ir() {
@@ -397,8 +412,8 @@ Layout BookReader::shared_page(Target t, unsigned number) {
             if (!impl->fonts) {
                 auto bytes = reader.chunk(m.fonts, 16 * 1024 * 1024);
                 require(!is_book(bytes));
-                impl->fonts =
-                    std::make_shared<const std::vector<FontResource>>(decode(bytes).fonts);
+                impl->fonts = std::make_shared<const std::vector<FontResource>>(
+                    objects::decode_reflow(bytes).fonts);
             }
             result.shared_fonts = impl->fonts;
         }
@@ -415,10 +430,13 @@ Layout BookReader::shared_page(Target t, unsigned number) {
         }
         return result;
     }
-    throw std::runtime_error("target has no page index");
+    throw Error(ErrorCode::book, "target has no page index");
 }
 
-Document decode_book_document(const std::string& bytes) {
+Document decode(const std::string& bytes) {
+    if (!is_book(bytes)) {
+        return objects::decode_reflow(bytes);
+    }
     std::istringstream stream(bytes);
     return book::Reader(stream).document();
 }

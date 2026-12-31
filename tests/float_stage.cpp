@@ -12,8 +12,7 @@ TEST_CASE("floats: a short table and caption remain above the footnote and keep 
     auto doc =
         decode(encode(compile("@import tables\n@article\n# Test\nBefore[^n].\n\n@table #t Counts\n "
                               " Name|Rank\n  A|1\n\nAfter [#t].\n\n[^n]: Shared note.",
-                              "",
-                              styles)));
+                              {.styles = styles})));
     for (Target t : {Target{250, 540}, Target{280, 540}, Target{420, 600}}) {
         auto out = layout(doc, t);
         CHECK(out.pages.size() == 1);
@@ -71,7 +70,7 @@ TEST_CASE("float deferral fills a hole but never crosses a forced break") {
     following.line.anchor = "run-in";
     body.append(std::move(following));
     Box next{{0, 0, 10, "Next"}, 10, 0, false};
-    next.breakBefore = 2;
+    next.break_before = 2;
     body.append(std::move(next));
     CHECK(body.fit_column(0, 100) == 2);
     std::vector<typiset::Line> lines;
@@ -90,8 +89,7 @@ TEST_CASE("composite table carries its conditional trailing break to the next pa
         @media (max-width:300pt) {table {break-after:auto; break-inside:avoid;}})";
     const auto doc = decode(encode(compile("@import tables\n@article\n# Test\nBefore.\n\n@table #t "
                                            "Counts\n  Name|Rank\n  A|1\n  B|2\n\nFollowing.",
-                                           "",
-                                           styles)));
+                                           {.styles = styles})));
     for (Target target : {Target{280, 540}, Target{420, 600}}) {
         const auto out = layout(doc, target);
         CHECK(out.pages.size() == (target.width > 300 ? 2u : 1u));
@@ -115,19 +113,21 @@ TEST_CASE("floats: a spanning top figure lets following prose fill the current c
     style.css = "figure{float:top;column-span:all;}";
     auto doc = decode(encode(compile("@import figures\n@article\n# Example\nBefore.\n\n"
                                      "@figure #plot Chart\n  profile.png\n\nAfter [#plot].",
-                                     "", style, TYPISET_EXAMPLES)));
+                                     {.styles = style, .root = TYPISET_EXAMPLES})));
     auto result = layout(doc, {612, 792});
     REQUIRE(result.pages.size() == 2);
     bool after = false;
-    int images = 0, anchors = 0;
-    for (const auto& line : result.pages.front())
+    int images = 0;
+    int anchors = 0;
+    for (const auto& line : result.pages.front()) {
         after |= line.text.starts_with("After");
+    }
     for (const auto& line : result.pages.back()) {
         anchors += line.anchor == "plot";
-        if (line.drawWidth) {
+        if (line.draw_width) {
             ++images;
             CHECK(line.y == 54);
-            CHECK(line.drawWidth > 450);
+            CHECK(line.draw_width > 450);
         }
     }
     CHECK(after);
@@ -143,7 +143,7 @@ TEST_CASE("top floats defer together without stranding an intervening heading") 
         body.append({{0, 0, 10, "First"}, 40, 3, false});
         body.float_group(1, 1, 100);
         Box heading{{0, 0, 10, "Section"}, 15, 0, true};
-        heading.line.headingLevel = 1;
+        heading.line.heading_level = 1;
         heading.line.anchor = "section";
         body.append(std::move(heading));
         body.append({{0, 0, 10, "Second"}, 40, 3, false});
@@ -182,7 +182,8 @@ TEST_CASE("top float limit is local to each column and can be reset by a media q
   B|2
 
 Following paragraph.
-)", "", style)));
+)",
+                                     {.styles = style})));
     auto narrow = layout(doc, {320, 640});
     auto wide = layout(doc, {480, 640});
     CHECK(narrow.pages.size() == 2);
@@ -204,13 +205,17 @@ TEST_CASE("spanning top table leaves following text in the current columns") {
     style.css = "table {float:top; column-span:all;}";
     auto doc = decode(encode(compile("@import tables\n@article\n# Example\nBefore.\n\n"
                                      "@table #counts Counts\n  Name|Rank\n  Alpha|1\n  Beta|2\n\n"
-                                     "After [#counts].", "", style)));
+                                     "After [#counts].",
+                                     {.styles = style})));
     auto result = layout(doc, {612, 792});
     REQUIRE(result.pages.size() == 2);
-    bool after = false, cell = false;
-    int captions = 0, anchors = 0;
-    for (const auto& line : result.pages.front())
+    bool after = false;
+    bool cell = false;
+    int captions = 0;
+    int anchors = 0;
+    for (const auto& line : result.pages.front()) {
         after |= line.text.starts_with("After");
+    }
     for (const auto& line : result.pages.back()) {
         captions += line.text.find("Counts") != std::string::npos;
         anchors += line.anchor == "counts";
@@ -225,10 +230,10 @@ TEST_CASE("spanning top table leaves following text in the current columns") {
 TEST_CASE("vertical justification distributes spare space only across eligible gaps") {
     using namespace typiset::flow;
     VBox body;
-    body.justifyColumns = true;
+    body.justify_columns = true;
     for (int i = 0; i < 5; ++i) {
         Box row{{0, 0, 10, "Text"}, 20, 0, false};
-        row.stretchBefore = i == 1 ? 3 : i == 3 ? 6 : 0;
+        row.stretch_before = i == 1 ? 3 : i == 3 ? 6 : 0;
         body.append(std::move(row));
     }
     std::vector<typiset::Line> lines;
@@ -248,15 +253,21 @@ TEST_CASE("a deferred spanning figure carries its caption note below the image")
     sheet.css = "figure{float:top;column-span:all;}";
     auto doc = compile("@import figures\n@article\n# Test\nBefore.\n\n"
                        "@figure #plot Chart[^source]\n  profile.png\n\nAfter.\n\n"
-                       "[^source]: Measured data.", "", sheet, TYPISET_EXAMPLES);
+                       "[^source]: Measured data.",
+                       {.styles = sheet, .root = TYPISET_EXAMPLES});
     auto result = layout(doc, {612, 792});
     REQUIRE(result.pages.size() == 2);
     bool after = false;
-    int caption = 0, note = 0, count = 0;
-    for (const auto& line : result.pages.front())
+    int caption = 0;
+    int note = 0;
+    int count = 0;
+    for (const auto& line : result.pages.front()) {
         after |= line.text.starts_with("After");
+    }
     for (const auto& line : result.pages.back()) {
-        if (line.text.find("Chart") != std::string::npos) caption = line.y;
+        if (line.text.find("Chart") != std::string::npos) {
+            caption = line.y;
+        }
         if (line.anchor == "fn:source") {
             ++count;
             note = line.y;
@@ -301,14 +312,14 @@ TEST_CASE("section footnotes stay on the heading page after decoding") {
 TEST_CASE("column justification shares space with bounded margins only once") {
     using namespace typiset::flow;
     VBox body;
-    body.justifyColumns = true;
+    body.justify_columns = true;
     for (int i = 0; i < 4; ++i) {
         Box row{{0, 0, 10, "Text"}, 20, 0, false};
-        row.stretchBefore = 3;
+        row.stretch_before = 3;
         if (i == 2) {
-            row.paragraphStart = row.boundedBefore = true;
-            row.gap = row.preferredGap = 2;
-            row.gapMax = 5;
+            row.paragraph_start = row.bounded_before = true;
+            row.gap = row.preferred_gap = 2;
+            row.gap_max = 5;
         }
         body.append(std::move(row));
     }

@@ -1,6 +1,6 @@
 # TyPiSet 架构设计：从结构化内容到自适应阅读与出版
 
-[English](ARCHITECTURE.md) · [发展方向](DIRECTION.zh-CN.md) · [当前格式](BOOK.zh-CN.md) · [文档首页](README.zh-CN.md)
+[English](ARCHITECTURE.md) · [发展方向](DIRECTION.zh-CN.md) · [当前格式](BOOK.zh-CN.md) · [文档首页](README.zh-CN.md) · [模块与调用路径](MODULES.zh-CN.md)
 
 **设计与实现。** 第 2 节保留历史基线 7ee0fa9。当前命令、格式、视图持久化、书库追踪和再出版见[图书文档](BOOK.zh-CN.md)。其余设计契约按各节的实现说明判断。
 

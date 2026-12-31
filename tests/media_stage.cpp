@@ -10,7 +10,7 @@ TEST_CASE("media unions intersect nested ranges without losing later declaration
         @media (height >= 400pt) {p {font-size:10pt;}}
     }
     @media (width: 600pt) {p {font-size:14pt;}})";
-    const auto d = decode(encode(compile("Body", "", sheet)));
+    const auto d = decode(encode(compile("Body", {.styles = sheet})));
     auto size = [&](int w, int h) {
         return layout(d, {w, h}).pages.at(0).at(0).size;
     };

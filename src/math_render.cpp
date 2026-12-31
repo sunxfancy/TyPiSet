@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "core/formula.h"
 #include "core/parser.h"
 #include "latex.h"
@@ -23,7 +24,7 @@ struct OutlineFont final : Font {
 
     OutlineFont(const std::string& p, float s) : size(s), path(p) {
         if (!stbtt_InitFont(&info, font_data(std::filesystem::path(p).filename().string()), 0)) {
-            throw std::runtime_error("cannot load math font " + p);
+            throw typiset::Error(typiset::ErrorCode::math, "cannot load math font " + p);
         }
         unit = stbtt_ScaleForMappingEmToPixels(&info, s);
     }
@@ -136,7 +137,8 @@ struct Canvas final : Graphics2D {
     }
 
     void rotate(float angle) override {
-        const double c = std::cos(angle), s = std::sin(angle);
+        const double c = std::cos(angle);
+        const double s = std::sin(angle);
         const double n00 = m00 * c + m01 * s;
         const double n01 = -m00 * s + m01 * c;
         const double n10 = m10 * c + m11 * s;
@@ -171,7 +173,7 @@ struct Canvas final : Graphics2D {
         auto px = m00 * x + m01 * y + tx;
         auto py = m10 * x + m11 * y + ty;
         if (!(std::abs(px) < 2000000 && std::abs(py) < 2000000) || path.size() > 8388500) {
-            throw std::runtime_error("math geometry too large");
+            throw typiset::Error(typiset::ErrorCode::math, "math geometry too large");
         }
         auto pair = std::to_string(std::lround(px)) + " " + std::to_string(-std::lround(py)) + " ";
         path += pair;
@@ -224,7 +226,8 @@ struct Canvas final : Graphics2D {
             if (code == ' ') {
                 return;
             }
-            throw std::runtime_error("missing math glyph " + std::to_string(code));
+            throw typiset::Error(typiset::ErrorCode::math,
+                                 "missing math glyph " + std::to_string(code));
         }
         double last_x = 0;
         double last_y = 0;
@@ -323,9 +326,10 @@ sptr<TextLayout> TextLayout::create(const std::wstring& text, const sptr<Font>& 
 } // namespace tex
 
 namespace typiset {
-MathResult render_math(const std::string& source, bool display, int column_width, int font_size) {
+MathResult render_math(const std::string& source, MathOptions options) {
+    const auto [display, column_width, font_size] = options;
     if (source.size() > 8192 || source.find_first_not_of(" \t\r\n") == std::string::npos) {
-        throw std::runtime_error("expected 1..8192 characters of TeX");
+        throw typiset::Error(typiset::ErrorCode::math, "expected 1..8192 characters of TeX");
     }
     // Bound literal groups before entering the recursive TeX parser.
     int depth = 0;
@@ -334,29 +338,29 @@ MathResult render_math(const std::string& source, bool display, int column_width
             ++pos;
         } else if (source[pos] == '{') {
             if (++depth > 64) {
-                throw std::runtime_error("TeX groups nested too deeply");
+                throw typiset::Error(typiset::ErrorCode::math, "TeX groups nested too deeply");
             }
         } else if (source[pos] == '}' && --depth < 0) {
-            throw std::runtime_error("unexpected closing TeX brace");
+            throw typiset::Error(typiset::ErrorCode::math, "unexpected closing TeX brace");
         }
     }
     if (depth != 0) {
-        throw std::runtime_error("unclosed TeX group");
+        throw typiset::Error(typiset::ErrorCode::math, "unclosed TeX group");
     }
     static std::mutex mutex;
     std::lock_guard lock(mutex);
-    static const bool initialized = []() {
+    static const bool kInitialized = []() {
         tex::LaTeX::init();
         return true;
     }();
-    (void)initialized;
+    (void)kInitialized;
     std::string tex = source;
     auto rewrite = [&](std::string_view name, std::string_view replacement) {
         std::string token = "\\" + std::string(name);
         for (size_t at = 0; (at = tex.find(token, at)) != std::string::npos;) {
             const size_t end = at + token.size();
-            if (end < tex.size() && ((tex[end] >= 'A' && tex[end] <= 'Z') ||
-                                     (tex[end] >= 'a' && tex[end] <= 'z'))) {
+            if (end < tex.size() &&
+                ((tex[end] >= 'A' && tex[end] <= 'Z') || (tex[end] >= 'a' && tex[end] <= 'z'))) {
                 at = end;
                 continue;
             }
@@ -371,37 +375,52 @@ MathResult render_math(const std::string& source, bool display, int column_width
     rewrite("mathbbm", "\\mathbb");
     for (size_t at = 0; (at = tex.find("\\ensuremath", at)) != std::string::npos;) {
         const size_t open = tex.find('{', at + 11);
-        if (open == std::string::npos) break;
+        if (open == std::string::npos) {
+            break;
+        }
         int depth = 0;
         size_t close = std::string::npos;
         for (size_t i = open; i < tex.size(); ++i) {
-            if (tex[i] == '{') ++depth;
-            else if (tex[i] == '}' && --depth == 0) {
+            if (tex[i] == '{') {
+                ++depth;
+            } else if (tex[i] == '}' && --depth == 0) {
                 close = i;
                 break;
             }
         }
-        if (close == std::string::npos) break;
+        if (close == std::string::npos) {
+            break;
+        }
         tex.replace(at, close - at + 1, tex.substr(open + 1, close - open - 1));
     }
     for (size_t at = 0; (at = tex.find("\\backslashbox", at)) != std::string::npos;) {
         const size_t open = tex.find('{', at + 13);
-        if (open == std::string::npos) break;
+        if (open == std::string::npos) {
+            break;
+        }
         auto group = [&](size_t start) {
             int depth = 0;
             for (size_t i = start; i < tex.size(); ++i) {
-                if (tex[i] == '{') ++depth;
-                else if (tex[i] == '}' && --depth == 0) return i;
+                if (tex[i] == '{') {
+                    ++depth;
+                } else if (tex[i] == '}' && --depth == 0) {
+                    return i;
+                }
             }
             return std::string::npos;
         };
         const size_t mid = group(open);
-        if (mid == std::string::npos || mid + 1 >= tex.size() || tex[mid + 1] != '{') break;
+        if (mid == std::string::npos || mid + 1 >= tex.size() || tex[mid + 1] != '{') {
+            break;
+        }
         const size_t close = group(mid + 1);
-        if (close == std::string::npos) break;
+        if (close == std::string::npos) {
+            break;
+        }
         const std::string left = tex.substr(open + 1, mid - open - 1);
         const std::string right = tex.substr(mid + 2, close - mid - 2);
-        const std::string replacement = "\\rotatebox{45}{" + right + "}/\\rotatebox{-45}{" + left + "}";
+        const std::string replacement =
+            "\\rotatebox{45}{" + right + "}/\\rotatebox{-45}{" + left + "}";
         tex.replace(at, close - at + 1, replacement);
         at += replacement.size();
     }
@@ -410,12 +429,12 @@ MathResult render_math(const std::string& source, bool display, int column_width
         tex::TeXParser parser(false, std::wstring(tex.begin(), tex.end()), &formula);
         parser.parse();
     } catch (const tex::ex_tex& e) {
-        throw std::runtime_error(e.what());
+        throw typiset::Error(typiset::ErrorCode::math, e.what());
     }
     const bool multline = display && source.find("\\begin{multline}") != std::string::npos;
     tex::TeXRenderBuilder builder;
-    builder.setTextSize(1000).setTrueValues(true)
-        .setStyle(display ? tex::TexStyle::display : tex::TexStyle::text);
+    builder.setTextSize(1000).setTrueValues(true).setStyle(display ? tex::TexStyle::display
+                                                                   : tex::TexStyle::text);
     if (multline && column_width > 0 && font_size > 0) {
         const float tex_width = float(column_width) * 1000.f / float(font_size);
         builder.setWidth(tex::UnitType::pixel, tex_width, tex::Alignment::center);
@@ -432,7 +451,7 @@ MathResult render_math(const std::string& source, bool display, int column_width
     }
     render->draw(canvas, 0, -up);
     if (canvas.path.empty() || width <= 0) {
-        throw std::runtime_error("empty equation");
+        throw typiset::Error(typiset::ErrorCode::math, "empty equation");
     }
     canvas.path.pop_back();
     while (!canvas.breaks.empty() &&

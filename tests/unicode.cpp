@@ -8,7 +8,7 @@ TEST_CASE("reject malformed UTF-8 before invoking scripts") {
     for (auto invalid : {"\xc0\x80", "\xed\xa0\x80", "\xf4\x90\x80\x80", "\xe4\xb8"}) {
         bool failed = false;
         try {
-            compile(invalid, "'ok'");
+            compile(invalid, {.script = "'ok'"});
         } catch (const std::runtime_error&) {
             failed = true;
         }
@@ -18,8 +18,9 @@ TEST_CASE("reject malformed UTF-8 before invoking scripts") {
 
 #ifdef TYPISET_TEST_FONT
 TEST_CASE("portable Han text, punctuation and short last lines") {
-    auto make = [](std::string text) {
-        return compile("@page 120 200 20 1 10\n\n" + text, {}, {}, {}, {}, {TYPISET_TEST_FONT});
+    auto make = [](const std::string& text) {
+        return compile("@page 120 200 20 1 10\n\n" + text,
+                       {.fonts = {.regular = {TYPISET_TEST_FONT}}});
     };
     auto bytes = encode(make("一二三四五六七八\n九。"));
     auto doc = decode(bytes);
@@ -43,17 +44,13 @@ TEST_CASE("portable Han text, punctuation and short last lines") {
 #ifdef TYPISET_SCRIPT_FONTS
 TEST_CASE("preserve logical clusters and read visual order per line") {
     const std::filesystem::path dir(TYPISET_SCRIPT_FONTS);
-    auto make = [&](std::string text) {
+    auto make = [&](const std::string& text) {
         return decode(encode(compile("@page 260 400 20 1 14\n\n" + text,
-                                     {},
-                                     {},
-                                     {},
-                                     {},
-                                     {dir / "NotoSerif.ttf",
-                                      dir / "NotoSansArabic.ttf",
-                                      dir / "NotoSansHebrew.ttf",
-                                      dir / "NotoSansDevanagari.ttf"},
-                                     {dir / "NotoSerif.ttf"})));
+                                     {.fonts = {.regular = {dir / "NotoSerif.ttf",
+                                                            dir / "NotoSansArabic.ttf",
+                                                            dir / "NotoSansHebrew.ttf",
+                                                            dir / "NotoSansDevanagari.ttf"},
+                                                .bold = {dir / "NotoSerif.ttf"}}})));
     };
     auto mixed = make("\u05e9\u05dc\u05d5\u05dd $x^2$ \u05d5 $y+1$\n\n"
                       "\u0645\u0631\u062d\u0628\u0627 $a+b$ \u0648 $c-d$");
@@ -84,7 +81,8 @@ TEST_CASE("CFF and complete grapheme fallback survive portable serialization") {
     const std::filesystem::path dir(TYPISET_CFF_FONTS);
     const auto cn = dir / "SourceHanSansCN-Regular.otf";
     const auto latin = dir / "SourceSerif4-Regular.otf";
-    auto doc = compile("@page 240 400 20 1 14\n\ne e\u0323 永", {}, {}, {}, {}, {cn, latin});
+    auto doc =
+        compile("@page 240 400 20 1 14\n\ne e\u0323 永", {.fonts = {.regular = {cn, latin}}});
     auto bytes = encode(doc);
     CHECK(bytes.at(4) == 13);
     CHECK(encode(decode(bytes)) == bytes);
@@ -102,7 +100,7 @@ TEST_CASE("CFF and complete grapheme fallback survive portable serialization") {
         }
     }
     CHECK(pdf(result).find("/FontFile2") != std::string::npos);
-    auto title = compile("# e\u0323", {}, {}, {}, {}, {cn, latin}, {cn});
+    auto title = compile("# e\u0323", {.fonts = {.regular = {cn, latin}, .bold = {cn}}});
     auto bold = layout(title, {240, 400});
     CHECK(bold.pages.at(0).at(0).runs.at(0).font == 1);
 }
@@ -111,7 +109,7 @@ TEST_CASE("CFF and complete grapheme fallback survive portable serialization") {
 #ifdef TYPISET_CFF_FONTS
 TEST_CASE("CFF2 variable weights produce distinct static subsets") {
     auto path = std::filesystem::path(TYPISET_CFF_FONTS) / "SourceSerif4Variable-Roman.otf";
-    auto doc = compile("# Book\n\nBook", {}, {}, {}, {}, {path}, {path});
+    auto doc = compile("# Book\n\nBook", {.fonts = {.regular = {path}, .bold = {path}}});
     CHECK(doc.fonts.size() == 2);
     CHECK(doc.fonts.at(0).data != doc.fonts.at(1).data);
     auto result = layout(decode(encode(doc)), {320, 480});

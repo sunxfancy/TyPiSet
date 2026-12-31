@@ -8,6 +8,7 @@ struct FrameCache {
         std::string raw, compressed;
         unsigned checksum = 0;
     };
+
     std::vector<Entry> entries;
     std::size_t reused = 0;
 };

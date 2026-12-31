@@ -104,12 +104,13 @@ std::vector<size_t> balanced_breaks(std::string_view text,
             }
             const auto cost = tail.cost + penalty;
             // Prefer a feasible tail, retaining the normal plan if none fits.
-            const bool violation = tail.violation ||
-                (i && j + 1 == n && short_tail && short_tail(words[i].begin, rest - slack));
-            if (tail.lines < n &&
-                (best.lines > n || (violation != best.violation ? !violation :
-                 tail.lines + 1 < best.lines ||
-                 (tail.lines + 1 == best.lines && cost <= best.cost)))) {
+            const bool violation = tail.violation || (i && j + 1 == n && short_tail &&
+                                                      short_tail(words[i].begin, rest - slack));
+            if (tail.lines < n && (best.lines > n || (violation != best.violation
+                                                          ? !violation
+                                                          : tail.lines + 1 < best.lines ||
+                                                                (tail.lines + 1 == best.lines &&
+                                                                 cost <= best.cost)))) {
                 best = {tail.lines + 1, cost, j + 1, violation};
             }
             slack -= words[j].following;

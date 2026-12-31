@@ -6,41 +6,50 @@
 #include <sstream>
 
 namespace typiset {
-inline std::string reading_html(const QueryView& view, ReadingMode mode, int width,
-                                PublicationReader& reader, const std::filesystem::path& input,
+inline std::string reading_html(const QueryView& view,
+                                ReadingMode mode,
+                                int width,
+                                PublicationReader& reader,
+                                const std::filesystem::path& input,
                                 const std::string& limit) {
     const std::vector<std::string> levels{"revision", "section", "block", "line", "source"};
     auto selected = std::find(levels.begin(), levels.end(), limit);
-    if (selected == levels.end())
-        throw std::invalid_argument("expected revision, section, block, line or source");
+    if (selected == levels.end()) {
+        throw Error(ErrorCode::argument, "expected revision, section, block, line or source");
+    }
     const auto depth = static_cast<size_t>(selected - levels.begin());
     std::optional<SourceTrace> legacy;
     bool has_map = false;
+
     struct Context {
         std::string key, title;
         size_t block;
         PassageSource source;
         std::vector<SourceTrace::Range> ranges;
     };
+
     std::vector<Context> context;
     std::optional<DocumentSnapshot> snapshot;
     for (const auto& p : view.passages()) {
         Context c{};
         if (depth >= 1) {
-            if (context.empty() || p.source != view.passages()[context.size() - 1].source)
+            if (context.empty() || p.source != view.passages()[context.size() - 1].source) {
                 snapshot.emplace(reader.load({p.ref.document, p.ref.revision}));
+            }
             c.block = snapshot->resolve(p.ref);
             const auto& blocks = snapshot->view().document().blocks;
             auto section = blocks[c.block].level ? std::optional<size_t>(c.block)
                                                  : snapshot->extent(c.block).parent;
-            while (section && !blocks[*section].level)
+            while (section && !blocks[*section].level) {
                 section = snapshot->extent(*section).parent;
+            }
             if (section) {
                 c.key = snapshot->key(*section);
                 c.title = blocks[*section].text.substr(0, 256);
                 while (!c.title.empty() && c.title.size() < blocks[*section].text.size() &&
-                       (blocks[*section].text[c.title.size()] & 0xc0) == 0x80)
+                       (blocks[*section].text[c.title.size()] & 0xc0) == 0x80) {
                     c.title.pop_back();
+                }
             }
         }
         if (depth >= 2) {
@@ -52,8 +61,9 @@ inline std::string reading_html(const QueryView& view, ReadingMode mode, int wid
                         legacy.emplace();
                         std::ifstream file(input, std::ios::binary);
                         char header[12];
-                        if (file.read(header, 12) && is_book({header, 12}))
+                        if (file.read(header, 12) && is_book({header, 12})) {
                             legacy = read_trace(input);
+                        }
                     }
                     c.source.file = legacy->file;
                     c.ranges = legacy->blocks[c.block];
@@ -61,8 +71,9 @@ inline std::string reading_html(const QueryView& view, ReadingMode mode, int wid
                 std::istringstream in(c.source.ranges);
                 SourceTrace::Range range{};
                 while (in >> range.end >> range.line >> range.exact) {
-                    if (!range.line || (!c.ranges.empty() && c.ranges.back().end >= range.end))
-                        throw std::runtime_error("invalid source ranges");
+                    if (!range.line || (!c.ranges.empty() && c.ranges.back().end >= range.end)) {
+                        throw Error(ErrorCode::reading, "invalid source ranges");
+                    }
                     c.ranges.push_back(range);
                 }
                 has_map |= !c.ranges.empty();
@@ -70,12 +81,15 @@ inline std::string reading_html(const QueryView& view, ReadingMode mode, int wid
         }
         context.push_back(std::move(c));
     }
-    if (depth == 4 && !has_map)
-        throw std::invalid_argument("no matching source map; rebuild with --trace source");
+    if (depth == 4 && !has_map) {
+        throw Error(ErrorCode::argument, "no matching source map; rebuild with --trace source");
+    }
     snapshot.reset();
     const auto flow = continuous(view, mode, {width});
     std::ostringstream out;
-    auto escape = [&](std::string_view text) { html_text(out, text); };
+    auto escape = [&](std::string_view text) {
+        html_text(out, text);
+    };
     out << R"HTML(<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TyPiSet · 阅读</title>
@@ -96,33 +110,38 @@ span:hover,span.selected{background:#e0ecdc}
 <header><strong>TyPiSet</strong>
 <label>阅读进度 <select id="depth">)HTML";
     const char* names[] = {"文档修订", "章节", "内容块", "排版行", "源码行"};
-    for (size_t i = 0; i <= depth; ++i)
-        out << "<option value=\"" << levels[i] << "\"" << (i == depth ? " selected" : "")
-            << ">" << names[i] << "</option>";
+    for (size_t i = 0; i <= depth; ++i) {
+        out << "<option value=\"" << levels[i] << "\"" << (i == depth ? " selected" : "") << ">"
+            << names[i] << "</option>";
+    }
     out << R"HTML(<option value="off">关闭并清除</option>
 </select></label><button id="clear">清除位置</button><output></output>
 <label>来源追踪 <select id="inspect"></select></label></header>
 <aside style="position:fixed;bottom:0;left:0;right:0;background:#173e37;color:white;padding:10px 5%;font:14px system-ui;overflow-wrap:anywhere" hidden></aside>
-<main style="max-width:)HTML" << width * 1.5 << "px\">";
+<main style="max-width:)HTML"
+        << width * 1.5 << "px\">";
     const auto columns = reading_columns(view, mode, {width});
     std::vector<size_t> formula_index(context.size());
     for (size_t i = 0; i < flow.lines.size(); ++i) {
         const auto& origin = flow.origins[i];
-        if (!i || origin.top != flow.origins[i - 1].top)
+        if (!i || origin.top != flow.origins[i - 1].top) {
             out << "<section style=\"grid-template-columns:repeat(" << columns << ",1fr)\">";
+        }
         const auto& p = view.passages()[origin.passage];
-        out << (origin.label ? "<small" : "<span") << " style=\"grid-column:"
-            << (columns == 1 ? 1 : p.source + 1) << "\"";
-        if (!origin.label && flow.lines[i].drawWidth) {
+        out << (origin.label ? "<small" : "<span")
+            << " style=\"grid-column:" << (columns == 1 ? 1 : p.source + 1) << "\"";
+        if (!origin.label && flow.lines[i].draw_width) {
             out << ">";
             reading_image(out, flow.lines[i].image);
             out << "</span>";
-            if (i + 1 == flow.lines.size() || origin.top != flow.origins[i + 1].top)
+            if (i + 1 == flow.lines.size() || origin.top != flow.origins[i + 1].top) {
                 out << "</section>";
+            }
             continue;
         }
-        if (p.block.role == Role::tableHead || p.block.role == Role::tableRow)
+        if (p.block.role == Role::table_head || p.block.role == Role::table_row) {
             out << " class=\"tabular\"";
+        }
         if (auto pos = origin.capture()) {
             out << " data-doc=\"";
             escape(pos->ref.document);
@@ -142,24 +161,30 @@ span:hover,span.selected{background:#e0ecdc}
                 escape(pos->ref.node);
                 out << "\"";
             }
-            if (depth >= 3)
+            if (depth >= 3) {
                 out << " data-start=\"" << *pos->byte << "\" data-end=\"" << origin.end << "\"";
+            }
             if (!c.source.origin.node.empty()) {
                 out << " data-origin=\"";
-                escape(c.source.origin.document + " @ " + c.source.origin.revision + " / " + c.source.origin.node);
+                escape(c.source.origin.document + " @ " + c.source.origin.revision + " / " +
+                       c.source.origin.node);
                 out << "\"";
             }
             if (!c.ranges.empty()) {
                 const auto& ranges = c.ranges;
-                auto r = std::upper_bound(ranges.begin(), ranges.end(), origin.begin,
+                auto r = std::upper_bound(
+                    ranges.begin(),
+                    ranges.end(),
+                    origin.begin,
                     [](size_t offset, const auto& item) { return offset < item.end; });
                 out << " data-file=\"";
                 escape(c.source.file);
                 out << "\" data-map=\"";
                 for (; r != ranges.end(); ++r) {
                     out << r->end << ',' << r->line << ',' << r->exact << ' ';
-                    if (r->end >= origin.end)
+                    if (r->end >= origin.end) {
                         break;
+                    }
                 }
                 out << "\"";
             }
@@ -170,19 +195,22 @@ span:hover,span.selected{background:#e0ecdc}
             out << " @ ";
             escape(p.ref.revision);
         } else {
-            if (origin.label)
+            if (origin.label) {
                 escape(flow.lines[i].text);
-            else
+            } else {
                 html_inline(out, flow.lines[i].text, p.block, formula_index[origin.passage]);
+            }
         }
         out << (origin.label ? "</small>" : "</span>");
-        if (i + 1 == flow.lines.size() || origin.top != flow.origins[i + 1].top)
+        if (i + 1 == flow.lines.size() || origin.top != flow.origins[i + 1].top) {
             out << "</section>\n";
+        }
     }
     out << R"HTML(</main>
 <script>
 'use strict';
-)HTML" << media_script << R"HTML(
+)HTML" << media_script
+        << R"HTML(
 history.scrollRestoration = 'manual';
 const key = 'typiset.position.v1/' + location.pathname;
 const depth = document.querySelector('#depth'), statusBox = document.querySelector('output');

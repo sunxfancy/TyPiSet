@@ -8,7 +8,8 @@ namespace {
 using namespace typiset;
 
 DocumentCatalog reports() {
-    Document a, b;
+    Document a;
+    Document b;
     a.blocks = {{1, "Results"}, {0, "ms"}, {0, "Time 12"}};
     b.blocks = {{0, "Time 15"}, {0, "ms"}};
     DocumentCatalog catalog;
@@ -48,9 +49,11 @@ TEST_CASE("plan: pin context, bind revisions explicitly and track gaps after cat
     auto wide = continuous(reading, ReadingMode::compare, {800});
     auto narrow = continuous(reading, ReadingMode::compare, {160});
     auto position = [](const ReadingFlow& layout, size_t passage) {
-        for (const auto& origin : layout.origins)
-            if (!origin.label && origin.passage == passage)
+        for (const auto& origin : layout.origins) {
+            if (!origin.label && origin.passage == passage) {
                 return origin.top;
+            }
+        }
         throw std::runtime_error("missing passage");
     };
     CHECK(position(wide, 2) == position(wide, 3));
@@ -79,7 +82,8 @@ TEST_CASE("plan: original order, stable prerequisites, filters and cycle diagnos
     bool rejected = false;
     try {
         plan.execute(catalog);
-    } catch (const std::invalid_argument& error) {
+    } catch (const Error& error) {
+        CHECK(error.code() == ErrorCode::argument);
         std::string message = error.what();
         rejected = message.find("time") != message.npos && message.find("unit") != message.npos &&
                    message.find("copy") == message.npos;
@@ -103,8 +107,8 @@ TEST_CASE("plan: comparison respects both contexts and rejects simultaneous prer
     bool rejected = false;
     try {
         conflict.rows(ReadingMode::compare);
-    } catch (const std::invalid_argument&) {
-        rejected = true;
+    } catch (const Error& error) {
+        rejected = error.code() == ErrorCode::argument;
     }
     CHECK(rejected);
 }

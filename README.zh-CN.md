@@ -87,3 +87,5 @@ Windows Visual Studio 构建请将 `./build/typiset` 换成 `build\\Release\\typ
 [编译器](src/compiler.cpp)解析源稿并生成 `.typs`；[排版引擎](src/layout.cpp)选择页面配置并放置内容；[PDF 后端](src/pdf.cpp)写出结果。可从[公开 C++ 接口](include/typiset/typiset.hpp)、[模块与架构指南](cmake/README.zh-CN.md)和[示例](examples/README.zh-CN.md)入手。构建后运行 `ctest --test-dir build -C Release --output-on-failure`。[CI](.github/workflows/ci.yml)覆盖 Windows、macOS 和 Linux。
 
 项目代码及文档采用 [MPL-2.0](LICENSE)，自有[示例及模板](examples/LICENSE)采用 MIT。另见[品牌政策](TRADEMARKS.zh-CN.md)与[第三方声明](THIRD_PARTY_NOTICES.zh-CN.md)。
+
+[C++ API](docs/IR.zh-CN.md) · [模块职责](docs/MODULES.zh-CN.md)

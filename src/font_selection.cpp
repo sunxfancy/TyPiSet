@@ -1,3 +1,5 @@
+#include <typiset/error.hpp>
+#include "style_properties.hpp"
 #include "compiler_internal.hpp"
 #include "grapheme.hpp"
 #include <cstdlib>
@@ -6,30 +8,21 @@
 #include <utility>
 
 namespace typiset {
-std::vector<FontResource> subset_fonts(const FontPaths&,
-                                       const std::set<unsigned>&,
-                                       int,
-                                       std::set<std::vector<unsigned>>,
-                                       bool = false);
-
-void embed_fonts(Document& doc,
-                 FontPaths paths,
-                 const FontPaths& bold_fonts,
-                 const FontPaths& italic_fonts,
-                 const FontPaths& bold_italic_fonts) {
+void embed_fonts(Document& doc, const FontSources& fonts) {
+    auto paths = fonts.regular;
     std::set<unsigned> glyphs[6];
-    const FontPaths* sources[] = {&paths, nullptr, &bold_fonts, &italic_fonts, &bold_italic_fonts};
+    const FontPaths* sources[] = {&paths, nullptr, &fonts.bold, &fonts.italic, &fonts.bold_italic};
     auto& points = glyphs[0];
     std::set<std::vector<unsigned>> groups[6];
     bool wants_sans = false;
-    bool required = !paths.empty() || !bold_fonts.empty() || !italic_fonts.empty() ||
-                    !bold_italic_fonts.empty();
+    bool required = !paths.empty() || !fonts.bold.empty() || !fonts.italic.empty() ||
+                    !fonts.bold_italic.empty();
     auto collect = [&](const Block& b) {
         required = required || non_ascii(b.text);
         // Match the typesetter's block defaults, then apply inline byte ranges.
         const auto base =
             b.appearance.face ? Face(b.appearance.face)
-            : (b.role == Role::tableHead || b.level || b.component.style == NodeStyle::heading)
+            : (b.role == Role::table_head || b.level || b.component.style == NodeStyle::heading)
                 ? Face::bold
             : (b.component.style == NodeStyle::emphasis || b.role == Role::affiliation ||
                b.role == Role::keywords)
@@ -43,7 +36,8 @@ void embed_fonts(Document& doc,
             if (property == CssDeclaration::face) {
                 possible.insert(value);
             }
-            if (static_cast<int>(property) == 73 && value == 5) {
+            if (static_cast<int>(property) == static_cast<int>(engine::Extra::fontset) &&
+                value == 5) {
                 wants_sans = true;
                 possible.insert(5);
             }
@@ -67,8 +61,8 @@ void embed_fonts(Document& doc,
                 if (style < 2 || style > 4) {
                     return;
                 }
-                if (style == 4 && bold_italic_fonts.empty()) {
-                    style = italic_fonts.empty() ? 2 : 3;
+                if (style == 4 && fonts.bold_italic.empty()) {
+                    style = fonts.italic.empty() ? 2 : 3;
                 }
                 if (!sources[style]->empty()) {
                     selected[style] = true;
@@ -157,7 +151,7 @@ void embed_fonts(Document& doc,
         }
     }
     if (paths.empty()) {
-        throw std::runtime_error("Unicode text needs --font FILE.ttf or TYPISET_FONT");
+        throw Error(ErrorCode::font, "Unicode text needs --font FILE.ttf or TYPISET_FONT");
     }
     doc.fonts = subset_fonts(paths, points, 0, std::move(groups[0]), doc.article);
     for (int style = 2; style <= 4; ++style) {

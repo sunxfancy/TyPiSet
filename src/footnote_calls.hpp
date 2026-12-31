@@ -10,7 +10,7 @@ inline bool package_note_prose(const Block& b) {
 }
 
 inline bool accepts_footnote_call(const Block& b) {
-    return package_note_prose(b) || (b.role == Role::figure && !b.component.panelCount) ||
+    return package_note_prose(b) || (b.role == Role::figure && !b.component.panel_count) ||
            (b.component.command.empty() &&
             ((b.role == Role::normal && (b.level == 0 || b.level >= 2)) ||
              (!b.level && (b.role == Role::author || b.role == Role::abstract))));

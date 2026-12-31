@@ -74,7 +74,9 @@ TEST_CASE("natural fit gives multiword labels more room without widening the tab
     CHECK(fitted.size() < regular.size());
     auto count_x = [](const auto& page) {
         for (const auto& line : page) {
-            if (line.text == "3") return line.x;
+            if (line.text == "3") {
+                return line.x;
+            }
         }
         return -1;
     };

@@ -6,11 +6,20 @@ namespace typiset {
 inline void html_text(std::ostream& out, std::string_view text) {
     for (char c : text) {
         switch (c) {
-        case '&': out << "&amp;"; break;
-        case '<': out << "&lt;"; break;
-        case '>': out << "&gt;"; break;
-        case '"': out << "&quot;"; break;
-        default: out << c;
+        case '&':
+            out << "&amp;";
+            break;
+        case '<':
+            out << "&lt;";
+            break;
+        case '>':
+            out << "&gt;";
+            break;
+        case '"':
+            out << "&quot;";
+            break;
+        default:
+            out << c;
         }
     }
 }
@@ -18,22 +27,24 @@ inline void html_text(std::ostream& out, std::string_view text) {
 inline void html_formula(std::ostream& out, const Formula& f) {
     out << "<svg role=\"img\" aria-label=\"";
     html_text(out, f.tex);
-    out << "\" viewBox=\"0 " << -f.ascent << ' ' << f.width << ' '
-        << f.ascent + f.descent << "\" width=\"" << f.width / 1000.0
-        << "em\" data-math=\"";
+    out << "\" viewBox=\"0 " << -f.ascent << ' ' << f.width << ' ' << f.ascent + f.descent
+        << "\" width=\"" << f.width / 1000.0 << "em\" data-math=\"";
     html_text(out, f.paths);
     out << "\"></svg>";
 }
 
 // The layout stream stores one SOH byte at each inline math position.
-inline void html_inline(std::ostream& out, std::string_view text, const Block& block, size_t& index) {
+inline void
+html_inline(std::ostream& out, std::string_view text, const Block& block, size_t& index) {
     for (;;) {
         auto marker = text.find('\1');
         html_text(out, text.substr(0, marker));
-        if (marker == text.npos)
+        if (marker == text.npos) {
             break;
-        if (index < block.formulas.size())
+        }
+        if (index < block.formulas.size()) {
             html_formula(out, block.formulas[index++]);
+        }
         text.remove_prefix(marker + 1);
     }
 }

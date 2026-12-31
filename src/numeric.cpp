@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "numeric.hpp"
 #include <algorithm>
 #include <cctype>
@@ -9,7 +10,7 @@
 namespace typiset::numeric {
 namespace {
 [[noreturn]] void fail(const std::string& message) {
-    throw std::runtime_error(message);
+    throw Error(ErrorCode::script, message);
 }
 
 bool digit(char c) {
@@ -75,7 +76,7 @@ bool safe_integer(double value) {
 
 double nice_step(double rough) {
     const double unit = std::pow(10.0, std::floor(std::log10(rough)));
-    if (!unit) {
+    if (unit == 0) {
         fail("Values too small to plot");
     }
     for (double factor : {1.0, 2.0, 2.5, 5.0, 10.0}) {
@@ -90,9 +91,8 @@ std::vector<std::string> split_observations(std::string_view data) {
     std::vector<std::string> values;
     size_t pos = 0;
     while (pos < data.size()) {
-        while (pos < data.size() &&
-               (data[pos] == ' ' || data[pos] == '\t' || data[pos] == '\n' || data[pos] == '\r' ||
-                data[pos] == ',')) {
+        while (pos < data.size() && (data[pos] == ' ' || data[pos] == '\t' || data[pos] == '\n' ||
+                                     data[pos] == '\r' || data[pos] == ',')) {
             ++pos;
         }
         if (pos >= data.size()) {
@@ -145,14 +145,12 @@ double parse_number(std::string_view text) {
 
 Sample summarize(std::string_view data) {
     std::string trimmed(data);
-    while (!trimmed.empty() &&
-           (trimmed.front() == ' ' || trimmed.front() == '\t' || trimmed.front() == '\n' ||
-            trimmed.front() == '\r')) {
+    while (!trimmed.empty() && (trimmed.front() == ' ' || trimmed.front() == '\t' ||
+                                trimmed.front() == '\n' || trimmed.front() == '\r')) {
         trimmed.erase(trimmed.begin());
     }
-    while (!trimmed.empty() &&
-           (trimmed.back() == ' ' || trimmed.back() == '\t' || trimmed.back() == '\n' ||
-            trimmed.back() == '\r')) {
+    while (!trimmed.empty() && (trimmed.back() == ' ' || trimmed.back() == '\t' ||
+                                trimmed.back() == '\n' || trimmed.back() == '\r')) {
         trimmed.pop_back();
     }
     if (trimmed.empty() || trimmed.front() == ',' || trimmed.back() == ',' ||
@@ -167,7 +165,8 @@ Sample summarize(std::string_view data) {
     sample.n = static_cast<int>(tokens.size());
     std::vector<double> sorted;
     sorted.reserve(tokens.size());
-    double mean = 0, m2 = 0;
+    double mean = 0;
+    double m2 = 0;
     for (size_t i = 0; i < tokens.size(); ++i) {
         if (!scan_number(tokens[i])) {
             fail("Invalid observation " + std::to_string(i + 1) + ": " + tokens[i]);
@@ -186,9 +185,8 @@ Sample summarize(std::string_view data) {
     sample.low = sorted.front();
     sample.high = sorted.back();
     const size_t mid = sorted.size() / 2;
-    sample.median = sorted.size() % 2
-                        ? sorted[mid]
-                        : sorted[mid - 1] + (sorted[mid] - sorted[mid - 1]) / 2;
+    sample.median =
+        sorted.size() % 2 ? sorted[mid] : sorted[mid - 1] + (sorted[mid] - sorted[mid - 1]) / 2;
     if (m2 == 0 && sample.low != sample.high) {
         fail("Variance underflow");
     }
@@ -208,7 +206,8 @@ LinearAxis linear_axis(const std::vector<double>& values, int start, int end) {
     double minimum = *std::min_element(values.begin(), values.end());
     double maximum = *std::max_element(values.begin(), values.end());
     if (minimum == maximum) {
-        const double radius = std::fabs(minimum) * .1 ? std::fabs(minimum) * .1 : 1;
+        const double padding = std::fabs(minimum) * .1;
+        const double radius = padding != 0 ? padding : 1;
         minimum -= radius;
         maximum += radius;
     }
@@ -226,7 +225,7 @@ LinearAxis linear_axis(const std::vector<double>& values, int start, int end) {
         Tick tick;
         tick.value = i * step;
         tick.position = js_round(start + (end - start) * (static_cast<double>(i) - axis.low) /
-                                            (axis.high - axis.low));
+                                             (axis.high - axis.low));
         axis.ticks.push_back(tick);
     }
     return axis;
@@ -268,8 +267,8 @@ LogAxis log_axis(const std::vector<double>& values, int start, int end) {
     axis.narrow = narrow;
     for (int i = 0; i <= count; ++i) {
         Tick tick;
-        tick.value = low + (narrow ? i * (high - low) / count
-                                   : std::round(i * (high - low) / count));
+        tick.value =
+            low + (narrow ? i * (high - low) / count : std::round(i * (high - low) / count));
         tick.position = js_round(start + (end - start) * (tick.value - low) / (high - low));
         axis.ticks.push_back(tick);
     }
@@ -284,15 +283,15 @@ CategoryScale category_scale(const std::vector<double>& values) {
     scale.minimum = std::min(0.0, *std::min_element(values.begin(), values.end()));
     scale.maximum = std::max(0.0, *std::max_element(values.begin(), values.end()));
     const double span = scale.maximum - scale.minimum;
-    scale.step = nice_step((span ? span : 1) / 4);
+    scale.step = nice_step((span != 0 ? span : 1) / 4);
     scale.low = static_cast<int>(std::floor(scale.minimum / scale.step));
-    const double top = scale.maximum ? scale.maximum : (!scale.minimum ? 1 : 0);
+    const double top = scale.maximum != 0 ? scale.maximum : (scale.minimum == 0 ? 1 : 0);
     scale.high = static_cast<int>(std::ceil(top / scale.step));
     return scale;
 }
 
-std::vector<std::vector<std::string>> expand_spans(
-    const std::vector<std::vector<std::string>>& rows) {
+std::vector<std::vector<std::string>>
+expand_spans(const std::vector<std::vector<std::string>>& rows) {
     auto out = rows;
     for (size_t r = 1; r < out.size(); ++r) {
         const auto prev = out[r - 1];

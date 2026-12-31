@@ -17,5 +17,6 @@ struct Conversion {
     double value = 0, result = 0;
     std::string from_tex, to_tex;
 };
+
 Conversion convert(std::string_view line);
 } // namespace typiset::units

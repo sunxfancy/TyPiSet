@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include "utf8.hpp"
 #include <algorithm>
 #include <charconv>
@@ -47,7 +48,7 @@ inline size_t bytes(View v, int units) {
         units -= next_utf8(v, i) > 65535 ? 2 : 1;
     }
     if (units != 0) {
-        throw std::invalid_argument("invalid UTF-16 offset");
+        throw Error(ErrorCode::argument, "invalid UTF-16 offset");
     }
     return i;
 }
@@ -79,8 +80,10 @@ struct Cursor {
     }
 
     [[noreturn]] void fail(const std::string& reason) const {
-        throw std::runtime_error("line " + std::to_string(line) + ", column " +
-                                 std::to_string(units(source.substr(0, pos)) + 1) + ": " + reason);
+        throw Error(
+            ErrorCode::source,
+            reason,
+            {.line = static_cast<size_t>(line), .column = units(source.substr(0, pos)) + 1});
     }
 
     View scan(auto match) {

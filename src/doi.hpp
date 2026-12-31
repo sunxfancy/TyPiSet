@@ -2,12 +2,12 @@
 #include <string_view>
 
 namespace typiset {
-inline constexpr std::size_t max_reference_url_bytes = 512;
+inline constexpr std::size_t kMaxReferenceUrlBytes = 512;
 
 // Reject whitespace, control bytes, queries and fragments in the persisted target.
 inline bool doi_link(std::string_view url) {
     constexpr std::string_view prefix = "https://doi.org/10.";
-    if (!url.starts_with(prefix) || url.size() > max_reference_url_bytes) {
+    if (!url.starts_with(prefix) || url.size() > kMaxReferenceUrlBytes) {
         return false;
     }
     url.remove_prefix(prefix.size());
@@ -59,7 +59,8 @@ inline bool ascii_https_host(std::string_view host) {
             label = false;
             continue;
         }
-        const bool alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        const bool alnum =
+            (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
         if (!alnum && c != '-') {
             return false;
         }
@@ -77,7 +78,7 @@ inline bool ascii_https_host(std::string_view host) {
 // targets stay rejected. Path segments may not be empty, "." or "..".
 inline bool ordinary_https_url(std::string_view url) {
     constexpr std::string_view prefix = "https://";
-    if (!url.starts_with(prefix) || url.size() > max_reference_url_bytes ||
+    if (!url.starts_with(prefix) || url.size() > kMaxReferenceUrlBytes ||
         url.size() <= prefix.size()) {
         return false;
     }
@@ -129,7 +130,7 @@ inline bool bibliography_url(std::string_view url) {
     if (doi_link(url) || orcid_link(url)) {
         return true;
     }
-    if (url.size() > max_reference_url_bytes) {
+    if (url.size() > kMaxReferenceUrlBytes) {
         return false;
     }
     constexpr std::string_view roots[] = {"https://github.com/",
@@ -175,8 +176,8 @@ inline bool reference_url(std::string_view url) {
     }
     // Keep the previous host-specific checks for resolver and repository names,
     // including lookalike hosts that only contain those names.
-    constexpr std::string_view reserved[] = {"doi.org", "orcid.org", "github.com", "gitlab.com",
-                                             "zenodo.org", "arxiv.org"};
+    constexpr std::string_view reserved[] = {
+        "doi.org", "orcid.org", "github.com", "gitlab.com", "zenodo.org", "arxiv.org"};
     auto host = url.substr(8);
     host = host.substr(0, host.find_first_of("/?#"));
     for (auto name : reserved) {

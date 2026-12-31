@@ -1,5 +1,7 @@
 #pragma once
 #include "book_records.hpp"
+#include "path_utf8.hpp"
+#include <fstream>
 #include "frame_cache.hpp"
 #include <zstd.h>
 #include <istream>
@@ -7,25 +9,17 @@
 #include <utility>
 
 namespace typiset::book {
-constexpr unsigned header_size = 24, entry_size = 24, max_entries = 1000000;
-constexpr std::string_view magic("TYPS\x0f\0\0\0", 8);
+constexpr unsigned kHeaderSize = 24, kEntrySize = 24, kMaxEntries = 1000000;
+constexpr std::string_view kMagic("TYPS\x0f\0\0\0", 8);
 
-constexpr std::string_view current("TYPS\x11\0\0\0", 8);
+constexpr std::string_view kCurrent("TYPS\x11\0\0\0", 8);
 
-inline void put(std::string& s, uint64_t v, unsigned width = 4) {
-    for (unsigned i = 0; i < width; ++i) {
-        s.push_back(static_cast<char>(v & 255));
-        v >>= 8;
+inline std::ifstream open_input(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        throw Error(ErrorCode::io, "cannot open book", {.source = path_utf8(path)});
     }
-}
-
-inline unsigned get(std::string_view s, size_t pos) {
-    require(pos + 4 <= s.size());
-    unsigned v = 0;
-    for (int i = 3; i >= 0; --i) {
-        v = (v << 8) | static_cast<unsigned char>(s[pos + i]);
-    }
-    return v;
+    return input;
 }
 
 inline uint64_t offset(std::string_view s, size_t pos) {
@@ -46,23 +40,23 @@ struct FrameWriter {
     FrameCache pending;
     size_t remaining = 32 * 1024 * 1024;
 
-    std::string data = std::string(header_size, '\0'), directory;
+    std::string data = std::string(kHeaderSize, '\0'), directory;
 
     unsigned next() const {
-        return static_cast<unsigned>(directory.size() / entry_size);
+        return static_cast<unsigned>(directory.size() / kEntrySize);
     }
 
     using Candidates = std::multimap<unsigned, unsigned>;
 
     unsigned append(std::string_view bytes, Candidates* candidates = nullptr) {
-        require(next() < max_entries && !bytes.empty() && bytes.size() <= max_chunk,
+        require(next() < kMaxEntries && !bytes.empty() && bytes.size() <= kMaxChunk,
                 "book chunk exceeds limit");
         const auto begin = data.size();
         const auto slot = pending.entries.size();
         // Compare uncompressed bytes before reuse. Directory offsets and
         // candidate deduplication are rebuilt for the current output.
-        const bool hit = cache && remaining && slot < cache->entries.size() &&
-                         cache->entries[slot].raw == bytes;
+        const bool hit =
+            cache && remaining && slot < cache->entries.size() && cache->entries[slot].raw == bytes;
         unsigned hash;
         if (hit) {
             const auto& entry = cache->entries[slot];
@@ -71,8 +65,8 @@ struct FrameWriter {
             ++pending.reused;
         } else {
             data.resize(begin + ZSTD_compressBound(bytes.size()));
-            auto n = ZSTD_compress(data.data() + begin, data.size() - begin,
-                                   bytes.data(), bytes.size(), 3);
+            auto n = ZSTD_compress(
+                data.data() + begin, data.size() - begin, bytes.data(), bytes.size(), 3);
             require(!ZSTD_isError(n), "Zstd compression failed");
             data.resize(begin + n);
             hash = checksum(std::string_view(data).substr(begin));
@@ -95,7 +89,7 @@ struct FrameWriter {
     }
 
     unsigned copy_frame(std::string_view compressed, unsigned raw, Candidates& candidates) {
-        require(next() < max_entries);
+        require(next() < kMaxEntries);
         const auto begin = data.size();
         data.append(compressed);
         return register_frame(begin, raw, &candidates, checksum(compressed));
@@ -109,7 +103,7 @@ struct FrameWriter {
             // A checksum only selects a candidate. Share exact compressed bytes only.
             auto [it, last] = candidates->equal_range(hash);
             for (; it != last; ++it) {
-                const auto pos = size_t(it->second) * entry_size;
+                const auto pos = size_t(it->second) * kEntrySize;
                 const auto previous = static_cast<size_t>(offset(directory, pos + 4));
                 if (get(directory, pos + 12) == n &&
                     std::string_view(data).substr(previous, n) == frame) {
@@ -156,8 +150,9 @@ struct FrameReader {
 
     std::string read(uint64_t at, size_t size) {
         std::string data(size, '\0');
-        if (at != next_offset)
+        if (at != next_offset) {
             in.seekg(static_cast<std::streamoff>(at));
+        }
         next_offset = UINT64_MAX;
         require(bool(in.read(data.data(), static_cast<std::streamsize>(size))), "truncated book");
         next_offset = at + size;
@@ -167,23 +162,23 @@ struct FrameReader {
 
     std::pair<std::string, unsigned> compressed(unsigned id, unsigned limit, bool scan = false) {
         require(id < count);
-        const auto address = directory + uint64_t(id) * entry_size;
+        const auto address = directory + uint64_t(id) * kEntrySize;
         std::string single;
         std::string_view entry;
         if (scan) {
-            if (id < window_start || id - window_start >= window.size() / entry_size) {
-                window = read(address, std::min(128u, count - id) * entry_size);
+            if (id < window_start || id - window_start >= window.size() / kEntrySize) {
+                window = read(address, std::min(128u, count - id) * kEntrySize);
                 window_start = id;
             }
-            entry = std::string_view(window).substr((id - window_start) * entry_size, entry_size);
+            entry = std::string_view(window).substr((id - window_start) * kEntrySize, kEntrySize);
         } else {
-            single = read(address, entry_size);
+            single = read(address, kEntrySize);
             entry = single;
         }
         const auto at = offset(entry, 4);
         const unsigned n = get(entry, 12);
         const unsigned raw = get(entry, 16);
-        require(get(entry, 0) == id && at >= header_size && at < directory && n <= directory - at &&
+        require(get(entry, 0) == id && at >= kHeaderSize && at < directory && n <= directory - at &&
                     raw > 0 && raw <= limit && n > 0 && n <= ZSTD_compressBound(raw),
                 "invalid chunk extent");
         auto frame = read(at, n);
@@ -196,7 +191,7 @@ struct FrameReader {
         return {std::move(frame), raw};
     }
 
-    std::string chunk(unsigned id, unsigned limit = max_chunk, bool scan = false) {
+    std::string chunk(unsigned id, unsigned limit = kMaxChunk, bool scan = false) {
         auto [frame, raw] = compressed(id, limit, scan);
         std::string result(raw, '\0');
         require(ZSTD_decompress(result.data(), raw, frame.data(), frame.size()) == raw,
@@ -210,7 +205,7 @@ struct FrameReader {
 
     FrameReader(std::istream& stream, std::initializer_list<std::string_view> signatures)
         : in(stream) {
-        const auto h = read(0, header_size);
+        const auto h = read(0, kHeaderSize);
         count = get(h, 8);
         directory = offset(h, 12);
         in.seekg(0, std::ios::end);
@@ -218,16 +213,18 @@ struct FrameReader {
         const auto end = in.tellg();
         format = h.substr(0, 8);
         bool accepted = false;
-        for (auto s : signatures)
+        for (auto s : signatures) {
             accepted |= format == s;
+        }
         require(end >= 0 && accepted && checksum(std::string_view(h).substr(0, 20)) == get(h, 20) &&
-                    count >= 1 && count <= max_entries && directory >= header_size &&
+                    count >= 1 && count <= kMaxEntries && directory >= kHeaderSize &&
                     directory <= uint64_t(end) &&
-                    uint64_t(end) - directory == uint64_t(count) * entry_size,
+                    uint64_t(end) - directory == uint64_t(count) * kEntrySize,
                 "invalid book header");
     }
 };
 
-void append_publication(FrameWriter&, const DocumentIR& ir, const Document&, std::string id, std::string revision);
+void append_publication(
+    FrameWriter&, const DocumentIR& ir, const Document&, std::string id, std::string revision);
 Document read_publication(FrameReader&, unsigned root);
 } // namespace typiset::book

@@ -48,9 +48,7 @@ target_link_libraries(typiset_tests PRIVATE typiset_compiler zeroerr harfbuzz)
 target_compile_definitions(typiset_tests PRIVATE
   TYPISET_EXAMPLES="${sample}"
   TYPISET_CONVERT="${PROJECT_SOURCE_DIR}/tests/convert")
-if(MSVC)
-  target_compile_options(typiset_tests PRIVATE /utf-8)
-endif()
+typiset_compile_options(typiset_tests)
 
 # Compare extracted PDF text with tests/golden/<stem>.txt when a golden exists.
 function(typiset_test_extract pdf producer)
@@ -213,6 +211,8 @@ if(Python3_Interpreter_FOUND AND TYPISET_SCRIPT_FONTS)
 endif()
 
 if(Python3_Interpreter_FOUND)
+  add_test(NAME diagnostics COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/diagnostics.py" "$<TARGET_FILE:typiset>")
   add_test(NAME convert_latex COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/convert_latex.py" "$<TARGET_FILE:typiset>")
   typiset_optional_python_test(convert_latex)
@@ -237,3 +237,35 @@ if(Python3_Interpreter_FOUND)
     "${PROJECT_SOURCE_DIR}/tests/split_notes.py" "$<TARGET_FILE:typiset>")
   typiset_optional_python_test(split_notes)
 endif()
+
+add_executable(typiset_layout_benchmark EXCLUDE_FROM_ALL tests/layout_benchmark.cpp)
+target_link_libraries(typiset_layout_benchmark PRIVATE typiset_compiler)
+typiset_compile_options(typiset_layout_benchmark)
+
+if(Python3_Interpreter_FOUND)
+  get_target_property(cli_sources typiset SOURCES)
+  get_target_property(engine_sources typiset_engine SOURCES)
+  get_target_property(compiler_sources typiset_compiler SOURCES)
+  add_test(NAME architecture_rules COMMAND "${Python3_EXECUTABLE}" -B
+    "${PROJECT_SOURCE_DIR}/tests/test_architecture.py")
+  add_test(NAME architecture COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/check_architecture.py"
+    --engine ${engine_sources} --compiler ${compiler_sources} --cli ${cli_sources})
+endif()
+
+# Previously standalone compatibility probes. Compile all of them even when the
+# historical output expectations are not part of the default test suite.
+option(TYPISET_LEGACY_COVERAGE "Run historical compatibility probes with CTest" OFF)
+foreach(area IN ITEMS biblio engine layout plots science)
+  set(target typiset_coverage_${area})
+  add_executable(${target} tests/coverage_${area}.cpp)
+  target_compile_definitions(${target} PRIVATE TYPISET_EXAMPLES="${sample}")
+  target_link_libraries(${target} PRIVATE typiset_compiler)
+  if(area STREQUAL "plots")
+    target_link_libraries(${target} PRIVATE zeroerr)
+  endif()
+  typiset_compile_options(${target})
+  if(TYPISET_LEGACY_COVERAGE OR area STREQUAL "layout")
+    add_test(NAME coverage_${area} COMMAND ${target})
+  endif()
+endforeach()

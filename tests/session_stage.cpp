@@ -51,7 +51,7 @@ TEST_CASE("incremental plans: changed text, inserted lines and convergence at a 
             " gives several observations about the experiment and checks the number of samples.\n";
     }
     auto doc = compile(source);
-    doc.blocks.at(92).appearance.breakBefore = 2;
+    doc.blocks.at(92).appearance.breaks.before = 2;
     ArticleSession session(doc);
     const Target target{360, 280};
     auto first = session.reflow(target);
@@ -90,9 +90,9 @@ TEST_CASE("incremental plans: mixed page constraints and edits match clean PDF o
         auto b = session.document().blocks.at(index);
         b.text = std::string(1 + seed % 160, 'a');
         b.appearance.size = 8 + int(seed % 6);
-        b.appearance.breakBefore = (seed >> 8) % 8 < 2 ? 1 + int(seed % 2) : 0;
-        b.appearance.breakInside = int((seed >> 10) % 2);
-        b.appearance.columnSpan = (seed >> 15) % 9 == 0 ? 2 : 0;
+        b.appearance.breaks.before = (seed >> 8) % 8 < 2 ? 1 + int(seed % 2) : 0;
+        b.appearance.breaks.inside = int((seed >> 10) % 2);
+        b.appearance.column_span = (seed >> 15) % 9 == 0 ? 2 : 0;
         session.replace_paragraph(index, b);
         const Target t{420, 280};
         const auto fresh = pdf(layout(session.document(), t));
@@ -104,7 +104,8 @@ TEST_CASE("incremental plans: mixed page constraints and edits match clean PDF o
 TEST_CASE("article updates retain shifted measurements and invalidate changed inputs") {
     using namespace typiset;
     const Target target{360, 280};
-    auto doc = compile("@article\n@page 360 280 20 1 10\n# Paper\n## Intro\nAlpha\n\nBeta\n\nGamma");
+    auto doc =
+        compile("@article\n@page 360 280 20 1 10\n# Paper\n## Intro\nAlpha\n\nBeta\n\nGamma");
     ArticleSession session(doc);
     auto check = [&](size_t expected) {
         CHECK(pdf(session.reflow(target)) == pdf(layout(doc, target)));
@@ -144,7 +145,6 @@ TEST_CASE("article updates retain shifted measurements and invalidate changed in
     check(3);
 }
 
-
 TEST_CASE("watch compilation reuses inline parsing and formula rendering across revisions") {
     using namespace typiset;
     CompileCache cache;
@@ -174,7 +174,7 @@ TEST_CASE("watch patches only independent prose and preserves clean book bytes")
         CHECK(cache.source.reused == reuse);
         auto doc = lower_incremental(ir, cache);
         auto bytes = incremental_book(ir, doc, {}, {}, {}, cache.book);
-        auto fresh = compile_ir(prefix + body, {}, sheet);
+        auto fresh = compile_ir(prefix + body, {.styles = sheet});
         CHECK(bytes == encode_book(fresh, lower_ir(fresh)));
         if (reuse) {
             CHECK(cache.book.frames.reused > 0);
@@ -230,10 +230,10 @@ TEST_CASE("watch book indexes reuse independent layouts across sizes and revisio
         text += "Paragraph " + std::to_string(i) + " with supporting details.\n\n";
     }
     BookCache cache;
-    auto check = [&](const std::string& source, std::vector<Target> targets, size_t reused) {
+    auto check = [&](const std::string& source, const std::vector<Target>& targets, size_t reused) {
         auto ir = compile_ir(source);
         auto doc = lower_ir(ir);
-        const auto fresh = encode_book(ir, doc, targets);
+        const auto fresh = encode_book(ir, doc, {.targets = targets});
         const auto updated = incremental_book(ir, std::move(doc), targets, {}, {}, cache);
         CHECK(updated == fresh);
         CHECK(cache.reused_measurements == reused);

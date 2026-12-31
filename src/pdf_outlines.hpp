@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include "pdf_fonts.hpp"
 #include <array>
 
@@ -11,21 +12,21 @@ class Outlines {
         size_t parent = 0, first = 0, last = 0, previous = 0, next = 0, descendants = 0;
     };
 
-    std::vector<Entry> entries{Entry{}};
-    std::array<size_t, 7> levels{};
+    std::vector<Entry> entries_{Entry{}};
+    std::array<size_t, 7> levels_{};
 
   public:
     void add(unsigned level, std::string_view title, const std::string& destination) {
-        if (level < 1 || level >= levels.size()) {
-            throw std::runtime_error("invalid bookmark level");
+        if (level < 1 || level >= levels_.size()) {
+            throw Error(ErrorCode::pdf, "invalid bookmark level");
         }
-        size_t id = entries.size();
-        std::fill(levels.begin() + level, levels.end(), 0);
+        size_t id = entries_.size();
+        std::fill(levels_.begin() + level, levels_.end(), 0);
         size_t parent = 0;
         for (unsigned i = level; i > 1 && !parent; --i) {
-            parent = levels[i - 1];
+            parent = levels_[i - 1];
         }
-        levels[level] = id;
+        levels_[level] = id;
         std::string hex = "<FEFF";
         bool space = false;
         for (size_t at = 0; at < title.size();) {
@@ -44,22 +45,22 @@ class Outlines {
             pdf_fonts::utf16(hex, cp);
         }
         hex += '>';
-        const size_t prev = entries[parent].last;
-        entries.push_back({std::move(hex), destination, parent, 0, 0, prev});
+        const size_t prev = entries_[parent].last;
+        entries_.push_back({std::move(hex), destination, parent, 0, 0, prev});
         if (prev) {
-            entries[prev].next = id;
+            entries_[prev].next = id;
         } else {
-            entries[parent].first = id;
+            entries_[parent].first = id;
         }
-        entries[parent].last = id;
-        for (auto p = parent; p; p = entries[p].parent) {
-            ++entries[p].descendants;
+        entries_[parent].last = id;
+        for (auto p = parent; p; p = entries_[p].parent) {
+            ++entries_[p].descendants;
         }
-        ++entries.front().descendants;
+        ++entries_.front().descendants;
     }
 
     void emit(std::vector<std::string>& objects) const {
-        if (entries.size() == 1) {
+        if (entries_.size() == 1) {
             return;
         }
         const size_t base = objects.size() + 1;
@@ -67,8 +68,8 @@ class Outlines {
             return std::to_string(base + i) + " 0 R";
         };
         objects[0] = "<< /Type /Catalog /Pages 2 0 R /Outlines " + ref(0) + " >>";
-        for (size_t i = 0; i < entries.size(); ++i) {
-            const auto& e = entries[i];
+        for (size_t i = 0; i < entries_.size(); ++i) {
+            const auto& e = entries_[i];
             std::string s =
                 i ? "<< /Title " + e.title + " /Parent " + ref(e.parent) + " /Dest " + e.dest
                   : "<< /Type /Outlines";

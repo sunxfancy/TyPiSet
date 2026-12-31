@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include <algorithm>
 #include <array>
 #include <map>
@@ -20,7 +21,7 @@ static std::string alphabetic_section(int n) {
 
 static std::string roman_section(int n) {
     if (n < 1 || n > 3999) {
-        throw std::runtime_error("Roman section number outside 1..3999");
+        throw Error(ErrorCode::source, "Roman section number outside 1..3999");
     }
     std::string result;
     constexpr std::pair<int, const char*> values[] = {{1000, "M"},
@@ -55,7 +56,7 @@ struct Citation {
 Citation read_citation(const std::string& text, size_t start, bool author_year) {
     const auto end = text.find(']', start + 2);
     if (end == text.npos) {
-        throw std::runtime_error("unclosed citation");
+        throw Error(ErrorCode::source, "unclosed citation");
     }
     Citation result{end, text.substr(start + 2, end - start - 2), {}};
     if (!author_year) {
@@ -69,60 +70,279 @@ Citation read_citation(const std::string& text, size_t start, bool author_year) 
 }
 
 class SectionNumbers {
-    std::array<int, 7> counters{};
-    int last_level = 1;
-    int hidden_level = 0;
-    int main_sections = 0;
-    int appendices = 0;
-    bool appendix = false;
+    std::array<int, 7> counters_{};
+    int last_level_ = 1;
+    int hidden_level_ = 0;
+    int main_sections_ = 0;
+    int appendices_ = 0;
+    bool appendix_ = false;
 
   public:
     bool in_appendix() const {
-        return appendix;
+        return appendix_;
     }
 
     std::string next(int level, int style, bool chinese) {
-        if (level < 2 || level > 6 || level > last_level + 1) {
-            throw std::runtime_error("skipped section level");
+        if (level < 2 || level > 6 || level > last_level_ + 1) {
+            throw Error(ErrorCode::source, "skipped section level");
         }
         if (style == 4 && level != 2) {
-            throw std::runtime_error("appendix numbering requires h2");
+            throw Error(ErrorCode::source, "appendix numbering requires h2");
         }
-        last_level = level;
+        last_level_ = level;
         // Structural nesting remains valid even without a printed counter.
-        if (hidden_level && level > hidden_level) {
+        if (hidden_level_ && level > hidden_level_) {
             return {};
         }
-        hidden_level = style == 3 ? level : 0;
-        if (hidden_level) {
+        hidden_level_ = style == 3 ? level : 0;
+        if (hidden_level_) {
             return {};
         }
-        std::fill(counters.begin() + level + 1, counters.end(), 0);
+        std::fill(counters_.begin() + level + 1, counters_.end(), 0);
         if (level == 2) {
-            appendix = style == 4;
-            counters[2] = appendix ? ++appendices : ++main_sections;
+            appendix_ = style == 4;
+            counters_[2] = appendix_ ? ++appendices_ : ++main_sections_;
         } else {
-            ++counters[level];
+            ++counters_[level];
         }
-        if (appendix && level == 2) {
-            return (chinese ? "附录 " : "Appendix ") + alphabetic_section(appendices);
+        if (appendix_ && level == 2) {
+            return (chinese ? "附录 " : "Appendix ") + alphabetic_section(appendices_);
         }
         if (style == 2) {
-            return alphabetic_section(counters[level]) + ".";
+            return alphabetic_section(counters_[level]) + ".";
         }
         if (style == 1) {
-            return roman_section(counters[level]) + ".";
+            return roman_section(counters_[level]) + ".";
         }
-        std::string label = appendix ? alphabetic_section(appendices) : std::to_string(counters[2]);
+        std::string label =
+            appendix_ ? alphabetic_section(appendices_) : std::to_string(counters_[2]);
         for (int i = 3; i <= level; ++i) {
-            label += "." + std::to_string(counters[i]);
+            label += "." + std::to_string(counters_[i]);
         }
         return label;
     }
 };
 } // namespace
 
-void prepare_article(Document& doc, bool chinese, const Appearance& bibliography_heading, int title_bib_order) {
+struct SectionRef {
+    std::string number;
+    bool appendix;
+};
+
+static void collapse_authors(std::vector<Block>& result) {
+    std::vector<Block> collapsed;
+    collapsed.reserve(result.size());
+    for (size_t i = 0; i < result.size();) {
+        if (result[i].role != Role::author) {
+            collapsed.push_back(std::move(result[i++]));
+            continue;
+        }
+        std::vector<std::string> names;
+        std::vector<std::string> notes;
+        Appearance author_style = result[i].appearance;
+        while (i < result.size() && result[i].role == Role::author) {
+            names.push_back(result[i].text);
+            ++i;
+            std::vector<std::string> parts;
+            while (i < result.size() && result[i].role == Role::affiliation) {
+                parts.push_back(result[i].text);
+                ++i;
+            }
+            if (parts.empty()) {
+                continue;
+            }
+            const std::string& institution = parts.front();
+            auto found = std::find_if(notes.begin(), notes.end(), [&](const std::string& note) {
+                return note.starts_with(institution);
+            });
+            std::string detail = names.back();
+            for (size_t p = 1; p < parts.size(); ++p) {
+                detail += ", " + parts[p];
+            }
+            if (found == notes.end()) {
+                notes.push_back(institution + ". " + detail);
+            } else {
+                *found += "; " + detail;
+            }
+        }
+        std::string line;
+        for (size_t n = 0; n < names.size(); ++n) {
+            if (n) {
+                line += n + 1 == names.size() ? ", and " : ", ";
+            }
+            line += names[n];
+        }
+        for (size_t n = 0; n < notes.size(); ++n) {
+            line += "[^aff" + std::to_string(n + 1) + "]";
+        }
+        Block author{0, std::move(line), Role::author};
+        author.appearance = author_style;
+        collapsed.push_back(std::move(author));
+        for (size_t n = 0; n < notes.size(); ++n) {
+            collapsed.push_back({0, "[^aff" + std::to_string(n + 1) + "]: " + notes[n]});
+        }
+    }
+    result = std::move(collapsed);
+}
+
+static void resolve_section_links(std::vector<Block>& result,
+                                  const std::map<std::string, SectionRef>& section_refs,
+                                  bool chinese) {
+    // Resolve forward links before inline lowering assigns byte offsets.
+    for (auto& block : result) {
+        auto start = block.text.find('\x0e');
+        if (start == std::string::npos || block.component.style == NodeStyle::code) {
+            continue;
+        }
+        std::string resolved;
+        size_t cursor = 0;
+        // A leading '+' means another link belongs to the same group.
+        // Keep each label inside its own link and leave punctuation outside.
+        auto lookup = [&](size_t pos) {
+            if (pos == std::string::npos || pos + 1 >= block.text.size()) {
+                throw Error(ErrorCode::source, "missing section reference");
+            }
+            const auto first = pos + 1 + (block.text[pos + 1] == '+');
+            const auto end = block.text.find('\x0f', first);
+            if (end == std::string::npos || end - first > 96) {
+                throw Error(ErrorCode::source, "invalid section reference");
+            }
+            const auto key = block.text.substr(first, end - first);
+            const auto it = section_refs.find(key);
+            if (it == section_refs.end()) {
+                throw Error(ErrorCode::source, "expected a numbered section: " + key);
+            }
+            return std::pair{end, &it->second};
+        };
+        bool continued = false;
+        while (start != std::string::npos) {
+            const auto [end, ref] = lookup(start);
+            const bool same =
+                block.text[start + 1] == '+' &&
+                lookup(block.text.find('\x0e', end + 1)).second->appendix == ref->appendix;
+            resolved.append(block.text, cursor, start - cursor);
+            if (chinese) {
+                resolved += (ref->appendix ? "\u9644\u5f55 " : "\u7b2c ") + ref->number +
+                            (ref->appendix ? "" : " \u8282");
+            } else {
+                if (!continued) {
+                    resolved += ref->appendix ? (same ? "Appendices " : "Appendix ")
+                                              : (same ? "Sections " : "Section ");
+                }
+                resolved += ref->number;
+            }
+            continued = same;
+            cursor = end + 1;
+            start = block.text.find('\x0e', cursor);
+        }
+        resolved.append(block.text, cursor);
+        block.text = std::move(resolved);
+    }
+}
+
+// Match only the trailing note, allowing nested parentheses inside it.
+static int heading_note_start(std::string_view title) {
+    if (!title.ends_with(").")) {
+        return -1;
+    }
+    int depth = 0;
+    for (int i = static_cast<int>(title.size()) - 2; i > 1; --i) {
+        if (title[i] == ')') {
+            ++depth;
+        }
+        if (title[i] == '(' && --depth == 0) {
+            return title[i - 1] == ' ' ? i - 1 : -1;
+        }
+    }
+    return -1;
+}
+
+static void resolve_citations(Block& b,
+                              bool author_year,
+                              std::map<std::string, int>& ids,
+                              std::vector<std::string>& order) {
+    std::string resolved;
+    // Track boundaries before lowering link and emphasis markers. Number
+    // every key even when its label disappears inside a range.
+    int previous = 0;
+    size_t run = 0;
+    size_t first_end = 0;
+    size_t prior_end = 0;
+    size_t closing_bracket = 0;
+    size_t cursor = 0;
+    for (;;) {
+        auto start = b.text.find("[@", cursor);
+        if (start == std::string::npos) {
+            break;
+        }
+        if (author_year && !(start >= 1 && b.text[start - 1] == '\x05') &&
+            !(start >= 3 && b.text[start - 3] == '\x05' && b.text[start - 2] == '\x02')) {
+            throw Error(ErrorCode::source, "author-year citation requires a prose context");
+        }
+        const auto [end, key, locator] = read_citation(b.text, start, author_year);
+        if (!ids.contains(key)) {
+            order.push_back(key);
+            ids.emplace(key, static_cast<int>(order.size()));
+        }
+        resolved.append(b.text, cursor, start - cursor);
+        if (!author_year) {
+            const int number = ids.at(key);
+            bool join_group = false;
+            if (b.appearance.bibliography.citation_ranges && locator.empty()) {
+                const auto prefix = "\x04"
+                                    "bib:" +
+                                    key + "\x05";
+                const bool styled = start >= 2 && b.text[start - 2] == '\x02';
+                const size_t skip = styled ? 2 : 0;
+                const size_t tail = end + 1 + (styled ? 1 : 0);
+                const size_t length = prefix.size() + skip;
+                if (start >= length && b.text.compare(start - length, prefix.size(), prefix) == 0 &&
+                    tail < b.text.size() && b.text[tail] == '\x06') {
+                    const auto begin = start - length;
+                    const bool adjacent =
+                        run && begin == prior_end + 2 && b.text.compare(prior_end, 2, ", ") == 0;
+                    if (adjacent && b.appearance.bibliography.citation_ranges == 2) {
+                        // Keep each link and separator, sharing only the outer brackets.
+                        resolved.erase(closing_bracket, 1);
+                        join_group = true;
+                    } else if (adjacent && number - previous == 1) {
+                        ++run;
+                        if (run >= 3) {
+                            resolved.resize(first_end);
+                            resolved += '-';
+                            resolved.append(b.text, begin, length);
+                        }
+                    } else {
+                        run = 1;
+                    }
+                    previous = number;
+                    prior_end = tail + 1;
+                } else {
+                    run = 0;
+                }
+            } else {
+                run = 0;
+            }
+            if (!join_group) {
+                resolved += '[';
+            }
+            resolved += std::to_string(number) + locator + "]";
+            closing_bracket = resolved.size() - 1;
+            if (run == 1) {
+                first_end = resolved.size() + prior_end - (end + 1);
+            }
+        }
+        cursor = end + 1;
+    }
+    if (cursor) {
+        b.text = resolved + b.text.substr(cursor);
+    }
+}
+
+void prepare_article(Document& doc,
+                     bool chinese,
+                     const Appearance& bibliography_heading,
+                     int title_bib_order) {
     auto& blocks = doc.blocks;
     bool author_year = !blocks.empty() && blocks.front().text == "@cite-style author-year" &&
                        blocks.front().level == 0;
@@ -130,7 +350,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
         blocks.erase(blocks.begin());
     }
     if (blocks.empty() || blocks.front().level != 1) {
-        throw std::runtime_error("expected # title after @article");
+        throw Error(ErrorCode::source, "expected # title after @article");
     }
     std::map<std::string, std::string> refs;
     std::map<std::string, Appearance> appearances;
@@ -149,8 +369,9 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
     }
     // For author order the compiler emits reference rows in sorted order.
     // Reserve numbers only for cited keys, before resolving forward links.
-    const int bib_order =
-        blocks.front().appearance.bibOrder ? blocks.front().appearance.bibOrder : title_bib_order;
+    const int bib_order = blocks.front().appearance.bibliography.order
+                              ? blocks.front().appearance.bibliography.order
+                              : title_bib_order;
     if (bib_order != 0) {
         std::set<std::string> cited;
         std::vector<std::string> keys;
@@ -182,16 +403,13 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
     }
     SectionNumbers sections;
 
-    struct SectionRef {
-        std::string number;
-        bool appendix;
-    };
-
     std::map<std::string, SectionRef> section_refs;
     std::array<std::string, 7> section_path;
-    const bool roman_headings = bibliography_heading.sectionLabel == 1;
-    const bool notes_by_author = engine::extra(blocks.front().appearance, engine::affiliationNotes);
-    const bool append_last = engine::extra(blocks.front().appearance, engine::appendixAfterReferences);
+    const bool roman_headings = bibliography_heading.section_label == 1;
+    const bool notes_by_author =
+        engine::extra(blocks.front().appearance, engine::Extra::affiliation_notes);
+    const bool append_last =
+        engine::extra(blocks.front().appearance, engine::Extra::appendix_after_references);
     bool body = false;
     std::vector<Block> result;
     const std::map<std::string, Role> tags = {{"@author", Role::author},
@@ -200,12 +418,12 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                                               {"@keywords", Role::keywords}};
     for (auto& b : blocks) {
         if (b.level == 1 && !result.empty()) {
-            throw std::runtime_error("multiple article titles");
+            throw Error(ErrorCode::source, "multiple article titles");
         }
         if (b.component.command.empty() && b.level == 0 && b.text.starts_with('@')) {
             auto sep = b.text.find(' ');
             if (sep == std::string::npos) {
-                throw std::runtime_error("missing article field");
+                throw Error(ErrorCode::source, "missing article field");
             }
             auto tag = b.text.substr(0, sep);
             b.text.erase(0, sep + 1);
@@ -213,14 +431,14 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                 auto pos = b.text.find(' ');
                 if (pos == 0 || pos == std::string::npos || pos + 1 >= b.text.size() ||
                     !refs.emplace(b.text.substr(0, pos), b.text.substr(pos + 1)).second) {
-                    throw std::runtime_error("invalid or duplicate reference");
+                    throw Error(ErrorCode::source, "invalid or duplicate reference");
                 }
                 appearances[b.text.substr(0, pos)] = b.appearance;
                 continue;
             }
             if (tag == "@running-left" || tag == "@running-right") {
                 if (body || b.text.empty() || b.text.size() > 180) {
-                    throw std::runtime_error("unknown or misplaced front matter: " + tag);
+                    throw Error(ErrorCode::source, "unknown or misplaced front matter: " + tag);
                 }
                 b.component.anchor = tag == "@running-left" ? "run:left" : "run:right";
                 result.push_back(std::move(b));
@@ -232,22 +450,25 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                 continue;
             }
             const bool custom = tag == "@abstract-text" || tag == "@keywords-text";
-            if (custom)
+            if (custom) {
                 tag.resize(tag.size() - 5);
+            }
             if (body || !tags.contains(tag) || b.text.empty()) {
-                throw std::runtime_error("unknown or misplaced front matter: " + tag);
+                throw Error(ErrorCode::source, "unknown or misplaced front matter: " + tag);
             }
             b.role = tags.at(tag);
-            if (!custom && b.role == Role::abstract)
+            if (!custom && b.role == Role::abstract) {
                 b.text.insert(0, chinese ? "摘要：" : "Abstract.  ");
-            if (!custom && b.role == Role::keywords)
+            }
+            if (!custom && b.role == Role::keywords) {
                 b.text.insert(0, chinese ? "关键词：" : "Keywords: ");
+            }
         } else if (b.level != 1) {
             if (b.level >= 2) {
                 body = true;
             }
             if (b.level >= 2) {
-                const auto label = sections.next(b.level, b.appearance.sectionLabel, chinese);
+                const auto label = sections.next(b.level, b.appearance.section_label, chinese);
                 std::string number = label;
                 if (number.ends_with('.')) {
                     number.pop_back();
@@ -266,7 +487,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
                     section_refs.emplace(id, SectionRef{number, appendix});
                 }
                 if (!label.empty()) {
-                    const bool dotted = engine::extra(b.appearance, engine::numberPeriod) &&
+                    const bool dotted = engine::extra(b.appearance, engine::Extra::number_period) &&
                                         !appendix && !label.ends_with('.');
                     b.text = label + (dotted ? ". " : "   ") + b.text;
                 }
@@ -276,143 +497,18 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
             result.push_back(std::move(b));
             continue;
         }
-        std::string resolved;
-        // Track boundaries before lowering link and emphasis markers. Number
-        // every key even when its label disappears inside a range.
-        int previous = 0;
-        size_t run = 0;
-        size_t first_end = 0;
-        size_t prior_end = 0;
-        size_t closing_bracket = 0;
-        size_t cursor = 0;
-        for (;;) {
-            auto start = b.text.find("[@", cursor);
-            if (start == std::string::npos) {
-                break;
-            }
-            if (author_year && !(start >= 1 && b.text[start - 1] == '\x05') &&
-                !(start >= 3 && b.text[start - 3] == '\x05' && b.text[start - 2] == '\x02')) {
-                throw std::runtime_error("author-year citation requires a prose context");
-            }
-            const auto [end, key, locator] = read_citation(b.text, start, author_year);
-            if (!ids.contains(key)) {
-                order.push_back(key);
-                ids.emplace(key, static_cast<int>(order.size()));
-            }
-            resolved.append(b.text, cursor, start - cursor);
-            if (!author_year) {
-                const int number = ids.at(key);
-                bool join_group = false;
-                if (b.appearance.citationRanges && locator.empty()) {
-                    const auto prefix = "\x04"
-                                        "bib:" +
-                                        key + "\x05";
-                    const bool styled = start >= 2 && b.text[start - 2] == '\x02';
-                    const size_t skip = styled ? 2 : 0;
-                    const size_t tail = end + 1 + (styled ? 1 : 0);
-                    const size_t length = prefix.size() + skip;
-                    if (start >= length &&
-                        b.text.compare(start - length, prefix.size(), prefix) == 0 &&
-                        tail < b.text.size() && b.text[tail] == '\x06') {
-                        const auto begin = start - length;
-                        const bool adjacent = run && begin == prior_end + 2 &&
-                                              b.text.compare(prior_end, 2, ", ") == 0;
-                        if (adjacent && b.appearance.citationRanges == 2) {
-                            // Keep each link and separator, sharing only the outer brackets.
-                            resolved.erase(closing_bracket, 1);
-                            join_group = true;
-                        } else if (adjacent && number - previous == 1) {
-                            ++run;
-                            if (run >= 3) {
-                                resolved.resize(first_end);
-                                resolved += '-';
-                                resolved.append(b.text, begin, length);
-                            }
-                        } else {
-                            run = 1;
-                        }
-                        previous = number;
-                        prior_end = tail + 1;
-                    } else {
-                        run = 0;
-                    }
-                } else {
-                    run = 0;
-                }
-                if (!join_group) resolved += '[';
-                resolved += std::to_string(number) + locator + "]";
-                closing_bracket = resolved.size() - 1;
-                if (run == 1) {
-                    first_end = resolved.size() + prior_end - (end + 1);
-                }
-            }
-            cursor = end + 1;
-        }
-        if (cursor) {
-            b.text = resolved + b.text.substr(cursor);
-        }
+        resolve_citations(b, author_year, ids, order);
         result.push_back(std::move(b));
     }
     if (notes_by_author) {
-        std::vector<Block> collapsed;
-        collapsed.reserve(result.size());
-        for (size_t i = 0; i < result.size();) {
-            if (result[i].role != Role::author) {
-                collapsed.push_back(std::move(result[i++]));
-                continue;
-            }
-            std::vector<std::string> names;
-            std::vector<std::string> notes;
-            Appearance author_style = result[i].appearance;
-            while (i < result.size() && result[i].role == Role::author) {
-                names.push_back(result[i].text);
-                ++i;
-                std::vector<std::string> parts;
-                while (i < result.size() && result[i].role == Role::affiliation) {
-                    parts.push_back(result[i].text);
-                    ++i;
-                }
-                if (parts.empty()) {
-                    continue;
-                }
-                const std::string& institution = parts.front();
-                auto found = std::find_if(notes.begin(), notes.end(), [&](const std::string& note) {
-                    return note.starts_with(institution);
-                });
-                std::string detail = names.back();
-                for (size_t p = 1; p < parts.size(); ++p) {
-                    detail += ", " + parts[p];
-                }
-                if (found == notes.end()) {
-                    notes.push_back(institution + ". " + detail);
-                } else {
-                    *found += "; " + detail;
-                }
-            }
-            std::string line;
-            for (size_t n = 0; n < names.size(); ++n) {
-                if (n) {
-                    line += n + 1 == names.size() ? ", and " : ", ";
-                }
-                line += names[n];
-            }
-            for (size_t n = 0; n < notes.size(); ++n) {
-                line += "[^aff" + std::to_string(n + 1) + "]";
-            }
-            Block author{0, std::move(line), Role::author};
-            author.appearance = author_style;
-            collapsed.push_back(std::move(author));
-            for (size_t n = 0; n < notes.size(); ++n) {
-                collapsed.push_back(
-                    {0, "[^aff" + std::to_string(n + 1) + "]: " + notes[n]});
-            }
-        }
-        result = std::move(collapsed);
+        collapse_authors(result);
     }
     const auto reference_start = result.size();
     if (!order.empty()) {
-        result.push_back({2, chinese ? "参考文献"
-                                     : (roman_headings) ? "REFERENCES" : "References"});
+        result.push_back({2,
+                          chinese            ? "参考文献"
+                          : (roman_headings) ? "REFERENCES"
+                                             : "References"});
         result.back().appearance = bibliography_heading;
     }
     for (auto& key : order) {
@@ -420,7 +516,7 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
             continue;
         }
         if (!refs.contains(key)) {
-            throw std::runtime_error("undefined citation: " + key);
+            throw Error(ErrorCode::source, "undefined citation: " + key);
         }
         result.push_back({0,
                           (author_year ? std::string{} : "[" + std::to_string(ids.at(key)) + "] ") +
@@ -433,75 +529,16 @@ void prepare_article(Document& doc, bool chinese, const Appearance& bibliography
             result.back().component.anchor = "bib:" + key;
         }
     }
-    // Resolve forward links before inline lowering assigns byte offsets.
-    for (auto& block : result) {
-        auto start = block.text.find('\x0e');
-        if (start == std::string::npos || block.component.style == NodeStyle::code) {
-            continue;
-        }
-        std::string resolved;
-        size_t cursor = 0;
-        // A leading '+' means another link belongs to the same group.
-        // Keep each label inside its own link and leave punctuation outside.
-        auto lookup = [&](size_t pos) {
-            if (pos == std::string::npos || pos + 1 >= block.text.size()) {
-                throw std::runtime_error("missing section reference");
-            }
-            const auto first = pos + 1 + (block.text[pos + 1] == '+');
-            const auto end = block.text.find('\x0f', first);
-            if (end == std::string::npos || end - first > 96) {
-                throw std::runtime_error("invalid section reference");
-            }
-            const auto key = block.text.substr(first, end - first);
-            const auto it = section_refs.find(key);
-            if (it == section_refs.end()) {
-                throw std::runtime_error("expected a numbered section: " + key);
-            }
-            return std::pair{end, &it->second};
-        };
-        bool continued = false;
-        while (start != std::string::npos) {
-            const auto [end, ref] = lookup(start);
-            const bool same =
-                block.text[start + 1] == '+' &&
-                lookup(block.text.find('\x0e', end + 1)).second->appendix == ref->appendix;
-            resolved.append(block.text, cursor, start - cursor);
-            if (chinese) {
-                resolved += (ref->appendix ? "\u9644\u5f55 " : "\u7b2c ") + ref->number +
-                            (ref->appendix ? "" : " \u8282");
-            } else {
-                if (!continued) {
-                    resolved += ref->appendix ? (same ? "Appendices " : "Appendix ")
-                                              : (same ? "Sections " : "Section ");
-                }
-                resolved += ref->number;
-            }
-            continued = same;
-            cursor = end + 1;
-            start = block.text.find('\x0e', cursor);
-        }
-        resolved.append(block.text, cursor);
-        block.text = std::move(resolved);
-    }
+    resolve_section_links(result, section_refs, chinese);
     if (append_last && reference_start < result.size()) {
         auto refs = result.begin() + static_cast<std::ptrdiff_t>(reference_start);
         auto appendix = std::find_if(result.begin(), refs, [](const Block& block) {
-            return block.level == 2 && block.appearance.sectionLabel == 4;
+            return block.level == 2 && block.appearance.section_label == 4;
         });
         std::rotate(appendix, refs, result.end());
     }
-    blocks = std::move(result);
-}
 
-// Match only the trailing note, allowing nested parentheses inside it.
-static int heading_note_start(std::string_view title) {
-    if (!title.ends_with(").")) return -1;
-    int depth = 0;
-    for (int i = static_cast<int>(title.size()) - 2; i > 1; --i) {
-        if (title[i] == ')') ++depth;
-        if (title[i] == '(' && --depth == 0) return title[i - 1] == ' ' ? i - 1 : -1;
-    }
-    return -1;
+    blocks = std::move(result);
 }
 
 void run_in_paper_headings(Document& doc) {
@@ -512,18 +549,18 @@ void run_in_paper_headings(Document& doc) {
     for (size_t i = 0; i + 1 < blocks.size();) {
         auto& heading = blocks[i];
         auto& next = blocks[i + 1];
-        const bool component = heading.component.style == NodeStyle::heading &&
-                               !heading.component.command.empty() &&
-                               heading.component.command == next.component.command &&
-                               next.component.anchor.empty();
+        const bool component =
+            heading.component.style == NodeStyle::heading && !heading.component.command.empty() &&
+            heading.component.command == next.component.command && next.component.anchor.empty();
         const bool paragraph = next.level == 0 && next.role == Role::normal &&
-                               (component || next.component.command.empty()) && next.image.rgb.empty() &&
+                               (component || next.component.command.empty()) &&
+                               next.image.rgb.empty() &&
                                (next.component.style == NodeStyle::text ||
                                 (component && next.component.style == NodeStyle::emphasis));
-        if ((!component && heading.level < 2) || !engine::extra(heading.appearance, engine::runIn) ||
-            !paragraph || std::ranges::any_of(heading.formulas, [](const Formula& formula) {
-                return formula.display != 0;
-            })) {
+        if ((!component && heading.level < 2) ||
+            !engine::extra(heading.appearance, engine::Extra::run_in) || !paragraph ||
+            std::ranges::any_of(heading.formulas,
+                                [](const Formula& formula) { return formula.display != 0; })) {
             ++i;
             continue;
         }
@@ -548,23 +585,30 @@ void run_in_paper_headings(Document& doc) {
             link.start += shift;
             link.end += shift;
         }
-        const int face = heading.appearance.face ? heading.appearance.face : static_cast<int>(Face::italic);
+        const int face =
+            heading.appearance.face ? heading.appearance.face : static_cast<int>(Face::italic);
         const int end = static_cast<int>(title.size());
-        const int start = engine::extra(heading.appearance, engine::runIn) == 2 ? heading_note_start(title) : -1;
+        const int start = engine::extra(heading.appearance, engine::Extra::run_in) == 2
+                              ? heading_note_start(title)
+                              : -1;
         if (start > 0) {
             // Keep the label and its punctuation in the heading face.
             next.appearance.spans.insert(next.appearance.spans.begin(),
-                                         {{0, start, face}, {start, end - 1, static_cast<int>(Face::roman)},
+                                         {{0, start, face},
+                                          {start, end - 1, static_cast<int>(Face::roman)},
                                           {end - 1, end, face}});
         } else {
             next.appearance.spans.insert(next.appearance.spans.begin(), {0, end, face});
         }
         next.links.insert(next.links.begin(), heading.links.begin(), heading.links.end());
         // Inline math placeholders address formulas in text order.
-        next.formulas.insert(next.formulas.begin(), heading.formulas.begin(), heading.formulas.end());
+        next.formulas.insert(
+            next.formulas.begin(), heading.formulas.begin(), heading.formulas.end());
         next.text = prefix + next.text;
-        if (component) next.appearance.marginTop = heading.appearance.marginTop;
-        next.appearance.firstIndent = heading.appearance.firstIndent;
+        if (component) {
+            next.appearance.paragraph.margin_top = heading.appearance.paragraph.margin_top;
+        }
+        next.appearance.paragraph.first_indent = heading.appearance.paragraph.first_indent;
         if (next.component.anchor.empty()) {
             next.component.anchor = heading.component.anchor;
         }

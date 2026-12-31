@@ -39,9 +39,13 @@ svg,canvas{max-width:100%;vertical-align:middle}canvas{height:auto}textarea{widt
     unsigned number = 0;
     for (const auto& shelf : reader.shelves()) {
         out << "<option value=\"" << number << "\" data-books=\"";
-        for (auto book : shelf.documents) out << book << ' ';
+        for (auto book : shelf.documents) {
+            out << book << ' ';
+        }
         out << "\" data-children=\"";
-        for (auto child : shelf.children) out << child << ' ';
+        for (auto child : shelf.children) {
+            out << child << ' ';
+        }
         out << "\">书架 " << number++ << "</option>";
     }
     out << R"LIB(</select><div id="books"></div><button id="favorite">收藏本书</button>
@@ -70,25 +74,35 @@ svg,canvas{max-width:100%;vertical-align:middle}canvas{height:auto}textarea{widt
             out << "\"><small>";
             html_text(out, entry.document + " · " + entry.revision);
             out << "</small>";
-            if (!block.image.rgb.empty()) reading_image(out, block.image);
-            const bool table = block.role == Role::tableHead || block.role == Role::tableRow;
-            if (block.level) out << "<h2>";
-            else if (table) out << "<p class=table>";
-            else out << "<p>";
+            if (!block.image.rgb.empty()) {
+                reading_image(out, block.image);
+            }
+            const bool table = block.role == Role::table_head || block.role == Role::table_row;
+            if (block.level) {
+                out << "<h2>";
+            } else if (table) {
+                out << "<p class=table>";
+            } else {
+                out << "<p>";
+            }
             size_t formula = 0, link = 0;
             auto content = [&](std::string_view part) {
                 size_t pos = part.data() - block.text.data();
-                while (link < block.links.size() && size_t(block.links[link].start) < pos + part.size()) {
+                while (link < block.links.size() &&
+                       size_t(block.links[link].start) < pos + part.size()) {
                     const auto& span = block.links[link++];
-                    if (size_t(span.start) < pos || size_t(span.end) > pos + part.size())
-                        throw std::invalid_argument("invalid cell link");
+                    if (size_t(span.start) < pos || size_t(span.end) > pos + part.size()) {
+                        throw Error(ErrorCode::argument, "invalid cell link");
+                    }
                     html_inline(out, part.substr(0, span.start - pos), block, formula);
                     out << "<a rel=\"noreferrer\" href=\"";
-                    if (!reference_url(span.target))
+                    if (!reference_url(span.target)) {
                         out << "#anchor-" << number << '-';
+                    }
                     html_text(out, span.target);
                     out << "\">";
-                    html_inline(out, part.substr(span.start - pos, span.end - span.start), block, formula);
+                    html_inline(
+                        out, part.substr(span.start - pos, span.end - span.start), block, formula);
                     out << "</a>";
                     part.remove_prefix(span.end - pos);
                     pos = span.end;
@@ -103,21 +117,26 @@ svg,canvas{max-width:100%;vertical-align:middle}canvas{height:auto}textarea{widt
                     out << "<span>";
                     content(text.substr(0, split));
                     out << "</span>";
-                    if (split == text.npos) break;
+                    if (split == text.npos) {
+                        break;
+                    }
                     text.remove_prefix(split + 1);
                 }
             } else {
                 content(text);
             }
             out << (block.level ? "</h2>" : "</p>") << "</section>";
-            if (out.tellp() > 128 * 1024 * 1024)
-                throw std::length_error("HTML library exceeds 128 MiB; export a smaller selection");
+            if (out.tellp() > 128 * 1024 * 1024) {
+                throw Error(ErrorCode::limit,
+                            "HTML library exceeds 128 MiB; export a smaller selection");
+            }
         }
         out << "</div>";
     }
     out << R"LIB(</article></main><script>
 'use strict';
-)LIB" << media_script << R"LIB(
+)LIB" << media_script
+        << R"LIB(
 const el=id=>document.getElementById(id), shelf=el('shelf'), query=el('query');
 const books=[...document.querySelectorAll('[data-book]')], blocks=[...document.querySelectorAll('section')];
 const name=b=>JSON.stringify([b.dataset.book,b.dataset.rev]);

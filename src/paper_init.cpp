@@ -1,3 +1,5 @@
+#include <typiset/error.hpp>
+#include "compiler_internal.hpp"
 #include "papers.hpp"
 #include <algorithm>
 #include <filesystem>
@@ -10,12 +12,12 @@ void init_paper(std::string_view name, const std::filesystem::path& directory) {
     using namespace paper_source;
     const auto starter = std::ranges::find(starters, name, &Starter::name);
     if (starter == std::end(starters)) {
-        throw std::invalid_argument("unknown manuscript template");
+        throw Error(ErrorCode::argument, "unknown manuscript template");
     }
     // Exclusive new folder: never overwrite a manuscript or follow an existing
     // paper.md symlink. A failed write leaves the partial project for inspection.
     if (!std::filesystem::create_directories(directory)) {
-        throw std::runtime_error("choose a new project directory");
+        throw Error(ErrorCode::argument, "choose a new project directory");
     }
     auto save = [&](const char* file, std::string_view content) {
         std::ofstream out(directory / file, std::ios::binary);

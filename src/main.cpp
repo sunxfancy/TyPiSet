@@ -5,6 +5,9 @@
 #include "incremental.hpp"
 #include <chrono>
 #include <thread>
+#include <typiset/error.hpp>
+#include "path_utf8.hpp"
+#include "doi.hpp"
 #include "utf8.hpp"
 #include <charconv>
 #include <cstdlib>
@@ -31,16 +34,10 @@
 #include <set>
 namespace fs = std::filesystem;
 #ifndef TYPISET_READER_ONLY
-namespace typiset {
-void init_paper(std::string_view name, const std::filesystem::path& directory);
-}
+#include "compiler_internal.hpp"
 #endif
 
-static std::string path_utf8(const fs::path& path) {
-    auto bytes = path.u8string();
-    return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
-}
-
+using typiset::path_utf8;
 #ifndef TYPISET_READER_ONLY
 static fs::path default_font(const fs::path& program) {
     std::error_code ec;
@@ -82,15 +79,26 @@ static fs::path default_font(const fs::path& program) {
 }
 #endif
 
+void write_output(const fs::path& path, std::string_view bytes) {
+    std::ofstream out(path, std::ios::binary);
+    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    out.close();
+    if (!out) {
+        throw typiset::Error(
+            typiset::ErrorCode::io, "cannot write output", {.source = path_utf8(path)});
+    }
+}
+
 std::string read(const fs::path& path) {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     auto n = in.tellg();
     if (n < 0 || n > 16 * 1024 * 1024) {
-        throw std::runtime_error(std::string("cannot read or oversized: ") + path_utf8(path));
+        throw typiset::Error(
+            typiset::ErrorCode::io, "cannot read or oversized", {.source = path_utf8(path)});
     }
     std::string data(static_cast<size_t>(n), 0);
     if (!in.seekg(0).read(data.data(), n)) {
-        throw std::runtime_error("read failed");
+        throw typiset::Error(typiset::ErrorCode::io, "read failed", {.source = path_utf8(path)});
     }
     return data;
 }
@@ -100,7 +108,7 @@ int number(std::string_view s) {
     auto end = s.data() + s.size();
     auto [ptr, ec] = std::from_chars(s.data(), end, v);
     if (ec != std::errc{} || ptr != end) {
-        throw std::runtime_error("invalid dimension");
+        throw typiset::Error(typiset::ErrorCode::argument, "invalid dimension");
     }
     return v;
 }
@@ -109,7 +117,7 @@ static typiset::Target dimensions(const fs::path& arg) {
     const auto dims = path_utf8(arg);
     auto x = dims.find('x');
     if (x == dims.npos) {
-        throw std::runtime_error("expected WIDTHxHEIGHT");
+        throw typiset::Error(typiset::ErrorCode::argument, "expected WIDTHxHEIGHT");
     }
     return {number(dims.substr(0, x)), number(dims.substr(x + 1))};
 }
@@ -125,33 +133,52 @@ static typiset::LogicalView open_view(const fs::path& file) {
                                               : typiset::decode(read(file)));
 }
 
-static std::string checked_pdf(const typiset::Layout& layout) {
+// A standalone page PDF cannot link to destinations in omitted pages.
+static std::string single_page(const typiset::Layout& page) {
+    // Keep link rectangles so painted label colour matches the full export.
+    // pdf() omits annotations whose destinations are not on this page.
+    return typiset::pdf(page);
+}
+
+static std::string checked_pdf(const typiset::Layout& layout,
+                               bool json,
+                               std::vector<typiset::Diagnostic>& diagnostics) {
     // Inspect committed rows only. The fitter can retry several candidate breaks.
     for (size_t p = 0; p < layout.pages.size(); ++p) {
         const typiset::Line* previous = nullptr;
         auto warn = [&](const char* kind, const typiset::Line& line) {
-            std::cerr << "typiset: warning: " << kind << " on page " << p + 1
-                      << " (x=" << line.x << ", y=" << line.y << ")\n";
+            if (json) {
+                diagnostics.push_back({typiset::ErrorCode::layout,
+                                       std::string(kind) + " on page " + std::to_string(p + 1) +
+                                           " (x=" + std::to_string(line.x) +
+                                           ", y=" + std::to_string(line.y) + ")",
+                                       {},
+                                       typiset::Severity::warning,
+                                       {}});
+                return;
+            }
+            std::cerr << "typiset: warning: " << kind << " on page " << p + 1 << " (x=" << line.x
+                      << ", y=" << line.y << ")\n";
         };
         for (const auto& line : layout.pages[p]) {
-            if (!line.paragraphRow) {
+            if (!line.paragraph_row) {
                 continue;
             }
-            const bool new_column = !previous || previous->columnOrigin != line.columnOrigin;
-            if (previous && new_column && previous->paragraphStart && !previous->paragraphEnd) {
+            const bool new_column = !previous || previous->column_origin != line.column_origin;
+            if (previous && new_column && previous->paragraph_start && !previous->paragraph_end) {
                 warn("orphan", *previous);
             }
-            if (line.paragraphEnd && !line.paragraphStart) {
+            if (line.paragraph_end && !line.paragraph_start) {
                 if (new_column) {
                     warn("widow", line);
                 }
-                if (line.lastLineTooShort) {
+                if (line.last_line_too_short) {
                     warn("runt", line);
                 }
             }
             previous = &line;
         }
-        if (previous && previous->paragraphStart && !previous->paragraphEnd) {
+        if (previous && previous->paragraph_start && !previous->paragraph_end) {
             warn("orphan", *previous);
         }
     }
@@ -159,66 +186,106 @@ static std::string checked_pdf(const typiset::Layout& layout) {
 }
 
 // A standalone page PDF cannot link to destinations in omitted pages.
-static std::string single_page(typiset::Layout page) {
-    // Keep link rectangles so painted label colour matches the full export.
-    // pdf() omits annotations whose destinations are not on this page.
-    return typiset::pdf(page);
-}
-
-#ifndef TYPISET_READER_ONLY
-static std::string build_book(const std::vector<fs::path>& argv, typiset::CompileCache* cache) {
+static int preview_command(int argc, const std::vector<fs::path>& argv) {
     using namespace typiset;
-    const int argc = static_cast<int>(argv.size());
-    std::vector<Target> targets;
-    std::vector<PackageSource> packages;
-    std::vector<fs::path> fonts;
-    std::vector<fs::path> bold_fonts;
-    std::vector<fs::path> italic_fonts;
-    std::vector<fs::path> bold_italic_fonts;
+    const auto [width, height] = dimensions(argv[4]);
+    const int top = number(path_utf8(argv[6]));
+    if (top < 0 || height < 1 || height > 20000 || top > std::numeric_limits<int>::max() - height) {
+        throw typiset::Error(typiset::ErrorCode::argument, "invalid viewport");
+    }
+    auto view = open_view(argv[2]);
+    if (argc > 7) {
+        std::vector<LogicalView> sources;
+        sources.push_back(std::move(view));
+        int i = 7;
+        while (i + 1 < argc && argv[i] == "--source") {
+            sources.push_back(open_view(argv[i + 1]));
+            i += 2;
+        }
+        if (i + 1 >= argc || argv[i] != "--blocks") {
+            throw typiset::Error(typiset::ErrorCode::argument,
+                                 "expected --blocks followed by [source:]block numbers");
+        }
+        std::vector<BlockRef> order;
+        for (++i; i < argc; ++i) {
+            const auto token = path_utf8(argv[i]);
+            const auto split = token.find(':');
+            const bool qualified = split != std::string::npos;
+            const int source = qualified ? number(token.substr(0, split)) : 1;
+            const int block = number(qualified ? token.substr(split + 1) : token);
+            if (source < 1 || static_cast<size_t>(source) > sources.size()) {
+                throw typiset::Error(typiset::ErrorCode::argument,
+                                     "source number outside input list");
+            }
+            const auto index = static_cast<size_t>(source - 1);
+            if (block < 1 || static_cast<size_t>(block) > sources[index].size()) {
+                throw typiset::Error(typiset::ErrorCode::argument, "block number outside document");
+            }
+            order.push_back({index, static_cast<size_t>(block - 1)});
+        }
+        view = LogicalView::compose(sources, std::move(order));
+    }
+    for (const auto& fragment : viewport(view, {width}, top, top + height)) {
+        std::cout << fragment.line.text << '\n';
+    }
+    return 0;
+}
+#ifndef TYPISET_READER_ONLY
+static std::optional<std::string> build_command(int argc,
+                                                const std::vector<fs::path>& argv,
+                                                std::vector<typiset::Diagnostic>& diagnostics,
+                                                typiset::CompileCache* cache = nullptr) {
+    using namespace typiset;
+    bool source_trace = false;
+    CompileOptions options;
+    BookOptions book;
     const fs::path* script = nullptr;
     const fs::path* style = nullptr;
-    std::string numbering, document_id, revision_id;
-    bool source_trace = false;
+    std::string numbering;
     for (int i = 4; i < argc; i += 2) {
         const auto flag = path_utf8(argv[i]);
         if (i + 1 == argc) {
-            throw std::runtime_error("missing option value");
+            throw typiset::Error(typiset::ErrorCode::argument, "missing option value");
         }
         if (flag == "--trace" && argv[i + 1] == "source" && !source_trace) {
             source_trace = true;
             continue;
         }
         if (flag == "--document-id" || flag == "--revision") {
-            auto& value = flag == "--document-id" ? document_id : revision_id;
-            if (!value.empty() || argv[i + 1].empty())
-                throw std::runtime_error("empty or repeated identifier");
+            auto& value = flag == "--document-id" ? book.document_id : book.revision;
+            if (!value.empty() || argv[i + 1].empty()) {
+                throw typiset::Error(typiset::ErrorCode::argument, "empty or repeated identifier");
+            }
             value = path_utf8(argv[i + 1]);
             continue;
         }
         if (flag == "--index") {
-            targets.push_back(dimensions(argv[i + 1]));
+            book.targets.push_back(dimensions(argv[i + 1]));
             continue;
         }
         if (flag == "--font") {
-            fonts.emplace_back(argv[i + 1]);
+            options.fonts.regular.emplace_back(argv[i + 1]);
         } else if (flag == "--font-bold") {
-            bold_fonts.emplace_back(argv[i + 1]);
+            options.fonts.bold.emplace_back(argv[i + 1]);
         } else if (flag == "--font-bold-italic") {
-            bold_italic_fonts.emplace_back(argv[i + 1]);
+            options.fonts.bold_italic.emplace_back(argv[i + 1]);
         } else if (flag == "--font-italic") {
-            italic_fonts.emplace_back(argv[i + 1]);
+            options.fonts.italic.emplace_back(argv[i + 1]);
         } else if (flag == "--package") {
             auto name = path_utf8(argv[i + 1]);
             if (!name.ends_with(".mjs")) {
-                throw std::runtime_error(name + ": expected a .mjs package");
+                throw typiset::Error(typiset::ErrorCode::argument,
+                                     name + ": expected a .mjs package");
             }
-            packages.push_back({std::move(name), read(argv[i + 1])});
+            options.packages.push_back({std::move(name), read(argv[i + 1])});
         } else if (flag == "--bib") {
-            packages.push_back({path_utf8(argv[i + 1]), read(argv[i + 1]), true});
+            options.packages.push_back(
+                {path_utf8(argv[i + 1]), read(argv[i + 1]), PackageKind::bibliography});
         } else if (flag == "--line-numbers" && numbering.empty()) {
             numbering = path_utf8(argv[i + 1]);
             if (numbering != "continuous" && numbering != "page" && numbering != "none") {
-                throw std::runtime_error("expected --line-numbers page, continuous or none");
+                throw typiset::Error(typiset::ErrorCode::argument,
+                                     "expected --line-numbers page, continuous or none");
             }
             continue;
         } else if (flag == "--style" && !style) {
@@ -226,10 +293,11 @@ static std::string build_book(const std::vector<fs::path>& argv, typiset::Compil
         } else if (flag == "--script" && !script) {
             script = &argv[i + 1];
         } else {
-            throw std::runtime_error("unknown or repeated build flag: " + std::string(flag));
+            throw typiset::Error(typiset::ErrorCode::argument,
+                                 "unknown or repeated build flag: " + std::string(flag));
         }
         if (fs::exists(argv[3]) && fs::equivalent(argv[i + 1], argv[3])) {
-            throw std::runtime_error("refusing to overwrite build input");
+            throw typiset::Error(typiset::ErrorCode::io, "refusing to overwrite build input");
         }
     }
     auto markdown = read(argv[2]);
@@ -237,48 +305,76 @@ static std::string build_book(const std::vector<fs::path>& argv, typiset::Compil
     if (content.starts_with("\xef\xbb\xbf")) {
         content.remove_prefix(3);
     }
-    if (fonts.empty() && (non_ascii(content) || !bold_fonts.empty() || !italic_fonts.empty() ||
-                          !bold_italic_fonts.empty())) {
+    if (options.fonts.regular.empty() &&
+        (non_ascii(content) || !options.fonts.bold.empty() || !options.fonts.italic.empty() ||
+         !options.fonts.bold_italic.empty())) {
         auto face = default_font(argv[0]);
         if (!face.empty()) {
-            fonts.push_back(std::move(face));
+            options.fonts.regular.push_back(std::move(face));
         }
     }
-    auto sheet = style ? compile_styles(*style) : Stylesheet{};
+    options.styles = style ? compile_styles(*style) : Stylesheet{};
     if (!numbering.empty()) {
-        sheet.css += "\nh1 { typiset-line-numbers: " + numbering + "; }";
+        options.styles.css += "\nh1 { typiset-line-numbers: " + numbering + "; }";
     }
-    const auto manuscript_root = fs::absolute(argv[2]).parent_path();
-    typiset::set_manuscript_root(manuscript_root);
-    const bool plain = cache && !script && packages.empty() &&
-                       sheet.css.find("typiset-js") == std::string::npos;
-    if (cache && !plain) {
-        cache->source = {};
+    options.root = fs::absolute(argv[2]).parent_path();
+    if (script) {
+        options.script = read(*script);
     }
     const auto manuscript = source_trace ? markdown : std::string{};
-    auto ir = plain ? incremental_ir(std::move(markdown), cache->source, manuscript_root, sheet)
-                    : compile_ir(std::move(markdown), script ? read(*script) : "",
-                                 sheet, packages, manuscript_root);
-    OutlineScope scope(cache ? &cache->outlines : nullptr);
-    auto doc = cache ? lower_incremental(ir, *cache, manuscript_root, fonts, bold_fonts,
-                                         italic_fonts, bold_italic_fonts)
-                     : lower_ir(ir, manuscript_root, fonts, bold_fonts, italic_fonts,
-                                bold_italic_fonts);
-    if (source_trace)
-        attach_trace(ir, doc, manuscript, path_utf8(argv[2].filename()), script != nullptr);
     if (cache) {
-        return incremental_book(ir, std::move(doc), std::move(targets), document_id,
-                                revision_id, cache->book);
+        const bool plain = !script && options.packages.empty() &&
+                           options.styles.css.find("typiset-js") == std::string::npos;
+        if (!plain) {
+            cache->source = {};
+        }
+        auto ir =
+            plain ? incremental_ir(std::move(markdown), cache->source, options.root, options.styles)
+                  : compile_ir(std::move(markdown), options);
+        OutlineScope scope(&cache->outlines);
+        const auto& fonts = options.fonts;
+        auto doc = lower_incremental(
+            ir, *cache, options.root, fonts.regular, fonts.bold, fonts.italic, fonts.bold_italic);
+        if (source_trace) {
+            attach_trace(ir, doc, manuscript, path_utf8(argv[2].filename()), script != nullptr);
+        }
+        return incremental_book(ir,
+                                std::move(doc),
+                                std::move(book.targets),
+                                book.document_id,
+                                book.revision,
+                                cache->book);
     }
-    return encode_book(ir, doc, targets, document_id, revision_id);
+    auto compilation = compile_report(std::move(markdown), options);
+    diagnostics = std::move(compilation.diagnostics);
+    for (auto& diagnostic : diagnostics) {
+        auto& source = diagnostic.location.source;
+        if (script && diagnostic.code == ErrorCode::script && source == "build.js") {
+            source = path_utf8(*script);
+        } else if (source.empty()) {
+            source = path_utf8(argv[2]);
+        }
+    }
+    if (!compilation.result) {
+        return std::nullopt;
+    }
+    if (source_trace) {
+        attach_trace(compilation.result->ir,
+                     compilation.result->document,
+                     manuscript,
+                     path_utf8(argv[2].filename()),
+                     script != nullptr);
+    }
+    return encode_book(*compilation.result, std::move(book));
 }
-
 #endif
 static void publish_build(const fs::path& output, const std::string& data) {
     auto staging = output;
-    staging += ".tmp-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    staging +=
+        ".tmp-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     if (!fs::create_directory(staging)) {
-        throw std::runtime_error("cannot create temporary output directory");
+        throw typiset::Error(typiset::ErrorCode::argument,
+                             "cannot create temporary output directory");
     }
     const auto file = staging / "book";
     std::error_code ignored;
@@ -315,11 +411,13 @@ static void publish_build(const fs::path& output, const std::string& data) {
         try {
             for (const auto& path : inputs) {
                 if (fs::exists(argv[3]) && fs::equivalent(path, argv[3])) {
-                    throw std::runtime_error("refusing to overwrite build input");
+                    throw typiset::Error(typiset::ErrorCode::argument,
+                                         "refusing to overwrite build input");
                 }
             }
             const auto start = std::chrono::steady_clock::now();
-            auto data = build_book(argv, &cache);
+            std::vector<typiset::Diagnostic> issues;
+            auto data = *build_command(static_cast<int>(argv.size()), argv, issues, &cache);
             const auto elapsed = std::chrono::steady_clock::now() - start;
             publish_build(argv[3], data);
             std::cerr << "watch: built " << path_utf8(argv[3])
@@ -328,9 +426,8 @@ static void publish_build(const fs::path& output, const std::string& data) {
                       << " reused_tree=" << cache.source.reused
                       << " reused_frames=" << cache.book.frames.reused
                       << " reused_measurements=" << cache.book.reused_measurements
-                      << " reused_plans=" << cache.book.reused_plans
-                      << " compile_ms=" << std::chrono::duration<double, std::milli>(elapsed).count()
-                      << '\n';
+                      << " reused_plans=" << cache.book.reused_plans << " compile_ms="
+                      << std::chrono::duration<double, std::milli>(elapsed).count() << '\n';
         } catch (const std::exception& error) {
             std::cerr << "watch: " << error.what() << '\n';
         }
@@ -350,55 +447,132 @@ static typiset::PlannedView resolve_plan(typiset::PublicationReader& reader,
                                          const typiset::RevisionBindings& bindings = {}) {
     using namespace typiset;
     DocumentCatalog catalog;
-    std::set<std::pair<std::string,std::string>> needed;
+    std::set<std::pair<std::string, std::string>> needed;
     auto want = [&](const ContentRef& r) {
-        needed.emplace(r.document, r.revision.empty() && bindings.contains(r.document) ? bindings.at(r.document) : r.revision);
+        needed.emplace(r.document,
+                       r.revision.empty() && bindings.contains(r.document) ? bindings.at(r.document)
+                                                                           : r.revision);
     };
     for (const auto& item : plan.items) {
         want(item.selection.ref);
-        for (const auto& req : item.required)
+        for (const auto& req : item.required) {
             want(req.ref);
+        }
     }
-    for (const auto& entry : reader.entries())
-        if (needed.contains({entry.document, entry.revision}))
+    for (const auto& entry : reader.entries()) {
+        if (needed.contains({entry.document, entry.revision})) {
             catalog.add(reader.load(entry));
+        }
+    }
     auto view = plan.execute(catalog, bindings);
-    if (!view.gaps().empty() || view.occurrences().empty())
-        throw std::invalid_argument(view.gaps().empty() ? "empty view" :
-            "missing selection or context for " + view.gaps().front().item);
+    if (!view.gaps().empty() || view.occurrences().empty()) {
+        throw typiset::Error(typiset::ErrorCode::argument,
+                             view.gaps().empty()
+                                 ? "empty view"
+                                 : "missing selection or context for " + view.gaps().front().item);
+    }
     return view;
 }
 
-int main(int argc, char** args) try {
+namespace {
+std::string json_string(std::string_view text) {
+    constexpr std::string_view digits = "0123456789abcdef";
+    std::string out = "\"";
+    for (size_t i = 0; i < text.size();) {
+        const auto start = i;
+        const auto c = static_cast<unsigned char>(text[i]);
+        if (c >= 128) {
+            try {
+                typiset::next_utf8(text, i);
+                out.append(text.substr(start, i - start));
+            } catch (const typiset::Error&) {
+                out += "\\ufffd";
+                i = start + 1;
+            }
+            continue;
+        }
+        ++i;
+        if (c < 32) {
+            out += "\\u00";
+            out += digits[c >> 4];
+            out += digits[c & 15];
+        } else {
+            if (c == '"' || c == '\\') {
+                out += '\\';
+            }
+            out += static_cast<char>(c);
+        }
+    }
+    out += '"';
+    return out;
+}
+
+void report(const typiset::Diagnostic& diagnostic, bool json) {
+    if (!json) {
+        std::cerr << "typiset: " << typiset::format_diagnostic(diagnostic) << '\n';
+        return;
+    }
+    const auto& loc = diagnostic.location;
+    std::cerr << "{\"code\":" << json_string(typiset::error_name(diagnostic.code))
+              << ",\"message\":" << json_string(diagnostic.message);
+    std::cerr << ",\"severity\":"
+              << (diagnostic.severity == typiset::Severity::warning ? "\"warning\"" : "\"error\"");
+    if (!diagnostic.suggestion.empty()) {
+        std::cerr << ",\"suggestion\":" << json_string(diagnostic.suggestion);
+    }
+    if (!loc.source.empty()) {
+        std::cerr << ",\"source\":" << json_string(loc.source);
+    }
+    if (loc.line) {
+        std::cerr << ",\"line\":" << *loc.line;
+    }
+    if (loc.column) {
+        std::cerr << ",\"column\":" << *loc.column;
+    }
+    if (loc.byte_offset) {
+        std::cerr << ",\"byte_offset\":" << *loc.byte_offset;
+    }
+    std::cerr << "}";
+}
+
+int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnostic>& diagnostics) {
     // The narrow Windows CRT argv has already lost filenames outside the active
     // ANSI code page. Keep native paths until a UTF-8 source name is needed.
 #ifdef _WIN32
     std::unique_ptr<wchar_t*, decltype(&LocalFree)> wide(
         CommandLineToArgvW(GetCommandLineW(), &argc), LocalFree);
     if (!wide) {
-        throw std::runtime_error("cannot parse Windows command line");
+        throw typiset::Error(typiset::ErrorCode::argument, "cannot parse Windows command line");
     }
     std::vector<fs::path> argv(wide.get(), wide.get() + argc);
 #else
     std::vector<fs::path> argv(args, args + argc);
 #endif
     using namespace typiset;
+    if (argc > 1 && argv[1] == "--diagnostics=json") {
+        json = true;
+        argv.erase(argv.begin() + 1);
+        --argc;
+    }
     std::string data;
     if (argc == 4 && argv[1] == "extract-plan") {
-        if (fs::exists(argv[3]) && fs::equivalent(argv[2], argv[3]))
-            throw std::invalid_argument("refusing to overwrite book");
+        if (fs::exists(argv[3]) && fs::equivalent(argv[2], argv[3])) {
+            throw typiset::Error(typiset::ErrorCode::argument, "refusing to overwrite book");
+        }
         BookReader reader(argv[2]);
         const auto root = reader.node(0);
-        for (const auto& [key, value] : root.attributes)
+        for (const auto& [key, value] : root.attributes) {
             if (key == "typiset-plan-v1") {
                 publish_build(argv[3], ViewPlan::decode(value).encode());
                 return 0;
             }
-        throw std::invalid_argument("book contains no saved plan");
+        }
+        throw typiset::Error(typiset::ErrorCode::argument, "book contains no saved plan");
     }
     if (argc == 4 && argv[1] == "library") {
-        if (fs::exists(argv[3]) && fs::equivalent(argv[2], argv[3]))
-            throw std::invalid_argument("refusing to overwrite library");
+        if (fs::exists(argv[3]) && fs::equivalent(argv[2], argv[3])) {
+            throw typiset::Error(typiset::ErrorCode::argument, "refusing to overwrite library");
+        }
         PublicationReader reader(argv[2]);
         publish_build(argv[3], library_html(reader));
         return 0;
@@ -406,77 +580,93 @@ int main(int argc, char** args) try {
     if (argc >= 5 && (argv[1] == "pin" || argv[1] == "publish")) {
         const bool pin = argv[1] == "pin";
         const int start = pin ? 5 : 7;
-        if (argc < start || (argc - start) % 2)
-            throw std::invalid_argument("expected document/revision pairs");
-        if (fs::exists(argv[4]) && (fs::equivalent(argv[4], argv[2]) || fs::equivalent(argv[4], argv[3])))
-            throw std::invalid_argument("refusing to overwrite source");
+        if (argc < start || (argc - start) % 2) {
+            throw typiset::Error(typiset::ErrorCode::argument, "expected document/revision pairs");
+        }
+        if (fs::exists(argv[4]) &&
+            (fs::equivalent(argv[4], argv[2]) || fs::equivalent(argv[4], argv[3]))) {
+            throw typiset::Error(typiset::ErrorCode::argument, "refusing to overwrite source");
+        }
         auto plan = ViewPlan::decode(read(argv[3]));
         RevisionBindings bindings;
-        for (int i = start; i < argc; i += 2)
-            if (!bindings.emplace(path_utf8(argv[i]), path_utf8(argv[i+1])).second)
-                throw std::invalid_argument("duplicate revision binding");
+        for (int i = start; i < argc; i += 2) {
+            if (!bindings.emplace(path_utf8(argv[i]), path_utf8(argv[i + 1])).second) {
+                throw typiset::Error(typiset::ErrorCode::argument, "duplicate revision binding");
+            }
+        }
         PublicationReader reader(argv[2]);
         auto view = resolve_plan(reader, plan, bindings);
-        publish_build(argv[4], pin ? ViewPlan{view.items()}.encode()
-                                   : view.publish(path_utf8(argv[5]), path_utf8(argv[6]), &reader));
+        publish_build(argv[4],
+                      pin ? ViewPlan{view.items()}.encode()
+                          : view.publish(path_utf8(argv[5]), path_utf8(argv[6]), &reader));
         return 0;
     }
-    if ((argc == 7 || argc == 9 || argc == 11) &&
-        (argv[1] == "read" || argv[1] == "read-plan") && argv[5] == "--target") {
+    if ((argc == 7 || argc == 9 || argc == 11) && (argv[1] == "read" || argv[1] == "read-plan") &&
+        argv[5] == "--target") {
         ReadingMode mode;
-        if (argv[3] == "topic")
+        if (argv[3] == "topic") {
             mode = ReadingMode::topic;
-        else if (argv[3] == "compare")
+        } else if (argv[3] == "compare") {
             mode = ReadingMode::compare;
-        else if (argv[3] == "evidence")
+        } else if (argv[3] == "evidence") {
             mode = ReadingMode::evidence;
-        else
-            throw std::runtime_error("expected topic, compare or evidence");
+        } else {
+            throw typiset::Error(typiset::ErrorCode::argument,
+                                 "expected topic, compare or evidence");
+        }
         const auto target = dimensions(argv[6]);
         PublicationReader reader(argv[2]);
         const bool planned = argv[1] == "read-plan";
-        const QueryView view = planned
-            ? QueryView(resolve_plan(reader, ViewPlan::decode(read(argv[4]))))
-            : QueryView(reader, path_utf8(argv[4]));
-        if (view.passages().empty())
-            throw std::runtime_error("no matching passages");
-        if (argc == 11 && (argv[7] != "--html" || argv[9] != "--trace"))
-            throw std::runtime_error("expected --html OUTPUT --trace LEVEL");
+        const QueryView view =
+            planned ? QueryView(resolve_plan(reader, ViewPlan::decode(read(argv[4]))))
+                    : QueryView(reader, path_utf8(argv[4]));
+        if (view.passages().empty()) {
+            throw typiset::Error(typiset::ErrorCode::argument, "no matching passages");
+        }
+        if (argc == 11 && (argv[7] != "--html" || argv[9] != "--trace")) {
+            throw typiset::Error(typiset::ErrorCode::argument,
+                                 "expected --html OUTPUT --trace LEVEL");
+        }
         if (argc >= 9 && (argv[7] == "--pdf" || argv[7] == "--html")) {
             if (fs::exists(argv[8]) && (fs::equivalent(argv[2], argv[8]) ||
-                (planned && fs::equivalent(argv[4], argv[8]))))
-                throw std::runtime_error("refusing to overwrite input");
+                                        (planned && fs::equivalent(argv[4], argv[8])))) {
+                throw typiset::Error(typiset::ErrorCode::argument, "refusing to overwrite input");
+            }
             std::string bytes;
             if (argv[7] == "--html") {
                 const auto limit = argc == 11 ? path_utf8(argv[10]) : "line";
                 bytes = reading_html(view, mode, target.width, reader, argv[2], limit);
             } else {
-                bytes = checked_pdf(paginate(view, mode, target).layout);
+                bytes = checked_pdf(paginate(view, mode, target).layout, json, diagnostics);
             }
-            std::ofstream out(argv[8], std::ios::binary);
-            out.exceptions(std::ios::failbit | std::ios::badbit);
-            out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-            out.close();
+            write_output(argv[8], bytes);
         } else {
-            if (argc == 9 && argv[7] != "--top")
-                throw std::runtime_error("expected --pdf, --html or --top");
+            if (argc == 9 && argv[7] != "--top") {
+                throw typiset::Error(typiset::ErrorCode::argument,
+                                     "expected --pdf, --html or --top");
+            }
             const int top = argc == 9 ? number(path_utf8(argv[8])) : 0;
             if (top < 0 || target.height < 1 || target.height > 20000 ||
-                top > std::numeric_limits<int>::max() - target.height)
-                throw std::runtime_error("invalid viewport");
+                top > std::numeric_limits<int>::max() - target.height) {
+                throw typiset::Error(typiset::ErrorCode::argument, "invalid viewport");
+            }
             auto flow = continuous(view, mode, {target.width});
             for (size_t i = 0; i < flow.lines.size(); ++i) {
                 const auto& origin = flow.origins[i];
-                if (origin.top >= top + target.height)
+                if (origin.top >= top + target.height) {
                     break;
-                if (origin.bottom <= top)
+                }
+                if (origin.bottom <= top) {
                     continue;
+                }
                 const auto& line = flow.lines[i];
-                if (i && origin.top == flow.origins[i - 1].top)
+                if (i && origin.top == flow.origins[i - 1].top) {
                     std::cout << "    |    ";
+                }
                 std::cout << line.text;
-                if (i + 1 == flow.lines.size() || flow.origins[i + 1].top != origin.top)
+                if (i + 1 == flow.lines.size() || flow.origins[i + 1].top != origin.top) {
                     std::cout << '\n';
+                }
             }
         }
         return 0;
@@ -486,8 +676,9 @@ int main(int argc, char** args) try {
         unsigned id = 0;
         for (const auto& shelf : reader.shelves()) {
             std::cout << id++;
-            for (auto child : shelf.children)
+            for (auto child : shelf.children) {
                 std::cout << "\tshelf " << child;
+            }
             for (auto entry : shelf.documents) {
                 const auto& e = reader.entries()[entry];
                 std::cout << "\tbook " << e.document << ' ' << e.revision;
@@ -499,80 +690,45 @@ int main(int argc, char** args) try {
     if (argc >= 4 && argv[1] == "search") {
         std::vector<unsigned> scope;
         for (int i = 4; i < argc; i += 2) {
-            if (argv[i] != "--shelf" || i + 1 >= argc)
-                throw std::runtime_error("expected --shelf INDEX");
+            if (argv[i] != "--shelf" || i + 1 >= argc) {
+                throw typiset::Error(typiset::ErrorCode::argument, "expected --shelf INDEX");
+            }
             const auto value = path_utf8(argv[i + 1]);
             unsigned id;
             const auto end = value.data() + value.size();
             const auto [ptr, ec] = std::from_chars(value.data(), end, id);
-            if (ec != std::errc{} || ptr != end)
-                throw std::runtime_error("invalid shelf index");
+            if (ec != std::errc{} || ptr != end) {
+                throw typiset::Error(typiset::ErrorCode::argument, "invalid shelf index");
+            }
             scope.push_back(id);
         }
         PublicationReader reader(argv[2]);
-        reader.visit_hits(path_utf8(argv[3]), [](const SearchHit& hit) {
-            std::cout << hit.ref.document << '\t' << hit.ref.revision << '\t' << hit.ref.node
-                      << '\t' << hit.begin << '\t' << hit.end << '\n';
-            return bool(std::cout);
-        }, scope);
-        if (!std::cout)
-            throw std::runtime_error("search output failed");
+        reader.visit_hits(
+            path_utf8(argv[3]),
+            [](const SearchHit& hit) {
+                std::cout << hit.ref.document << '\t' << hit.ref.revision << '\t' << hit.ref.node
+                          << '\t' << hit.begin << '\t' << hit.end << '\n';
+                return bool(std::cout);
+            },
+            scope);
+        if (!std::cout) {
+            throw typiset::Error(typiset::ErrorCode::argument, "search output failed");
+        }
         return 0;
     }
     if (argc >= 4 && argv[1] == "merge") {
         const auto& output = argv[2];
         for (int i = 3; i < argc; ++i) {
-            if (fs::exists(output) && fs::equivalent(output, argv[i]))
-                throw std::runtime_error("refusing to overwrite input");
+            if (fs::exists(output) && fs::equivalent(output, argv[i])) {
+                throw typiset::Error(typiset::ErrorCode::io, "refusing to overwrite input");
+            }
         }
-        auto bytes = merge_publications(std::span(argv).subspan(3));
-        std::ofstream out(output, std::ios::binary);
-        out.exceptions(std::ios::failbit | std::ios::badbit);
-        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        out.close();
+        auto bytes = merge_publications(std::span(argv).subspan(3)).bytes;
+        write_output(output, bytes);
         return 0;
     }
     if (argc >= 7 && argv[1] == "preview" && argv[3] == "--viewport" && argv[5] == "--top") {
-        const auto [width, height] = dimensions(argv[4]);
-        const int top = number(path_utf8(argv[6]));
-        if (top < 0 || height < 1 || height > 20000 ||
-            top > std::numeric_limits<int>::max() - height) {
-            throw std::runtime_error("invalid viewport");
-        }
-        auto view = open_view(argv[2]);
-        if (argc > 7) {
-            std::vector<LogicalView> sources;
-            sources.push_back(std::move(view));
-            int i = 7;
-            while (i + 1 < argc && argv[i] == "--source") {
-                sources.push_back(open_view(argv[i + 1]));
-                i += 2;
-            }
-            if (i + 1 >= argc || argv[i] != "--blocks") {
-                throw std::runtime_error("expected --blocks followed by [source:]block numbers");
-            }
-            std::vector<BlockRef> order;
-            for (++i; i < argc; ++i) {
-                const auto token = path_utf8(argv[i]);
-                const auto split = token.find(':');
-                const bool qualified = split != std::string::npos;
-                const int source = qualified ? number(token.substr(0, split)) : 1;
-                const int block = number(qualified ? token.substr(split + 1) : token);
-                if (source < 1 || static_cast<size_t>(source) > sources.size()) {
-                    throw std::runtime_error("source number outside input list");
-                }
-                const auto index = static_cast<size_t>(source - 1);
-                if (block < 1 || static_cast<size_t>(block) > sources[index].size()) {
-                    throw std::runtime_error("block number outside document");
-                }
-                order.push_back({index, static_cast<size_t>(block - 1)});
-            }
-            view = LogicalView::compose(sources, std::move(order));
-        }
-        for (const auto& fragment : viewport(view, {width}, top, top + height)) {
-            std::cout << fragment.line.text << '\n';
-        }
-        return 0;
+        return preview_command(argc, argv);
     }
     if (argc == 3 && argv[1] == "indexes") {
         BookReader book(argv[2]);
@@ -597,7 +753,7 @@ int main(int argc, char** args) try {
             const auto flag = path_utf8(argv[i]);
             if (flag == "--watch") {
                 if (watch) {
-                    throw std::runtime_error("repeated --watch");
+                    throw typiset::Error(typiset::ErrorCode::argument, "repeated --watch");
                 }
                 watch = true;
                 argv.erase(argv.begin() + i);
@@ -605,68 +761,86 @@ int main(int argc, char** args) try {
                 continue;
             }
             if (i + 1 == argc) {
-                throw std::runtime_error("missing option value");
+                throw typiset::Error(typiset::ErrorCode::argument, "missing option value");
             }
-            if (flag == "--style" || flag == "--script" || flag == "--package" ||
-                flag == "--bib" || flag == "--font" || flag == "--font-bold" ||
-                flag == "--font-italic" || flag == "--font-bold-italic") {
+            if (flag == "--style" || flag == "--script" || flag == "--package" || flag == "--bib" ||
+                flag == "--font" || flag == "--font-bold" || flag == "--font-italic" ||
+                flag == "--font-bold-italic") {
                 inputs.push_back(argv[i + 1]);
             } else if (flag != "--trace" && flag != "--index" && flag != "--line-numbers" &&
                        flag != "--document-id" && flag != "--revision") {
-                throw std::runtime_error("unknown build flag: " + flag);
+                throw typiset::Error(typiset::ErrorCode::argument, "unknown build flag: " + flag);
             }
             i += 2;
         }
         if (watch) {
             watch_build(argv, inputs);
         }
-        data = build_book(argv, nullptr);
+        auto bytes = build_command(argc, argv, diagnostics);
+        if (!bytes) {
+            return 1;
+        }
+        data = std::move(*bytes);
     } else
 #endif
         if (argc == 4 && argv[1] == "upgrade") {
         std::ifstream input(argv[2], std::ios::binary);
         char header[12];
-        if (!input.read(header, 12) || !is_book({header, 12}) || header[4] != 15)
-            throw std::runtime_error("upgrade requires a v15 book");
+        if (!input.read(header, 12) || !is_book({header, 12}) || header[4] != 15) {
+            throw typiset::Error(typiset::ErrorCode::argument, "upgrade requires a v15 book");
+        }
         BookReader reader(argv[2]);
         std::vector<Target> targets;
-        for (const auto& index : reader.indexes())
+        for (const auto& index : reader.indexes()) {
             targets.push_back(index.target);
-        data = encode_book(reader.ir(), reader.document(), targets);
+        }
+        data = encode_book(reader.ir(), reader.document(), {.targets = std::move(targets)});
     } else if ((argc == 8 || (argc == 10 && argv[8] == "--page")) && argv[1] == "export" &&
                argv[4] == "--target" && argv[6] == "--format" && argv[7] == "pdf") {
         const auto target = dimensions(argv[5]);
         if (argc == 10) {
             int page = number(path_utf8(argv[9]));
             if (page < 1) {
-                throw std::runtime_error("page numbers start at 1");
+                throw typiset::Error(typiset::ErrorCode::argument, "page numbers start at 1");
             }
             BookReader book(argv[2]);
             data = single_page(book.shared_page(target, static_cast<unsigned>(page)));
-            auto io = book.stats();
-            std::cerr << "chunks=" << io.chunks << " bytes_read=" << io.bytes_read
-                      << " bytes_expanded=" << io.bytes_expanded << "\n";
+            if (!json) {
+                auto io = book.stats();
+                std::cerr << "chunks=" << io.chunks << " bytes_read=" << io.bytes_read
+                          << " bytes_expanded=" << io.bytes_expanded << "\n";
+            }
         } else {
-            data = checked_pdf(paginate(open_view(argv[2]), target));
+            data = checked_pdf(paginate(open_view(argv[2]), target), json, diagnostics);
         }
     } else {
+        if (json) {
+            diagnostics.push_back({ErrorCode::argument, "invalid command or arguments", {}});
+            return 2;
+        }
+        std::cerr << "Use --diagnostics=json before the command for structured errors.\n";
 #ifndef TYPISET_READER_ONLY
-        std::cerr << "typiset init TEMPLATE NEW_DIRECTORY\n"
-                  << "typiset build INPUT.md OUTPUT.typs [--watch] [--document-id ID] [--revision REV] "
-                     "[--font face.ttf] "
-                     "[--font-bold bold.ttf] [--font-italic italic.ttf] [--font-bold-italic "
-                     "bolditalic.ttf] "
-                     "[--package parser.mjs] "
-                     "[--bib references.bib] "
-                     "[--trace source] [--script build.js] [--line-numbers page|continuous|none] "
-                     "[--style FILE.scss|FILE.sass] [--index WIDTHxHEIGHT]...\n";
+        std::cerr
+            << "typiset init TEMPLATE NEW_DIRECTORY\n"
+            << "typiset build INPUT.md OUTPUT.typs [--watch] [--document-id ID] [--revision REV] "
+               "[--font face.ttf] "
+               "[--font-bold bold.ttf] [--font-italic italic.ttf] [--font-bold-italic "
+               "bolditalic.ttf] "
+               "[--package parser.mjs] "
+               "[--bib references.bib] "
+               "[--trace source] [--script build.js] [--line-numbers page|continuous|none] "
+               "[--style FILE.scss|FILE.sass] [--index WIDTHxHEIGHT]...\n";
 #endif
         std::cerr << "typiset extract-plan BOOK OUT\n"
-                  << "typiset read-plan LIB topic|compare|evidence PLAN --target SIZE [--html FILE | --pdf FILE]\n"
-                  << "typiset library INPUT OUTPUT.html\ntypiset pin LIB PLAN OUT [DOC REV]...\ntypiset publish LIB PLAN OUT ID REV [DOC REV]...\n"
+                  << "typiset read-plan LIB topic|compare|evidence PLAN --target SIZE [--html FILE "
+                     "| --pdf FILE]\n"
+                  << "typiset library INPUT OUTPUT.html\ntypiset pin LIB PLAN OUT [DOC "
+                     "REV]...\ntypiset publish LIB PLAN OUT ID REV [DOC REV]...\n"
                   << "typiset read INPUT.typs topic|compare|evidence TEXT --target WIDTHxHEIGHT "
-                     "[--top Y | --pdf OUTPUT.pdf | --html OUTPUT.html [--trace revision|section|block|line|source]]\n"
-                     "typiset shelves INPUT.typs\ntypiset search INPUT.typs TEXT [--shelf INDEX]...\ntypiset merge OUTPUT.typs INPUT.typs "
+                     "[--top Y | --pdf OUTPUT.pdf | --html OUTPUT.html [--trace "
+                     "revision|section|block|line|source]]\n"
+                     "typiset shelves INPUT.typs\ntypiset search INPUT.typs TEXT [--shelf "
+                     "INDEX]...\ntypiset merge OUTPUT.typs INPUT.typs "
                      "...\ntypiset upgrade OLD.typs NEW.typs\n"
                      "typiset preview INPUT.typs --viewport WIDTHxHEIGHT --top Y "
                      "[[--source INPUT.typs ...] --blocks [S:]N ...]\n"
@@ -675,15 +849,46 @@ int main(int argc, char** args) try {
         return 2;
     }
     if (fs::exists(argv[3]) && fs::equivalent(argv[2], argv[3])) {
-        throw std::runtime_error("refusing to overwrite input");
+        throw typiset::Error(typiset::ErrorCode::io, "refusing to overwrite input");
     }
-    std::ofstream out(argv[3], std::ios::binary);
-    out.exceptions(std::ios::failbit | std::ios::badbit);
-    out.write(data.data(), static_cast<std::streamsize>(data.size()));
-    out.close();
+    write_output(argv[3], data);
     return 0;
-} catch (const std::exception& e) {
+}
+} // namespace
 
-    std::cerr << "typiset: " << e.what() << '\n';
-    return 1;
+int main(int argc, char** args) {
+    bool json = false;
+    int status = 1;
+    std::vector<typiset::Diagnostic> diagnostics;
+    try {
+        status = run_command(argc, args, json, diagnostics);
+    } catch (const typiset::Error& error) {
+        diagnostics.push_back(error.diagnostic());
+    } catch (const fs::filesystem_error& error) {
+        diagnostics.push_back({typiset::ErrorCode::io, error.what(), {}});
+    } catch (const std::bad_alloc&) {
+        std::cerr << (json ? R"({"code":"limit","severity":"error","message":"out of memory"})"
+                           : "typiset: [limit] out of memory")
+                  << '\n';
+        return 1;
+    } catch (const std::exception& error) {
+        diagnostics.push_back({typiset::ErrorCode::internal, error.what(), {}});
+    }
+    const bool array = json && diagnostics.size() > 1;
+    if (array) {
+        std::cerr << '[';
+    }
+    for (size_t i = 0; i < diagnostics.size(); ++i) {
+        if (array && i) {
+            std::cerr << ',';
+        }
+        report(diagnostics[i], json);
+    }
+    if (array) {
+        std::cerr << ']';
+    }
+    if (json && !diagnostics.empty()) {
+        std::cerr << '\n';
+    }
+    return status;
 }

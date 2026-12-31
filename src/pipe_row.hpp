@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/error.hpp>
 #include "inline_math.hpp"
 #include <string>
 
@@ -36,7 +37,7 @@ inline size_t pipe_count(std::string_view row, bool source = false) {
     while (start < row.size()) {
         const auto at = next_pipe(row, start, source);
         if (at == row.npos) {
-            throw std::runtime_error("missing closing table delimiter");
+            throw Error(ErrorCode::source, "missing closing table delimiter");
         }
         ++count;
         start = at + 1;

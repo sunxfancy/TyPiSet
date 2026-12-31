@@ -1,4 +1,4 @@
-import {readHeader, readOptions, hasEquationLabel, readEquationLabel} from 'typiset:native';
+import {failAt, readHeader, readOptions, hasEquationLabel, readEquationLabel} from 'typiset:native';
 import {grammar} from './syntax-api.mjs';
 // A registry belongs to one build and never survives into the reader.
 import {loadPackage} from 'typiset:native';
@@ -9,12 +9,14 @@ import {findLocale, label, registerLocales} from '../packages/i18n.mjs';
 import {layoutLanguage} from './cascade.mjs';
 import {expandSpans} from '../packages/tables.mjs';
 import {math} from './math-api.mjs';
-import {style, tree} from './tree.mjs';
+import {checkAt, style, tree} from './tree.mjs';
 
 const packages = new Set(), commands = new Map(), aliases = new Map();
 const reserved = new Set(['article','page','ref','author','affiliation','abstract','keywords','running-left','running-right','set','import','document']);
 const namePattern = /^[a-z][a-z0-9-]{0,47}$/;
-const check = (test, message) => { if (!test) throw new Error(message); };
+function check(ok, message) {
+  if (!ok) throw Error(message);
+}
 const plain = v => typeof v === 'string' && v.trim() && !/[\x00-\x1f]/.test(v);
 const plainCode = v => typeof v === 'string' && v.trim() && !/[\x00-\x1e]/.test(v);
 const bibPlain = v => typeof v === 'string' && v.trim() && !/[\x00-\x08\x0b-\x1c]/.test(v);
@@ -164,8 +166,8 @@ export function expandDocument(markdown,css) {
     if(!line.trim()){first++;continue;}
     if(!/^@import\b/.test(line))break;
     const m=/^@import\s+([a-z][\w-]*)(?:\s+as\s+([a-z][\w-]*))?\s*$/.exec(line);
-    check(m,'line '+(first+1)+': expected @import package [as alias]');
-    try{load(m[1],m[2]);}catch(e){throw Error('line '+(first+1)+': '+e.message);}
+    checkAt(m,(first+1), 'expected @import package [as alias]');
+    try{load(m[1],m[2]);}catch(e){failAt(first+1, e.message);}
     first++;
   }
   const initial=readHeader(lines[first] || '',first+1).text;
@@ -201,13 +203,13 @@ export function expandDocument(markdown,css) {
     line=header.text;
     line=line.replaceAll('<<','«').replaceAll('>>','»');
     if(header.name==='article'){
-      if(i!==first) throw Error('line '+at+': misplaced @article');
+      if(i!==first) failAt(at, 'misplaced @article');
       // The stylesheet carries the layout language for script-only locales.
       line=articleTag ? '@article '+layoutLanguage(locale) : '@article';
     }
     if(header.name==='ref'){
       try{line=readRef(header.args).text;}
-      catch(e){throw Error('line '+at+': '+e.message);}
+      catch(e){failAt(at, e.message);}
     }
     if(line.startsWith('$$')||line.startsWith('\\[')){
       if(line.includes("%"))line=math.stripComment(line).trimEnd();
@@ -219,9 +221,9 @@ export function expandDocument(markdown,css) {
       continue;
     }
     if(header.name==='cite-style'){
-      check(i===styleLine&&article,'line '+at+': place @cite-style immediately after @article');
+      checkAt(i===styleLine&&article,at, 'place @cite-style immediately after @article');
       try{citationStyle=readCiteStyle(header.args);}
-      catch(e){throw Error('line '+at+': '+e.message);}
+      catch(e){failAt(at, e.message);}
       if(/compact|compress/.test(header.args))citeOptions.compress=true;
       if(citationStyle==='author-year')parts.push({at,text:'@cite-style author-year'});
       continue;
@@ -229,7 +231,7 @@ export function expandDocument(markdown,css) {
     if(['locale','bibstyle','cite-options','crefname','crefabbr','cite-alias','bibset',
         'printbibliography','bookmark','backref','textfield','checkbox','choice','button',
         'pagenumbering','page-style','pagestyle'].includes(header.name)){
-      check(article || header.name==='locale','line '+at+': @'+header.name+' requires @article');
+      checkAt(article || header.name==='locale',at, '@'+header.name+' requires @article');
       try{
         if(header.name==='locale'){
           localeOverride=findLocale(header.args);
@@ -307,7 +309,7 @@ export function expandDocument(markdown,css) {
           const stored=style==='arabic'?'decimal':style;
           parts.push({at,text:stored,bookmark:'pl:'+stored});
         }
-      }catch(e){throw Error('line '+at+': '+e.message);}
+      }catch(e){failAt(at, e.message);}
       continue;
     }
     if(line.startsWith('![')){
@@ -320,9 +322,9 @@ export function expandDocument(markdown,css) {
     }
     if(/^## /.test(line))section++;
     const {file,fence,name,args}=header;
-    check(name!=='import','line '+at+': imports must precede content');
-    check(!file||i===first,'line '+at+': @document must follow imports');
-    if(file||fence)check(!reserved.has(name),'line '+at+': expected a DSL command');
+    checkAt(name!=='import',at, 'imports must precede content');
+    checkAt(!file||i===first,at, '@document must follow imports');
+    if(file||fence)checkAt(!reserved.has(name),at, 'expected a DSL command');
     if(!name || (reserved.has(name) && name!=='set')){
       parts.push({text:line,at});continue;
     }
@@ -362,7 +364,7 @@ export function expandDocument(markdown,css) {
       }else if(fence){
         form='fence';
         while(++i<lines.length && lines[i].trimEnd()!==header.indent+':::')body.push(lines[i]);
-        check(i<lines.length,'line '+at+': Unclosed ::: block');
+        checkAt(i<lines.length,at, 'Unclosed ::: block');
       }else if(lines[i+1]?.startsWith(header.indent) && lines[i+1].trim() &&
                /^(?:  |\t)/.test(lines[i+1].slice(header.indent.length))){
         form='indent';
@@ -474,9 +476,9 @@ export function expandDocument(markdown,css) {
           item.bodyLine > 0 && item.bodyLine <= body.length ? at + item.bodyLine : at;
         parts.push({at:sourceLine,text,leftAligned:item.type==='aligned' && leftAligned,numberedDisplay:item.type==='aligned' && numberedDisplay,sub:item.panel?.id||item.id,columns:item.panel?.columns,group:input,styleClass:styleClass?.[1],opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
       }
-    }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
+    }catch(error){failAt(at, '@'+name+': '+error.message);}
   }
-  check(!display,'line '+openedAt+': unclosed display formula');
+  checkAt(!display,openedAt, 'unclosed display formula');
   if(bibliography.size){
     check(article,'--bib requires @article');
     for(const record of bibliography.values()) {

@@ -29,7 +29,10 @@ class QueryView {
     std::vector<std::vector<FontResource>> resources;
 
   public:
-    std::string annotation(size_t i) const { return annotations.empty() ? "" : annotations.at(i); }
+    std::string annotation(size_t i) const {
+        return annotations.empty() ? "" : annotations.at(i);
+    }
+
     std::vector<ReadingRow> rows(ReadingMode mode) const;
     explicit QueryView(const class PlannedView& plan);
     QueryView(PublicationReader& reader, std::string_view query);

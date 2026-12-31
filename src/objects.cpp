@@ -1,14 +1,13 @@
+#include <typiset/error.hpp>
+#include "document_limits.hpp"
 #include "objects.hpp"
-#include "book_frames.hpp"
+#include "book_records.hpp"
 #include <optional>
 
 namespace typiset::objects {
 namespace {
 using book::put;
 using book::require;
-constexpr size_t piece = 256 * 1024;
-constexpr size_t metadata_limit = 8 * 1024 * 1024;
-constexpr size_t payload_limit = 256 * 1024 * 1024;
 
 // OB16 or OB18 | article | font count | block count | profile size | profile bytes
 //      | first-frame offsets (one per font and block, plus end) | local frame IDs.
@@ -22,14 +21,14 @@ struct Manifest {
 
     explicit Manifest(std::string_view bytes) : data(bytes) {
         require((data.starts_with("OB16") || data.starts_with("OB18")) &&
-                    data.size() <= metadata_limit,
+                    data.size() <= kMetadataLimit,
                 "unknown publication object schema");
         article = book::get(data, 4);
         fonts = book::get(data, 8);
         blocks = book::get(data, 12);
         const auto size = book::get(data, 16);
-        require(article <= 1 && fonts <= 16 && blocks && blocks <= 100000 && size >= 4 &&
-                    size <= 16384,
+        require(article <= 1 && fonts <= limits::kFonts && blocks && blocks <= limits::kBlocks &&
+                    size >= 4 && size <= 16384,
                 "invalid object manifest");
         offsets = 20 + size;
         ids = offsets + 4 * (fonts + blocks + 1);
@@ -44,28 +43,31 @@ struct Manifest {
     }
 
     void append(std::string& dest, size_t group, const Get& get) const {
-        const auto first = start(group), end = start(group + 1);
+        const auto first = start(group);
+        const auto end = start(group + 1);
         require(first < end && end <= (data.size() - ids) / 4, "invalid object range");
         for (auto i = first; i < end; ++i) {
             const auto frame = get(book::get(data, ids + 4 * i));
-            require(!frame.empty() && frame.size() <= piece &&
-                        frame.size() <= payload_limit - dest.size(),
+            require(!frame.empty() && frame.size() <= kFrameBytes &&
+                        frame.size() <= kPayloadLimit - dest.size(),
                     "invalid publication object size");
             dest += frame;
         }
     }
 
     Document read(const Get& get, std::optional<size_t> index) const {
-        if (index && *index >= blocks)
-            throw std::out_of_range("publication block out of range");
+        if (index && *index >= blocks) {
+            throw Error(ErrorCode::range, "publication block out of range");
+        }
         std::string bytes = "TYPS";
         put(bytes, data.starts_with("OB18") ? 18 : 16);
         put(bytes, article);
         put(bytes, index ? 0 : fonts);
         if (!index) {
-            for (unsigned i = 0; i < fonts; ++i)
+            for (unsigned i = 0; i < fonts; ++i) {
                 append(bytes, i, get);
-            require(profiles.size() + 4 <= payload_limit - bytes.size(),
+            }
+            require(profiles.size() + 4 <= kPayloadLimit - bytes.size(),
                     "publication object budget exceeded");
             bytes.append(profiles);
         } else {
@@ -85,7 +87,9 @@ struct Manifest {
 } // namespace
 
 std::string build(const Document& doc, const Put& put_frame) {
-    std::string manifest = detail::schema(doc) == 18 ? "OB18" : "OB16", offsets, ids;
+    std::string manifest = detail::schema(doc) == 18 ? "OB18" : "OB16";
+    std::string offsets;
+    std::string ids;
     put(manifest, doc.article);
     put(manifest, doc.fonts.size());
     put(manifest, doc.blocks.size());
@@ -95,12 +99,13 @@ std::string build(const Document& doc, const Put& put_frame) {
             manifest += field;
             return;
         }
-        if (kind != detail::Part::attachment)
+        if (kind != detail::Part::attachment) {
             put(offsets, ids.size() / 4);
+        }
         while (!field.empty()) {
-            require(manifest.size() + offsets.size() + ids.size() + 8 <= metadata_limit,
+            require(manifest.size() + offsets.size() + ids.size() + 8 <= kMetadataLimit,
                     "publication object directory too large");
-            const auto bytes = field.substr(0, piece);
+            const auto bytes = field.substr(0, kFrameBytes);
             put(ids, put_frame(bytes));
             field.remove_prefix(bytes.size());
         }
@@ -115,8 +120,9 @@ std::vector<FontResource> fonts(const std::string& manifest, const Get& get) {
     Manifest m(manifest);
     std::string data = "TYPS";
     put(data, m.fonts);
-    for (unsigned i = 0; i < m.fonts; ++i)
+    for (unsigned i = 0; i < m.fonts; ++i) {
         m.append(data, i, get);
+    }
     return detail::read_font_fields(data);
 }
 
@@ -140,7 +146,7 @@ std::string text(const std::string& manifest, size_t index, size_t budget, const
     const auto length = book::get(bytes, 8);
     require(length && length <= budget, "invalid block text size");
     while (bytes.size() < 12 + length) {
-        require(bytes.size() % piece == 0, "short block text frame");
+        require(bytes.size() % kFrameBytes == 0, "short block text frame");
         bytes += next();
     }
     bytes.erase(0, 12);

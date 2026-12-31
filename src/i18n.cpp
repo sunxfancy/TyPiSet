@@ -1,3 +1,4 @@
+#include <typiset/error.hpp>
 #include "i18n.hpp"
 #include <stdexcept>
 #include <string>
@@ -5,7 +6,7 @@
 
 namespace typiset::i18n {
 namespace {
-const std::unordered_map<std::string, std::string> english{
+const std::unordered_map<std::string, std::string> kEnglish{
     {"Theorem", "Theorem"},
     {"Lemma", "Lemma"},
     {"Corollary", "Corollary"},
@@ -44,43 +45,19 @@ const std::unordered_map<std::string, std::string> english{
     {"listAnd", ", and "},
 };
 
-const std::unordered_map<std::string, std::string> chinese{
-    {"Theorem", "定理"},
-    {"Lemma", "引理"},
-    {"Corollary", "推论"},
-    {"Proposition", "命题"},
-    {"Assumption", "假设"},
-    {"Definition", "定义"},
-    {"Example", "例"},
-    {"Remark", "注"},
-    {"Proof", "证明"},
-    {"Algorithm", "算法"},
-    {"Table", "表"},
-    {"Figure", "图"},
-    {"System", "方程组"},
-    {"Chart", "图表"},
-    {"Plot", "函数图"},
-    {"Measurement", "测量"},
-    {"Conversion", "换算"},
-    {"Reaction", "反应式"},
-    {"Flow", "流程图"},
-    {"Listing", "代码清单"},
-    {"Schedule", "进度表"},
-    {"Timing", "时序图"},
-    {"Sequence", "序列图"},
-    {"Circuit", "电路图"},
-    {"Sample", "样本"},
-    {"Input", "输入："},
-    {"Output", "输出："},
-    {"Equation", "公式 "},
-    {"Mean", "均值"},
-    {"SampleSD", "样本标准差"},
-    {"Median", "中位数"},
-    {"Range", "范围"},
-    {"to", " 至 "},
-    {"and", " 和 "},
-    {"etAl", " 等"},
-    {"listAnd", "、"},
+const std::unordered_map<std::string, std::string> kChinese{
+    {"Theorem", "定理"},     {"Lemma", "引理"},       {"Corollary", "推论"},
+    {"Proposition", "命题"}, {"Assumption", "假设"},  {"Definition", "定义"},
+    {"Example", "例"},       {"Remark", "注"},        {"Proof", "证明"},
+    {"Algorithm", "算法"},   {"Table", "表"},         {"Figure", "图"},
+    {"System", "方程组"},    {"Chart", "图表"},       {"Plot", "函数图"},
+    {"Measurement", "测量"}, {"Conversion", "换算"},  {"Reaction", "反应式"},
+    {"Flow", "流程图"},      {"Listing", "代码清单"}, {"Schedule", "进度表"},
+    {"Timing", "时序图"},    {"Sequence", "序列图"},  {"Circuit", "电路图"},
+    {"Sample", "样本"},      {"Input", "输入："},     {"Output", "输出："},
+    {"Equation", "公式 "},   {"Mean", "均值"},        {"SampleSD", "样本标准差"},
+    {"Median", "中位数"},    {"Range", "范围"},       {"to", " 至 "},
+    {"and", " 和 "},         {"etAl", " 等"},         {"listAnd", "、"},
 };
 
 bool chinese_locale(std::string_view locale) {
@@ -88,7 +65,7 @@ bool chinese_locale(std::string_view locale) {
 }
 
 const std::unordered_map<std::string, std::string>& catalog(std::string_view locale) {
-    return chinese_locale(locale) ? chinese : english;
+    return chinese_locale(locale) ? kChinese : kEnglish;
 }
 
 bool ends_with(std::string_view text, std::string_view suffix) {
@@ -109,10 +86,10 @@ std::string translate(std::string_view locale, std::string_view key) {
     if (auto found = local.find(std::string(key)); found != local.end()) {
         return found->second;
     }
-    if (auto found = english.find(std::string(key)); found != english.end()) {
+    if (auto found = kEnglish.find(std::string(key)); found != kEnglish.end()) {
         return found->second;
     }
-    throw std::runtime_error("Missing translation " + std::string(key));
+    throw Error(ErrorCode::script, "Missing translation " + std::string(key));
 }
 
 std::string label(std::string_view locale, std::string_view name) {
@@ -123,9 +100,7 @@ std::string label(std::string_view locale, std::string_view name) {
     return std::string(name);
 }
 
-std::string heading(std::string_view locale,
-                    std::string_view reference,
-                    std::string_view title) {
+std::string heading(std::string_view locale, std::string_view reference, std::string_view title) {
     if (title.empty()) {
         return std::string(reference);
     }

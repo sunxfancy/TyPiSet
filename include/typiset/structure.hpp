@@ -22,11 +22,11 @@ enum class SemanticKind {
     paragraph,
     author,
     affiliation,
-    abstractText,
+    abstract_text,
     keywords,
-    bibliographyEntry,
+    bibliography_entry,
     table,
-    tableRow,
+    table_row,
     figure,
     footnote,
     code,
@@ -75,7 +75,10 @@ class DocumentSnapshot {
     const LogicalView& view() const&& = delete;
 
     const std::string& key(size_t block) const& {
-        return keys.at(block);
+        if (block >= keys.size()) {
+            throw Error(ErrorCode::range, "block key out of range");
+        }
+        return keys[block];
     }
 
     const std::string& key(size_t) const&& = delete;
@@ -101,7 +104,10 @@ class DocumentSnapshot {
     std::span<const SemanticRelation> relations() const&& = delete;
 
     NodeExtent extent(size_t block) const {
-        return extents.at(block);
+        if (block >= extents.size()) {
+            throw Error(ErrorCode::range, "block extent out of range");
+        }
+        return extents[block];
     }
 };
 
@@ -128,6 +134,7 @@ class ResolvedView {
     }
 
     const LogicalView& view() const&& = delete;
+
     ResolvedView select_occurrences(const std::vector<size_t>& positions) const {
         return {logical.select_occurrences(positions), sources};
     }

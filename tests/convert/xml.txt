@@ -142,4 +142,4 @@ document
 <<<
 A <term>word</note>.
 >>>
-! document: SyntaxError: line 1, column 20: mismatched XML close note
+! [source] line 1, column 20: mismatched XML close note

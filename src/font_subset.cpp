@@ -1,4 +1,6 @@
-#include <typiset/typiset.hpp>
+#include <typiset/error.hpp>
+#include "compiler_internal.hpp"
+#include "path_utf8.hpp"
 
 #include <hb-ot.h>
 #include <hb-subset.h>
@@ -28,11 +30,11 @@ std::string read_font(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     auto length = file.tellg();
     if (length < 12 || length > 128 * 1024 * 1024) {
-        throw std::runtime_error("missing or oversized font");
+        throw Error(ErrorCode::io, "missing or oversized font", {.source = path_utf8(path)});
     }
     std::string data(static_cast<size_t>(length), '\0');
     if (!file.seekg(0).read(data.data(), static_cast<std::streamsize>(data.size()))) {
-        throw std::runtime_error("cannot read font");
+        throw Error(ErrorCode::io, "cannot read font", {.source = path_utf8(path)});
     }
     return data;
 }
@@ -55,17 +57,17 @@ std::string font_name(hb_face_t* face) {
 void check_embedding(hb_face_t* face) {
     Blob glyf(hb_face_reference_table(face, HB_TAG('g', 'l', 'y', 'f')), hb_blob_destroy);
     if (!hb_blob_get_length(glyf.get()) && !cff::has_outlines(face)) {
-        throw std::runtime_error("expected TrueType glyf or OpenType CFF outlines");
+        throw Error(ErrorCode::font, "expected TrueType glyf or OpenType CFF outlines");
     }
     Blob os2(hb_face_reference_table(face, HB_TAG('O', 'S', '/', '2')), hb_blob_destroy);
     unsigned length = 0;
     auto table = reinterpret_cast<const unsigned char*>(hb_blob_get_data(os2.get(), &length));
     if (!table || length < 10) {
-        throw std::runtime_error("cannot determine font embedding permissions");
+        throw Error(ErrorCode::font, "cannot determine font embedding permissions");
     }
     const unsigned fs_type = (unsigned(table[8]) << 8) | table[9];
     if (fs_type & (0x0002 | 0x0100 | 0x0200)) {
-        throw std::runtime_error("font disallows subset outline embedding");
+        throw Error(ErrorCode::font, "font disallows subset outline embedding");
     }
 }
 
@@ -73,14 +75,14 @@ FontResource subset(hb_face_t* face, const std::vector<unsigned>& chars, int sty
     check_embedding(face);
     Input input(hb_subset_input_create_or_fail(), hb_subset_input_destroy);
     if (!input) {
-        throw std::runtime_error("cannot allocate font subset");
+        throw Error(ErrorCode::font, "cannot allocate font subset");
     }
     auto* unicodes = hb_subset_input_unicode_set(input.get());
     for (unsigned cp : chars) {
         hb_set_add(unicodes, cp);
     }
     if (!hb_set_allocation_successful(unicodes)) {
-        throw std::runtime_error("cannot allocate font character set");
+        throw Error(ErrorCode::font, "cannot allocate font character set");
     }
     // Keep small-cap substitutions so proceedings titles can use smcp.
     auto* features = hb_subset_input_set(input.get(), HB_SUBSET_SETS_LAYOUT_FEATURE_TAG);
@@ -91,7 +93,7 @@ FontResource subset(hb_face_t* face, const std::vector<unsigned>& chars, int sty
     // variable fonts have an ultralight default, so explicitly choose weight.
     if (hb_ot_var_get_axis_count(face)) {
         if (!hb_subset_input_pin_all_axes_to_default(input.get(), face)) {
-            throw std::runtime_error("cannot pin variable font axes");
+            throw Error(ErrorCode::font, "cannot pin variable font axes");
         }
         auto pin = [&](hb_tag_t tag, float value) {
             hb_ot_var_axis_info_t axis{};
@@ -100,7 +102,7 @@ FontResource subset(hb_face_t* face, const std::vector<unsigned>& chars, int sty
             }
             if (!hb_subset_input_pin_axis_location(
                     input.get(), face, tag, std::clamp(value, axis.min_value, axis.max_value))) {
-                throw std::runtime_error("cannot instantiate font axis");
+                throw Error(ErrorCode::font, "cannot instantiate font axis");
             }
             return true;
         };
@@ -112,7 +114,7 @@ FontResource subset(hb_face_t* face, const std::vector<unsigned>& chars, int sty
 
     FontFace reduced(hb_subset_or_fail(face, input.get()), hb_face_destroy);
     if (!reduced) {
-        throw std::runtime_error("HarfBuzz failed to subset font");
+        throw Error(ErrorCode::font, "HarfBuzz failed to subset font");
     }
     Blob bytes(cff::has_outlines(face) ? cff::convert(reduced.get())
                                        : hb_face_reference_blob(reduced.get()),
@@ -120,14 +122,14 @@ FontResource subset(hb_face_t* face, const std::vector<unsigned>& chars, int sty
     unsigned size = 0;
     auto data = hb_blob_get_data(bytes.get(), &size);
     if (!data || size < 12) {
-        throw std::runtime_error("empty font subset");
+        throw Error(ErrorCode::font, "empty font subset");
     }
 
     // Reopen the serialized bytes: all glyph indices and widths must refer to
     // exactly the font program the PDF reader will see, not the source face.
     FontFace embedded(hb_face_create_or_fail(bytes.get(), 0), hb_face_destroy);
     if (!embedded || hb_ot_var_get_axis_count(embedded.get())) {
-        throw std::runtime_error("expected a static TrueType subset");
+        throw Error(ErrorCode::font, "expected a static TrueType subset");
     }
     Font font(hb_font_create(embedded.get()), hb_font_destroy);
     hb_ot_font_set_funcs(font.get());
@@ -137,7 +139,7 @@ FontResource subset(hb_face_t* face, const std::vector<unsigned>& chars, int sty
     for (unsigned cp : chars) {
         hb_codepoint_t glyph = 0;
         if (!hb_font_get_nominal_glyph(font.get(), cp, &glyph) || !glyph || glyph > 65535) {
-            throw std::runtime_error("font subset lost a required glyph");
+            throw Error(ErrorCode::font, "font subset lost a required glyph");
         }
         auto advance = hb_font_get_glyph_h_advance(font.get(), glyph);
         out.glyphs.push_back({cp, glyph, advance});
@@ -165,11 +167,11 @@ std::vector<FontResource> subset_fonts(const std::vector<std::filesystem::path>&
                                          nullptr),
                   hb_blob_destroy);
         if (!blob) {
-            throw std::runtime_error("cannot allocate font blob");
+            throw Error(ErrorCode::font, "cannot allocate font blob");
         }
         FontFace face(hb_face_create_or_fail(blob.get(), 0), hb_face_destroy);
         if (!face || !hb_face_get_glyph_count(face.get())) {
-            throw std::runtime_error("invalid font file");
+            throw Error(ErrorCode::font, "invalid font file");
         }
         Font font(hb_font_create(face.get()), hb_font_destroy);
         hb_ot_font_set_funcs(font.get());
@@ -186,7 +188,8 @@ std::vector<FontResource> subset_fonts(const std::vector<std::filesystem::path>&
                 }
             }
             return name.find("arabic") != std::string::npos ||
-                   name.find("naskh") != std::string::npos || name.find("kufi") != std::string::npos;
+                   name.find("naskh") != std::string::npos ||
+                   name.find("kufi") != std::string::npos;
         };
         const bool script_face = arabic_font(path);
         const bool prefer_script =
@@ -244,7 +247,7 @@ std::vector<FontResource> subset_fonts(const std::vector<std::filesystem::path>&
         std::ostringstream message;
         message << "no font covers U+" << std::hex << std::uppercase << std::setfill('0')
                 << std::setw(4) << *needed.begin() << "; add a fallback OpenType font";
-        throw std::runtime_error(message.str());
+        throw Error(ErrorCode::font, message.str());
     }
     return resources;
 }
