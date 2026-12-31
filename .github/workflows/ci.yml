@@ -21,7 +21,7 @@ jobs:
           python-version: "3.12"
       - run: pip install clang-format==20.1.8 clang-tidy==20.1.0
       - run: clang-tidy --verify-config
-      - run: git ls-files -z -- 'src/*.cpp' 'src/*.hpp' 'include/*.hpp' 'tests/*.cpp' | xargs -0 clang-format --dry-run --Werror
+      - run: git ls-files -z -- 'src/*.cpp' 'src/*.hpp' 'include/*.hpp' 'tests/*.cpp' 'examples/*.cpp' | xargs -0 clang-format --dry-run --Werror
   test:
     strategy:
       fail-fast: false

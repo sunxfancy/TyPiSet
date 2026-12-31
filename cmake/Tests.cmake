@@ -239,3 +239,20 @@ if(Python3_Interpreter_FOUND)
     "${PROJECT_SOURCE_DIR}/tests/check_architecture.py"
     --engine ${engine_sources} --compiler ${compiler_sources})
 endif()
+
+# Previously standalone compatibility probes. Compile all of them even when the
+# historical output expectations are not part of the default test suite.
+option(TYPISET_LEGACY_COVERAGE "Run historical compatibility probes with CTest" OFF)
+foreach(area IN ITEMS biblio engine layout plots science)
+  set(target typiset_coverage_${area})
+  add_executable(${target} tests/coverage_${area}.cpp)
+  target_compile_definitions(${target} PRIVATE TYPISET_EXAMPLES="${sample}")
+  target_link_libraries(${target} PRIVATE typiset_compiler)
+  if(area STREQUAL "plots")
+    target_link_libraries(${target} PRIVATE zeroerr)
+  endif()
+  typiset_compile_options(${target})
+  if(TYPISET_LEGACY_COVERAGE OR area STREQUAL "layout")
+    add_test(NAME coverage_${area} COMMAND ${target})
+  endif()
+endforeach()
