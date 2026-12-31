@@ -1,0 +1,44 @@
+@use "revtex" with ($print-top: 52pt, $print-right: 49pt, $print-bottom: 54pt);
+
+h1 { typiset-appendix-position: after-references; }
+abstract { margin-left: 55pt; margin-right: 55pt; margin-top: 25pt; margin-bottom: 14pt; }
+
+// Short letters can open with unsectioned prose.
+p { text-indent: 10pt; text-align: justify; hyphens: auto; text-wrap: pretty; }
+p, section > p, subsection > p {
+  typiset-citation-ranges: compact;
+  line-height: 1.195;
+  orphans: 1;
+  widows: 1;
+}
+
+section.appendix > h2 {
+  typiset-numbering: appendix;
+  break-before: page;
+  column-span: all;
+  text-transform: none;
+  font-size: 10pt;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+h3 {
+  typiset-numbering: none;
+  text-align: center;
+  font-style: normal;
+  font-weight: bold;
+  font-size: 9pt;
+  margin-top: 26pt;
+  margin-bottom: 11pt;
+}
+subsection > h3 + p { text-indent: 10pt; }
+table { font-size: 9pt; table-row-padding: 0; }
+table > heading { font-weight: normal; line-height: 10pt; margin-top: 0; margin-bottom: 0; }
+table[id^="bottom-"], figure[id^="bottom-"] { float: bottom; }
+table[id^="top-"] { float: top; font-size: 8pt; table-row-padding: 2pt; }
+figure > image { margin-top: 21pt; line-height: 1.16; caption-gap: 11pt; }
+reference { margin-top: 0; margin-bottom: 0; font-size: 8.8pt; line-height: 9.8pt; }
+table[id^="bottom-"] > heading { margin-top: 5pt; }
+figure[id^="bottom-"] > image { margin-top: 22pt; }
+equation { margin-bottom: 8pt; }
+subsection > equation { margin-bottom: 6pt; }
+equation + p + equation { margin-bottom: 5pt; }

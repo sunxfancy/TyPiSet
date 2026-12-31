@@ -322,6 +322,8 @@ function renderListing({anchor, title, body, reference, locale, opts}, n) {
       const text = framed ? frameLine(body, ruleWidth, 'single')
         : frame === 'leftline' ? frameLine(item.text, ruleWidth, 'leftline') : item.text;
       const row = n.code(text);
+      // Physical input row, independent of excerpt and displayed numbering.
+      if (!opts.input) row.bodyLine = item.number - start + 1;
       if (item.marked) row.highlight = true;
       if (anchor) {
         const id = anchor + ':' + item.number;

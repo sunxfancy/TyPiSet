@@ -221,7 +221,7 @@ A paragraph with `break-inside: avoid` moves intact when it fits an empty column
 
 For a multi-paragraph environment such as `proof { break-inside: avoid; }`, an explicit page or column break divides the keep into separate groups. Each group stays together if it fits a fresh column. Taller groups may split while retaining local heading and paragraph rules.
 
-A forced page break closes the current column group. The engine balances the remaining text above the break, then starts the appendix on the next page. A column break alone still advances to the next column.scss
+By default, the engine balances the final columns in a group, including before a forced page break. Set `h1 { column-fill: auto; }` to fill each column in sequence up to the available height. Use `column-fill: balance` to restore balancing. An explicit column break still advances to the next column.
 @media (min-width: 540pt) {
   h1 { typiset-running-head: section; }
 }
@@ -264,6 +264,8 @@ Cells also accept `[source](https://github.com/elite-lang/Lex)`, `[method](#meth
 Use `[@knuth1984, p. 97]` for one page and `[@hopper1952; @knuth1984, pp. 97-99]` for a group with a range. Author-year prose also accepts `[+@knuth1984, p. 97]`. A locator links to the bibliography entry. Different locators for the same source keep the same reference number. Ranges require two increasing positive page numbers.
 
 The IEEE example sets `p { typiset-citation-ranges: compact; }`. Three or more consecutive ascending numeric citations separated by a comma and space become a range such as `[1]-[4]`. Both endpoints remain clickable and all four entries appear in the bibliography. A page locator interrupts the range. Author-year citations keep their labels. Use `none` (the default) to keep every link visible. Set this property before pagination, outside target conditions.
+
+Use `p { typiset-citation-ranges: grouped; }` to render a numeric citation group as `[1, 2, 3]`. Each number retains its own link. Citations with locators keep separate brackets.
 
 ### Unnumbered sections and appendices
 
@@ -356,6 +358,8 @@ Build `wide-proof.md` with either conference stylesheet. At widths of 540pt or m
 
 ## Contributions and experiment steps
 
+Use `ul { list-style-type: disc; }` for round bullets. Unordered lists also accept `circle` and `square`. A rule on an individual `li` overrides the parent list. Markers are fixed at build time. The default remains a hyphen, and ordered lists retain their numbers.
+
 Start top-level items at the left margin. Consecutive items with the same delimiter form one list. The first number sets the starting value. Use `1.` or `1)` for ordered items and `-`, `+` or `*` for unordered items, rendered with a dash. A blank line ends the list. Both templates apply hanging indents via `ol > li` and `ul > li`. Indented prose continues the current item. Indent a marker to open a sublist. Return to a previous indentation to resume its counter. Up to eight levels are supported. Tabs advance to the next multiple of four spaces. Each additional level adds 16 pt by default, subject to the one-third column width limit. Override the total offset with `ol > li > ul > li { margin-left: 12pt; }`.
 
 In an article, add `## Method {#method}` and write `[§method]` for the numbered link or `[#method]` for the title. Forward links work. The same second section reads **Section II** in IEEE and **Section 2** in ACM. Use the title form for unnumbered sections. See `protocol.md`.
@@ -424,6 +428,14 @@ Use `table { table-row-padding: 2pt; }` for Markdown pipe tables and `@table`. T
 ### Responsive table type
 
 Apply `font-size` and `color` on `table` for both Markdown pipe tables and `@table`. The latter also accepts `table > thead` and `table > tr` to distinguish the repeated header and body rows. Each target measures automatic tracks with the resolved font sizes. Build [calibration readings](auto-columns.md) with [IEEE](ieee-table-type.scss) or [ACM](acm-table-type.scss) to see smaller type and a blue header on narrow pages. Use a current reader for conditional table styles.
+
+### Styling a command with a class
+
+Put one class before the title, after the optional anchor, as in `@table #results {.compact} Measurements`. A rule such as `table.compact { font-size: 7pt; }` applies to the environment. The caption remains “Measurements” and the reference remains `[#results]`. The LaTeX converter uses this class for tables with a local `\tabcolsep` of 3pt or less.
+
+### Natural column widths
+
+Use `fit: natural` at the start of an `@table` with automatic columns. Combine it with `width: 90%` to set the overall measure. Columns share space in proportion to their widest body cells. Headings can wrap down to the longest word. The font size stays under stylesheet control. Omit `widths:` when using this option.
 
 ### Grouped column headings
 
@@ -532,3 +544,25 @@ Build [chapters.md](chapters.md) with `--bib chapters.bib` and either conference
 ### Keep an explanation with a floating table
 
 Use `table#results { float: auto; break-after: avoid; }` to keep the following explanation with the table when space permits. If the pair moves to the next column or page, the explanation cannot move ahead of the table to fill the gap. Omit `break-after` when the following prose can be read independently.
+
+## Compose a print style
+
+Pass any SCSS file to `--style`. The layout engine does not consult a venue name.
+
+```scss
+@page print { size: 612pt 792pt; margin: 72pt; column-count: 1; font-size: 10pt; }
+h1 { font-size: 16pt; margin-top: 20pt; margin-bottom: 18pt;
+     typiset-rule-above: 2pt; typiset-rule-above-gap: 8pt;
+     typiset-rule-below: 1pt; typiset-rule-below-gap: 6pt; }
+author { typiset-author-columns: 3; typiset-author-min-width: 120pt; }
+abstract { typiset-label: "Overview"; typiset-label-display: block; }
+abstract > field-label { font-size: 12pt; font-weight: bold; text-align: center;
+                         margin-top: 18pt; margin-bottom: 6pt; }
+keywords { typiset-label: "Topics — "; }
+h2 { typiset-number-suffix: period; }
+h4 { typiset-run-in: auto; font-style: italic; }
+```
+
+Author grids support 1–12 columns and adapt to available width. Set `typiset-affiliations: footnotes` on the title to consolidate authors. Labels accept double-quoted text, `auto` or `none`. Use `typiset-appendix-position: after-references` on the title to move sections marked by `typiset-numbering: appendix` after the bibliography. Specify spans with selectors and `column-span`. Keep structural declarations outside media queries. Author columns and rule dimensions can respond to the target width.
+
+Replace the former `typiset-paper` declaration with the independent properties in the corresponding example. Older documents retain their legacy field for decoding only. Rebuild from source to apply the new style. To bundle an init template, pair `examples/starters/NAME.md` with `examples/NAME.scss` and rebuild.

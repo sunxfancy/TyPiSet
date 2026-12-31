@@ -1,3 +1,18 @@
+import {bibStyles} from '../packages/bibliography.mjs';
+import {findLocale} from '../packages/i18n.mjs';
+// Fixed IDs in the native layout format, independent of package registration order.
+const layoutLocales = new Map([
+  'en','en-GB','zh-CN','zh-TW','de','fr','es','ja','it','pt','nl','ru','ar','pl',
+  'sv','ca','cs','da','fi','hu','tr','ro','nb','uk','el','he','sk','hr','bg','sl',
+  'lt','lv','et','is','id','vi','ga','cy','eu','gl','af','sr'
+].map((tag, index) => [tag, index + 1]));
+
+export function layoutLanguage(tag) {
+  if (layoutLocales.has(tag)) return tag;
+  const base = findLocale(tag.split('-')[0]);
+  return layoutLocales.has(base) ? base : 'en';
+}
+
 const hooks = new Map();
 function check(ok,msg){if(!ok)throw Error(msg);}
 export function style(name,fn){
@@ -233,7 +248,10 @@ export function rules(css) {
       check(key !== 'typiset-bib-style' || !alternatives, 'Bibliography style must be static');
       check(key !== 'typiset-bib-names' || !alternatives, 'Bibliography names must be static');
       check(key !== 'typiset-numbering' || !alternatives, 'Section labels must be static');
-      check(key !== 'typiset-paper' || !alternatives, 'Paper style must be static');
+      check(!alternatives || !['typiset-label','typiset-label-display','typiset-run-in',
+        'typiset-number-suffix','typiset-affiliations','typiset-appendix-position'].includes(key),
+        'Structural styles must be static');
+      check(key !== 'list-style-type' || !alternatives, 'List markers must be static');
       check(key !== 'text-transform' || !alternatives, 'Text transform must be static');
       const decls = key === 'typiset-js' ? [{key,value}] : declarations(key, value);
       for (const decl of decls) for (const bounds of alternatives || [null]) for (const sel of selectors) {
@@ -465,7 +483,7 @@ const properties = [
   {key:'borderWidth', name:'border-width', min:0, max:16},
   {key:'borderColor', inherit:false},
   {key:'wordSpacing', name:'word-spacing', min:0, max:20000, inherit:true},
-  {key:'paper', inherit:false},
+  {key:'reserved53', inherit:false},
   {key:'protrusion', inherit:true},
   {key:'expansion', inherit:true},
   {key:'tracking', inherit:true},
@@ -497,6 +515,21 @@ const properties = [
   {key:'captionStyle', inherit:true},
   {key:'figureOriginAlign', inherit:false},
   {key:'captionFont', inherit:true},
+  {key:'authorColumns', inherit:false},
+  {key:'authorMinWidth', name:'typiset-author-min-width', min:1, max:512},
+  {key:'ruleAbove', name:'typiset-rule-above', min:0, max:16},
+  {key:'ruleBelow', name:'typiset-rule-below', min:0, max:16},
+  {key:'ruleAboveGap', name:'typiset-rule-above-gap', min:0, max:256},
+  {key:'ruleBelowGap', name:'typiset-rule-below-gap', min:0, max:256},
+  {key:'smallCaps', inherit:true},
+  {key:'runIn', inherit:false},
+  {key:'numberPeriod', inherit:false},
+  {key:'affiliationNotes', inherit:false},
+  {key:'appendixAfterReferences', inherit:false},
+  {key:'topFloatLimit', inherit:false},
+  {key:'justifyColumns', inherit:false},
+  {key:'sequentialColumns', inherit:false},
+  {key:'compactMath', inherit:true},
   {key:'minMarginTop', name:'min-margin-top', min:0, max:256},
   {key:'maxMarginTop', name:'max-margin-top', min:0, max:256},
   {key:'minMarginBottom', name:'min-margin-bottom', min:0, max:256},
@@ -573,6 +606,18 @@ function declarations(k,v) {
   return [declaration(k, v)];
 }
 
+const choices = new Map([
+  ['typiset-label-display', ['blockLabel','inline','block']],
+  ['font-variant-caps', ['smallCaps','normal','small-caps']],
+  ['typiset-run-in', ['runIn','none','auto','normal-note']],
+  ['typiset-number-suffix', ['numberPeriod','none','period']],
+  ['typiset-affiliations', ['affiliationNotes','inline','footnotes']],
+  ['typiset-appendix-position', ['appendixAfterReferences','source','after-references']],
+  ['typiset-column-align', ['justifyColumns','top','justify']],
+  ['column-fill', ['sequentialColumns','balance','auto']],
+  ['typiset-math-leading', ['compactMath','normal','compact']]
+]);
+
 function declaration(k,v) {
   if (k === 'orphans' || k === 'widows') {
     check(/^[1-9]\d{0,2}$/.test(v) && Number(v) <= 255, 'Invalid ' + k + ' line count');
@@ -629,7 +674,7 @@ function declaration(k,v) {
     if (value >= 0) return {key:'lineNumbers',value};
   }
   if (k === 'typiset-citation-ranges') {
-    const value = ['none', 'compact'].indexOf(v);
+    const value = ['none', 'compact', 'grouped'].indexOf(v);
     if (value >= 0) return {key:'citationRanges',value};
   }
   if (k === 'typiset-bib-order') {
@@ -637,8 +682,8 @@ function declaration(k,v) {
     if (value >= 0) return {key:'bibOrder',value};
   }
   if (k === 'typiset-bib-style') {
-    const value = ['default', 'ieee', 'acm'].indexOf(v);
-    if (value >= 0) return {key:'bibStyle',value};
+    const value = bibStyles[v];
+    if (Number.isInteger(value) && value >= 0 && value <= 2) return {key:'bibStyle',value};
   }
   if (k === 'typiset-bib-names') {
     const value = ['source', 'initials', 'full'].indexOf(v);
@@ -656,10 +701,18 @@ function declaration(k,v) {
     const value = ['auto', 'none', 'header'].indexOf(v);
     if (value >= 0) return {key:'folio',value};
   }
-  if (k === 'typiset-paper') {
-    const value = ['default', 'acm', 'ieee'].indexOf(v);
-    if (value >= 0) return {key:'paper',value};
+  if (k === 'typiset-label') {
+    const literal = /^"([^"\x00-\x1f]*)"$/.exec(v);
+    check(literal || v === 'none' || v === 'auto', 'Invalid field label');
+    return {key:'fieldLabel',value:literal ? literal[1] : v === 'none' ? '' : null};
   }
+  if (k === 'typiset-top-float-limit' && /^(?:auto|[1-9]|[12]\d|3[0-2])$/.test(v))
+    return {key:'topFloatLimit',value:v==='auto'?0:Number(v)};
+  if (k === 'typiset-author-columns' && /^(?:[1-9]|1[0-2])$/.test(v))
+    return {key:'authorColumns',value:Number(v)};
+  const choice = choices.get(k);
+  if (choice && choice.includes(v, 1))
+    return {key:choice[0],value:choice.indexOf(v, 1) - 1};
   if (k === 'panel-weight' && /^(?:[1-9]\d?|100)$/.test(v))
     return {key:'panelWeight',value:Number(v)};
   if (k === 'panel-columns' && /^(auto|[1-8])$/.test(v))
@@ -725,9 +778,8 @@ function declaration(k,v) {
     if (value >= 0) return {key:'ligatures',value: value ? 1 : 2};
   }
   if (k === 'typiset-locale' || k === 'lang') {
-    const map = {en:1,'en-us':1,'en-gb':2,british:2,'zh-cn':3,zh:3,'zh-tw':4,de:5,german:5,fr:6,es:7,ja:8,it:9,'it-it':9,italian:9,pt:10,'pt-br':10,'pt-pt':10,portuguese:10,nl:11,'nl-nl':11,dutch:11,ru:12,'ru-ru':12,russian:12,ar:13,'ar-sa':13,arabic:13,pl:14,'pl-pl':14,polish:14,sv:15,'sv-se':15,swedish:15,ca:16,'ca-es':16,catalan:16,cs:17,'cs-cz':17,czech:17,da:18,'da-dk':18,danish:18,fi:19,'fi-fi':19,finnish:19,hu:20,'hu-hu':20,hungarian:20,magyar:20,tr:21,'tr-tr':21,turkish:21,ro:22,'ro-ro':22,romanian:22,nb:23,no:23,'nb-no':23,norwegian:23,norsk:23,uk:24,'uk-ua':24,ukrainian:24,el:25,'el-gr':25,greek:25,he:26,'he-il':26,hebrew:26,sk:27,'sk-sk':27,slovak:27,hr:28,'hr-hr':28,croatian:28,bg:29,'bg-bg':29,bulgarian:29,sl:30,'sl-si':30,slovenian:30,lt:31,'lt-lt':31,lithuanian:31,lv:32,'lv-lv':32,latvian:32,et:33,'et-ee':33,estonian:33,is:34,'is-is':34,icelandic:34,id:35,'id-id':35,indonesian:35,vi:36,'vi-vn':36,vietnamese:36,ga:37,'ga-ie':37,irish:37,cy:38,'cy-gb':38,welsh:38,eu:39,'eu-es':39,basque:39,gl:40,'gl-es':40,galician:40,af:41,'af-za':41,afrikaans:41,sr:42,'sr-rs':42,serbian:42};
-    const id = map[v.toLowerCase()];
-    if (id) return {key:'locale',value:id};
+    const tag = findLocale(v);
+    if (tag) return {key:'locale',value:layoutLocales.get(layoutLanguage(tag))};
   }
   if (k === 'typiset-nomarginpar') {
     const value = ['false','true','0','1'].indexOf(v);
@@ -831,6 +883,10 @@ function declaration(k,v) {
     check(milli >= 0 && milli <= 20000, 'Invalid word-spacing ' + v);
     return {key:'wordSpacing',value:milli};
   }
+  if (k === 'list-style-type') {
+    check(['disc','circle','square'].includes(v), 'Unsupported style list-style-type=' + v);
+    return {key:'listMarker',value:v};
+  }
   if (k === 'text-transform') {
     const value = ['none','uppercase','lowercase','capitalize'].indexOf(v);
     check(value >= 0, 'Unsupported style text-transform=' + v);
@@ -862,6 +918,7 @@ export function compute(n,list) {
   // Nested list items are independent flow blocks. Give them a default
   // left margin before author rules and target-specific overrides.
   const style = n.listDepth ? {inset:16*n.listDepth} : {};
+  if(n.panelColumns)style.panelColumns=n.panelColumns;
   // A DSL environment has no physical box of its own. Its immediate rows
   // share span and float settings unless a row explicitly opts out. Do not propagate to
   // inline runs, document sections or unrelated following paragraphs.
@@ -871,7 +928,9 @@ export function compute(n,list) {
   const note = n.tag==='footnote';
   const inherits = key => {
     if(note && ['size','firstIndent','hangingIndent'].includes(key))return false;
+    if (key === 'listMarker') return n.tag === 'li' && n.parent.tag === 'ul';
     if (key === 'transform') return true;
+    if (key === 'fieldLabel' || key === 'blockLabel') return false;
     return byKey.get(key).inherit ||
       ((key==='columnSpan' || key==='floating' || key==='panelColumns' || key==='panelAlign') && n.parent.packageGroup && !n.inline);
   };

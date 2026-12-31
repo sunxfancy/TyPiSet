@@ -15,6 +15,8 @@ struct PagePlan {
 
 struct FlowPlans {
     int columns = 0;
+    int topFloatLimit = 0;
+    bool sequentialColumns = false;
     std::vector<RowMetrics> geometry;
     std::map<size_t, PagePlan> pages;
 };
@@ -52,8 +54,11 @@ class PaginationPass {
         current = &memo->sections[section];
         old = std::exchange(*current, FlowPlans{});
         current->columns = columns;
+        current->topFloatLimit = body.topFloatLimit;
+        current->sequentialColumns = body.sequentialColumns;
         current->geometry = body.metrics();
-        if (old.columns != columns) {
+        if (old.columns != columns || old.topFloatLimit != body.topFloatLimit ||
+            old.sequentialColumns != body.sequentialColumns) {
             return;
         }
         auto& before = old.geometry;
@@ -68,7 +73,8 @@ class PaginationPass {
     }
 
     const PagePlan* lookup(size_t at, int capacity) const {
-        if (!current || old.columns != current->columns) {
+        if (!current || old.columns != current->columns || old.topFloatLimit != current->topFloatLimit ||
+            old.sequentialColumns != current->sequentialColumns) {
             return nullptr;
         }
         const size_t left = current->geometry.size() - at;

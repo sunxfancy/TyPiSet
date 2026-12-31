@@ -5,8 +5,8 @@ import {loadPackage} from 'typiset:native';
 import {builtins, preloaded} from '../packages/index.mjs';
 import {bibStyles, formatBib, readBib, readRef, sortBibKeys} from '../packages/bibliography.mjs';
 import {readCiteOptions, readCiteStyle} from '../packages/citations.mjs';
-import {resolveLocale} from '../packages/i18n.mjs';
-import {label} from '../packages/i18n.mjs';
+import {findLocale, label, registerLocales} from '../packages/i18n.mjs';
+import {layoutLanguage} from './cascade.mjs';
 import {expandSpans} from '../packages/tables.mjs';
 import {math} from './math-api.mjs';
 import {style, tree} from './tree.mjs';
@@ -78,6 +78,13 @@ function readPackage(name, source) {
   if(loaded.has(name))return loaded.get(name);
   const ns=loadPackage(source);
   registerStyles(ns.styles);
+  if (ns.locales !== undefined) {
+    registerLocales(ns);
+    if (ns.default === undefined) {
+      loaded.set(name,null);
+      return null;
+    }
+  }
   const definitions=ns.default;
   check(definitions && Object.getPrototypeOf(definitions)===Object.prototype,
     'Expected an object of commands as the default export');
@@ -97,7 +104,9 @@ function load(name, alias) {
   check(!imported.has(name),'Duplicate import '+name);
   const ns=alias||name;
   check(!packages.has(ns),'Namespace already used: '+ns);
-  register(ns,readPackage(name,sources.get(name)),!alias,!builtins.includes(name));
+  const definitions=readPackage(name,sources.get(name));
+  if (definitions === null) packages.add(ns);
+  else register(ns,definitions,!alias,!builtins.includes(name));
   imported.add(name);
 }
 function register(pkg, definitions, expose=true, opaque=false) {
@@ -162,8 +171,9 @@ export function expandDocument(markdown,css) {
   const initial=readHeader(lines[first] || '',first+1).text;
   const articleMatch=/^@article(?:\s+(\S+))?$/.exec(initial);
   const articleTag=articleMatch?.[1]||'';
-  const chinese=articleTag==='zh-CN' || resolveLocale(articleTag)==='zh-CN';
-  let locale=chinese?'zh-CN':(articleTag?resolveLocale(articleTag):'en');
+  let locale=articleTag ? findLocale(articleTag) : 'en';
+  check(locale,'line '+(first+1)+': expected @article [locale], unknown locale '+articleTag);
+  const chinese=locale==='zh-CN';
   const article=!!articleMatch;
   let displayStart=0;
   function finishDisplay(){
@@ -192,6 +202,8 @@ export function expandDocument(markdown,css) {
     line=line.replaceAll('<<','«').replaceAll('>>','»');
     if(header.name==='article'){
       if(i!==first) throw Error('line '+at+': misplaced @article');
+      // The stylesheet carries the layout language for script-only locales.
+      line=articleTag ? '@article '+layoutLanguage(locale) : '@article';
     }
     if(header.name==='ref'){
       try{line=readRef(header.args).text;}
@@ -220,8 +232,8 @@ export function expandDocument(markdown,css) {
       check(article || header.name==='locale','line '+at+': @'+header.name+' requires @article');
       try{
         if(header.name==='locale'){
-          localeOverride=resolveLocale(header.args.trim());
-          check(localeOverride!=='en' || /^(en|en-US|english|american)$/i.test(header.args.trim()),
+          localeOverride=findLocale(header.args);
+          check(localeOverride,
                 'Unknown locale '+header.args.trim());
           locale=localeOverride;
           css += '\ndocument { typiset-locale: ' + locale + '; }\n';
@@ -338,6 +350,9 @@ export function expandDocument(markdown,css) {
         anchor=m[1];title=m[2]||'';
         check(!labels.has(anchor),'Duplicate anchor '+anchor);
       }
+      // An optional class styles the environment without changing its anchor.
+      const styleClass=/^\{\.([a-zA-Z_][\w-]*)\}(?:\s+|$)/.exec(title);
+      if(styleClass)title=title.slice(styleClass[0].length);
       const body=[];
       let form='line';
       if(file){
@@ -395,7 +410,10 @@ export function expandDocument(markdown,css) {
         }
         tables.set(anchor,expandSpans(rows));
       }
-      let firstAligned=true;
+      // Only a group of left-aligned rows may begin without a left operand.
+      const alignedRows=nodes.filter(item=>item?.type==='aligned');
+      const leftAligned=alignedRows.length>1 && alignedRows.every(row=>row.left==='');
+      let firstAligned=true, numberedDisplay=false;
       for(const [index,item] of nodes.entries()){
         const textOk=item.type==='code'?plainCode(item.text):plain(item.text);
         check(item && textOk && ['heading','text','emphasis','step','equation','drawing','thead','tr','code','image','aligned'].includes(item.type) &&
@@ -411,7 +429,14 @@ export function expandDocument(markdown,css) {
           fields[2]=item.id;
         }
         if(item.type==='aligned'){
-          check((plain(item.left)||(!firstAligned&&item.left===''))&&Number.isInteger(item.number)&&item.number>=0&&(!item.id||item.number>0)&&item.number<=100000,'Invalid equation');
+          check((plain(item.left)||((!firstAligned||leftAligned)&&item.left===''))&&Number.isInteger(item.number)&&item.number>=0&&(!item.id||item.number>0)&&item.number<=100000,'Invalid equation');
+          // A tag on any row belongs to the entire contiguous display.
+          if(nodes[index-1]?.type!=='aligned'){
+            numberedDisplay=false;
+            for(let j=index;nodes[j]?.type==='aligned';++j){
+              if(nodes[j].number>0){numberedDisplay=true;break;}
+            }
+          }
           fields[3]=firstAligned?1:0;
           firstAligned=false;
           equationNumber=Math.max(equationNumber,item.number);
@@ -445,7 +470,9 @@ export function expandDocument(markdown,css) {
           fields.push(item.path,[item.width,item.top?1:0,p?p.index+1:0,p?p.count:0,...(item.crop||[0,0,0,0]),rotation].join(' '));
         }
         check(parts.length<200000,'too many expanded lines');
-        parts.push({at,text,sub:item.panel?.id||item.id,group:input,opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
+        const sourceLine = item.type === 'code' && Number.isInteger(item.bodyLine) &&
+          item.bodyLine > 0 && item.bodyLine <= body.length ? at + item.bodyLine : at;
+        parts.push({at:sourceLine,text,leftAligned:item.type==='aligned' && leftAligned,numberedDisplay:item.type==='aligned' && numberedDisplay,sub:item.panel?.id||item.id,columns:item.panel?.columns,group:input,styleClass:styleClass?.[1],opaque:cmd.opaque,tag:cmd.id.split('.')[1],kind:item.type,highlight:item.type==='code'&&item.highlight===true,prefix:[...fields,''].join('\t')});
       }
     }catch(error){throw new Error('line '+at+' @'+name+': '+error.message);}
   }

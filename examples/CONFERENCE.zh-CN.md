@@ -221,7 +221,7 @@ auto updated = preview.reflow({612, 792});
 
 对于 `proof { break-inside: avoid; }` 这类多段环境，显式分页或分栏会将环境分成独立的组。每组能放进空栏时尽量保持完整，超高时允许拆分，保留标题与正文的局部约束。
 
-强制分页会结束当前栏组。排版引擎会先平衡分页前的各栏，再让附录从下一页开始。单独设置分栏仍会让内容进入下一栏。scss
+默认情况下，排版引擎会平衡每组末尾各栏的高度，强制分页前也会平衡。设置 `h1 { column-fill: auto; }` 可按顺序排满每栏。设置 `column-fill: balance` 可恢复默认行为。显式分栏仍会直接进入下一栏。
 @media (min-width: 540pt) {
   h1 { typiset-running-head: section; }
 }
@@ -264,6 +264,8 @@ ACM 阅读版采用 `margin: 48pt 54pt 60pt`。等边距配置沿用原有编码
 单页写作 `[@knuth1984, p. 97]`，组合引用中可写 `[@hopper1952; @knuth1984, pp. 97-99]`。作者年份制的叙述式引用也支持 `[+@knuth1984, p. 97]`。点击页码会跳转到对应的参考文献条目。同一来源的不同页码共用一个文献编号。页码范围要求两个递增的正整数。
 
 IEEE 示例使用 `p { typiset-citation-ranges: compact; }`。以逗号和空格分隔的三个或更多连续递增编号会合并成 `[1]-[4]` 这样的范围。两个端点均可点击，参考文献表保留全部四条记录。带页码的引用会中断范围，作者年份制保持原样。若希望逐项显示链接，使用默认值 `none`。该属性在分页前生效，请写在目标条件之外。
+
+使用 `p { typiset-citation-ranges: grouped; }` 可将多条数字引文排成 `[1, 2, 3]`，每个数字保留独立链接。含页码等定位信息的引文保留独立方括号。
 
 ### 无编号章节和附录
 
@@ -425,6 +427,14 @@ typiset export pinyin.typs pinyin.pdf --target 595x842 --format pdf
 
 在 `table` 上设置 `font-size` 和 `color` 可同时控制 Markdown 管道表格和 `@table`。后者还可通过 `table > thead` 和 `table > tr` 区分重复表头与数据行。自动列宽使用当前页面实际生效的字号计算。用 [IEEE](ieee-table-type.scss) 或 [ACM](acm-table-type.scss) 样式编译[校准读数](auto-columns.md)，窄屏下可见较小的字号和蓝色表头。含表格条件样式的存档请用新版阅读器打开。
 
+### 给命令设置样式类
+
+在可选的锚点之后、标题之前写一个类名，例如 `@table #results {.compact} Measurements`。可用 `table.compact { font-size: 7pt; }` 设置整个环境的样式。标题仍为 “Measurements”，引用仍用 `[#results]`。LaTeX 转换器会为局部 `\tabcolsep` 不超过 3pt 的表格添加这个类。
+
+### 按内容分配列宽
+
+在自动分列的 `@table` 开头写 `fit: natural`，可搭配 `width: 90%` 设置整表宽度。各列按正文中最宽单元格的宽度比例分配空间，表头允许换行，按最长单词预留宽度。字号仍由样式表控制。使用此选项时请省略 `widths:`。
+
 ### 分组表头
 
 在可选的 `widths:` 之后、列名 `Batch | Mean | P95 | Mean | P95` 之前写 `groups: Input | Serial | > | Parallel | >`。每个 `>` 让左侧组名向右多占一列。分隔符与列数须和数据一致。两层表头在跨页时一起重复。可用 `table > thead` 设置两层表头，或用 `table > thead:first-of-type` 单独设置组名。`auto` 根据下层列名和数据计算列宽。图表读取下层列名，可用组名区分同名列。参见[耗时对比与柱状图](grouped-table.md)。分组表头需要新版阅读器。
@@ -532,3 +542,28 @@ python tests/portable_papers.py build/typiset examples NotoSerif.ttf NotoSerifIt
 ### 让说明文字紧跟浮动表格
 
 使用 `table#results { float: auto; break-after: avoid; }`，在空间允许时将表格和后面的说明放在一起。两者移至下一栏或下一页时，说明不会提前到表格之前填补空白。后文可以独立阅读时可省略 `break-after`。
+
+## 用通用属性组合论文版式
+
+在 SCSS 中直接声明版式。编译器不需要知道期刊或会议名称。下面的示例可保存为任意文件名，供 `--style` 加载。
+
+```scss
+@page print { size: 612pt 792pt; margin: 72pt; column-count: 1; font-size: 10pt; }
+h1 { font-size: 16pt; margin-top: 20pt; margin-bottom: 18pt;
+     typiset-rule-above: 2pt; typiset-rule-above-gap: 8pt;
+     typiset-rule-below: 1pt; typiset-rule-below-gap: 6pt; }
+author { typiset-author-columns: 3; typiset-author-min-width: 120pt; }
+abstract { typiset-label: "内容提要"; typiset-label-display: block; }
+abstract > field-label { font-size: 12pt; font-weight: bold; text-align: center;
+                         margin-top: 18pt; margin-bottom: 6pt; }
+keywords { typiset-label: "主题词："; }
+h2 { typiset-number-suffix: period; }
+h4 { typiset-run-in: auto; font-style: italic; }
+```
+
+- 作者区的栏数独立于正文。可指定 1 至 12 栏，当前宽度不足时按最小栏宽自动减少。若需合并署名并把单位移入脚注，在 `h1` 上设置 `typiset-affiliations: footnotes`。
+- `typiset-label` 支持双引号字符串、`auto` 和 `none`。标签默认同行，设为 `block` 后可通过 `field-label` 单独设置字形、对齐和间距。
+- `h1 { typiset-appendix-position: after-references; }` 将通过 `typiset-numbering: appendix` 标记的附录放到文献后。跨栏用 `column-span: all` 绑定到元素或章节 ID。
+- 标签内容、标签位置、编号后缀、署名合并、附录位置和行内标题影响文档结构，须在媒体查询之外声明。作者栏数与标题横线可按设备宽度覆盖。
+- 旧模板需把 `typiset-paper` 替换为对应示例中的独立声明。旧文件的编号保留用于解码，不再触发模板行为。要应用新版样式，请从源稿重新构建。
+- 新建可用 `typiset init` 初始化的模板时，在 `examples/starters/` 添加 Markdown，在 `examples/` 添加同名 SCSS，重新构建编译器即可。直接使用 `--style` 无需重新构建。

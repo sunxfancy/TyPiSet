@@ -7,11 +7,13 @@ using FontPaths = std::vector<std::filesystem::path>;
 
 int package_exports(JSContext* context, JSModuleDef* module, bool declare);
 
+struct SourceCache;
 DocumentIR transform(const std::string& input,
                      const std::string& css,
                      const std::string& script,
                      const std::vector<PackageSource>& packages,
-                     const std::filesystem::path& root = {});
+                     const std::filesystem::path& root = {},
+                     SourceCache* source = nullptr);
 void set_manuscript_root(const std::filesystem::path& root);
 Document parse_markdown(const DocumentIR& source, const std::filesystem::path& root);
 void embed_fonts(Document& doc,

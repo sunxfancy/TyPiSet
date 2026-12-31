@@ -49,8 +49,15 @@ export default {
       let spec = null;
       let widths = [];
       let target = '';
+      let natural = false;
       let columns = '';
       while (lines.length) {
+        if (lines[0].trim() === 'fit: natural') {
+          if (natural) throw Error('Duplicate table fit');
+          natural = true;
+          lines.shift();
+          continue;
+        }
         const widthSpec = /^widths:\s*(.*)$/.exec(lines[0]);
         if (widthSpec) {
           if (spec) throw Error('Duplicate widths');
@@ -224,6 +231,10 @@ export default {
             track = [...columns].map(c => (c === 'N' ? 'auto' : '*')).join(',');
           }
           const meta = [];
+          if (natural) {
+            if (track) throw Error('Natural fit requires automatic columns');
+            meta.push('fit=natural');
+          }
           if (target) meta.push('tw=' + target);
           const types = columns || (spec ? widths.map(w => /^[lcrpXLCRJN]$/.test(w) ? w : 'l').join('') : '');
           if (types && /[crpXLCRJN]/.test(types))

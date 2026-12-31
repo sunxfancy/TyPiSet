@@ -12,7 +12,9 @@ class ParagraphSpacing {
         capacity += room;
     }
 
-    void distribute(int remaining) {
+    void distribute(int remaining, bool requireFullFit = false) {
+        if (requireFullFit && remaining > capacity)
+            return;
         extra = std::clamp(remaining, 0, capacity);
     }
 

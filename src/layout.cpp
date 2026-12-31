@@ -64,6 +64,18 @@ LogicalView LogicalView::select(std::vector<size_t> blocks) const {
     return reorder(std::move(refs));
 }
 
+LogicalView LogicalView::select_occurrences(const std::vector<size_t>& positions) const {
+    if (positions.size() > 100000) {
+        throw std::invalid_argument("invalid view block count");
+    }
+    std::vector<BlockRef> refs;
+    refs.reserve(positions.size());
+    for (auto position : positions) {
+        refs.push_back(origin(position));
+    }
+    return reorder(std::move(refs));
+}
+
 LogicalView LogicalView::compose(const std::vector<LogicalView>& inputs,
                                  std::vector<BlockRef> blocks) {
     if (inputs.empty()) {
