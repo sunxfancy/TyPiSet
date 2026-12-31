@@ -1,3 +1,4 @@
+#include "measurements.hpp"
 #include "block_layout.hpp"
 #include "grid.hpp"
 #include "paragraph.hpp"
@@ -345,7 +346,7 @@ Layout flow::compose_article(const Document& doc,
             gap = 0;
         }
         top = paginate(
-            body, geometry, result, top + gap, footer, cache ? &cache->pagination : nullptr);
+            body, geometry, result, top + gap, footer, cache ? &cache->pagination() : nullptr);
         sync_pages();
         body = flow::VBox{};
         after = 0;
@@ -649,11 +650,10 @@ Layout flow::compose_article(const Document& doc,
             continue;
         }
         auto measure = [&] {
-            const bool memoize = cache && cache->budget && is_paragraph(block);
+            const bool memoize = cache && cache->enabled() && is_paragraph(block);
             if (memoize) {
-                if (auto hit = cache->entries.find(index); hit != cache->entries.end()) {
-                    ++cache->reused;
-                    return hit->second.lines;
+                if (const auto* hit = cache->lookup(index)) {
+                    return *hit;
                 }
             }
             const int note_width = engine::extra(block.appearance, engine::Extra::margin_par, 0);

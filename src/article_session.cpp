@@ -1,19 +1,22 @@
+#include "measurements.hpp"
 #include <typiset/article_session.hpp>
 #include "article_layout.hpp"
 
 namespace typiset {
 struct ArticleSession::Impl {
+    explicit Impl(size_t budget) : cache(budget) {}
+
     Document article;
     flow::Measurements cache;
 };
 
-ArticleSession::ArticleSession(Document article, size_t budget) : impl(std::make_unique<Impl>()) {
+ArticleSession::ArticleSession(Document article, size_t budget)
+    : impl(std::make_unique<Impl>(budget)) {
     validate(article);
     if (!article.article) {
         throw std::invalid_argument("expected compiled article");
     }
     impl->article = std::move(article);
-    impl->cache.budget = budget;
 }
 
 ArticleSession::~ArticleSession() = default;
@@ -43,29 +46,21 @@ void ArticleSession::replace_paragraph(size_t index, Block paragraph) {
 Layout ArticleSession::reflow(Target target) {
     auto& cache = impl->cache;
     const auto profile = resolve(impl->article, target);
-    if (cache.target != target) {
-        cache.entries.clear();
-        cache.pagination.sections.clear();
-        cache.retained = 0;
-        cache.target = target;
-    }
-    cache.reused = 0;
-    cache.pagination.begin(cache.budget / 4);
+    cache.begin(target);
     auto result = compose_article(impl->article, profile, &cache);
-    auto& plans = cache.pagination.sections;
-    plans.erase(plans.lower_bound(cache.pagination.next), plans.end());
+    cache.finish();
     return result;
 }
 
 size_t ArticleSession::reused_page_plans() const {
-    return impl->cache.pagination.reused;
+    return impl->cache.pagination().reused;
 }
 
 size_t ArticleSession::computed_page_plans() const {
-    return impl->cache.pagination.computed;
+    return impl->cache.pagination().computed;
 }
 
 size_t ArticleSession::reused_paragraphs() const {
-    return impl->cache.reused;
+    return impl->cache.reused();
 }
 } // namespace typiset

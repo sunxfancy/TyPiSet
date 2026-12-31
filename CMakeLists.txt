@@ -49,6 +49,7 @@ add_library(typiset_engine STATIC
   src/typeset.cpp
   src/layout_object.cpp
   src/article_session.cpp
+  src/measurements.cpp
   src/block_layout.cpp
   src/xml.cpp
 )
