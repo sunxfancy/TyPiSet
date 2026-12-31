@@ -71,7 +71,7 @@ typiset read library.typs evidence "research" --target 595x842 --pdf evidence.pd
 typiset read library.typs topic "research" --target 480x720 --html reader.html
 ~~~
 
-打开 `reader.html`，点击正文查看来源。**来源追踪**控制点击时显示的层级，**阅读进度**独立控制滚动或点击后保存在浏览器 localStorage 的位置。重新打开同一路径时恢复。清除位置保留设置，关闭则清除并停止记录。浏览器限制本地文件存储时可通过本地 HTTP 服务打开。HTML 按目标宽度断行，显示纯文本。
+打开 `reader.html`，点击正文查看来源。**来源追踪**控制点击时显示的层级，**阅读进度**独立控制滚动或点击后保存在浏览器 localStorage 的位置。重新打开同一路径时恢复。清除位置保留设置，关闭则清除并停止记录。浏览器限制本地文件存储时可通过本地 HTTP 服务打开。HTML 按目标宽度断行，支持行内公式与图片。
 
 ### 限制来源追踪层级
 
@@ -90,9 +90,46 @@ typiset read paper.typs topic "research" --target 480x720 --html reader.html --t
 | `line`（默认） | 排版行在块内的 UTF-8 字节范围 |
 | `source` | Markdown 文件名和从 1 开始的源码行号 |
 
-源码级需要用 `--trace source` 编译单书。编译器在书的 IR 根节点中保存文件名和块内字节到行号的映射，不写入目录路径或额外的原稿副本。连续普通文本行合并后仍能按点击位置区分。内联标记和宏展开等无法逐字对应时标注来源块起始行。脚本变换后不能核对的内容不提供精确映射。旧书和合并书库请用较低层级。
+源码级需要用 `--trace source` 编译单书。编译器在书的 IR 根节点中保存文件名和块内字节到行号的映射，不写入目录路径或额外的原稿副本。连续普通文本行合并后仍能按点击位置区分。内联标记和宏展开等无法逐字对应时标注来源块起始行。脚本变换后不能核对的内容不提供精确映射。
 
 主题视图按来源修订分组，比较视图按相同锚点或无锚点命中顺序配对，证据视图列出来源键、字节范围与链接目标。详见[架构设计第 4.1 节](ARCHITECTURE.zh-CN.md)。
+
+## 从书架选段到离线教材
+
+~~~sh
+typiset build examples/math.md math.typs --document-id math --revision 1 --trace source
+typiset build examples/figures.md figures.typs --document-id figures --revision 1 --trace source
+typiset merge library.typs math.typs figures.typs
+typiset library library.typs reader.html
+~~~
+
+打开 reader.html，可筛选书架、搜索、收藏、创建个人书架、切换字号和批注。展开段落下的“批注与选段”，按顺序加入段落，点击“下载选段计划”。浏览器按路径保存进度、书架和批注，可导出批注 JSON。浏览器限制本地存储时可用本地 HTTP 服务。
+
+**HTML 包含整个书库**，适合小型书库，输出上限 128 MiB。筛选只改变显示范围。仅分发选段时先出版新书，再从新书生成 HTML。浏览器使用本机字体，支持矢量公式、图片和简化表格。精确分页、复杂表格和脚注请使用新书的 PDF。
+
+亦可将下列计划保存为 selection.typlan，选取数学段落及引用插图的段落。
+
+~~~text
+TYPLAN1
+item density math 1 block/5 0 1 "" ""
+item image figures 1 block/4 0 1 "" ""
+after density
+~~~
+
+~~~sh
+typiset pin library.typs selection.typlan pinned.typlan
+typiset read-plan library.typs topic pinned.typlan --target 480x720 --html selected.html --trace source
+typiset publish library.typs pinned.typlan course.typs course 1
+typiset extract-plan course.typs restored.typlan
+typiset export course.typs course.pdf --target 595x842 --format pdf
+typiset merge next.typs course.typs library.typs
+~~~
+
+- item 后依次为项名、文档、修订、节点、子树开关、祖先开关、对照组名、区分大小写的过滤子串。开关用 0 或 1。字符串按 C++ std::quoted 规则转义，空串写为 ""。计划上限 8 MiB。
+- after 项名 和 require 上下文名 文档 修订 节点 修饰最近一项，可以重复。空修订可在 pin 或 publish 末尾追加文档和修订对绑定，例如 math 1 figures 1。固定计划依赖原书库。缺少必要上下文、循环和空结果会阻止写出。
+- read-plan 可选主题、对照或证据视图。独立教材按逻辑顺序出版，包含指定的祖先和上下文、完整表格和组图、内部链接传递引用的目标、相关文档的嵌入字体。分发前请核对依赖范围。锚点重新编号，重复引用指向首次出现。第一份来源决定页面配置。
+- 新书是可检索和重排的 v17 单书。IR 记录选段及来源，根节点保存已绑定计划。提取计划需要保留单书。修改内容或来源时请更新修订号。
+- 带追踪的新书和教材在键表末尾使用 SRC1 扩展，按块保存来源标识、文件名和行范围。合并后仍支持 --trace source。旧书仅在 IR 保存映射时，须从原稿重建再合并。混合书库对缺少映射的块显示缺失。没有匹配映射时导出报错。分发前请核对文件名和计划元数据。扩展键表需要新版阅读器。
 
 ## 内存与持久化
 

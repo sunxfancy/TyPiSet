@@ -1,3 +1,5 @@
+#include "library_html.hpp"
+#include <typiset/view_plan.hpp>
 #include "doi.hpp"
 #include "reading_html.hpp"
 #include "incremental.hpp"
@@ -238,6 +240,7 @@ static std::string build_book(const std::vector<fs::path>& argv, typiset::Compil
     return encode_book(ir, doc, targets, document_id, revision_id);
 }
 
+#endif
 static void publish_build(const fs::path& output, const std::string& data) {
     auto staging = output;
     staging += ".tmp-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
@@ -260,6 +263,7 @@ static void publish_build(const fs::path& output, const std::string& data) {
     fs::remove(staging, ignored);
 }
 
+#ifndef TYPISET_READER_ONLY
 [[noreturn]] static void watch_build(const std::vector<fs::path>& argv,
                                      const std::vector<fs::path>& inputs) {
     using namespace std::chrono_literals;
@@ -308,6 +312,30 @@ static void publish_build(const fs::path& output, const std::string& data) {
 }
 #endif
 
+static typiset::PlannedView resolve_plan(typiset::PublicationReader& reader,
+                                         const typiset::ViewPlan& plan,
+                                         const typiset::RevisionBindings& bindings = {}) {
+    using namespace typiset;
+    DocumentCatalog catalog;
+    std::set<std::pair<std::string,std::string>> needed;
+    auto want = [&](const ContentRef& r) {
+        needed.emplace(r.document, r.revision.empty() && bindings.contains(r.document) ? bindings.at(r.document) : r.revision);
+    };
+    for (const auto& item : plan.items) {
+        want(item.selection.ref);
+        for (const auto& req : item.required)
+            want(req.ref);
+    }
+    for (const auto& entry : reader.entries())
+        if (needed.contains({entry.document, entry.revision}))
+            catalog.add(reader.load(entry));
+    auto view = plan.execute(catalog, bindings);
+    if (!view.gaps().empty() || view.occurrences().empty())
+        throw std::invalid_argument(view.gaps().empty() ? "empty view" :
+            "missing selection or context for " + view.gaps().front().item);
+    return view;
+}
+
 int main(int argc, char** args) try {
     // The narrow Windows CRT argv has already lost filenames outside the active
     // ANSI code page. Keep native paths until a UTF-8 source name is needed.
@@ -323,7 +351,45 @@ int main(int argc, char** args) try {
 #endif
     using namespace typiset;
     std::string data;
-    if ((argc == 7 || argc == 9 || argc == 11) && argv[1] == "read" && argv[5] == "--target") {
+    if (argc == 4 && argv[1] == "extract-plan") {
+        if (fs::exists(argv[3]) && fs::equivalent(argv[2], argv[3]))
+            throw std::invalid_argument("refusing to overwrite book");
+        BookReader reader(argv[2]);
+        const auto root = reader.node(0);
+        for (const auto& [key, value] : root.attributes)
+            if (key == "typiset-plan-v1") {
+                publish_build(argv[3], ViewPlan::decode(value).encode());
+                return 0;
+            }
+        throw std::invalid_argument("book contains no saved plan");
+    }
+    if (argc == 4 && argv[1] == "library") {
+        if (fs::exists(argv[3]) && fs::equivalent(argv[2], argv[3]))
+            throw std::invalid_argument("refusing to overwrite library");
+        PublicationReader reader(argv[2]);
+        publish_build(argv[3], library_html(reader));
+        return 0;
+    }
+    if (argc >= 5 && (argv[1] == "pin" || argv[1] == "publish")) {
+        const bool pin = argv[1] == "pin";
+        const int start = pin ? 5 : 7;
+        if (argc < start || (argc - start) % 2)
+            throw std::invalid_argument("expected document/revision pairs");
+        if (fs::exists(argv[4]) && (fs::equivalent(argv[4], argv[2]) || fs::equivalent(argv[4], argv[3])))
+            throw std::invalid_argument("refusing to overwrite source");
+        auto plan = ViewPlan::decode(read(argv[3]));
+        RevisionBindings bindings;
+        for (int i = start; i < argc; i += 2)
+            if (!bindings.emplace(path_utf8(argv[i]), path_utf8(argv[i+1])).second)
+                throw std::invalid_argument("duplicate revision binding");
+        PublicationReader reader(argv[2]);
+        auto view = resolve_plan(reader, plan, bindings);
+        publish_build(argv[4], pin ? ViewPlan{view.items()}.encode()
+                                   : view.publish(path_utf8(argv[5]), path_utf8(argv[6]), &reader));
+        return 0;
+    }
+    if ((argc == 7 || argc == 9 || argc == 11) &&
+        (argv[1] == "read" || argv[1] == "read-plan") && argv[5] == "--target") {
         ReadingMode mode;
         if (argv[3] == "topic")
             mode = ReadingMode::topic;
@@ -335,13 +401,17 @@ int main(int argc, char** args) try {
             throw std::runtime_error("expected topic, compare or evidence");
         const auto target = dimensions(argv[6]);
         PublicationReader reader(argv[2]);
-        const QueryView view(reader, path_utf8(argv[4]));
+        const bool planned = argv[1] == "read-plan";
+        const QueryView view = planned
+            ? QueryView(resolve_plan(reader, ViewPlan::decode(read(argv[4]))))
+            : QueryView(reader, path_utf8(argv[4]));
         if (view.passages().empty())
             throw std::runtime_error("no matching passages");
         if (argc == 11 && (argv[7] != "--html" || argv[9] != "--trace"))
             throw std::runtime_error("expected --html OUTPUT --trace LEVEL");
         if (argc >= 9 && (argv[7] == "--pdf" || argv[7] == "--html")) {
-            if (fs::exists(argv[8]) && fs::equivalent(argv[2], argv[8]))
+            if (fs::exists(argv[8]) && (fs::equivalent(argv[2], argv[8]) ||
+                (planned && fs::equivalent(argv[4], argv[8]))))
                 throw std::runtime_error("refusing to overwrite input");
             std::string bytes;
             if (argv[7] == "--html") {
@@ -558,7 +628,10 @@ int main(int argc, char** args) try {
                      "[--trace source] [--script build.js] [--line-numbers page|continuous|none] "
                      "[--style FILE.scss|FILE.sass] [--index WIDTHxHEIGHT]...\n";
 #endif
-        std::cerr << "typiset read INPUT.typs topic|compare|evidence TEXT --target WIDTHxHEIGHT "
+        std::cerr << "typiset extract-plan BOOK OUT\n"
+                  << "typiset read-plan LIB topic|compare|evidence PLAN --target SIZE [--html FILE | --pdf FILE]\n"
+                  << "typiset library INPUT OUTPUT.html\ntypiset pin LIB PLAN OUT [DOC REV]...\ntypiset publish LIB PLAN OUT ID REV [DOC REV]...\n"
+                  << "typiset read INPUT.typs topic|compare|evidence TEXT --target WIDTHxHEIGHT "
                      "[--top Y | --pdf OUTPUT.pdf | --html OUTPUT.html [--trace revision|section|block|line|source]]\n"
                      "typiset shelves INPUT.typs\ntypiset search INPUT.typs TEXT [--shelf INDEX]...\ntypiset merge OUTPUT.typs INPUT.typs "
                      "...\ntypiset upgrade OLD.typs NEW.typs\n"

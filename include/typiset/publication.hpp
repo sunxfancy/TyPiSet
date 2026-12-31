@@ -9,6 +9,11 @@ struct Shelf {
     std::vector<unsigned> documents, children;
 };
 
+struct PassageSource {
+    ContentRef origin;
+    std::string file, ranges; // triples of exclusive byte end, line and exact flag
+};
+
 struct SearchHit {
     ContentRef ref;
     unsigned begin, end;
@@ -45,6 +50,7 @@ class PublicationReader {
     std::vector<SearchHit> search(std::string_view query, size_t limit = 1000,
                                   std::span<const unsigned> scope = {});
     std::vector<FontResource> fonts(const PublicationEntry& entry);
+    PassageSource source(const ContentRef& ref);
     Block block(const ContentRef& ref);
     // Reads the key table only. The block position is local to this revision.
     size_t locate(const ContentRef& ref);

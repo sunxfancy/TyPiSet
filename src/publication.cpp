@@ -3,6 +3,7 @@
 #include "utf8.hpp"
 #include "search_segment.hpp"
 #include <typiset/publication.hpp>
+#include <sstream>
 #include <fstream>
 #include <algorithm>
 #include <array>
@@ -344,6 +345,56 @@ struct Directory {
     }
 };
 
+// A tagged optional key-table suffix travels with each revision during merge.
+// It holds only selected provenance, never arbitrary IR or manuscript text.
+void transfer_sources(book::Record& record, std::vector<PassageSource>& sources, unsigned n) {
+    std::string tag = "SRC1";
+    record(tag);
+    require(tag == "SRC1", "unknown source metadata");
+    record.list(sources, n, [&](PassageSource& s) {
+        auto& r = s.origin;
+        record(r.document, r.revision, r.node, s.file, s.ranges);
+        require(s.file.find('/') == std::string::npos && s.file.find('\\') == std::string::npos,
+                "invalid source filename");
+    });
+    require(sources.size() == n, "invalid source count");
+}
+
+std::vector<PassageSource> collect_sources(const DocumentIR& ir, unsigned count) {
+    std::vector<PassageSource> sources;
+    std::string file, map;
+    bool edition = false;
+    for (const auto& [key, value] : ir.nodes.front().attributes) {
+        if (key == "typiset-source-file") file = value;
+        if (key == "typiset-source-map-v1") map = value;
+        if (key == "typiset-plan-v1") edition = true;
+    }
+    if (edition && ir.nodes.size() == count + 1) {
+        sources.resize(count);
+        for (size_t i = 0; i < count; ++i) {
+            auto& s = sources[i];
+            for (const auto& [key, value] : ir.nodes[i+1].attributes) {
+                if (key == "document") s.origin.document = value;
+                if (key == "revision") s.origin.revision = value;
+                if (key == "node") s.origin.node = value;
+                if (key == "file") s.file = value;
+                if (key == "ranges") s.ranges = value;
+            }
+        }
+    } else if (!file.empty() && !map.empty()) {
+        sources.resize(count);
+        std::istringstream in(map);
+        unsigned i, end, line, exact;
+        while (in >> i >> end >> line >> exact) {
+            require(i < count && line && exact <= 1, "invalid source trace");
+            auto& s = sources[i];
+            s.file = file;
+            s.ranges += std::to_string(end) + " " + std::to_string(line) + " " + std::to_string(exact) + " ";
+        }
+    }
+    return sources;
+}
+
 struct Store {
     book::FrameWriter& writer;
     book::FrameWriter::Candidates bodies, manifests, segments;
@@ -353,7 +404,7 @@ struct Store {
         dir.shelves.emplace_back();
     }
 
-    void add(const Document& doc, PublicationEntry entry, const DocumentSnapshot* snapshot) {
+    void add(const Document& doc, PublicationEntry entry, const DocumentSnapshot* snapshot, const DocumentIR* ir = nullptr) {
         require(entry.document.size() <= 1024 && entry.revision.size() <= 1024,
                 "publication ID too long");
         dir.shelves.front().documents.push_back(static_cast<unsigned>(dir.entries.size()));
@@ -371,6 +422,12 @@ struct Store {
                     "publication key limit");
             keys(key);
         }
+        if (ir) {
+            auto sources = collect_sources(*ir, n);
+            if (!sources.empty())
+                transfer_sources(keys, sources, n);
+        }
+        require(keys.bytes.size() <= metadata_limit, "publication metadata too large");
         p.keys = writer.append(keys.bytes);
         auto manifest = objects::build(doc, [&](std::string_view bytes) {
             require(bytes.size() <= piece);
@@ -395,7 +452,7 @@ Document materialize(book::FrameReader& reader, const Payload& p) {
 }
 } // namespace
 
-void book::append_publication(FrameWriter& writer,
+void book::append_publication(FrameWriter& writer, const DocumentIR& ir,
                               const Document& doc,
                               std::string id,
                               std::string revision) {
@@ -411,7 +468,7 @@ void book::append_publication(FrameWriter& writer,
             revision = std::to_string(hash);
     }
     Store store(writer);
-    store.add(doc, {std::move(id), std::move(revision)}, nullptr);
+    store.add(doc, {std::move(id), std::move(revision)}, nullptr, &ir);
     store.dir.append_root(writer);
 }
 
@@ -572,6 +629,7 @@ struct PublicationReader::Impl {
 
     struct KeyTable {
         std::vector<std::string> names;
+        std::vector<PassageSource> sources;
         std::map<std::string, size_t> positions;
     };
 
@@ -631,6 +689,8 @@ struct PublicationReader::Impl {
                         next.positions.emplace(key, next.positions.size()).second,
                     "invalid publication node key");
         });
+        if (record.more())
+            transfer_sources(record, next.sources, static_cast<unsigned>(next.names.size()));
         record.finish();
         require(!next.names.empty(), "empty key table");
         table = std::move(next);
@@ -650,6 +710,12 @@ std::span<const PublicationEntry> PublicationReader::entries() const& {
 
 BookIO PublicationReader::stats() const {
     return impl->reader.stats;
+}
+
+PassageSource PublicationReader::source(const ContentRef& ref) {
+    const auto index = locate(ref);
+    const auto& records = impl->table.sources;
+    return records.empty() ? PassageSource{} : records.at(index);
 }
 
 size_t PublicationReader::locate(const ContentRef& ref) {

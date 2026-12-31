@@ -1,3 +1,5 @@
+#include <fstream>
+#include "reading_media.hpp"
 #pragma once
 #include "source_trace.hpp"
 #include <algorithm>
@@ -12,15 +14,13 @@ inline std::string reading_html(const QueryView& view, ReadingMode mode, int wid
     if (selected == levels.end())
         throw std::invalid_argument("expected revision, section, block, line or source");
     const auto depth = static_cast<size_t>(selected - levels.begin());
-    SourceTrace trace;
-    if (depth == 4) {
-        if (reader.entries().size() != 1)
-            throw std::invalid_argument("source tracing requires a single compiled book");
-        trace = read_trace(input);
-    }
+    std::optional<SourceTrace> legacy;
+    bool has_map = false;
     struct Context {
         std::string key, title;
         size_t block;
+        PassageSource source;
+        std::vector<SourceTrace::Range> ranges;
     };
     std::vector<Context> context;
     std::optional<DocumentSnapshot> snapshot;
@@ -43,22 +43,39 @@ inline std::string reading_html(const QueryView& view, ReadingMode mode, int wid
                     c.title.pop_back();
             }
         }
+        if (depth >= 2) {
+            c.source = reader.source(p.ref);
+            if (depth == 4) {
+                if (c.source.ranges.empty() && reader.entries().size() == 1 &&
+                    c.source.origin.node.empty()) {
+                    if (!legacy) {
+                        legacy.emplace();
+                        std::ifstream file(input, std::ios::binary);
+                        char header[12];
+                        if (file.read(header, 12) && is_book({header, 12}))
+                            legacy = read_trace(input);
+                    }
+                    c.source.file = legacy->file;
+                    c.ranges = legacy->blocks[c.block];
+                }
+                std::istringstream in(c.source.ranges);
+                SourceTrace::Range range{};
+                while (in >> range.end >> range.line >> range.exact) {
+                    if (!range.line || (!c.ranges.empty() && c.ranges.back().end >= range.end))
+                        throw std::runtime_error("invalid source ranges");
+                    c.ranges.push_back(range);
+                }
+                has_map |= !c.ranges.empty();
+            }
+        }
         context.push_back(std::move(c));
     }
+    if (depth == 4 && !has_map)
+        throw std::invalid_argument("no matching source map; rebuild with --trace source");
     snapshot.reset();
     const auto flow = continuous(view, mode, {width});
     std::ostringstream out;
-    auto escape = [&](std::string_view text) {
-        for (char c : text) {
-            switch (c) {
-            case '&': out << "&amp;"; break;
-            case '<': out << "&lt;"; break;
-            case '>': out << "&gt;"; break;
-            case '"': out << "&quot;"; break;
-            default: out << c;
-            }
-        }
-    };
+    auto escape = [&](std::string_view text) { html_text(out, text); };
     out << R"HTML(<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TyPiSet · 阅读</title>
@@ -72,6 +89,7 @@ output{font-size:13px;color:#cde4d8;min-width:9em}
 main{margin:2rem auto;padding:0 5% 80vh;overflow-wrap:anywhere}
 section{display:grid;gap:1em}
 small{color:#42675c;font:14px/1.6 system-ui;margin-top:1.4em}
+canvas{width:100%;height:auto}svg{max-width:100%;vertical-align:middle}section>*{min-width:0}.tabular{font-family:monospace;background:#edf2ef}
 span{white-space:pre-wrap}
 span:hover,span.selected{background:#e0ecdc}
 </style>
@@ -87,6 +105,7 @@ span:hover,span.selected{background:#e0ecdc}
 <aside style="position:fixed;bottom:0;left:0;right:0;background:#173e37;color:white;padding:10px 5%;font:14px system-ui;overflow-wrap:anywhere" hidden></aside>
 <main style="max-width:)HTML" << width * 1.5 << "px\">";
     const auto columns = reading_columns(view, mode, {width});
+    std::vector<size_t> formula_index(context.size());
     for (size_t i = 0; i < flow.lines.size(); ++i) {
         const auto& origin = flow.origins[i];
         if (!i || origin.top != flow.origins[i - 1].top)
@@ -94,6 +113,16 @@ span:hover,span.selected{background:#e0ecdc}
         const auto& p = view.passages()[origin.passage];
         out << (origin.label ? "<small" : "<span") << " style=\"grid-column:"
             << (columns == 1 ? 1 : p.source + 1) << "\"";
+        if (!origin.label && flow.lines[i].drawWidth) {
+            out << ">";
+            reading_image(out, flow.lines[i].image);
+            out << "</span>";
+            if (i + 1 == flow.lines.size() || origin.top != flow.origins[i + 1].top)
+                out << "</section>";
+            continue;
+        }
+        if (p.block.role == Role::tableHead || p.block.role == Role::tableRow)
+            out << " class=\"tabular\"";
         if (auto pos = origin.capture()) {
             out << " data-doc=\"";
             escape(pos->ref.document);
@@ -115,12 +144,17 @@ span:hover,span.selected{background:#e0ecdc}
             }
             if (depth >= 3)
                 out << " data-start=\"" << *pos->byte << "\" data-end=\"" << origin.end << "\"";
-            if (auto it = trace.blocks.find(c.block); it != trace.blocks.end()) {
-                const auto& ranges = it->second;
+            if (!c.source.origin.node.empty()) {
+                out << " data-origin=\"";
+                escape(c.source.origin.document + " @ " + c.source.origin.revision + " / " + c.source.origin.node);
+                out << "\"";
+            }
+            if (!c.ranges.empty()) {
+                const auto& ranges = c.ranges;
                 auto r = std::upper_bound(ranges.begin(), ranges.end(), origin.begin,
                     [](size_t offset, const auto& item) { return offset < item.end; });
                 out << " data-file=\"";
-                escape(trace.file);
+                escape(c.source.file);
                 out << "\" data-map=\"";
                 for (; r != ranges.end(); ++r) {
                     out << r->end << ',' << r->line << ',' << r->exact << ' ';
@@ -136,7 +170,10 @@ span:hover,span.selected{background:#e0ecdc}
             out << " @ ";
             escape(p.ref.revision);
         } else {
-            escape(flow.lines[i].text);
+            if (origin.label)
+                escape(flow.lines[i].text);
+            else
+                html_inline(out, flow.lines[i].text, p.block, formula_index[origin.passage]);
         }
         out << (origin.label ? "</small>" : "</span>");
         if (i + 1 == flow.lines.size() || origin.top != flow.origins[i + 1].top)
@@ -145,6 +182,7 @@ span:hover,span.selected{background:#e0ecdc}
     out << R"HTML(</main>
 <script>
 'use strict';
+)HTML" << media_script << R"HTML(
 history.scrollRestoration = 'manual';
 const key = 'typiset.position.v1/' + location.pathname;
 const depth = document.querySelector('#depth'), statusBox = document.querySelector('output');
@@ -163,6 +201,7 @@ function showOrigin() {
     const parts = [d.doc + ' @ ' + d.rev];
     if (level >= 1) parts.push(d.title || d.section || '文档根');
     if (level >= 2) parts.push('块 ' + d.node);
+    if (level >= 2 && d.origin) parts.push(d.origin);
     if (level >= 3) parts.push('UTF-8 [' + d.start + ', ' + d.end + ')');
     if (level >= 4) {
         const r = sourceAt(d, offset);
@@ -244,18 +283,21 @@ depth.onchange = () => {
 };
 document.querySelector('#clear').onclick = () => { selectLine(null); write(null); };
 document.querySelector('main').onclick = e => {
-    if (e.target.matches('[data-doc]') && !String(getSelection())) {
-        clicked = e.target;
+    if (e.target.closest('[data-doc]') && !String(getSelection())) {
+        clicked = e.target.closest('[data-doc]');
         offset = Number(clicked.dataset.start);
         const caret = document.caretPositionFromPoint?.(e.clientX, e.clientY);
         const range = !caret && document.caretRangeFromPoint?.(e.clientX, e.clientY);
-        if ((caret?.offsetNode || range?.startContainer) === clicked.firstChild && clicked.firstChild) {
-            const prefix = clicked.textContent.slice(0, caret?.offset ?? range.startOffset);
+        const node = caret?.offsetNode || range?.startContainer;
+        if (node && node.nodeType===Node.TEXT_NODE && node.parentNode===clicked) {
+            let prefix = node.data.slice(0, caret?.offset ?? range.startOffset);
+            for (let prev=node.previousSibling;prev;prev=prev.previousSibling)
+                prefix = (prev.nodeType===Node.TEXT_NODE ? prev.data : '\x01') + prefix;
             offset = Math.min(+clicked.dataset.end - 1, offset + new TextEncoder().encode(prefix).length);
         }
         showOrigin();
         if (depth.value === 'off') return;
-        selectLine(e.target);
+        selectLine(clicked);
         save();
     }
 };

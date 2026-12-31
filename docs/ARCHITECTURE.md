@@ -2,7 +2,7 @@
 
 [简体中文](ARCHITECTURE.zh-CN.md) · [Direction](DIRECTION.md) · [Current format](BOOK.md) · [Documentation](README.md)
 
-**Design proposal · 2026-12-30.** Implementation baseline `7ee0fa9`. Section 2 describes the implementation baseline. Other sections distinguish precedents from proposed contracts. Operation names are design vocabulary. No new format number, CLI or performance result is implied.
+**Design and implementation.** Section 2 retains historical baseline 7ee0fa9. See [Book](BOOK.md) for current commands, formats, saved views, library tracing and publication. Individual sections identify implemented contracts.
 
 **Acceptance scenario.** Merge library A containing manual M and report R with library B containing the same revision of M and textbook T. Remove both inputs and disconnect the network. Readers can open M through either shelf, search finds M once, and a view shows instructions from M beside explanations from T and plots from R. Each occurrence links back to its source. An extracted standalone textbook can join another library. This round trip exercises identity, compression, indexing and reading together.
 
@@ -183,7 +183,7 @@ auto pages = paginate(reading, ReadingMode::evidence, {320, 600});
 2. Ancestors supply headings and table headers by default. Declare domain context such as precision, units and timing scope explicitly, including across documents. Missing requirements mark the item and its dependents `Unconfirmed`. Inspect gaps before rendering since absent selections have no lines. Confirmation covers declared dependencies only. It does not validate unit compatibility.
 3. Topological ordering uses first appearance of each revision, original block position and plan order to break ties. Errors identify an actual cycle. Context precedes each selection. Results share immutable snapshots and allow up to 100,000 expanded blocks and 8 MiB of text. Use `reference(i)` for provenance and `resolve()` for a plain-text ResolvedView.
 4. `QueryView` aligns roots with matching nonempty groups. Repeated entries from a source occupy separate rows. Comparison rejects pairings that violate context or prerequisite order. Topic and evidence remain available. Each line's passage index addresses the planned occurrence.
-5. Retain a result to pin it. Re-execute with updated bindings and call `changes_since` for IDs added, removed or changed in position, reference, context, grouping or gaps. There is no automatic watcher or persistence. Source numbering in text survives. The plan does not infer numbering or semantic relationships.
+5. Retain a result to pin it. Re-execute with updated bindings and call `changes_since` for IDs added, removed or changed in position, reference, context, grouping or gaps. Use pin for revision bindings and publish for independent books. Update explicitly. Source numbering in text survives. The plan does not infer numbering or semantic relationships.
 
 ### 4.1 Query-driven reading in C++
 

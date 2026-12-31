@@ -165,7 +165,7 @@ static std::string write_book(BookCache* cache,
         writer.append(r.bytes);
     }
     m.doc_start = writer.next();
-    append_publication(writer, doc, std::move(id), std::move(revision));
+    append_publication(writer, ir, doc, std::move(id), std::move(revision));
     m.doc_count = writer.next() - m.doc_start;
     if (!doc.fonts.empty()) {
         m.fonts = writer.next();

@@ -228,6 +228,6 @@ struct FrameReader {
     }
 };
 
-void append_publication(FrameWriter&, const Document&, std::string id, std::string revision);
+void append_publication(FrameWriter&, const DocumentIR& ir, const Document&, std::string id, std::string revision);
 Document read_publication(FrameReader&, unsigned root);
 } // namespace typiset::book

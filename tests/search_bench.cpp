@@ -129,6 +129,22 @@ int main(int argc, char** argv) {
         std::cout << "books=" << n << " file_bytes=" << fs::file_size(file)
                   << " merge_ms=" << merge_ms << " merge_chunks=" << io.chunks
                   << " open_ms=" << open << std::endl;
+        std::mt19937 picks(42);
+        std::vector<double> access;
+        auto before_random = reader.stats();
+        for (int trial = 0; trial < 512; ++trial) {
+            auto i = picks() % n;
+            ContentRef key{std::to_string(i), "1", std::to_string(picks() % (large ? 4 : 16))};
+            auto t = Timer::now();
+            auto block = reader.block(key);
+            access.push_back(elapsed(t));
+            if (!block.text.starts_with("catalog" + std::to_string(10000+i) + " "))
+                throw std::runtime_error("random read returned wrong revision");
+        }
+        std::sort(access.begin(), access.end());
+        std::cout << "random_blocks=512 p50_ms=" << access[255] << " p95_ms=" << access[486]
+                  << " logical_bytes=" << reader.stats().bytes_read - before_random.bytes_read
+                  << std::endl;
         const unsigned first[] = {0};
         if (large) {
             PublicationReader scoped(file);

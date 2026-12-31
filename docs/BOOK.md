@@ -69,7 +69,7 @@ typiset read library.typs evidence "research" --target 595x842 --pdf evidence.pd
 typiset read library.typs topic "research" --target 480x720 --html reader.html
 ~~~
 
-Open `reader.html` and click text to inspect its origin. The source menu controls what a click reveals. A separate progress menu controls what scrolling or clicking saves to browser localStorage. Reopen the same path to restore. Clearing keeps the preference, while turning tracking off also stops saving. Use a local HTTP server if the browser restricts file storage. HTML displays plain text wrapped at the target width.
+Open `reader.html` and click text to inspect its origin. The source menu controls what a click reveals. A separate progress menu controls what scrolling or clicking saves to browser localStorage. Reopen the same path to restore. Clearing keeps the preference, while turning tracking off also stops saving. Use a local HTTP server if the browser restricts file storage. HTML wraps at the target width and displays inline math and images.
 
 ### Limit source tracing
 
@@ -88,9 +88,46 @@ The export option `--trace` caps both the embedded location metadata and menu ch
 | `line` (default) | UTF-8 byte interval of a rendered line within its block |
 | `source` | Markdown filename and one-based source line |
 
-Source tracing requires a single book compiled with `--trace source`. The IR root stores the filename and block byte ranges mapped to lines, without directory paths or another copy of the manuscript. A click distinguishes consecutive plain text lines joined into one paragraph. When inline markup or macro expansion prevents direct mapping, the inspector labels the block start instead. Script changes that cannot be verified have no exact mapping. Use lower levels for older books and merged libraries.
+Source tracing starts with a book compiled with `--trace source`. The IR root stores the filename and block byte ranges mapped to lines, without directory paths or another copy of the manuscript. A click distinguishes consecutive plain text lines joined into one paragraph. When inline markup or macro expansion prevents direct mapping, the inspector labels the block start instead. Script changes that cannot be verified have no exact mapping.
 
 Topic groups by source revision. Compare uses shared anchors or unanchored match order. Evidence shows source keys, byte ranges and link targets. See [query views](ARCHITECTURE.md#41-query-driven-reading-in-c) for scope.
+
+## Select, pin and republish
+
+~~~sh
+typiset build examples/math.md math.typs --document-id math --revision 1 --trace source
+typiset build examples/figures.md figures.typs --document-id figures --revision 1 --trace source
+typiset merge library.typs math.typs figures.typs
+typiset library library.typs reader.html
+~~~
+
+Filter by shelf or text, create personal shelves, change type size and add notes. Expand passages in reader.html and choose 加入选段. Download the plan in selection order with 下载选段计划. The browser keeps progress, shelves, picks and notes in localStorage per path. Export notes as JSON before moving the page. Use local HTTP if file storage is restricted.
+
+The HTML contains **all library content** even when filtered. Use small collections (128 MiB output ceiling). To share selections, publish a separate book first. HTML uses browser fonts, vector math, canvas images and simplified table cells. Use the book PDF for precise page geometry, complex tables and footnotes.
+
+Alternatively save this plan for the sample books as selection.typlan.
+
+~~~text
+TYPLAN1
+item density math 1 block/5 0 1 "" ""
+item image figures 1 block/4 0 1 "" ""
+after density
+~~~
+
+~~~sh
+typiset pin library.typs selection.typlan pinned.typlan
+typiset read-plan library.typs topic pinned.typlan --target 480x720 --html selected.html --trace source
+typiset publish library.typs pinned.typlan course.typs course 1
+typiset extract-plan course.typs restored.typlan
+typiset export course.typs course.pdf --target 595x842 --format pdf
+typiset merge next.typs course.typs library.typs
+~~~
+
+- Each item gives ID, document, revision, node, subtree flag, ancestor flag, comparison group and case-sensitive substring filter. Flags take 0 or 1. Strings use C++ std::quoted escaping. Plans have an 8 MiB limit.
+- Repeat after ID or require NAME DOC REV NODE under an item. Bind empty revisions by appending document/revision pairs to pin or publish, e.g. math 1 figures 1. Pinned plans require their original library. Missing context, cycles and empty views stop output.
+- read-plan supports all three projections. Publishing follows logical order. Review included ancestors, context, whole tables and panel groups, transitive internal link destinations and embedded source fonts before distribution. Anchors are renumbered. Links resolve to the first occurrence. The first source supplies page profiles.
+- The standalone v17 book supports search and reflow. Its IR records selected passages and provenance with the bound plan on the root. Keep the single book for plan extraction. Increment the revision whenever content or provenance changes.
+- Traced builds and editions append an optional SRC1 key-table extension carrying per-block source identity, filename and ranges. Use an updated reader. New merges retain these mappings. Rebuild older IR-only traced books before merging. Mixed libraries report missing mappings per passage. Source-level export needs at least one mapped match. Check filenames and plan metadata before sharing.
 
 ## Memory and persistence
 
