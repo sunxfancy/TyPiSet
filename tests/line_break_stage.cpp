@@ -277,3 +277,19 @@ TEST_CASE("hanging text indent cascades together with the first line across targ
         CHECK(page.at(4).x == page.at(3).x);
     }
 }
+
+TEST_CASE("hyphenation uses language independently of letter spacing") {
+    using namespace typiset;
+    Block block{};
+    block.text = "Silbentrennung";
+    block.appearance.hyphens = 1;
+    const auto english_marks = english::opportunities(block);
+    block.appearance.rules.push_back({{}, {CssDeclaration::letterSpacing, 5}});
+    CHECK(english::opportunities(block) == english_marks);
+    block.appearance.rules.clear();
+    engine::set_extra(block.appearance, engine::Extra::locale, 5);
+    std::vector<unsigned char> expected(block.text.size() + 1);
+    engine::german_mark(block.text, expected.data());
+    CHECK(expected != english_marks);
+    CHECK(english::opportunities(block) == expected);
+}

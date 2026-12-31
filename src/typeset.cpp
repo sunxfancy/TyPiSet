@@ -152,13 +152,9 @@ void paint_inline_line(Box& row, const Block& b, size_t source, std::string_view
 
 #include "unicode_wrap.hpp"
 
-thread_local bool body_mono = false;
-
 std::vector<Box> wrap(
     const Block& b, int width, int base, const Fonts& fonts, bool bold = false, bool cell = false) {
     const int ligatures = engine::extra(b.appearance, engine::Extra::ligatures, 0);
-    engine::set_shape_options(
-        ligatures == 1, engine::locale_tag(engine::extra(b.appearance, engine::Extra::locale, 1)));
     const int track = b.appearance.letterSpacing
                           ? b.appearance.letterSpacing / 100
                           : engine::extra(b.appearance, engine::Extra::tracking, 0);
@@ -184,7 +180,7 @@ std::vector<Box> wrap(
                       : (b.component.style == NodeStyle::emphasis || b.role == Role::affiliation ||
                          b.role == Role::keywords)
                           ? Face::italic
-                          : (body_mono || fontset == 4 ? Face::mono : Face::roman);
+                          : (fontset == 4 ? Face::mono : Face::roman);
     int size = base;
     if (b.level == 1) {
         size = 2 * base;
@@ -2067,8 +2063,6 @@ bool flow::fill_shaped(const Block& block,
     const Face face = block.level ? Face::bold : Face::roman;
     const int size = block.level ? base + (7 - block.level) * base / 8 : base;
     if (!cache) {
-        // Plain flows have no style rules. Do not inherit a previous article's language.
-        engine::set_shape_options(false, "en");
         cache = std::make_shared<const ShapedParagraph>(block, face, fonts);
     }
     ActiveFlow state{cache->units, cache->rtl, cursor, ref, area, emit};
@@ -2580,7 +2574,7 @@ static Layout compose_article(const Document& doc,
     const auto title = doc.article && !doc.blocks.empty()
                            ? doc.blocks.front().appearance.resolved(profile.target)
                            : Appearance{};
-    body_mono = false;
+
     auto page =
         prepared ? PageGeometry(profile, measure)
                  : PageGeometry(profile, title.columnGap < 0 ? profile.columnGap : title.columnGap);

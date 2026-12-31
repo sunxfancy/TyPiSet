@@ -239,6 +239,10 @@ std::vector<Unit> decode_units(const Block& b, Face face, const std::vector<Font
 
 // Resolve the paragraph once. Reorder clusters only after line fitting.
 std::vector<Unit> shape(const Block& b, Face face, const Fonts& fonts, bool& rtl) {
+    const ShapingOptions options{
+        engine::locale_tag(engine::extra(b.appearance, engine::Extra::locale, 1)),
+        engine::extra(b.appearance, engine::Extra::ligatures) == 1,
+        b.level == 1 && b.appearance.paper == 1};
     auto src = decode_units(b, face, fonts);
     if (src.empty()) {
         return {};
@@ -287,8 +291,7 @@ std::vector<Unit> shape(const Block& b, Face face, const Fonts& fonts, bool& rtl
         size_t limit = j < src.size() ? src[j].byte : b.text.size();
         auto text = std::string_view(b.text).substr(a.byte, limit - a.byte);
         size_t k = i;
-        for (auto& c : shape_text(
-                 fonts[a.font], text, a.level % 2, b.level == 1 && b.appearance.paper == 1)) {
+        for (auto& c : shape_text(fonts[a.font], text, a.level % 2, options)) {
             while (k + 1 < j && src[k + 1].byte <= a.byte + c.byte) {
                 ++k;
             }
@@ -353,28 +356,6 @@ std::vector<Box> unicode_wrap(const Block& b,
                               bool single_line = false,
                               ActiveFlow* active_flow = nullptr) {
     bool rtl = active_flow && active_flow->rtl;
-    auto locale_of = [&] {
-        int id = 1;
-        for (const auto& rule : b.appearance.rules) {
-            if (static_cast<int>(rule.declaration.property) == 47) {
-                id = rule.declaration.value;
-            }
-        }
-        return id;
-    }();
-    int liga = 0;
-    for (const auto& rule : b.appearance.rules) {
-        if (static_cast<int>(rule.declaration.property) == 58) {
-            liga = rule.declaration.value;
-        }
-    }
-    const char* tag = locale_of == 5   ? "de"
-                      : locale_of == 6 ? "fr"
-                      : locale_of == 7 ? "es"
-                      : locale_of == 3 ? "zh-CN"
-                      : locale_of == 8 ? "ja"
-                                       : "en";
-    engine::set_shape_options(liga == 1, tag);
     auto local = active_flow ? std::vector<cjk::Unit>{} : cjk::shape(b, face, fonts, rtl);
     const auto& units = active_flow ? active_flow->units : local;
     const bool code = b.component.style == NodeStyle::code;

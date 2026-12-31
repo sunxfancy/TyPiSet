@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace typiset::engine {
-void set_shape_options(bool disable_ligatures, const char* language);
 inline void german_mark(std::string_view word, unsigned char* output);
 void romance_mark(std::string_view word, unsigned char* output);
 } // namespace typiset::engine
@@ -134,12 +133,7 @@ inline std::vector<unsigned char> opportunities(const Block& b) {
         return marks;
     }
     marks.resize(b.text.size() + 1);
-    int locale = 1;
-    for (const auto& rule : b.appearance.rules) {
-        if (static_cast<int>(rule.declaration.property) == 47) {
-            locale = rule.declaration.value;
-        }
-    }
+    const int locale = engine::extra(b.appearance, engine::Extra::locale, 1);
     size_t link = 0;
     std::string_view text = b.text;
     auto unit = [&](size_t at) -> size_t {
