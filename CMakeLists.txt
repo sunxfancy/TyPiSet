@@ -102,6 +102,7 @@ typiset_embed_scripts()
 add_library(typiset_compiler STATIC
   src/article.cpp
   src/compiler.cpp
+  src/lower_links.cpp
   src/figure.cpp
   src/font_selection.cpp
   src/font_subset.cpp

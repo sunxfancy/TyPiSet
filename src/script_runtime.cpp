@@ -1,3 +1,4 @@
+#include "package_natives.hpp"
 #include "compiler_internal.hpp"
 #include "scripts.hpp"
 #include "utf8.hpp"
@@ -7,7 +8,6 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
-#include <quickjs.h>
 #include <set>
 #include <sstream>
 #include <stdexcept>
