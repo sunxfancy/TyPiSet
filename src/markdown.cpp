@@ -173,27 +173,27 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
         if (auto height = take("height"); !height.empty()) {
             if (height.ends_with('%')) {
                 engine::set_extra(b.appearance,
-                                  engine::figureHeightPercent,
+                                  engine::figure_heightPercent,
                                   std::max(1, std::atoi(std::string(height).c_str())));
             } else if (int pt = points(height)) {
-                engine::set_extra(b.appearance, engine::figureHeight, pt);
+                engine::set_extra(b.appearance, engine::figure_height, pt);
             }
         }
         if (auto total = take("totalheight"); !total.empty()) {
             if (int pt = points(total)) {
-                engine::set_extra(b.appearance, engine::figureTotalHeight, pt);
+                engine::set_extra(b.appearance, engine::figure_total_height, pt);
             }
         }
         if (auto scale = take("scale"); !scale.empty()) {
             const int pct = std::max(
                 1, int(std::lround(std::strtod(std::string(scale).c_str(), nullptr) * 100)));
-            engine::set_extra(b.appearance, engine::figureScale, std::min(400, pct));
+            engine::set_extra(b.appearance, engine::figure_scale, std::min(400, pct));
         }
         if (auto widthpt = take("widthpt"); !widthpt.empty()) {
             if (widthpt.ends_with('%')) {
                 meta.widthPercent = std::max(1, std::atoi(std::string(widthpt).c_str()));
             } else if (int pt = points(widthpt)) {
-                engine::set_extra(b.appearance, engine::figureWidth, pt);
+                engine::set_extra(b.appearance, engine::figure_width, pt);
             }
         }
         if (auto align = take("capalign"); !align.empty()) {
@@ -201,12 +201,12 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
                               : align == "center" ? 2
                               : align == "right"  ? 3
                                                   : 4;
-            engine::set_extra(b.appearance, engine::captionAlign, value);
+            engine::set_extra(b.appearance, engine::caption_align, value);
         }
         if (auto style = take("capstyle"); !style.empty()) {
             const int value = style == "ruled" ? 1 : style == "hang" ? 2 : style == "plain" ? 3 : 0;
             if (value) {
-                engine::set_extra(b.appearance, engine::captionStyle, value);
+                engine::set_extra(b.appearance, engine::caption_style, value);
             }
         }
         if (auto font = take("capfont"); !font.empty()) {
@@ -215,14 +215,14 @@ void parse_image(Block& b, const std::filesystem::path& root, size_t& remaining,
                               : font == "it" || font == "italic"        ? 3
                                                                         : 0;
             if (value) {
-                engine::set_extra(b.appearance, engine::captionFont, value);
+                engine::set_extra(b.appearance, engine::caption_font, value);
             }
         }
         // graphicx origin= is a rotation pivot only; horizontal placement uses capalign=.
         (void)take("origin");
         if (auto margin = take("capmargin"); !margin.empty()) {
             engine::set_extra(b.appearance,
-                              engine::captionMargin,
+                              engine::caption_margin,
                               std::max(0, std::atoi(std::string(margin).c_str())));
         }
     }
@@ -662,9 +662,9 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 auto component_look = look;
                 for (auto cur = node.parent; cur;) {
                     const auto& anc = ir.nodes.at(cur);
-                    const int cap_align = engine::extra(anc.css, engine::captionAlign, 0);
+                    const int cap_align = engine::extra(anc.css, engine::caption_align, 0);
                     if (cap_align) {
-                        engine::set_extra(component_look, engine::captionAlign, cap_align);
+                        engine::set_extra(component_look, engine::caption_align, cap_align);
                         break;
                     }
                     cur = anc.parent;
@@ -685,9 +685,9 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 if (node.parent) {
                     const auto& parent = ir.nodes.at(node.parent);
                     if (parent.tag == "figure") {
-                        const int cap_align = engine::extra(parent.css, engine::captionAlign, 0);
+                        const int cap_align = engine::extra(parent.css, engine::caption_align, 0);
                         if (cap_align) {
-                            engine::set_extra(image.appearance, engine::captionAlign, cap_align);
+                            engine::set_extra(image.appearance, engine::caption_align, cap_align);
                         }
                     }
                 }
@@ -741,7 +741,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                         }
                     }
                     if (doc.blocks.back().text.starts_with("[margin]")) {
-                        engine::set_extra(doc.blocks.back().appearance, engine::marginPar, 48);
+                        engine::set_extra(doc.blocks.back().appearance, engine::margin_par, 48);
                     }
                 }
                 paragraph = token.kind == Kind::paragraph;
