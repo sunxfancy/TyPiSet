@@ -3,6 +3,7 @@
 #include <deque>
 #include <numeric>
 #include <ranges>
+#include <utility>
 
 namespace typiset {
 struct flow::LayoutObject::Impl {
@@ -662,8 +663,9 @@ Layout flow::LayoutObject::paginate_impl(const RegionProvider& provider, bool re
                     if (plan.status != SplitStatus::no_fit)
                         cursor = token(impl->checkpoint(plan.output));
                     ++stats.reusedFrames;
-                    plans.push_back(std::move(plan));
-                    plan.valid = false;
+                    Impl::FramePlan invalid{};
+                    invalid.valid = false;
+                    plans.push_back(std::exchange(plan, std::move(invalid)));
                     return plans.back().status;
                 }
             }
