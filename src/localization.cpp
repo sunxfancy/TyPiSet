@@ -1,3 +1,4 @@
+#include <iterator>
 #include "localization.hpp"
 #include <utility>
 
@@ -375,575 +376,540 @@ const char* caption_word(int id, std::string_view kind) {
     return row.theorem;
 }
 
+namespace {
+// Rows follow the serialized locale IDs. Numeric date formats need no month names.
+constexpr const char* kMonths[][12] = {
+    {}, // 0
+    {"January",
+     "February",
+     "March",
+     "April",
+     "May",
+     "June",
+     "July",
+     "August",
+     "September",
+     "October",
+     "November",
+     "December"}, // 1 en
+    {"January",
+     "February",
+     "March",
+     "April",
+     "May",
+     "June",
+     "July",
+     "August",
+     "September",
+     "October",
+     "November",
+     "December"}, // 2 en
+    {},           // 3
+    {},           // 4
+    {"Januar",
+     "Februar",
+     "März",
+     "April",
+     "Mai",
+     "Juni",
+     "Juli",
+     "August",
+     "September",
+     "Oktober",
+     "November",
+     "Dezember"}, // 5 de
+    {"janvier",
+     "février",
+     "mars",
+     "avril",
+     "mai",
+     "juin",
+     "juillet",
+     "août",
+     "septembre",
+     "octobre",
+     "novembre",
+     "décembre"}, // 6 fr
+    {"enero",
+     "febrero",
+     "marzo",
+     "abril",
+     "mayo",
+     "junio",
+     "julio",
+     "agosto",
+     "septiembre",
+     "octubre",
+     "noviembre",
+     "diciembre"}, // 7 es
+    {},            // 8
+    {"gennaio",
+     "febbraio",
+     "marzo",
+     "aprile",
+     "maggio",
+     "giugno",
+     "luglio",
+     "agosto",
+     "settembre",
+     "ottobre",
+     "novembre",
+     "dicembre"}, // 9 it
+    {"janeiro",
+     "fevereiro",
+     "março",
+     "abril",
+     "maio",
+     "junho",
+     "julho",
+     "agosto",
+     "setembro",
+     "outubro",
+     "novembro",
+     "dezembro"}, // 10 pt
+    {"januari",
+     "februari",
+     "maart",
+     "april",
+     "mei",
+     "juni",
+     "juli",
+     "augustus",
+     "september",
+     "oktober",
+     "november",
+     "december"}, // 11 nl
+    {"января",
+     "февраля",
+     "марта",
+     "апреля",
+     "мая",
+     "июня",
+     "июля",
+     "августа",
+     "сентября",
+     "октября",
+     "ноября",
+     "декабря"}, // 12 ru
+    {"يناير",
+     "فبراير",
+     "مارس",
+     "أبريل",
+     "مايو",
+     "يونيو",
+     "يوليو",
+     "أغسطس",
+     "سبتمبر",
+     "أكتوبر",
+     "نوفمبر",
+     "ديسمبر"}, // 13 ar
+    {"stycznia",
+     "lutego",
+     "marca",
+     "kwietnia",
+     "maja",
+     "czerwca",
+     "lipca",
+     "sierpnia",
+     "września",
+     "października",
+     "listopada",
+     "grudnia"}, // 14 pl
+    {"januari",
+     "februari",
+     "mars",
+     "april",
+     "maj",
+     "juni",
+     "juli",
+     "augusti",
+     "september",
+     "oktober",
+     "november",
+     "december"}, // 15 sv
+    {"gener",
+     "febrer",
+     "març",
+     "abril",
+     "maig",
+     "juny",
+     "juliol",
+     "agost",
+     "setembre",
+     "octubre",
+     "novembre",
+     "desembre"}, // 16 ca
+    {"ledna",
+     "února",
+     "března",
+     "dubna",
+     "května",
+     "června",
+     "července",
+     "srpna",
+     "září",
+     "října",
+     "listopadu",
+     "prosince"}, // 17 cs
+    {"januar",
+     "februar",
+     "marts",
+     "april",
+     "maj",
+     "juni",
+     "juli",
+     "august",
+     "september",
+     "oktober",
+     "november",
+     "december"}, // 18 da
+    {"tammikuuta",
+     "helmikuuta",
+     "maaliskuuta",
+     "huhtikuuta",
+     "toukokuuta",
+     "kesäkuuta",
+     "heinäkuuta",
+     "elokuuta",
+     "syyskuuta",
+     "lokakuuta",
+     "marraskuuta",
+     "joulukuuta"}, // 19 fi
+    {"január",
+     "február",
+     "március",
+     "április",
+     "május",
+     "június",
+     "július",
+     "augusztus",
+     "szeptember",
+     "október",
+     "november",
+     "december"}, // 20 hu
+    {"Ocak",
+     "Şubat",
+     "Mart",
+     "Nisan",
+     "Mayıs",
+     "Haziran",
+     "Temmuz",
+     "Ağustos",
+     "Eylül",
+     "Ekim",
+     "Kasım",
+     "Aralık"}, // 21 tr
+    {"ianuarie",
+     "februarie",
+     "martie",
+     "aprilie",
+     "mai",
+     "iunie",
+     "iulie",
+     "august",
+     "septembrie",
+     "octombrie",
+     "noiembrie",
+     "decembrie"}, // 22 ro
+    {"januar",
+     "februar",
+     "mars",
+     "april",
+     "mai",
+     "juni",
+     "juli",
+     "august",
+     "september",
+     "oktober",
+     "november",
+     "desember"}, // 23 nb
+    {"січня",
+     "лютого",
+     "березня",
+     "квітня",
+     "травня",
+     "червня",
+     "липня",
+     "серпня",
+     "вересня",
+     "жовтня",
+     "листопада",
+     "грудня"}, // 24 uk
+    {"Ιανουαρίου",
+     "Φεβρουαρίου",
+     "Μαρτίου",
+     "Απριλίου",
+     "Μαΐου",
+     "Ιουνίου",
+     "Ιουλίου",
+     "Αυγούστου",
+     "Σεπτεμβρίου",
+     "Οκτωβρίου",
+     "Νοεμβρίου",
+     "Δεκεμβρίου"}, // 25 el
+    {"בינואר",
+     "בפברואר",
+     "במרץ",
+     "באפריל",
+     "במאי",
+     "ביוני",
+     "ביולי",
+     "באוגוסט",
+     "בספטמבר",
+     "באוקטובר",
+     "בנובמבר",
+     "בדצמבר"}, // 26 he
+    {"januára",
+     "februára",
+     "marca",
+     "apríla",
+     "mája",
+     "júna",
+     "júla",
+     "augusta",
+     "septembra",
+     "októbra",
+     "novembra",
+     "decembra"}, // 27 sk
+    {"siječnja",
+     "veljače",
+     "ožujka",
+     "travnja",
+     "svibnja",
+     "lipnja",
+     "srpnja",
+     "kolovoza",
+     "rujna",
+     "listopada",
+     "studenoga",
+     "prosinca"}, // 28 hr
+    {"януари",
+     "февруари",
+     "март",
+     "април",
+     "май",
+     "юни",
+     "юли",
+     "август",
+     "септември",
+     "октомври",
+     "ноември",
+     "декември"}, // 29 bg
+    {"januar",
+     "februar",
+     "marec",
+     "april",
+     "maj",
+     "junij",
+     "julij",
+     "avgust",
+     "september",
+     "oktober",
+     "november",
+     "december"}, // 30 sl
+    {"sausio",
+     "vasario",
+     "kovo",
+     "balandžio",
+     "gegužės",
+     "birželio",
+     "liepos",
+     "rugpjūčio",
+     "rugsėjo",
+     "spalio",
+     "lapkričio",
+     "gruodžio"}, // 31 lt
+    {"janvāris",
+     "februāris",
+     "marts",
+     "aprīlis",
+     "maijs",
+     "jūnijs",
+     "jūlijs",
+     "augusts",
+     "septembris",
+     "oktobris",
+     "novembris",
+     "decembris"}, // 32 lv
+    {"jaanuar",
+     "veebruar",
+     "märts",
+     "aprill",
+     "mai",
+     "juuni",
+     "juuli",
+     "august",
+     "september",
+     "oktoober",
+     "november",
+     "detsember"}, // 33 et
+    {"janúar",
+     "febrúar",
+     "mars",
+     "apríl",
+     "maí",
+     "júní",
+     "júlí",
+     "ágúst",
+     "september",
+     "október",
+     "nóvember",
+     "desember"}, // 34 is
+    {"Januari",
+     "Februari",
+     "Maret",
+     "April",
+     "Mei",
+     "Juni",
+     "Juli",
+     "Agustus",
+     "September",
+     "Oktober",
+     "November",
+     "Desember"}, // 35 id
+    {},           // 36
+    {"Eanáir",
+     "Feabhra",
+     "Márta",
+     "Aibreán",
+     "Bealtaine",
+     "Meitheamh",
+     "Iúil",
+     "Lúnasa",
+     "Meán Fómhair",
+     "Deireadh Fómhair",
+     "Samhain",
+     "Nollaig"}, // 37 ga
+    {"Ionawr",
+     "Chwefror",
+     "Mawrth",
+     "Ebrill",
+     "Mai",
+     "Mehefin",
+     "Gorffennaf",
+     "Awst",
+     "Medi",
+     "Hydref",
+     "Tachwedd",
+     "Rhagfyr"}, // 38 cy
+    {"urtarrilaren",
+     "otsailaren",
+     "martxoaren",
+     "apirilaren",
+     "maiatzaren",
+     "ekainaren",
+     "uztailaren",
+     "abuztuaren",
+     "irailaren",
+     "urriaren",
+     "azaroaren",
+     "abenduaren"}, // 39 eu
+    {"xaneiro",
+     "febreiro",
+     "marzo",
+     "abril",
+     "maio",
+     "xuño",
+     "xullo",
+     "agosto",
+     "setembro",
+     "outubro",
+     "novembro",
+     "decembro"}, // 40 gl
+    {"Januarie",
+     "Februarie",
+     "Maart",
+     "April",
+     "Mei",
+     "Junie",
+     "Julie",
+     "Augustus",
+     "September",
+     "Oktober",
+     "November",
+     "Desember"}, // 41 af
+    {"јануар",
+     "фебруар",
+     "март",
+     "април",
+     "мај",
+     "јун",
+     "јул",
+     "август",
+     "септембар",
+     "октобар",
+     "новембар",
+     "децембар"}, // 42 sr
+};
+} // namespace
+
 std::string format_date(int locale, int year, int month, int day) {
-    static constexpr const char* en[] = {"January",
-                                         "February",
-                                         "March",
-                                         "April",
-                                         "May",
-                                         "June",
-                                         "July",
-                                         "August",
-                                         "September",
-                                         "October",
-                                         "November",
-                                         "December"};
-    static constexpr const char* de[] = {"Januar",
-                                         "Februar",
-                                         "März",
-                                         "April",
-                                         "Mai",
-                                         "Juni",
-                                         "Juli",
-                                         "August",
-                                         "September",
-                                         "Oktober",
-                                         "November",
-                                         "Dezember"};
-    static constexpr const char* fr[] = {"janvier",
-                                         "février",
-                                         "mars",
-                                         "avril",
-                                         "mai",
-                                         "juin",
-                                         "juillet",
-                                         "août",
-                                         "septembre",
-                                         "octobre",
-                                         "novembre",
-                                         "décembre"};
-    static constexpr const char* es[] = {"enero",
-                                         "febrero",
-                                         "marzo",
-                                         "abril",
-                                         "mayo",
-                                         "junio",
-                                         "julio",
-                                         "agosto",
-                                         "septiembre",
-                                         "octubre",
-                                         "noviembre",
-                                         "diciembre"};
-    static constexpr const char* it[] = {"gennaio",
-                                         "febbraio",
-                                         "marzo",
-                                         "aprile",
-                                         "maggio",
-                                         "giugno",
-                                         "luglio",
-                                         "agosto",
-                                         "settembre",
-                                         "ottobre",
-                                         "novembre",
-                                         "dicembre"};
-    static constexpr const char* pt[] = {"janeiro",
-                                         "fevereiro",
-                                         "março",
-                                         "abril",
-                                         "maio",
-                                         "junho",
-                                         "julho",
-                                         "agosto",
-                                         "setembro",
-                                         "outubro",
-                                         "novembro",
-                                         "dezembro"};
+
     if (month < 1 || month > 12 || day < 1 || day > 31) {
         return {};
     }
     const auto n = [](int v) {
         return std::to_string(v);
     };
-    if (locale == 3 || locale == 4 || locale == 8) {
+    if (locale < 1 || locale >= static_cast<int>(std::size(kMonths))) {
+        locale = 1;
+    }
+    const auto* name = kMonths[locale][month - 1];
+    switch (locale) {
+    case 3:
+    case 4:
+    case 8:
         return n(year) + "年" + n(month) + "月" + n(day) + "日";
-    }
-    if (locale == 5) {
-        return n(day) + ". " + de[month - 1] + " " + n(year);
-    }
-    if (locale == 6) {
-        return n(day) + " " + fr[month - 1] + " " + n(year);
-    }
-    if (locale == 7) {
-        return n(day) + " de " + es[month - 1] + " de " + n(year);
-    }
-    if (locale == 9) {
-        return n(day) + " " + it[month - 1] + " " + n(year);
-    }
-    if (locale == 10) {
-        return n(day) + " de " + pt[month - 1] + " de " + n(year);
-    }
-    if (locale == 11) {
-        static constexpr const char* nl[] = {"januari",
-                                             "februari",
-                                             "maart",
-                                             "april",
-                                             "mei",
-                                             "juni",
-                                             "juli",
-                                             "augustus",
-                                             "september",
-                                             "oktober",
-                                             "november",
-                                             "december"};
-        return n(day) + " " + nl[month - 1] + " " + n(year);
-    }
-    if (locale == 12) {
-        static constexpr const char* ru[] = {"января",
-                                             "февраля",
-                                             "марта",
-                                             "апреля",
-                                             "мая",
-                                             "июня",
-                                             "июля",
-                                             "августа",
-                                             "сентября",
-                                             "октября",
-                                             "ноября",
-                                             "декабря"};
-        return n(day) + " " + ru[month - 1] + " " + n(year);
-    }
-    if (locale == 13) {
-        static constexpr const char* ar[] = {"يناير",
-                                             "فبراير",
-                                             "مارس",
-                                             "أبريل",
-                                             "مايو",
-                                             "يونيو",
-                                             "يوليو",
-                                             "أغسطس",
-                                             "سبتمبر",
-                                             "أكتوبر",
-                                             "نوفمبر",
-                                             "ديسمبر"};
-        return n(day) + " " + ar[month - 1] + " " + n(year);
-    }
-    if (locale == 14) {
-        static constexpr const char* pl[] = {"stycznia",
-                                             "lutego",
-                                             "marca",
-                                             "kwietnia",
-                                             "maja",
-                                             "czerwca",
-                                             "lipca",
-                                             "sierpnia",
-                                             "września",
-                                             "października",
-                                             "listopada",
-                                             "grudnia"};
-        return n(day) + " " + pl[month - 1] + " " + n(year);
-    }
-    if (locale == 15) {
-        static constexpr const char* sv[] = {"januari",
-                                             "februari",
-                                             "mars",
-                                             "april",
-                                             "maj",
-                                             "juni",
-                                             "juli",
-                                             "augusti",
-                                             "september",
-                                             "oktober",
-                                             "november",
-                                             "december"};
-        return n(day) + " " + sv[month - 1] + " " + n(year);
-    }
-    if (locale == 16) {
-        static constexpr const char* ca[] = {"gener",
-                                             "febrer",
-                                             "març",
-                                             "abril",
-                                             "maig",
-                                             "juny",
-                                             "juliol",
-                                             "agost",
-                                             "setembre",
-                                             "octubre",
-                                             "novembre",
-                                             "desembre"};
-        return n(day) + " " + ca[month - 1] + " de " + n(year);
-    }
-    if (locale == 17) {
-        static constexpr const char* cs[] = {"ledna",
-                                             "února",
-                                             "března",
-                                             "dubna",
-                                             "května",
-                                             "června",
-                                             "července",
-                                             "srpna",
-                                             "září",
-                                             "října",
-                                             "listopadu",
-                                             "prosince"};
-        return n(day) + ". " + cs[month - 1] + " " + n(year);
-    }
-    if (locale == 18) {
-        static constexpr const char* da[] = {"januar",
-                                             "februar",
-                                             "marts",
-                                             "april",
-                                             "maj",
-                                             "juni",
-                                             "juli",
-                                             "august",
-                                             "september",
-                                             "oktober",
-                                             "november",
-                                             "december"};
-        return n(day) + ". " + da[month - 1] + " " + n(year);
-    }
-    if (locale == 19) {
-        static constexpr const char* fi[] = {"tammikuuta",
-                                             "helmikuuta",
-                                             "maaliskuuta",
-                                             "huhtikuuta",
-                                             "toukokuuta",
-                                             "kesäkuuta",
-                                             "heinäkuuta",
-                                             "elokuuta",
-                                             "syyskuuta",
-                                             "lokakuuta",
-                                             "marraskuuta",
-                                             "joulukuuta"};
-        return n(day) + ". " + fi[month - 1] + " " + n(year);
-    }
-    if (locale == 20) {
-        static constexpr const char* hu[] = {"január",
-                                             "február",
-                                             "március",
-                                             "április",
-                                             "május",
-                                             "június",
-                                             "július",
-                                             "augusztus",
-                                             "szeptember",
-                                             "október",
-                                             "november",
-                                             "december"};
-        return n(year) + ". " + hu[month - 1] + " " + n(day) + ".";
-    }
-    if (locale == 21) {
-        static constexpr const char* tr[] = {"Ocak",
-                                             "Şubat",
-                                             "Mart",
-                                             "Nisan",
-                                             "Mayıs",
-                                             "Haziran",
-                                             "Temmuz",
-                                             "Ağustos",
-                                             "Eylül",
-                                             "Ekim",
-                                             "Kasım",
-                                             "Aralık"};
-        return n(day) + " " + tr[month - 1] + " " + n(year);
-    }
-    if (locale == 22) {
-        static constexpr const char* ro[] = {"ianuarie",
-                                             "februarie",
-                                             "martie",
-                                             "aprilie",
-                                             "mai",
-                                             "iunie",
-                                             "iulie",
-                                             "august",
-                                             "septembrie",
-                                             "octombrie",
-                                             "noiembrie",
-                                             "decembrie"};
-        return n(day) + " " + ro[month - 1] + " " + n(year);
-    }
-    if (locale == 23) {
-        static constexpr const char* nb[] = {"januar",
-                                             "februar",
-                                             "mars",
-                                             "april",
-                                             "mai",
-                                             "juni",
-                                             "juli",
-                                             "august",
-                                             "september",
-                                             "oktober",
-                                             "november",
-                                             "desember"};
-        return n(day) + ". " + nb[month - 1] + " " + n(year);
-    }
-    if (locale == 24) {
-        static constexpr const char* uk[] = {"січня",
-                                             "лютого",
-                                             "березня",
-                                             "квітня",
-                                             "травня",
-                                             "червня",
-                                             "липня",
-                                             "серпня",
-                                             "вересня",
-                                             "жовтня",
-                                             "листопада",
-                                             "грудня"};
-        return n(day) + " " + uk[month - 1] + " " + n(year);
-    }
-    if (locale == 25) {
-        static constexpr const char* el[] = {"Ιανουαρίου",
-                                             "Φεβρουαρίου",
-                                             "Μαρτίου",
-                                             "Απριλίου",
-                                             "Μαΐου",
-                                             "Ιουνίου",
-                                             "Ιουλίου",
-                                             "Αυγούστου",
-                                             "Σεπτεμβρίου",
-                                             "Οκτωβρίου",
-                                             "Νοεμβρίου",
-                                             "Δεκεμβρίου"};
-        return n(day) + " " + el[month - 1] + " " + n(year);
-    }
-    if (locale == 26) {
-        static constexpr const char* he[] = {"בינואר",
-                                             "בפברואר",
-                                             "במרץ",
-                                             "באפריל",
-                                             "במאי",
-                                             "ביוני",
-                                             "ביולי",
-                                             "באוגוסט",
-                                             "בספטמבר",
-                                             "באוקטובר",
-                                             "בנובמבר",
-                                             "בדצמבר"};
-        return n(day) + " " + he[month - 1] + " " + n(year);
-    }
-    if (locale == 27) {
-        static constexpr const char* sk[] = {"januára",
-                                             "februára",
-                                             "marca",
-                                             "apríla",
-                                             "mája",
-                                             "júna",
-                                             "júla",
-                                             "augusta",
-                                             "septembra",
-                                             "októbra",
-                                             "novembra",
-                                             "decembra"};
-        return n(day) + ". " + sk[month - 1] + " " + n(year);
-    }
-    if (locale == 28) {
-        static constexpr const char* hr[] = {"siječnja",
-                                             "veljače",
-                                             "ožujka",
-                                             "travnja",
-                                             "svibnja",
-                                             "lipnja",
-                                             "srpnja",
-                                             "kolovoza",
-                                             "rujna",
-                                             "listopada",
-                                             "studenoga",
-                                             "prosinca"};
-        return n(day) + ". " + hr[month - 1] + " " + n(year);
-    }
-    if (locale == 29) {
-        static constexpr const char* bg[] = {"януари",
-                                             "февруари",
-                                             "март",
-                                             "април",
-                                             "май",
-                                             "юни",
-                                             "юли",
-                                             "август",
-                                             "септември",
-                                             "октомври",
-                                             "ноември",
-                                             "декември"};
-        return n(day) + " " + bg[month - 1] + " " + n(year);
-    }
-    if (locale == 30) {
-        static constexpr const char* sl[] = {"januar",
-                                             "februar",
-                                             "marec",
-                                             "april",
-                                             "maj",
-                                             "junij",
-                                             "julij",
-                                             "avgust",
-                                             "september",
-                                             "oktober",
-                                             "november",
-                                             "december"};
-        return n(day) + ". " + sl[month - 1] + " " + n(year);
-    }
-    if (locale == 31) {
-        static constexpr const char* lt[] = {"sausio",
-                                             "vasario",
-                                             "kovo",
-                                             "balandžio",
-                                             "gegužės",
-                                             "birželio",
-                                             "liepos",
-                                             "rugpjūčio",
-                                             "rugsėjo",
-                                             "spalio",
-                                             "lapkričio",
-                                             "gruodžio"};
-        return n(year) + " m. " + lt[month - 1] + " " + n(day) + " d.";
-    }
-    if (locale == 32) {
-        static constexpr const char* lv[] = {"janvāris",
-                                             "februāris",
-                                             "marts",
-                                             "aprīlis",
-                                             "maijs",
-                                             "jūnijs",
-                                             "jūlijs",
-                                             "augusts",
-                                             "septembris",
-                                             "oktobris",
-                                             "novembris",
-                                             "decembris"};
-        return n(year) + ". gada " + n(day) + ". " + lv[month - 1];
-    }
-    if (locale == 33) {
-        static constexpr const char* et[] = {"jaanuar",
-                                             "veebruar",
-                                             "märts",
-                                             "aprill",
-                                             "mai",
-                                             "juuni",
-                                             "juuli",
-                                             "august",
-                                             "september",
-                                             "oktoober",
-                                             "november",
-                                             "detsember"};
-        return n(day) + ". " + et[month - 1] + " " + n(year);
-    }
-    if (locale == 34) {
-        static constexpr const char* is[] = {"janúar",
-                                             "febrúar",
-                                             "mars",
-                                             "apríl",
-                                             "maí",
-                                             "júní",
-                                             "júlí",
-                                             "ágúst",
-                                             "september",
-                                             "október",
-                                             "nóvember",
-                                             "desember"};
-        return n(day) + ". " + is[month - 1] + " " + n(year);
-    }
-    if (locale == 35) {
-        static constexpr const char* id[] = {"Januari",
-                                             "Februari",
-                                             "Maret",
-                                             "April",
-                                             "Mei",
-                                             "Juni",
-                                             "Juli",
-                                             "Agustus",
-                                             "September",
-                                             "Oktober",
-                                             "November",
-                                             "Desember"};
-        return n(day) + " " + id[month - 1] + " " + n(year);
-    }
-    if (locale == 36) {
+    case 5:
+    case 17:
+    case 18:
+    case 19:
+    case 23:
+    case 27:
+    case 28:
+    case 30:
+    case 33:
+    case 34:
+    case 42:
+        return n(day) + ". " + name + " " + n(year);
+    case 6:
+    case 9:
+    case 11:
+    case 12:
+    case 13:
+    case 14:
+    case 15:
+    case 21:
+    case 22:
+    case 24:
+    case 25:
+    case 26:
+    case 29:
+    case 35:
+    case 37:
+    case 38:
+    case 41:
+    case 2:
+        return n(day) + " " + name + " " + n(year);
+    case 7:
+    case 10:
+    case 40:
+        return n(day) + " de " + name + " de " + n(year);
+    case 16:
+        return n(day) + " " + name + " de " + n(year);
+    case 20:
+        return n(year) + ". " + name + " " + n(day) + ".";
+    case 31:
+        return n(year) + " m. " + name + " " + n(day) + " d.";
+    case 32:
+        return n(year) + ". gada " + n(day) + ". " + name;
+    case 36:
         return n(day) + " tháng " + n(month) + " năm " + n(year);
+    case 39:
+        return n(year) + "(e)ko " + name + " " + n(day) + "a";
+    default:
+        return std::string(name) + " " + n(day) + ", " + n(year);
     }
-    if (locale == 37) {
-        static constexpr const char* ga[] = {"Eanáir",
-                                             "Feabhra",
-                                             "Márta",
-                                             "Aibreán",
-                                             "Bealtaine",
-                                             "Meitheamh",
-                                             "Iúil",
-                                             "Lúnasa",
-                                             "Meán Fómhair",
-                                             "Deireadh Fómhair",
-                                             "Samhain",
-                                             "Nollaig"};
-        return n(day) + " " + ga[month - 1] + " " + n(year);
-    }
-    if (locale == 38) {
-        static constexpr const char* cy[] = {"Ionawr",
-                                             "Chwefror",
-                                             "Mawrth",
-                                             "Ebrill",
-                                             "Mai",
-                                             "Mehefin",
-                                             "Gorffennaf",
-                                             "Awst",
-                                             "Medi",
-                                             "Hydref",
-                                             "Tachwedd",
-                                             "Rhagfyr"};
-        return n(day) + " " + cy[month - 1] + " " + n(year);
-    }
-    if (locale == 39) {
-        static constexpr const char* eu[] = {"urtarrilaren",
-                                             "otsailaren",
-                                             "martxoaren",
-                                             "apirilaren",
-                                             "maiatzaren",
-                                             "ekainaren",
-                                             "uztailaren",
-                                             "abuztuaren",
-                                             "irailaren",
-                                             "urriaren",
-                                             "azaroaren",
-                                             "abenduaren"};
-        return n(year) + "(e)ko " + eu[month - 1] + " " + n(day) + "a";
-    }
-    if (locale == 40) {
-        static constexpr const char* gl[] = {"xaneiro",
-                                             "febreiro",
-                                             "marzo",
-                                             "abril",
-                                             "maio",
-                                             "xuño",
-                                             "xullo",
-                                             "agosto",
-                                             "setembro",
-                                             "outubro",
-                                             "novembro",
-                                             "decembro"};
-        return n(day) + " de " + gl[month - 1] + " de " + n(year);
-    }
-    if (locale == 41) {
-        static constexpr const char* af[] = {"Januarie",
-                                             "Februarie",
-                                             "Maart",
-                                             "April",
-                                             "Mei",
-                                             "Junie",
-                                             "Julie",
-                                             "Augustus",
-                                             "September",
-                                             "Oktober",
-                                             "November",
-                                             "Desember"};
-        return n(day) + " " + af[month - 1] + " " + n(year);
-    }
-    if (locale == 42) {
-        static constexpr const char* sr[] = {"јануар",
-                                             "фебруар",
-                                             "март",
-                                             "април",
-                                             "мај",
-                                             "јун",
-                                             "јул",
-                                             "август",
-                                             "септембар",
-                                             "октобар",
-                                             "новембар",
-                                             "децембар"};
-        return n(day) + ". " + sr[month - 1] + " " + n(year);
-    }
-    if (locale == 2) {
-        return n(day) + " " + en[month - 1] + " " + n(year);
-    }
-    return std::string(en[month - 1]) + " " + n(day) + ", " + n(year);
 }
 
 void apply_shorthands(std::string& text, int locale) {
