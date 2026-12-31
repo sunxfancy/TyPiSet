@@ -524,6 +524,57 @@ void apply_environment_breaks(Block& block, const DocumentIR& ir, NodeId id) {
 }
 } // namespace
 
+static bool append_geometry(Document& doc, const XmlNode& node, const Appearance& look) {
+    if (node.tag == "restoregeometry") {
+        Block marker{0, "restoregeometry"};
+        marker.component.command = "restoregeometry";
+        marker.appearance = look;
+        doc.blocks.push_back(std::move(marker));
+        return true;
+    }
+    if (node.tag == "geometry" || node.tag == "newgeometry") {
+        Block marker{0, "geometry"};
+        marker.component.command = "geometry";
+        marker.appearance = look;
+        const int left = page_points(node_attr(node, "margin-left"));
+        const int right = page_points(node_attr(node, "margin-right"));
+        const int top = page_points(node_attr(node, "margin-top"));
+        const int bottom = page_points(node_attr(node, "margin-bottom"));
+        const int uniform = page_points(node_attr(node, "margin"));
+        const int width = page_points(node_attr(node, "width"));
+        const int height = page_points(node_attr(node, "height"));
+        marker.text = "geometry " + std::to_string(uniform) + " " + std::to_string(top) + " " +
+                      std::to_string(right) + " " + std::to_string(bottom) + " " +
+                      std::to_string(left) + " 0 0 " + std::to_string(width) + " " +
+                      std::to_string(height);
+        doc.blocks.push_back(std::move(marker));
+        return true;
+    }
+    return false;
+}
+
+static void append_page(Document& doc, const std::string& line) {
+    // Author-year manuscripts keep a style marker before the title.
+    // Page setup that follows that marker is still a profile, not a body geometry change.
+    if (!doc.blocks.empty() &&
+        !(doc.blocks.size() == 1 && doc.blocks.front().text == "@cite-style author-year")) {
+        auto page = parse_page(line);
+        Block marker{0,
+                     "geometry " + std::to_string(page.margin) + " -1 -1 -1 -1 " +
+                         std::to_string(page.columns) + " " + std::to_string(page.size) + " " +
+                         std::to_string(page.target.width) + " " +
+                         std::to_string(page.target.height)};
+        marker.component.command = "geometry";
+        doc.blocks.push_back(std::move(marker));
+        return;
+    }
+    if (doc.profiles.size() >= 256) {
+        throw std::runtime_error("too many page profiles");
+    }
+    doc.profiles.push_back(parse_page(line));
+    return;
+}
+
 Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root) {
     SourceLines lines{ir};
     Appearance bibliography_heading;
@@ -571,29 +622,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 }
                 line = localize_date_tag(line, dated > 0 ? dated : active);
             }
-            if (node.tag == "restoregeometry") {
-                Block marker{0, "restoregeometry"};
-                marker.component.command = "restoregeometry";
-                marker.appearance = look;
-                doc.blocks.push_back(std::move(marker));
-                continue;
-            }
-            if (node.tag == "geometry" || node.tag == "newgeometry") {
-                Block marker{0, "geometry"};
-                marker.component.command = "geometry";
-                marker.appearance = look;
-                const int left = page_points(node_attr(node, "margin-left"));
-                const int right = page_points(node_attr(node, "margin-right"));
-                const int top = page_points(node_attr(node, "margin-top"));
-                const int bottom = page_points(node_attr(node, "margin-bottom"));
-                const int uniform = page_points(node_attr(node, "margin"));
-                const int width = page_points(node_attr(node, "width"));
-                const int height = page_points(node_attr(node, "height"));
-                marker.text = "geometry " + std::to_string(uniform) + " " + std::to_string(top) +
-                              " " + std::to_string(right) + " " + std::to_string(bottom) + " " +
-                              std::to_string(left) + " 0 0 " + std::to_string(width) + " " +
-                              std::to_string(height);
-                doc.blocks.push_back(std::move(marker));
+            if (append_geometry(doc, node, look)) {
                 continue;
             }
             if (line.empty() && node.tag == "h2" && !node.text.empty()) {
@@ -640,26 +669,7 @@ Document parse_markdown(const DocumentIR& ir, const std::filesystem::path& root)
                 doc.article = true;
                 break;
             case Kind::page:
-                // Author-year manuscripts keep a style marker before the title.
-                // Page setup that follows that marker is still a profile, not a body geometry change.
-                if (!doc.blocks.empty() &&
-                    !(doc.blocks.size() == 1 &&
-                      doc.blocks.front().text == "@cite-style author-year")) {
-                    auto page = parse_page(line);
-                    Block marker{0,
-                                 "geometry " + std::to_string(page.margin) + " -1 -1 -1 -1 " +
-                                     std::to_string(page.columns) + " " +
-                                     std::to_string(page.size) + " " +
-                                     std::to_string(page.target.width) + " " +
-                                     std::to_string(page.target.height)};
-                    marker.component.command = "geometry";
-                    doc.blocks.push_back(std::move(marker));
-                    break;
-                }
-                if (doc.profiles.size() >= 256) {
-                    throw std::runtime_error("too many page profiles");
-                }
-                doc.profiles.push_back(parse_page(line));
+                append_page(doc, line);
                 break;
             case Kind::component: {
                 auto component_look = look;

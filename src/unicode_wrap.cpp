@@ -447,6 +447,66 @@ struct UnicodeMeasure {
 };
 } // namespace
 
+static std::vector<size_t> balance_units(const Block& b,
+                                         const std::vector<cjk::Unit>& units,
+                                         int size,
+                                         int width,
+                                         int hanging,
+                                         bool centered) {
+    const auto count = units.size();
+    std::vector<size_t> breaks;
+    std::string markers;
+    markers.reserve(count);
+    int space = -1;
+    for (const auto& unit : units) {
+        if (unit.cp > 127 || unit.advance < 0 || unit.advance > 1000000) {
+            break;
+        }
+        if (unit.cp == ' ') {
+            if (space >= 0 && space != unit.advance * size) {
+                break;
+            }
+            space = unit.advance * size + b.appearance.wordSpacing;
+        }
+        markers += unit.cp == ' ' ? ' ' : 'x';
+    }
+    if (space >= 0 && markers.size() == count) {
+        const int indent =
+            centered ? 0 : std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
+        breaks = balanced_breaks(
+            markers,
+            (width - indent) * 1000,
+            (width - hanging) * 1000,
+            space,
+            [&](size_t i) {
+                return units[i].advance * size +
+                       (units[i].cp == ' ' ? b.appearance.wordSpacing : 0);
+            },
+            b.appearance.balance == 2,
+            b.appearance.hyphens);
+    }
+    return breaks;
+}
+
+static void add_discretionary_breaks(const Block& b,
+                                     std::vector<cjk::Unit>& local,
+                                     const std::vector<FontResource>& fonts) {
+    const auto count = local.size();
+    const auto marks = english::opportunities(b);
+    std::vector<cjk::Unit> expanded;
+    expanded.reserve(count);
+    for (auto& unit : local) {
+        if (marks[unit.byte] && !expanded.empty() && expanded.back().font >= 0) {
+            const auto& prev = expanded.back();
+            if (auto glyph = cjk::lookup_glyph(fonts[prev.font], '-')) {
+                expanded.push_back({0xad, unit.byte, prev.font, glyph->advance, prev.face});
+            }
+        }
+        expanded.push_back(std::move(unit));
+    }
+    local = std::move(expanded);
+}
+
 std::vector<Box> unicode_wrap(const Block& b,
                               int width,
                               int base,
@@ -468,52 +528,11 @@ std::vector<Box> unicode_wrap(const Block& b,
     std::vector<size_t> breaks;
     if (!active_flow && b.appearance.balance && !b.appearance.whiteSpace && !code && !single_line &&
         count <= 65536 && !rtl) {
-        std::string markers;
-        markers.reserve(count);
-        int space = -1;
-        for (const auto& unit : units) {
-            if (unit.cp > 127 || unit.advance < 0 || unit.advance > 1000000) {
-                break;
-            }
-            if (unit.cp == ' ') {
-                if (space >= 0 && space != unit.advance * size) {
-                    break;
-                }
-                space = unit.advance * size + b.appearance.wordSpacing;
-            }
-            markers += unit.cp == ' ' ? ' ' : 'x';
-        }
-        if (space >= 0 && markers.size() == count) {
-            const int indent =
-                centered ? 0 : std::min(b.appearance.firstIndent, std::max(0, width - 2 * size));
-            breaks = balanced_breaks(
-                markers,
-                (width - indent) * 1000,
-                (width - hanging) * 1000,
-                space,
-                [&](size_t i) {
-                    return units[i].advance * size +
-                           (units[i].cp == ' ' ? b.appearance.wordSpacing : 0);
-                },
-                b.appearance.balance == 2,
-                b.appearance.hyphens);
-        }
+        breaks = balance_units(b, units, size, width, hanging, centered);
     }
     if (!active_flow && b.appearance.hyphens && !b.appearance.whiteSpace && !rtl && !single_line &&
         !code && breaks.empty()) {
-        const auto marks = english::opportunities(b);
-        std::vector<cjk::Unit> expanded;
-        expanded.reserve(count);
-        for (auto& unit : local) {
-            if (marks[unit.byte] && !expanded.empty() && expanded.back().font >= 0) {
-                const auto& prev = expanded.back();
-                if (auto glyph = cjk::lookup_glyph(fonts[prev.font], '-')) {
-                    expanded.push_back({0xad, unit.byte, prev.font, glyph->advance, prev.face});
-                }
-            }
-            expanded.push_back(std::move(unit));
-        }
-        local = std::move(expanded);
+        add_discretionary_breaks(b, local, fonts);
         count = units.size();
     }
     std::vector<Box> rows;

@@ -287,6 +287,57 @@ static void paint_math_carrier(std::string& stream,
     stream += "/Span << /ActualText <FEFF0020> >> BDC\n";
 }
 
+static void paint_formula_text(PageContent& content,
+                               const Line& line,
+                               const Run& run,
+                               int page_h,
+                               const FontResources& resources) {
+    auto& [stream, local, blend_states] = content;
+    const auto& [fonts, coverage, math_font, carrier_advance, carrier_code] = resources;
+    if (!run.mathSource.empty() && !line.bidi && run.mathWidth > 0 && line.size > 0) {
+        stream += "/Span << /ActualText <FEFF";
+        // Keep one text glyph per scalar for selection geometry. A
+        // whitespace-only carrier is ignored by PDFium.
+        const auto begin = run.mathSource.find_first_not_of(" \t\r\n");
+        const auto last = run.mathSource.find_last_not_of(" \t\r\n");
+        std::string codes;
+        int64_t nominal = 0;
+        for (size_t pos = begin; pos < run.mathSource.size() && pos <= last;) {
+            unsigned cp = next_utf8(run.mathSource, pos);
+            if (cp < 32) {
+                cp = ' ';
+            }
+            pdf_fonts::utf16(stream, cp);
+            if (math_font < 0) {
+                if (cp > 126) {
+                    cp = '?';
+                }
+                if (cp == '(' || cp == ')' || cp == '\\') {
+                    codes += '\\';
+                }
+                codes += char(cp);
+                nominal += 600;
+            } else {
+                const auto index = pdf_fonts::Coverage::lookup(fonts[math_font], cp, true);
+                pdf_fonts::hex16(codes, coverage[math_font].nominal.at(index));
+                nominal += fonts[math_font].glyphs[index].advance;
+            }
+        }
+        stream += "> >> BDC q BT /";
+        if (math_font >= 0) {
+            stream += "U" + to_string(math_font);
+        } else {
+            local[0] = true;
+            stream += kBaseNames[0];
+        }
+        const double stretch =
+            100000. * run.mathWidth / (double(line.size) * double(std::max<int64_t>(nominal, 1)));
+        stream += " " + to_string(line.size) + " Tf 3 Tr 0 Tw " + to_string(stretch) + " Tz " +
+                  to_string(line.x + run.offset) + " " + to_string(page_h - line.y) + " Td " +
+                  (math_font >= 0 ? "<" + codes + ">" : "(" + codes + ")") + " Tj ET Q EMC\n";
+    }
+}
+
 PageContent
 paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontResources& resources) {
     const auto& [fonts, coverage, math_font, carrier_advance, carrier_code] = resources;
@@ -509,49 +560,7 @@ paint_page(const std::vector<Line>& page, int page_w, int page_h, const FontReso
                 }
                 continue;
             }
-            if (!run.mathSource.empty() && !line.bidi && run.mathWidth > 0 && line.size > 0) {
-                stream += "/Span << /ActualText <FEFF";
-                // Keep one text glyph per scalar for selection geometry. A
-                // whitespace-only carrier is ignored by PDFium.
-                const auto begin = run.mathSource.find_first_not_of(" \t\r\n");
-                const auto last = run.mathSource.find_last_not_of(" \t\r\n");
-                std::string codes;
-                int64_t nominal = 0;
-                for (size_t pos = begin; pos < run.mathSource.size() && pos <= last;) {
-                    unsigned cp = next_utf8(run.mathSource, pos);
-                    if (cp < 32) {
-                        cp = ' ';
-                    }
-                    pdf_fonts::utf16(stream, cp);
-                    if (math_font < 0) {
-                        if (cp > 126) {
-                            cp = '?';
-                        }
-                        if (cp == '(' || cp == ')' || cp == '\\') {
-                            codes += '\\';
-                        }
-                        codes += char(cp);
-                        nominal += 600;
-                    } else {
-                        const auto index = pdf_fonts::Coverage::lookup(fonts[math_font], cp, true);
-                        pdf_fonts::hex16(codes, coverage[math_font].nominal.at(index));
-                        nominal += fonts[math_font].glyphs[index].advance;
-                    }
-                }
-                stream += "> >> BDC q BT /";
-                if (math_font >= 0) {
-                    stream += "U" + to_string(math_font);
-                } else {
-                    local[0] = true;
-                    stream += kBaseNames[0];
-                }
-                const double stretch = 100000. * run.mathWidth /
-                                       (double(line.size) * double(std::max<int64_t>(nominal, 1)));
-                stream +=
-                    " " + to_string(line.size) + " Tf 3 Tr 0 Tw " + to_string(stretch) + " Tz " +
-                    to_string(line.x + run.offset) + " " + to_string(page_h - line.y) + " Td " +
-                    (math_font >= 0 ? "<" + codes + ">" : "(" + codes + ")") + " Tj ET Q EMC\n";
-            }
+            paint_formula_text(content, line, run, page_h, resources);
             std::ostringstream cm;
             cm.imbue(std::locale::classic());
             cm << std::fixed << std::setprecision(9) << "q " << run.scale << " 0 0 " << run.scale

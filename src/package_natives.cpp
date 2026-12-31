@@ -256,14 +256,213 @@ enum class Method {
     group_refs
 };
 
-JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int code) {
-    const auto method = static_cast<Method>(code);
-    return protect(c, [&]() -> JSValue {
-        auto need = [&](int n) {
-            if (argc < n) {
-                throw std::invalid_argument("Missing arguments");
+struct NativeCall {
+    JSContext* c;
+    int argc;
+    JSValueConst* argv;
+    Method method;
+
+    void need(int n) const {
+        if (argc < n) {
+            throw std::invalid_argument("Missing arguments");
+        }
+    }
+
+    JSValue call_summarize() const {
+        need(1);
+        const auto sample = numeric::summarize(string_arg(c, argv[0]));
+        JSValue object = JS_NewObject(c);
+        JS_SetPropertyStr(c, object, "n", JS_NewInt32(c, sample.n));
+        JS_SetPropertyStr(c, object, "mean", JS_NewFloat64(c, sample.mean));
+        JS_SetPropertyStr(c, object, "deviation", JS_NewFloat64(c, sample.deviation));
+        JS_SetPropertyStr(c, object, "median", JS_NewFloat64(c, sample.median));
+        JS_SetPropertyStr(c, object, "low", JS_NewFloat64(c, sample.low));
+        JS_SetPropertyStr(c, object, "high", JS_NewFloat64(c, sample.high));
+        return object;
+    }
+
+    JSValue call_axis() const {
+        need(3);
+        JSValue object = JS_NewObject(c);
+        JSValue ticks = JS_NewArray(c);
+        if (method == Method::linear_axis) {
+            const auto axis = numeric::linear_axis(
+                number_list(c, argv[0]), integer(c, argv[1]), integer(c, argv[2]));
+            JS_SetPropertyStr(c, object, "step", JS_NewFloat64(c, axis.step));
+            JS_SetPropertyStr(c, object, "low", JS_NewInt32(c, axis.low));
+            JS_SetPropertyStr(c, object, "high", JS_NewInt32(c, axis.high));
+            for (uint32_t i = 0; i < axis.ticks.size(); ++i) {
+                JSValue tick = JS_NewObject(c);
+                JS_SetPropertyStr(c, tick, "value", JS_NewFloat64(c, axis.ticks[i].value));
+                JS_SetPropertyStr(c, tick, "position", JS_NewInt32(c, axis.ticks[i].position));
+                JS_SetPropertyUint32(c, ticks, i, tick);
             }
-        };
+        } else {
+            const auto axis = numeric::log_axis(
+                number_list(c, argv[0]), integer(c, argv[1]), integer(c, argv[2]));
+            JS_SetPropertyStr(c, object, "low", JS_NewFloat64(c, axis.low));
+            JS_SetPropertyStr(c, object, "high", JS_NewFloat64(c, axis.high));
+            JS_SetPropertyStr(c, object, "narrow", JS_NewBool(c, axis.narrow));
+            for (uint32_t i = 0; i < axis.ticks.size(); ++i) {
+                JSValue tick = JS_NewObject(c);
+                JS_SetPropertyStr(c, tick, "value", JS_NewFloat64(c, axis.ticks[i].value));
+                JS_SetPropertyStr(c, tick, "position", JS_NewInt32(c, axis.ticks[i].position));
+                JS_SetPropertyUint32(c, ticks, i, tick);
+            }
+        }
+        JS_SetPropertyStr(c, object, "ticks", ticks);
+        return object;
+    }
+
+    JSValue call_category_scale() const {
+        need(1);
+        const auto scale = numeric::category_scale(number_list(c, argv[0]));
+        JSValue object = JS_NewObject(c);
+        JS_SetPropertyStr(c, object, "minimum", JS_NewFloat64(c, scale.minimum));
+        JS_SetPropertyStr(c, object, "maximum", JS_NewFloat64(c, scale.maximum));
+        JS_SetPropertyStr(c, object, "step", JS_NewFloat64(c, scale.step));
+        JS_SetPropertyStr(c, object, "low", JS_NewInt32(c, scale.low));
+        JS_SetPropertyStr(c, object, "high", JS_NewInt32(c, scale.high));
+        return object;
+    }
+
+    JSValue call_expand_spans() const {
+        need(1);
+        if (!JS_IsArray(argv[0])) {
+            throw std::invalid_argument("Expected table rows");
+        }
+        JSValue length = JS_GetPropertyStr(c, argv[0], "length");
+        const int rows = integer(c, length);
+        JS_FreeValue(c, length);
+        std::vector<std::vector<std::string>> table;
+        for (int r = 0; r < rows; ++r) {
+            JSValue row = JS_GetPropertyUint32(c, argv[0], static_cast<uint32_t>(r));
+            table.push_back(string_list(c, row));
+            JS_FreeValue(c, row);
+        }
+        const auto expanded = numeric::expand_spans(table);
+        JSValue out = JS_NewArray(c);
+        for (uint32_t r = 0; r < expanded.size(); ++r) {
+            JSValue row = JS_NewArray(c);
+            for (uint32_t col = 0; col < expanded[r].size(); ++col) {
+                JS_SetPropertyUint32(c, row, col, string_value(c, expanded[r][col]));
+            }
+            JS_SetPropertyUint32(c, out, r, row);
+        }
+        return out;
+    }
+
+    JSValue call_parse_unit() const {
+        need(1);
+        const auto unit = units::parse_unit(string_arg(c, argv[0], 120));
+        JSValue object = JS_NewObject(c);
+        JS_SetPropertyStr(c, object, "scale", JS_NewFloat64(c, unit.scale));
+        JS_SetPropertyStr(c, object, "tex", string_value(c, unit.tex));
+        JSValue dims = JS_NewArray(c);
+        for (uint32_t i = 0; i < unit.dims.size(); ++i) {
+            JS_SetPropertyUint32(c, dims, i, JS_NewInt32(c, unit.dims[i]));
+        }
+        JS_SetPropertyStr(c, object, "dims", dims);
+        return object;
+    }
+
+    JSValue call_convert() const {
+        need(1);
+        const auto converted = units::convert(string_arg(c, argv[0], 512));
+        JSValue object = JS_NewObject(c);
+        JS_SetPropertyStr(c, object, "value", JS_NewFloat64(c, converted.value));
+        JS_SetPropertyStr(c, object, "result", JS_NewFloat64(c, converted.result));
+        JS_SetPropertyStr(c, object, "fromTex", string_value(c, converted.from_tex));
+        JS_SetPropertyStr(c, object, "toTex", string_value(c, converted.to_tex));
+        return object;
+    }
+
+    JSValue call_read_ref() const {
+        need(1);
+        const auto ref = bib::read_ref(string_arg(c, argv[0]));
+        JSValue object = JS_NewObject(c);
+        JS_SetPropertyStr(c, object, "key", string_value(c, ref.key));
+        JS_SetPropertyStr(c, object, "entry", string_value(c, ref.entry));
+        JS_SetPropertyStr(c, object, "text", string_value(c, ref.text));
+        return object;
+    }
+
+    JSValue call_read_bib() const {
+        need(1);
+        const auto records = bib::read_bib(string_arg(c, argv[0]));
+        JSValue array = JS_NewArray(c);
+        for (uint32_t i = 0; i < records.size(); ++i) {
+            JS_SetPropertyUint32(c, array, i, record_value(c, records[i]));
+        }
+        return array;
+    }
+
+    JSValue call_format_bib() const {
+        need(2);
+        const int mode = argc > 2 && !JS_IsUndefined(argv[2]) ? integer(c, argv[2]) : 0;
+        const int style = argc > 3 && !JS_IsUndefined(argv[3]) ? integer(c, argv[3]) : 0;
+        return string_value(
+            c, bib::format_bib(record_arg(c, argv[0]), boolean(c, argv[1]), mode, style));
+    }
+
+    JSValue call_cite() const {
+        need(4);
+        const auto locale = argc > 4 ? string_arg(c, argv[4], 32) : std::string("en");
+        return string_value(c,
+                            bib::cite(record_arg(c, argv[0]),
+                                      string_arg(c, argv[1], 32),
+                                      string_arg(c, argv[2], 92),
+                                      boolean(c, argv[3]),
+                                      locale));
+    }
+
+    JSValue call_group_refs() const {
+        need(2);
+        std::map<std::string, std::string> labels;
+        if (!JS_IsObject(argv[1])) {
+            throw std::invalid_argument("Expected labels");
+        }
+        JSPropertyEnum* props = nullptr;
+        uint32_t count = 0;
+        if (JS_GetOwnPropertyNames(
+                c, &props, &count, argv[1], JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) < 0) {
+            throw Pending{};
+        }
+        for (uint32_t i = 0; i < count; ++i) {
+            const char* name = JS_AtomToCString(c, props[i].atom);
+            JSValue value = JS_GetProperty(c, argv[1], props[i].atom);
+            labels[name ? name : ""] = string_arg(c, value);
+            JS_FreeValue(c, value);
+            JS_FreeCString(c, name);
+        }
+        JS_FreePropertyEnum(c, props, count);
+        const auto locale = argc > 2 ? string_arg(c, argv[2], 32) : std::string("en");
+        std::vector<std::string> literal;
+        if (argc > 3 && !JS_IsUndefined(argv[3]) && !JS_IsNull(argv[3])) {
+            if (JS_IsArray(argv[3])) {
+                literal = string_list(c, argv[3]);
+            }
+        }
+        const auto groups =
+            bib::group_references(string_arg(c, argv[0], 8192), labels, locale, literal);
+        JSValue array = JS_NewArray(c);
+        for (uint32_t g = 0; g < groups.size(); ++g) {
+            JSValue marks = JS_NewArray(c);
+            for (uint32_t i = 0; i < groups[g].marks.size(); ++i) {
+                JSValue mark = JS_NewObject(c);
+                JS_SetPropertyStr(c, mark, "id", string_value(c, groups[g].marks[i].id));
+                JS_SetPropertyStr(c, mark, "shown", string_value(c, groups[g].marks[i].shown));
+                JS_SetPropertyStr(c, mark, "rangeId", string_value(c, groups[g].marks[i].range_id));
+                JS_SetPropertyStr(
+                    c, mark, "rangeShown", string_value(c, groups[g].marks[i].range_shown));
+                JS_SetPropertyUint32(c, marks, i, mark);
+            }
+            JS_SetPropertyUint32(c, array, g, marks);
+        }
+        return array;
+    }
+
+    JSValue invoke() const {
         switch (method) {
         case Method::resolve_locale:
             return string_value(c, i18n::resolve_locale(optional_string(c, argc, argv, 0, {}, 32)));
@@ -314,200 +513,43 @@ JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int c
         case Method::parse_number:
             need(1);
             return JS_NewFloat64(c, numeric::parse_number(string_arg(c, argv[0], 128)));
-        case Method::summarize: {
-            need(1);
-            const auto sample = numeric::summarize(string_arg(c, argv[0]));
-            JSValue object = JS_NewObject(c);
-            JS_SetPropertyStr(c, object, "n", JS_NewInt32(c, sample.n));
-            JS_SetPropertyStr(c, object, "mean", JS_NewFloat64(c, sample.mean));
-            JS_SetPropertyStr(c, object, "deviation", JS_NewFloat64(c, sample.deviation));
-            JS_SetPropertyStr(c, object, "median", JS_NewFloat64(c, sample.median));
-            JS_SetPropertyStr(c, object, "low", JS_NewFloat64(c, sample.low));
-            JS_SetPropertyStr(c, object, "high", JS_NewFloat64(c, sample.high));
-            return object;
-        }
+        case Method::summarize:
+            return call_summarize();
         case Method::linear_axis:
-        case Method::log_axis: {
-            need(3);
-            JSValue object = JS_NewObject(c);
-            JSValue ticks = JS_NewArray(c);
-            if (method == Method::linear_axis) {
-                const auto axis = numeric::linear_axis(
-                    number_list(c, argv[0]), integer(c, argv[1]), integer(c, argv[2]));
-                JS_SetPropertyStr(c, object, "step", JS_NewFloat64(c, axis.step));
-                JS_SetPropertyStr(c, object, "low", JS_NewInt32(c, axis.low));
-                JS_SetPropertyStr(c, object, "high", JS_NewInt32(c, axis.high));
-                for (uint32_t i = 0; i < axis.ticks.size(); ++i) {
-                    JSValue tick = JS_NewObject(c);
-                    JS_SetPropertyStr(c, tick, "value", JS_NewFloat64(c, axis.ticks[i].value));
-                    JS_SetPropertyStr(c, tick, "position", JS_NewInt32(c, axis.ticks[i].position));
-                    JS_SetPropertyUint32(c, ticks, i, tick);
-                }
-            } else {
-                const auto axis = numeric::log_axis(
-                    number_list(c, argv[0]), integer(c, argv[1]), integer(c, argv[2]));
-                JS_SetPropertyStr(c, object, "low", JS_NewFloat64(c, axis.low));
-                JS_SetPropertyStr(c, object, "high", JS_NewFloat64(c, axis.high));
-                JS_SetPropertyStr(c, object, "narrow", JS_NewBool(c, axis.narrow));
-                for (uint32_t i = 0; i < axis.ticks.size(); ++i) {
-                    JSValue tick = JS_NewObject(c);
-                    JS_SetPropertyStr(c, tick, "value", JS_NewFloat64(c, axis.ticks[i].value));
-                    JS_SetPropertyStr(c, tick, "position", JS_NewInt32(c, axis.ticks[i].position));
-                    JS_SetPropertyUint32(c, ticks, i, tick);
-                }
-            }
-            JS_SetPropertyStr(c, object, "ticks", ticks);
-            return object;
-        }
-        case Method::category_scale: {
-            need(1);
-            const auto scale = numeric::category_scale(number_list(c, argv[0]));
-            JSValue object = JS_NewObject(c);
-            JS_SetPropertyStr(c, object, "minimum", JS_NewFloat64(c, scale.minimum));
-            JS_SetPropertyStr(c, object, "maximum", JS_NewFloat64(c, scale.maximum));
-            JS_SetPropertyStr(c, object, "step", JS_NewFloat64(c, scale.step));
-            JS_SetPropertyStr(c, object, "low", JS_NewInt32(c, scale.low));
-            JS_SetPropertyStr(c, object, "high", JS_NewInt32(c, scale.high));
-            return object;
-        }
-        case Method::expand_spans: {
-            need(1);
-            if (!JS_IsArray(argv[0])) {
-                throw std::invalid_argument("Expected table rows");
-            }
-            JSValue length = JS_GetPropertyStr(c, argv[0], "length");
-            const int rows = integer(c, length);
-            JS_FreeValue(c, length);
-            std::vector<std::vector<std::string>> table;
-            for (int r = 0; r < rows; ++r) {
-                JSValue row = JS_GetPropertyUint32(c, argv[0], static_cast<uint32_t>(r));
-                table.push_back(string_list(c, row));
-                JS_FreeValue(c, row);
-            }
-            const auto expanded = numeric::expand_spans(table);
-            JSValue out = JS_NewArray(c);
-            for (uint32_t r = 0; r < expanded.size(); ++r) {
-                JSValue row = JS_NewArray(c);
-                for (uint32_t col = 0; col < expanded[r].size(); ++col) {
-                    JS_SetPropertyUint32(c, row, col, string_value(c, expanded[r][col]));
-                }
-                JS_SetPropertyUint32(c, out, r, row);
-            }
-            return out;
-        }
-        case Method::parse_unit: {
-            need(1);
-            const auto unit = units::parse_unit(string_arg(c, argv[0], 120));
-            JSValue object = JS_NewObject(c);
-            JS_SetPropertyStr(c, object, "scale", JS_NewFloat64(c, unit.scale));
-            JS_SetPropertyStr(c, object, "tex", string_value(c, unit.tex));
-            JSValue dims = JS_NewArray(c);
-            for (uint32_t i = 0; i < unit.dims.size(); ++i) {
-                JS_SetPropertyUint32(c, dims, i, JS_NewInt32(c, unit.dims[i]));
-            }
-            JS_SetPropertyStr(c, object, "dims", dims);
-            return object;
-        }
+        case Method::log_axis:
+            return call_axis();
+        case Method::category_scale:
+            return call_category_scale();
+        case Method::expand_spans:
+            return call_expand_spans();
+        case Method::parse_unit:
+            return call_parse_unit();
         case Method::format_measurement:
             need(1);
             return string_value(c, units::format_measurement(string_arg(c, argv[0], 256)));
-        case Method::convert: {
-            need(1);
-            const auto converted = units::convert(string_arg(c, argv[0], 512));
-            JSValue object = JS_NewObject(c);
-            JS_SetPropertyStr(c, object, "value", JS_NewFloat64(c, converted.value));
-            JS_SetPropertyStr(c, object, "result", JS_NewFloat64(c, converted.result));
-            JS_SetPropertyStr(c, object, "fromTex", string_value(c, converted.from_tex));
-            JS_SetPropertyStr(c, object, "toTex", string_value(c, converted.to_tex));
-            return object;
-        }
-        case Method::read_ref: {
-            need(1);
-            const auto ref = bib::read_ref(string_arg(c, argv[0]));
-            JSValue object = JS_NewObject(c);
-            JS_SetPropertyStr(c, object, "key", string_value(c, ref.key));
-            JS_SetPropertyStr(c, object, "entry", string_value(c, ref.entry));
-            JS_SetPropertyStr(c, object, "text", string_value(c, ref.text));
-            return object;
-        }
-        case Method::read_bib: {
-            need(1);
-            const auto records = bib::read_bib(string_arg(c, argv[0]));
-            JSValue array = JS_NewArray(c);
-            for (uint32_t i = 0; i < records.size(); ++i) {
-                JS_SetPropertyUint32(c, array, i, record_value(c, records[i]));
-            }
-            return array;
-        }
-        case Method::format_bib: {
-            need(2);
-            const int mode = argc > 2 && !JS_IsUndefined(argv[2]) ? integer(c, argv[2]) : 0;
-            const int style = argc > 3 && !JS_IsUndefined(argv[3]) ? integer(c, argv[3]) : 0;
-            return string_value(
-                c, bib::format_bib(record_arg(c, argv[0]), boolean(c, argv[1]), mode, style));
-        }
+        case Method::convert:
+            return call_convert();
+        case Method::read_ref:
+            return call_read_ref();
+        case Method::read_bib:
+            return call_read_bib();
+        case Method::format_bib:
+            return call_format_bib();
         case Method::read_cite_style:
             need(1);
             return string_value(c, bib::read_cite_style(string_arg(c, argv[0], 64)));
-        case Method::cite: {
-            need(4);
-            const auto locale = argc > 4 ? string_arg(c, argv[4], 32) : std::string("en");
-            return string_value(c,
-                                bib::cite(record_arg(c, argv[0]),
-                                          string_arg(c, argv[1], 32),
-                                          string_arg(c, argv[2], 92),
-                                          boolean(c, argv[3]),
-                                          locale));
-        }
-        case Method::group_refs: {
-            need(2);
-            std::map<std::string, std::string> labels;
-            if (!JS_IsObject(argv[1])) {
-                throw std::invalid_argument("Expected labels");
-            }
-            JSPropertyEnum* props = nullptr;
-            uint32_t count = 0;
-            if (JS_GetOwnPropertyNames(
-                    c, &props, &count, argv[1], JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) < 0) {
-                throw Pending{};
-            }
-            for (uint32_t i = 0; i < count; ++i) {
-                const char* name = JS_AtomToCString(c, props[i].atom);
-                JSValue value = JS_GetProperty(c, argv[1], props[i].atom);
-                labels[name ? name : ""] = string_arg(c, value);
-                JS_FreeValue(c, value);
-                JS_FreeCString(c, name);
-            }
-            JS_FreePropertyEnum(c, props, count);
-            const auto locale = argc > 2 ? string_arg(c, argv[2], 32) : std::string("en");
-            std::vector<std::string> literal;
-            if (argc > 3 && !JS_IsUndefined(argv[3]) && !JS_IsNull(argv[3])) {
-                if (JS_IsArray(argv[3])) {
-                    literal = string_list(c, argv[3]);
-                }
-            }
-            const auto groups =
-                bib::group_references(string_arg(c, argv[0], 8192), labels, locale, literal);
-            JSValue array = JS_NewArray(c);
-            for (uint32_t g = 0; g < groups.size(); ++g) {
-                JSValue marks = JS_NewArray(c);
-                for (uint32_t i = 0; i < groups[g].marks.size(); ++i) {
-                    JSValue mark = JS_NewObject(c);
-                    JS_SetPropertyStr(c, mark, "id", string_value(c, groups[g].marks[i].id));
-                    JS_SetPropertyStr(c, mark, "shown", string_value(c, groups[g].marks[i].shown));
-                    JS_SetPropertyStr(
-                        c, mark, "rangeId", string_value(c, groups[g].marks[i].range_id));
-                    JS_SetPropertyStr(
-                        c, mark, "rangeShown", string_value(c, groups[g].marks[i].range_shown));
-                    JS_SetPropertyUint32(c, marks, i, mark);
-                }
-                JS_SetPropertyUint32(c, array, g, marks);
-            }
-            return array;
-        }
+        case Method::cite:
+            return call_cite();
+        case Method::group_refs:
+            return call_group_refs();
         }
         throw std::invalid_argument("Unknown native method");
-    });
+    }
+};
+
+JSValue dispatch(JSContext* c, JSValueConst, int argc, JSValueConst* argv, int code) {
+    return protect(c,
+                   [&]() { return NativeCall{c, argc, argv, static_cast<Method>(code)}.invoke(); });
 }
 
 struct Entry {
