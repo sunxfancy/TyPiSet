@@ -11,7 +11,7 @@
 #include <map>
 #include "pdf_document.hpp"
 #include "pdf_content.hpp"
-#include <set>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <typiset/typiset.hpp>
@@ -175,24 +175,33 @@ serialize(const std::vector<std::string>& objects, const std::string& info, bool
     if (embedded) {
         bytes += "%\xe2\xe3\xcf\xd3\n";
     }
+    size_t capacity = bytes.size();
+    for (const auto& object : objects) {
+        capacity += object.size() + 48;
+    }
+    bytes.reserve(capacity + 128);
     std::ostringstream xref;
     xref.imbue(std::locale::classic());
     xref << "xref\n0 " << objects.size() + 1 << "\n0000000000 65535 f \n";
     size_t id = 0;
     for (auto& obj : objects) {
         xref << std::setw(10) << std::setfill('0') << bytes.size() << " 00000 n \n";
-        bytes += to_string(++id) + " 0 obj\n" + obj + "\nendobj\n";
+        bytes += to_string(++id) + " 0 obj\n";
+        bytes += obj;
+        bytes += "\nendobj\n";
     }
-    return bytes + xref.str() + "trailer\n<< /Size " + to_string(objects.size() + 1) +
-           " /Root 1 0 R" + info + " >>\nstartxref\n" + to_string(bytes.size()) + "\n%%EOF\n";
+    const auto xref_offset = bytes.size();
+    bytes += xref.str() + "trailer\n<< /Size " + to_string(objects.size() + 1) + " /Root 1 0 R" +
+             info + " >>\nstartxref\n" + to_string(xref_offset) + "\n%%EOF\n";
+    return bytes;
 }
 } // namespace
 
 std::string pdf(const Layout& incoming) {
     using std::to_string;
-    Layout resolved = incoming;
-    const auto page_styles = pdf_detail::resolve_labels(resolved);
-    const Layout& doc = resolved;
+    std::optional<Layout> resolved;
+    const auto page_styles = pdf_detail::resolve_labels(incoming, resolved);
+    const Layout& doc = resolved ? *resolved : incoming;
     if (!page_units::valid(doc.target.width, doc.media.width) ||
         !page_units::valid(doc.target.height, doc.media.height)) {
         throw std::runtime_error("invalid PDF page dimensions");

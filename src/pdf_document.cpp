@@ -7,7 +7,7 @@
 namespace typiset::pdf_detail {
 using std::to_string;
 
-std::vector<std::string> resolve_labels(Layout& resolved) {
+std::vector<std::string> resolve_labels(const Layout& input, std::optional<Layout>& copy) {
     auto roman = [](int value) {
         static constexpr const char* tens[] = {
             "", "x", "xx", "xxx", "xl", "l", "lx", "lxx", "lxxx", "xc"};
@@ -27,17 +27,26 @@ std::vector<std::string> resolve_labels(Layout& resolved) {
         out += ones[value % 10];
         return out;
     };
-    std::vector<std::string> page_styles(resolved.pages.size(), "decimal");
+    bool needs_copy = false;
+    std::vector<std::string> page_styles(input.pages.size(), "decimal");
     std::string label_style = "decimal";
-    for (size_t page_index = 0; page_index < resolved.pages.size(); ++page_index) {
-        for (const auto& line : resolved.pages[page_index]) {
+    for (size_t page_index = 0; page_index < input.pages.size(); ++page_index) {
+        for (const auto& line : input.pages[page_index]) {
+            if (line.text.find("\xe2\x80\xb9") != std::string::npos) {
+                needs_copy = true;
+            }
             if (line.anchor == "pl:roman" || line.anchor == "pl:alpha" ||
                 line.anchor == "pl:decimal") {
                 label_style = line.anchor.substr(3);
             }
         }
+        needs_copy = needs_copy || label_style != "decimal";
         page_styles[page_index] = label_style;
     }
+    if (!needs_copy) {
+        return page_styles;
+    }
+    auto& resolved = copy.emplace(input);
     auto page_label = [&](int number) {
         if (number < 1 || number > int(page_styles.size())) {
             return std::to_string(number);

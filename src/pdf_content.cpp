@@ -156,19 +156,22 @@ LinkColours link_colours(const Line& line, bool& citation_continues) {
         // URL and page-reference colour on those linkless lines, and
         // leave bold headings alone when the same words are not links.
         if (line.links.empty() && line.face != Face::bold && line.face != Face::boldItalic) {
+            static const std::regex parenthesized_year(R"(\([0-9]{4}[a-z]?\))");
+            static const std::regex bibliography_year(R"(\([0-9]{4}[a-z]?\)\.)");
+            static const std::regex locator_number(R"(^[0-9]+(?:-[0-9]+)?)");
             // Numeric bibliography lines start with the entry marker.
             // Author-year text later on that line is not itself a link.
-            const bool bibliography =
-                (line.text.size() > 2 && line.text[0] == '[' &&
-                 std::isdigit(static_cast<unsigned char>(line.text[1])) &&
-                 line.text.find(']') != std::string::npos) ||
-                [&] {
-                    const auto year = line.text.find('(');
-                    return year != std::string::npos && line.text.find(", ") < year &&
-                           std::regex_search(line.text, std::regex(R"(\([0-9]{4}[a-z]?\))"));
-                }();
+            const bool bibliography = (line.text.size() > 2 && line.text[0] == '[' &&
+                                       std::isdigit(static_cast<unsigned char>(line.text[1])) &&
+                                       line.text.find(']') != std::string::npos) ||
+                                      [&] {
+                                          const auto year = line.text.find('(');
+                                          return year != std::string::npos &&
+                                                 line.text.find(", ") < year &&
+                                                 std::regex_search(line.text, parenthesized_year);
+                                      }();
             const bool author_year_bibliography =
-                std::regex_search(line.text, std::regex(R"(\([0-9]{4}[a-z]?\)\.)")) &&
+                std::regex_search(line.text, bibliography_year) &&
                 !(line.text.size() > 2 && line.text[0] == '[' &&
                   std::isdigit(static_cast<unsigned char>(line.text[1])));
             for (size_t p = 0; p < std::size(patterns); ++p) {
@@ -185,7 +188,7 @@ LinkColours link_colours(const Line& line, bool& citation_continues) {
             }
             if (citation_continues) {
                 std::smatch locator;
-                if (std::regex_search(line.text, locator, std::regex(R"(^[0-9]+(?:-[0-9]+)?)"))) {
+                if (std::regex_search(line.text, locator, locator_number)) {
                     mark_bytes(0, size_t(locator.length()), link_blue);
                 }
             }
