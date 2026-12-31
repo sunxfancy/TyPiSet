@@ -7,6 +7,7 @@
 #include "pagination_memo.hpp"
 #include "line_break.hpp"
 #include "hyphen.hpp"
+#include "localization.hpp"
 #include "shaping.hpp"
 #include "grapheme.hpp"
 extern "C" {
@@ -153,31 +154,23 @@ void paint_inline_line(Box& row, const Block& b, size_t source, std::string_view
 
 thread_local bool body_mono = false;
 
-int extra_of(const Appearance& style, int property, int fallback = 0) {
-    int value = fallback;
-    for (const auto& rule : style.rules) {
-        if (static_cast<int>(rule.declaration.property) == property) {
-            value = rule.declaration.value;
-        }
-    }
-    return value;
-}
-
 std::vector<Box> wrap(
     const Block& b, int width, int base, const Fonts& fonts, bool bold = false, bool cell = false) {
-    const int ligatures = extra_of(b.appearance, 58, 0);
-    engine::set_shape_options(ligatures == 1, engine::locale_tag(extra_of(b.appearance, 59, 1)));
-    const int track = b.appearance.letterSpacing ? b.appearance.letterSpacing / 100
-                                                 : extra_of(b.appearance, 56, 0);
-    const bool micro = extra_of(b.appearance, 79, 0) != 0;
-    const int protrude = extra_of(b.appearance, 54, micro ? 350 : 0);
-    const int expand = extra_of(b.appearance, 55, micro ? 20 : 0);
-    const int kern = extra_of(b.appearance, 57, micro ? 1 : 0);
+    const int ligatures = engine::extra(b.appearance, engine::Extra::ligatures, 0);
+    engine::set_shape_options(
+        ligatures == 1, engine::locale_tag(engine::extra(b.appearance, engine::Extra::locale, 1)));
+    const int track = b.appearance.letterSpacing
+                          ? b.appearance.letterSpacing / 100
+                          : engine::extra(b.appearance, engine::Extra::tracking, 0);
+    const bool micro = engine::extra(b.appearance, engine::Extra::microtype, 0) != 0;
+    const int protrude = engine::extra(b.appearance, engine::Extra::protrusion, micro ? 350 : 0);
+    const int expand = engine::extra(b.appearance, engine::Extra::expansion, micro ? 20 : 0);
+    const int kern = engine::extra(b.appearance, engine::Extra::extra_kern, micro ? 1 : 0);
     const int spacing =
         b.appearance.wordSpacing ? b.appearance.wordSpacing / 100 : (micro ? 40 : 0);
     const bool liga = ligatures == 2;
     const bool loose = ligatures == 1;
-    const int fontset = extra_of(b.appearance, 73, 0);
+    const int fontset = engine::extra(b.appearance, engine::Extra::fontset, 0);
     const bool centered = b.appearance.alignment == 2 ||
                           (!b.appearance.alignment &&
                            (b.level == 1 || b.role == Role::author || b.role == Role::affiliation));
@@ -1227,18 +1220,19 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     }
     Box box{{}, 0, base / 2, false};
     Block caption_block = b;
-    const int caption_align = extra_of(b.appearance, 72, b.appearance.alignment);
+    const int caption_align =
+        engine::extra(b.appearance, engine::Extra::caption_align, b.appearance.alignment);
     if (caption_align) {
         caption_block.appearance.alignment = caption_align;
     }
-    const int cap_style = extra_of(b.appearance, 82, 0);
+    const int cap_style = engine::extra(b.appearance, engine::Extra::caption_style, 0);
     if (cap_style == 2) {
-        const int caption_margin_probe =
-            std::max(extra_of(b.appearance, 71, 0), b.appearance.inset);
+        const int caption_margin_probe = std::max(
+            engine::extra(b.appearance, engine::Extra::caption_margin, 0), b.appearance.inset);
         const int probe_width = std::max(12, width - 2 * caption_margin_probe);
         caption_block.appearance.hangingIndent = std::min(probe_width / 4, base * 4);
     }
-    const int cap_font = extra_of(b.appearance, 84, 0);
+    const int cap_font = engine::extra(b.appearance, engine::Extra::caption_font, 0);
     const int caption_base = std::max(6, base - 1);
     if (cap_font == 1) {
         caption_block.appearance.size = std::max(6, caption_base - 2);
@@ -1247,7 +1241,8 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
     } else if (cap_font == 3) {
         caption_block.appearance.face = int(Face::italic);
     }
-    const int caption_margin = std::max(extra_of(b.appearance, 71, 0), b.appearance.inset);
+    const int caption_margin =
+        std::max(engine::extra(b.appearance, engine::Extra::caption_margin, 0), b.appearance.inset);
     const int caption_width = std::max(12, width - 2 * caption_margin);
     auto caption = wrap(caption_block, caption_width, caption_base, fonts);
     const int gap = b.appearance.captionGap < 0 ? base / 2 : b.appearance.captionGap;
@@ -1259,11 +1254,11 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         throw flow::FrameFitError("figure caption too tall");
     }
     auto& img = b.image;
-    const int want_height = extra_of(b.appearance, 68, 0);
-    const int want_total = extra_of(b.appearance, 69, 0);
-    const int want_scale = extra_of(b.appearance, 70, 0);
-    const int want_width = extra_of(b.appearance, 80, 0);
-    const int height_percent = extra_of(b.appearance, 81, 0);
+    const int want_height = engine::extra(b.appearance, engine::Extra::figure_height, 0);
+    const int want_total = engine::extra(b.appearance, engine::Extra::figure_total_height, 0);
+    const int want_scale = engine::extra(b.appearance, engine::Extra::figure_scale, 0);
+    const int want_width = engine::extra(b.appearance, engine::Extra::figure_width, 0);
+    const int height_percent = engine::extra(b.appearance, engine::Extra::figure_height_percent, 0);
     const bool sized = want_height > 0 || want_total > 0 || want_scale > 0 || want_width > 0 ||
                        height_percent > 0 || b.component.widthPercent != 100;
     auto scale = std::min((width * b.component.widthPercent / 100.) / img.width,
@@ -1320,7 +1315,7 @@ make_boxes(const Block& b, int width, int base, int capacity, bool last, const F
         item.imageShiftX = int(std::lround(img.pivotX * double(item.drawWidth) / frame_w));
         item.imageShiftY = int(std::lround(img.pivotY * double(item.drawHeight) / frame_h));
     }
-    const int origin_align = extra_of(b.appearance, 83, 2);
+    const int origin_align = engine::extra(b.appearance, engine::Extra::figure_origin_align, 2);
     if (origin_align == 1) {
         item.x = caption_margin;
     } else if (origin_align == 3) {
@@ -1500,7 +1495,7 @@ block_boxes(const Block& b, int width, int base, int capacity, bool last, const 
             }
         }
         const int fill = b.appearance.background;
-        const int mask = extra_of(b.appearance, 75, -1);
+        const int mask = engine::extra(b.appearance, engine::Extra::mask, -1);
         // A mask drops the fill when the colours match. A different mask colour
         // replaces the band so the original fill is no longer painted.
         const int painted = mask >= 0 && fill >= 0 && fill != mask ? mask : fill;
@@ -1513,8 +1508,8 @@ block_boxes(const Block& b, int width, int base, int capacity, bool last, const 
                   << ((painted >> 8) & 255) / 255.0 << ' ' << (painted & 255) / 255.0 << " rg 0 "
                   << -row.height << ' ' << width << ' ' << row.height << " re f";
             box.runs.push_back({0, 1, paint.str()});
-            const int opacity = extra_of(b.appearance, 65, 100);
-            const int blend = extra_of(b.appearance, 74, 0);
+            const int opacity = engine::extra(b.appearance, engine::Extra::opacity, 100);
+            const int blend = engine::extra(b.appearance, engine::Extra::blend, 0);
             if (opacity < 100 || blend == 1) {
                 box.anchor = "blend";
                 box.size = std::clamp(opacity, 0, 100);
@@ -2656,7 +2651,8 @@ static Layout compose_article(const Document& doc,
     for (size_t index = prepared ? prepared->first : 0; index < limit; ++index) {
         Block scratch{};
         Block listed = resolve_style(doc.blocks[index], profile.target, scratch);
-        if (listed.text.starts_with("[margin]") && extra_of(listed.appearance, 78, 0)) {
+        if (listed.text.starts_with("[margin]") &&
+            engine::extra(listed.appearance, engine::Extra::no_margin_par, 0)) {
             continue;
         }
         if (listed.text.starts_with("[margin]")) {
@@ -2991,7 +2987,7 @@ static Layout compose_article(const Document& doc,
                     return hit->second.lines;
                 }
             }
-            const int note_width = extra_of(block.appearance, 64, 0);
+            const int note_width = engine::extra(block.appearance, engine::Extra::margin_par, 0);
             const int box_width =
                 block.component.anchor == "marginpar" && note_width > 0
                     ? std::min(front ? page.content_width : track_width, note_width)
@@ -3084,10 +3080,15 @@ static Layout compose_article(const Document& doc,
     }
     const Appearance furniture =
         doc.blocks.empty() ? Appearance{} : doc.blocks.front().appearance.resolved(profile.target);
-    const int page_color = extra_of(furniture, 60, extra_of(title, 60, -1));
-    const int frame = extra_of(furniture, 61, extra_of(title, 61, 0));
-    const int margin_notes = extra_of(furniture, 64, extra_of(title, 64, 0));
-    const bool sided = extra_of(furniture, 66, extra_of(title, 66, 0)) != 0;
+    const int page_color = engine::extra(
+        furniture, engine::Extra::page_color, engine::extra(title, engine::Extra::page_color, -1));
+    const int frame = engine::extra(
+        furniture, engine::Extra::show_frame, engine::extra(title, engine::Extra::show_frame, 0));
+    const int margin_notes = engine::extra(
+        furniture, engine::Extra::margin_par, engine::extra(title, engine::Extra::margin_par, 0));
+    const bool sided = engine::extra(furniture,
+                                     engine::Extra::twoside,
+                                     engine::extra(title, engine::Extra::twoside, 0)) != 0;
     sync_pages();
     for (size_t n = 0; n < result.pages.size(); ++n) {
         auto& lines = result.pages[n];
@@ -3111,7 +3112,9 @@ static Layout compose_article(const Document& doc,
                                     std::to_string(-fh) + " re S"});
             lines.insert(lines.begin(), std::move(box));
         }
-        if (extra_of(furniture, 77, extra_of(title, 77, 0))) {
+        if (engine::extra(furniture,
+                          engine::Extra::show_crop,
+                          engine::extra(title, engine::Extra::show_crop, 0))) {
             const int mark = 14;
             const int w = sheet.target.width;
             const int h = sheet.target.height;
@@ -3153,7 +3156,10 @@ static Layout compose_article(const Document& doc,
             }
             line.face = Face::italic;
             int note_x = body_right + 8;
-            if (extra_of(furniture, 76, extra_of(title, 76, 0)) || (sided && n % 2 == 1)) {
+            if (engine::extra(furniture,
+                              engine::Extra::reverse_notes,
+                              engine::extra(title, engine::Extra::reverse_notes, 0)) ||
+                (sided && n % 2 == 1)) {
                 note_x = 2;
             }
             if (note_x + note_width > sheet.target.width - 2) {

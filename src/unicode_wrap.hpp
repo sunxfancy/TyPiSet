@@ -111,16 +111,6 @@ double hang_amount(unsigned cp, double width, int protrude, bool left) {
     return std::min(1.4, width * factor * (protrude / 350.0));
 }
 
-int extra_rule(const Appearance& style, int property, int fallback = 0) {
-    int value = fallback;
-    for (const auto& rule : style.rules) {
-        if (static_cast<int>(rule.declaration.property) == property) {
-            value = rule.declaration.value;
-        }
-    }
-    return value;
-}
-
 const FontGlyph* lookup_glyph(const FontResource& font, unsigned cp) {
     const auto& glyphs = font.glyphs;
     auto glyph =
@@ -478,12 +468,14 @@ std::vector<Box> unicode_wrap(const Block& b,
         }
         const double limit = width - inset;
         const bool justify = !code && justify_text(b, centered, ref);
-        const int track = b.appearance.letterSpacing ? b.appearance.letterSpacing / 100
-                                                     : cjk::extra_rule(b.appearance, 56, 0);
-        const bool micro = cjk::extra_rule(b.appearance, 79, 0) != 0;
-        const int kern = cjk::extra_rule(b.appearance, 57, micro ? 1 : 0);
-        const int protrude = cjk::extra_rule(b.appearance, 54, micro ? 350 : 0);
-        const int expand = cjk::extra_rule(b.appearance, 55, micro ? 20 : 0);
+        const int track = b.appearance.letterSpacing
+                              ? b.appearance.letterSpacing / 100
+                              : engine::extra(b.appearance, engine::Extra::tracking, 0);
+        const bool micro = engine::extra(b.appearance, engine::Extra::microtype, 0) != 0;
+        const int kern = engine::extra(b.appearance, engine::Extra::extra_kern, micro ? 1 : 0);
+        const int protrude =
+            engine::extra(b.appearance, engine::Extra::protrusion, micro ? 350 : 0);
+        const int expand = engine::extra(b.appearance, engine::Extra::expansion, micro ? 20 : 0);
         const int spacing =
             b.appearance.wordSpacing ? b.appearance.wordSpacing / 100 : (micro ? 40 : 0);
         const double bound = expand > 0 ? expand / 1000.0 : 0;

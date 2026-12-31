@@ -1,3 +1,4 @@
+#include "style_properties.hpp"
 #include "compiler_internal.hpp"
 #include "grapheme.hpp"
 #include <cstdlib>
@@ -43,7 +44,8 @@ void embed_fonts(Document& doc,
             if (property == CssDeclaration::face) {
                 possible.insert(value);
             }
-            if (static_cast<int>(property) == 73 && value == 5) {
+            if (static_cast<int>(property) == static_cast<int>(engine::Extra::fontset) &&
+                value == 5) {
                 wants_sans = true;
                 possible.insert(5);
             }

@@ -1,3 +1,4 @@
+#include "style_properties.hpp"
 #include "objects.hpp"
 #include "pipe_row.hpp"
 #include "page_units.hpp"
@@ -170,22 +171,49 @@ constexpr PropertySpec property_specs[] = {
 };
 
 struct ExtraSpec {
-    int property, minimum, maximum;
+    engine::Extra property;
+    int minimum;
+    int maximum;
 };
 
 constexpr ExtraSpec extra_specs[] = {
-    {54, 0, 1000},     {55, 0, 40},  {56, 0, 500},  {57, 0, 1},        {58, 0, 2},   {59, 0, 42},
-    {60, 0, 0xffffff}, {61, 0, 1},   {62, 0, 1},    {63, 0, 1},        {64, 0, 144}, {65, 0, 100},
-    {66, 0, 1},        {67, 0, 100}, {68, 0, 2000}, {69, 0, 2000},     {70, 0, 400}, {71, 0, 256},
-    {72, 0, 4},        {73, 0, 5},   {74, 0, 1},    {75, 0, 0xffffff}, {76, 0, 1},   {77, 0, 1},
-    {78, 0, 1},        {79, 0, 1},   {80, 0, 2000}, {81, 0, 100},      {82, 0, 3},   {83, 1, 3},
-    {84, 0, 3},
+    {engine::Extra::protrusion, 0, 1000},
+    {engine::Extra::expansion, 0, 40},
+    {engine::Extra::tracking, 0, 500},
+    {engine::Extra::extra_kern, 0, 1},
+    {engine::Extra::ligatures, 0, 2},
+    {engine::Extra::locale, 0, 42},
+    {engine::Extra::page_color, 0, 0xffffff},
+    {engine::Extra::show_frame, 0, 1},
+    {engine::Extra::include_head, 0, 1},
+    {engine::Extra::include_foot, 0, 1},
+    {engine::Extra::margin_par, 0, 144},
+    {engine::Extra::opacity, 0, 100},
+    {engine::Extra::twoside, 0, 1},
+    {engine::Extra::series_step, 0, 100},
+    {engine::Extra::figure_height, 0, 2000},
+    {engine::Extra::figure_total_height, 0, 2000},
+    {engine::Extra::figure_scale, 0, 400},
+    {engine::Extra::caption_margin, 0, 256},
+    {engine::Extra::caption_align, 0, 4},
+    {engine::Extra::fontset, 0, 5},
+    {engine::Extra::blend, 0, 1},
+    {engine::Extra::mask, 0, 0xffffff},
+    {engine::Extra::reverse_notes, 0, 1},
+    {engine::Extra::show_crop, 0, 1},
+    {engine::Extra::no_margin_par, 0, 1},
+    {engine::Extra::microtype, 0, 1},
+    {engine::Extra::figure_width, 0, 2000},
+    {engine::Extra::figure_height_percent, 0, 100},
+    {engine::Extra::caption_style, 0, 3},
+    {engine::Extra::figure_origin_align, 1, 3},
+    {engine::Extra::caption_font, 0, 3},
 };
 
 const ExtraSpec* extra_property(CssDeclaration d) {
     const auto id = static_cast<int>(d.property);
     for (const auto& spec : extra_specs) {
-        if (spec.property == id) {
+        if (static_cast<int>(spec.property) == id) {
             if (d.value < spec.minimum || d.value > spec.maximum) {
                 throw std::runtime_error("invalid conditional style");
             }
@@ -439,7 +467,9 @@ static void validate_impl(const Document& d, bool detached) {
                            r.declaration.property != CssDeclaration::borderWidth &&
                            r.declaration.property != CssDeclaration::borderColor &&
                            r.declaration.property != CssDeclaration::wordSpacing &&
-                           (id < 54 || id > 84);
+                           (id < static_cast<int>(extra_specs[0].property) ||
+                            id >
+                                static_cast<int>(extra_specs[std::size(extra_specs) - 1].property));
                 }) &&
             (c.style == NodeStyle::aligned || c.panelCount || b.role == Role::tableHead ||
              b.role == Role::tableRow || (b.role == Role::figure && !c.command.empty()) ||
