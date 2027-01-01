@@ -48,6 +48,31 @@ async function test() {
     await check(extended, 3, 4, true);
     await check(extended.replaceAll('Paragraph', 'Changed'), 4, 4, false);
     await check('Short.', 5, 1, false);
+
+    // Navigate by source position, even when the paragraphs are identical.
+    fs.writeFileSync(file, 'Repeated.\n\nRepeated.');
+    await page.waitForFunction(() => document.querySelector('output').textContent.endsWith('revision 6'));
+    await page.click('#toggle');
+    await page.fill('input', '3');
+    await page.click('form button');
+    await page.waitForSelector('section.selected');
+    assert.equal(await page.$eval('textarea', el => el.selectionStart), 11);
+    const point = await page.evaluate(async () => {
+      const data = await (await fetch('/source', {headers:{'X-TyPiSet':'preview'}})).json();
+      const [, index, x, y, size] = data.rows[0];
+      const box = document.querySelector('main').children[index].getBoundingClientRect();
+      return [box.left + (x + 4) * box.width / 420, box.top + (y - size / 2) * box.height / 600];
+    });
+    await page.mouse.click(...point);
+    await page.waitForFunction(() => document.querySelector('#selection').textContent === 'Line 1 · Page 1');
+    assert.equal(await page.$eval('textarea', el => el.selectionStart), 0);
+    fs.writeFileSync(file, 'invalid\x01');
+    await page.waitForSelector('output.error');
+    assert.match(await page.textContent('output'), /book\.md:1:8.*reserved input character.*Hint:/);
+    assert.equal(await page.inputValue('textarea'), 'Repeated.\n\nRepeated.');
+    fs.writeFileSync(file, 'Recovered.');
+    await page.waitForFunction(() => document.querySelector('textarea').value === 'Recovered.');
+    assert.equal(await page.locator('output.error').count(), 0);
   } finally {
     server.kill();
     if (browser) await browser.close();

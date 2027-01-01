@@ -42,11 +42,22 @@ with tempfile.TemporaryDirectory() as directory:
         get("/state", 403)
         get("/paper.md", 404)
         assert state() == ("1", b"")
+        get("/source", 403)
+        headers = {"X-TyPiSet": "preview", "Accept": "application/json"}
+        assert json.loads(get("/state", **headers)[1]) is None
+        mapping = json.loads(get("/source", **headers)[1])
+        assert mapping["text"].splitlines() == source.read_text().splitlines()
+        assert any(row[:2] == [4, 0] for row in mapping["rows"]), mapping
         first = get("/preview.pdf")[1]
         assert first.startswith(b"%PDF")
         source.write_bytes(b"invalid\x01")
         version, error = state()
         assert version == "1" and b"reserved input character" in error
+        issue = json.loads(get("/state", **headers)[1])
+        assert issue["severity"] == "error" and issue["code"] == "source"
+        assert issue["line"] == 1 and issue["column"] == 8 and issue["suggestion"]
+        assert issue["source"] == "paper.md"
+        assert json.loads(get("/source", **headers)[1]) == mapping
         assert get("/preview.pdf")[1] == first
         source.write_text("@article\n# Example\n\nA revised paragraph.")
         assert state() == ("2", b"")
@@ -89,6 +100,15 @@ with tempfile.TemporaryDirectory() as directory:
         assert state() == ("6", b"")
         assert len(json.loads(get("/pages")[1])["ids"]) == 1
         get(f"/page/{ids[1]}", 404)
+        source.write_text("Repeated.\n\nRepeated.")
+        assert state() == ("7", b"")
+        version, raw = get("/source", **headers)
+        assert version == "7"
+        assert [row[0] for row in json.loads(raw)["rows"]] == [1, 3]
+        source.write_text("Repeated.\n\n\nRepeated.")
+        assert state() == ("8", b"")
+        rows = json.loads(get("/source", **headers)[1])["rows"]
+        assert [row[0] for row in rows] == [1, 4], rows
     finally:
         process.terminate()
         process.wait(timeout=5)

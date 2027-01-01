@@ -1,3 +1,4 @@
+#include "diagnostic_json.hpp"
 #include "library_html.hpp"
 #include <typiset/view_plan.hpp>
 #include "doi.hpp"
@@ -249,7 +250,7 @@ static std::optional<std::string> build_command(int argc,
                                                 const std::vector<fs::path>& argv,
                                                 std::vector<typiset::Diagnostic>& diagnostics,
                                                 typiset::CompileCache* cache = nullptr,
-                                                typiset::Layout* preview = nullptr) {
+                                                typiset::PreviewDocument* preview = nullptr) {
     using namespace typiset;
     bool source_trace = false;
     CompileOptions options;
@@ -336,6 +337,9 @@ static std::optional<std::string> build_command(int argc,
     if (script) {
         options.script = read(*script);
     }
+    if (preview) {
+        preview->source = markdown;
+    }
     const auto manuscript = source_trace ? markdown : std::string{};
     if (cache) {
         const bool plain = !script && options.packages.empty() &&
@@ -354,7 +358,7 @@ static std::optional<std::string> build_command(int argc,
             attach_trace(ir, doc, manuscript, path_utf8(argv[2].filename()), script != nullptr);
         }
         if (preview) {
-            *preview = paginate(LogicalView(std::move(doc)), preview->target);
+            preview->layout = paginate(LogicalView(std::move(doc)), preview->layout.target);
             return std::string{};
         }
         return incremental_book(ir,
@@ -494,64 +498,12 @@ static typiset::PlannedView resolve_plan(typiset::PublicationReader& reader,
 }
 
 namespace {
-std::string json_string(std::string_view text) {
-    constexpr std::string_view digits = "0123456789abcdef";
-    std::string out = "\"";
-    for (size_t i = 0; i < text.size();) {
-        const auto start = i;
-        const auto c = static_cast<unsigned char>(text[i]);
-        if (c >= 128) {
-            try {
-                typiset::next_utf8(text, i);
-                out.append(text.substr(start, i - start));
-            } catch (const typiset::Error&) {
-                out += "\\ufffd";
-                i = start + 1;
-            }
-            continue;
-        }
-        ++i;
-        if (c < 32) {
-            out += "\\u00";
-            out += digits[c >> 4];
-            out += digits[c & 15];
-        } else {
-            if (c == '"' || c == '\\') {
-                out += '\\';
-            }
-            out += static_cast<char>(c);
-        }
-    }
-    out += '"';
-    return out;
-}
-
 void report(const typiset::Diagnostic& diagnostic, bool json) {
     if (!json) {
         std::cerr << "typiset: " << typiset::format_diagnostic(diagnostic) << '\n';
         return;
     }
-    const auto& loc = diagnostic.location;
-    std::cerr << "{\"code\":" << json_string(typiset::error_name(diagnostic.code))
-              << ",\"message\":" << json_string(diagnostic.message);
-    std::cerr << ",\"severity\":"
-              << (diagnostic.severity == typiset::Severity::warning ? "\"warning\"" : "\"error\"");
-    if (!diagnostic.suggestion.empty()) {
-        std::cerr << ",\"suggestion\":" << json_string(diagnostic.suggestion);
-    }
-    if (!loc.source.empty()) {
-        std::cerr << ",\"source\":" << json_string(loc.source);
-    }
-    if (loc.line) {
-        std::cerr << ",\"line\":" << *loc.line;
-    }
-    if (loc.column) {
-        std::cerr << ",\"column\":" << *loc.column;
-    }
-    if (loc.byte_offset) {
-        std::cerr << ",\"byte_offset\":" << *loc.byte_offset;
-    }
-    std::cerr << "}";
+    std::cerr << typiset::diagnostic_json(diagnostic);
 }
 
 int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnostic>& diagnostics) {
@@ -819,10 +771,10 @@ int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnost
         if (live) {
             CompileCache cache;
             serve_preview(inputs, port, executable_directory(argv[0]), [&] {
-                Layout layout;
-                layout.target = target;
-                build_command(argc, argv, diagnostics, &cache, &layout);
-                return layout;
+                PreviewDocument document;
+                document.layout.target = target;
+                build_command(argc, argv, diagnostics, &cache, &document);
+                return document;
             });
             return 0;
         }

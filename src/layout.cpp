@@ -169,6 +169,7 @@ static void fill_text(const Document& doc,
             }
         }
         Line line{slot->x, slot->y + size, size, b.text.substr(start, end - start)};
+        line.source_line = b.source_line;
         cursor.byte = end;
         while (cursor.byte < b.text.size() && b.text[cursor.byte] == ' ') {
             ++cursor.byte;
