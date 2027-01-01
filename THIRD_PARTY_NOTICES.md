@@ -11,6 +11,7 @@ Third-party code and fonts retain their original terms. This inventory identifie
 | HarfBuzz / subset | Old MIT | COPYING |
 | SheenBidi | Apache-2.0 | LICENSE |
 | Zstandard | BSD-3-Clause option | LICENSE |
+| PDF.js 4.10.38 | Apache-2.0 | [LICENSE](https://github.com/mozilla/pdf.js/blob/v4.10.38/LICENSE) |
 | cpp-httplib | MIT | [LICENSE](https://github.com/yhirose/cpp-httplib/blob/v0.73.0/LICENSE) |
 | QuickJS-NG | MIT | LICENSE |
 | stb | MIT option | LICENSE |

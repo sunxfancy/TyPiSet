@@ -71,6 +71,11 @@ jobs:
           fi
           cmake "${cmake_args[@]}"
       - run: cmake --build build --config Release --parallel 4
+      - name: Verify live preview scrolling in Chrome
+        if: runner.os == 'Linux'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/preview" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          NODE_PATH="$RUNNER_TEMP/preview/node_modules" node tests/preview_browser.cjs ./build/typiset "$(command -v google-chrome)"
       - name: Smoke test incremental layout against a full rendering
         if: runner.os == 'Linux'
         run: |

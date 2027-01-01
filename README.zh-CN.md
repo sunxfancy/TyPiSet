@@ -84,9 +84,11 @@ Windows Visual Studio 构建请将 `./build/typiset` 换成 `build\\Release\\typ
 
 ### 实时预览
 
-运行 `./build/typiset preview examples/readme-paper.md --style examples/readme-paper.scss`，在支持 PDF 的浏览器中打开终端打印的本机地址。点击 **Download PDF** 保存当前结果，按 Ctrl+C 停止服务。请只在可信计算机上预览可信项目，本机其他用户也可以访问预览。
+运行 `./build/typiset preview examples/readme-paper.md --style examples/readme-paper.scss`，在新版 Chrome、Edge 或 Firefox 中打开终端打印的本机地址。点击 **Download PDF** 保存当前结果，按 Ctrl+C 停止服务。请只在可信计算机上预览可信项目，本机其他用户也可以访问预览。
 
-默认采用 A4（595×842 点）。可以加 `--target 280x540` 查看手机版，或加 `--port 8080` 指定端口。页面打开时每 250 毫秒检查一次源稿和命令行显式指定的输入文件。编译成功后刷新整份 PDF，失败时显示错误并保留上一版。修改图片、导入的样式等间接依赖后需要重启预览。
+默认采用 A4（595×842 点）。可以加 `--target 280x540` 查看手机版，或加 `--port 8080` 指定端口。页面打开时每 250 毫秒检查一次源稿和命令行显式指定的输入文件。仅加载视口附近的页面。保存时复用内容未变的页面，原页移动后跟随该页。原页内容改变时按原页码和页内相对位置恢复，页数缩短时最多回到末页。编译失败时显示错误并保留上一版。修改图片、导入的样式等间接依赖后需要重启预览。
+
+构建会将离线 PDF.js 渲染器放在可执行文件旁的 `pdfjs/` 目录，移动程序时请一并复制。服务端仍会生成完整 PDF 和单页 PDF。预览画布用于阅读，选择文字和打开文内链接请下载完整 PDF。
 
 ## 开发者说明
 

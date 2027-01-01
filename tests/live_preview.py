@@ -1,5 +1,6 @@
 """Check the loopback preview against a clean export, including failed edits."""
 from http.client import HTTPConnection
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -61,6 +62,33 @@ with tempfile.TemporaryDirectory() as directory:
         subprocess.run([cli, "export", book, pdf, "--target", "420x600",
                         "--format", "pdf"], check=True)
         assert final == pdf.read_bytes()
+
+        # A local edit changes only the affected page URL. Retired URLs
+        # cannot silently serve a new page to an older browser tab.
+        manuscript = "\n\n".join(f"Paragraph {i} with words." for i in range(240))
+        source.write_text(manuscript)
+        assert state() == ("4", b"")
+        version, body = get("/pages")
+        assert version == "4"
+        manifest = json.loads(body)
+        assert (manifest["width"], manifest["height"]) == (420, 600)
+        ids = manifest["ids"]
+        assert len(ids) >= 3 and len(set(ids)) == len(ids)
+        second = get(f"/page/{ids[1]}")[1]
+        assert second.startswith(b"%PDF")
+        source.write_text(manuscript.replace("Paragraph 0 ", "Changed 0 "))
+        assert state() == ("5", b"")
+        updated = json.loads(get("/pages")[1])["ids"]
+        assert updated[0] != ids[0] and updated[1:] == ids[1:]
+        get(f"/page/{ids[0]}", 404)
+        assert get(f"/page/{ids[1]}")[1] == second
+        source.write_bytes(b"invalid\x01")
+        assert state()[0] == "5"
+        assert json.loads(get("/pages")[1])["ids"] == updated
+        source.write_text("Short.")
+        assert state() == ("6", b"")
+        assert len(json.loads(get("/pages")[1])["ids"]) == 1
+        get(f"/page/{ids[1]}", 404)
     finally:
         process.terminate()
         process.wait(timeout=5)

@@ -40,24 +40,16 @@ namespace fs = std::filesystem;
 
 using typiset::path_utf8;
 #ifndef TYPISET_READER_ONLY
-static fs::path default_font(const fs::path& program) {
+static fs::path executable_directory(const fs::path& program) {
     std::error_code ec;
     fs::path executable;
 #ifdef _WIN32
     std::wstring path(32768, L'\0');
-    auto length =
-        GetEnvironmentVariableW(L"TYPISET_FONT", path.data(), static_cast<DWORD>(path.size()));
-    if (length && length < path.size()) {
-        return path.substr(0, length);
-    }
-    length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
     if (length && length < path.size()) {
         executable = path.substr(0, length);
     }
 #else
-    if (auto env = std::getenv("TYPISET_FONT"); env && *env) {
-        return env;
-    }
 #ifdef __linux__
     executable = fs::read_symlink("/proc/self/exe", ec);
 #elif defined(__APPLE__)
@@ -75,7 +67,28 @@ static fs::path default_font(const fs::path& program) {
     if (executable.empty()) {
         return {};
     }
-    auto bundled = executable.parent_path() / "fonts" / "NotoSerifSC.ttf";
+    return executable.parent_path();
+}
+
+static fs::path default_font(const fs::path& program) {
+#ifdef _WIN32
+    std::wstring path(32768, L'\0');
+    auto length =
+        GetEnvironmentVariableW(L"TYPISET_FONT", path.data(), static_cast<DWORD>(path.size()));
+    if (length && length < path.size()) {
+        return path.substr(0, length);
+    }
+#else
+    if (auto env = std::getenv("TYPISET_FONT"); env && *env) {
+        return env;
+    }
+#endif
+    std::error_code ec;
+    const auto directory = executable_directory(program);
+    if (directory.empty()) {
+        return {};
+    }
+    auto bundled = directory / "fonts" / "NotoSerifSC.ttf";
     return fs::is_regular_file(bundled, ec) ? bundled : fs::path{};
 }
 #endif
@@ -236,7 +249,7 @@ static std::optional<std::string> build_command(int argc,
                                                 const std::vector<fs::path>& argv,
                                                 std::vector<typiset::Diagnostic>& diagnostics,
                                                 typiset::CompileCache* cache = nullptr,
-                                                std::optional<typiset::Target> preview = {}) {
+                                                typiset::Layout* preview = nullptr) {
     using namespace typiset;
     bool source_trace = false;
     CompileOptions options;
@@ -341,7 +354,8 @@ static std::optional<std::string> build_command(int argc,
             attach_trace(ir, doc, manuscript, path_utf8(argv[2].filename()), script != nullptr);
         }
         if (preview) {
-            return pdf(paginate(LogicalView(std::move(doc)), *preview));
+            *preview = paginate(LogicalView(std::move(doc)), preview->target);
+            return std::string{};
         }
         return incremental_book(ir,
                                 std::move(doc),
@@ -804,8 +818,11 @@ int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnost
         }
         if (live) {
             CompileCache cache;
-            serve_preview(inputs, port, [&] {
-                return build_command(argc, argv, diagnostics, &cache, target).value();
+            serve_preview(inputs, port, executable_directory(argv[0]), [&] {
+                Layout layout;
+                layout.target = target;
+                build_command(argc, argv, diagnostics, &cache, &layout);
+                return layout;
             });
             return 0;
         }

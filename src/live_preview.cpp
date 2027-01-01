@@ -1,57 +1,68 @@
 #include "live_preview.hpp"
+#include "preview_page.hpp"
 #include <httplib.h>
 #include <iostream>
+#include <fstream>
+#include <unordered_map>
 #include <mutex>
 #include <stdexcept>
 
 namespace typiset {
 namespace {
-constexpr auto kPage = R"HTML(<!doctype html>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TyPiSet · Live preview</title>
-<style>
-body{margin:0;display:flex;flex-direction:column;height:100vh;background:#eef1f4;color:#18334a;font:15px system-ui}
-header{display:flex;padding:14px 20px;align-items:center;gap:20px;background:white}
-strong{font:700 23px Georgia,serif} a{margin-left:auto;color:#075e65}
-output{color:#11685c;white-space:pre-wrap;overflow-wrap:anywhere;max-height:25vh;overflow:auto}
-output.error{color:#a23120} iframe{border:0;flex:1}
-</style>
-<header><strong>TyPiSet</strong><output>Building…</output>
-<a hidden download="preview.pdf" href="/preview.pdf">Download PDF</a></header>
-<iframe title="Document preview"></iframe>
-<script>
-const statusLine = document.querySelector('output');
-let shown;
-async function refresh() {
-  try {
-    const response = await fetch('/state', {headers:{'X-TyPiSet':'preview'}});
-    if (!response.ok) throw new Error();
-    const version = response.headers.get('X-Version');
-    const error = await response.text();
-    if (version && version !== '0' && version !== shown) {
-      document.querySelector('iframe').src = '/preview.pdf?v=' + version;
-      document.querySelector('a').hidden = false;
-      shown = version;
+
+struct Preview {
+    std::string download;
+    std::string manifest;
+    std::vector<std::string> order;
+    std::unordered_map<std::string, std::string> pages;
+};
+
+// Assign one persistent URL per occurrence, including identical blank pages.
+// Compare exact bytes so a font or drawing change cannot be missed.
+Preview split_pages(Layout layout, const Preview& previous, size_t& serial) {
+    Preview result;
+    result.download = pdf(layout);
+    std::unordered_map<std::string_view, std::vector<std::string>> available;
+    for (auto it = previous.order.rbegin(); it != previous.order.rend(); ++it) {
+        available[previous.pages.at(*it)].push_back(*it);
     }
-    statusLine.className = error ? 'error' : '';
-    statusLine.textContent = error || 'Live · revision ' + version;
-  } catch {
-    statusLine.className = 'error';
-    statusLine.textContent = 'Disconnected · retrying…';
-  }
-  setTimeout(refresh, 250);
+    auto pages = std::move(layout.pages);
+    layout.pages.resize(1);
+    const auto width = layout.media.width ? layout.media.width / 1000.0 : layout.target.width;
+    const auto height = layout.media.height ? layout.media.height / 1000.0 : layout.target.height;
+    result.manifest = R"({"width":)" + std::to_string(width) + R"(,"height":)" +
+                      std::to_string(height) + R"(,"ids":[)";
+    for (auto& lines : pages) {
+        layout.pages.front() = std::move(lines);
+        auto bytes = pdf(layout);
+        auto found = available.find(bytes);
+        std::string id;
+        if (found != available.end() && !found->second.empty()) {
+            id = found->second.back();
+            found->second.pop_back();
+        } else {
+            id = std::to_string(++serial);
+        }
+        if (!result.pages.empty()) {
+            result.manifest += ",";
+        }
+        result.order.push_back(id);
+        result.manifest += id;
+        result.pages.emplace(id, std::move(bytes));
+    }
+    result.manifest += "]}";
+    return result;
 }
-refresh();
-</script>)HTML";
-}
+} // namespace
 
 void serve_preview(const std::vector<std::filesystem::path>& inputs,
                    int port,
-                   const std::function<std::string()>& render) {
+                   const std::filesystem::path& directory,
+                   const std::function<Layout()>& render) {
     namespace fs = std::filesystem;
     std::mutex lock;
-    std::string pdf_bytes;
+    Preview preview;
+    size_t serial = 0;
     std::string error;
     unsigned revision = 0;
     std::vector<std::pair<fs::file_time_type, std::uintmax_t>> previous;
@@ -81,6 +92,31 @@ void serve_preview(const std::vector<std::filesystem::path>& inputs,
         }
         return httplib::Server::HandlerResponse::Unhandled;
     });
+    for (const std::string name : {"pdf.min.mjs", "pdf.worker.min.mjs"}) {
+        std::ifstream file(directory / "pdfjs" / name, std::ios::binary);
+        if (directory.empty() || !file) {
+            throw std::runtime_error("missing bundled pdfjs/" + name);
+        }
+        std::string module(std::istreambuf_iterator<char>{file}, {});
+        server.Get("/" + name,
+                   [module = std::move(module)](const httplib::Request&, httplib::Response& res) {
+                       res.set_content(module, "text/javascript");
+                   });
+    }
+    server.Get("/pages", [&](const httplib::Request&, httplib::Response& res) {
+        std::lock_guard guard(lock);
+        res.set_header("X-Version", std::to_string(revision));
+        res.set_content(revision ? preview.manifest : "[]", "application/json");
+    });
+    server.Get(R"(/page/([0-9]+))", [&](const httplib::Request& req, httplib::Response& res) {
+        std::lock_guard guard(lock);
+        auto it = preview.pages.find(req.matches[1].str());
+        if (it == preview.pages.end()) {
+            res.status = 404;
+            return;
+        }
+        res.set_content(it->second, "application/pdf");
+    });
     server.Get("/", [](const httplib::Request&, httplib::Response& res) {
         res.set_content(kPage, "text/html; charset=utf-8");
     });
@@ -101,7 +137,7 @@ void serve_preview(const std::vector<std::filesystem::path>& inputs,
         if (current != previous) {
             previous = std::move(current);
             try {
-                pdf_bytes = render();
+                preview = split_pages(render(), preview, serial);
                 ++revision;
                 error.clear();
             } catch (const std::exception& failure) {
@@ -118,7 +154,7 @@ void serve_preview(const std::vector<std::filesystem::path>& inputs,
             res.status = 404;
             return;
         }
-        res.set_content(pdf_bytes, "application/pdf");
+        res.set_content(preview.download, "application/pdf");
     });
     std::cout << "http://" << host << "/" << std::endl;
     if (!server.listen_after_bind()) {

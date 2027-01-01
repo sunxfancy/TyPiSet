@@ -1,4 +1,5 @@
 #pragma once
+#include <typiset/typiset.hpp>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -7,5 +8,6 @@
 namespace typiset {
 void serve_preview(const std::vector<std::filesystem::path>& inputs,
                    int port,
-                   const std::function<std::string()>& render);
+                   const std::filesystem::path& directory,
+                   const std::function<Layout()>& render);
 }

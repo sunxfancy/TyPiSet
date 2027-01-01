@@ -106,6 +106,17 @@ FetchContent_Declare(httplib SOURCE_SUBDIR no-subproject
 FetchContent_MakeAvailable(httplib)
 target_include_directories(typiset SYSTEM PRIVATE "${httplib_SOURCE_DIR}")
 target_sources(typiset PRIVATE src/live_preview.cpp)
+FetchContent_Declare(pdfjs SOURCE_SUBDIR no-subproject
+  URL https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-4.10.38.tgz
+  URL_HASH SHA256=1011b38553532d7078c59f26b15a471f8dae00f101b60e2add9b8511737a1ce0)
+FetchContent_MakeAvailable(pdfjs)
+add_custom_command(TARGET typiset POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:typiset>/pdfjs"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${pdfjs_SOURCE_DIR}/build/pdf.min.mjs"
+    "${pdfjs_SOURCE_DIR}/build/pdf.worker.min.mjs"
+    "${pdfjs_SOURCE_DIR}/LICENSE"
+    "$<TARGET_FILE_DIR:typiset>/pdfjs" VERBATIM)
 
 include(cmake/Papers.cmake)
 typiset_embed_papers(typiset)
