@@ -1,8 +1,10 @@
-# Each starter pairs examples/starters/NAME.md with examples/NAME.scss.
+# Prefer starter-local styles. Conference starters share styles with the full examples.
 function(typiset_embed_papers target)
   set(header "#pragma once\nnamespace paper_source {\n")
   file(GLOB manuscripts CONFIGURE_DEPENDS RELATIVE "${PROJECT_SOURCE_DIR}/examples"
        "${PROJECT_SOURCE_DIR}/examples/starters/*.md")
+  file(GLOB local_styles CONFIGURE_DEPENDS RELATIVE "${PROJECT_SOURCE_DIR}/examples"
+       "${PROJECT_SOURCE_DIR}/examples/starters/*.scss")
   set(assets _conference.scss review.js LICENSE)
   set(entries "")
   foreach(manuscript IN LISTS manuscripts)
@@ -10,9 +12,13 @@ function(typiset_embed_papers target)
     if(NOT name MATCHES "^[a-zA-Z][a-zA-Z0-9_-]*$")
       message(FATAL_ERROR "Invalid starter name: ${name}")
     endif()
-    list(APPEND assets "${manuscript}" "${name}.scss")
+    set(sheet "starters/${name}.scss")
+    if(NOT sheet IN_LIST local_styles)
+      set(sheet "${name}.scss")
+    endif()
+    list(APPEND assets "${manuscript}" "${sheet}")
     string(MAKE_C_IDENTIFIER "${manuscript}" md)
-    string(MAKE_C_IDENTIFIER "${name}.scss" style)
+    string(MAKE_C_IDENTIFIER "${sheet}" style)
     string(APPEND entries "  {\"${name}\", ${md}, ${style}},\n")
   endforeach()
   foreach(asset IN LISTS assets)
