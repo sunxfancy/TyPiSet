@@ -6,7 +6,7 @@
 
 namespace typiset {
 namespace {
-constexpr auto page = R"HTML(<!doctype html>
+constexpr auto kPage = R"HTML(<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TyPiSet · Live preview</title>
@@ -82,7 +82,7 @@ void serve_preview(const std::vector<std::filesystem::path>& inputs,
         return httplib::Server::HandlerResponse::Unhandled;
     });
     server.Get("/", [](const httplib::Request&, httplib::Response& res) {
-        res.set_content(page, "text/html; charset=utf-8");
+        res.set_content(kPage, "text/html; charset=utf-8");
     });
     // Polling drives compilation only while a preview is open. Serialize access
     // to the incremental cache across tabs and publish only complete PDFs.
