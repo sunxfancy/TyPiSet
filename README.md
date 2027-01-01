@@ -84,9 +84,11 @@ On Windows with Visual Studio, use `build\\Release\\typiset.exe` in place of `./
 
 ### Live preview
 
-Run `./build/typiset preview examples/readme-paper.md --style examples/readme-paper.scss` and open the printed loopback URL in a browser with PDF support. Use **Download PDF** to save the current result. Ctrl+C stops the server. Use only trusted projects on a trusted machine. Other local users can access the preview.
+Run `./build/typiset preview examples/readme-paper.md --style examples/readme-paper.scss` and open the printed loopback URL in a recent Chrome, Edge or Firefox browser. Use **Download PDF** to save the current result. Ctrl+C stops the server. Use only trusted projects on a trusted machine. Other local users can access the preview.
 
-The default target is A4 (595×842 points). Add `--target 280x540` for a phone or `--port 8080` for a fixed port. While open, the page polls every 250 ms for changes to the manuscript and explicitly supplied input files. Each successful edit replaces the whole PDF. Errors leave the previous PDF available. Restart for changes to indirect dependencies such as images or imported styles.
+The default target is A4 (595×842 points). Add `--target 280x540` for a phone or `--port 8080` for a fixed port. While open, the page polls every 250 ms for changes to the manuscript and explicitly supplied input files. Only pages near the viewport are loaded. Unchanged pages retain their canvases across edits while visible. The reader follows a moved page or falls back to the same page number and relative offset, clamped to the last page. Errors leave the previous PDF available. Restart for changes to indirect dependencies such as images or imported styles.
+
+Keep the bundled `pdfjs/` directory beside the executable when moving it. Rendering works offline. The server still produces a full PDF and individual page PDFs. Download the full PDF for text selection and links.
 
 ## For developers
 
