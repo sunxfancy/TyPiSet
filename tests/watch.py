@@ -41,8 +41,16 @@ with tempfile.TemporaryDirectory() as directory:
             style.write_bytes(b"p { color: #654321; font-size: 14pt; }")
             command[3] = fresh
             subprocess.run(command, check=True)
+            expected = fresh.read_bytes()
             deadline = time.monotonic() + 10
-            while output.read_bytes() != fresh.read_bytes():
+            while True:
+                try:
+                    if output.read_bytes() == expected:
+                        break
+                except PermissionError:
+                    # Windows can deny reads while the watcher replaces the file.
+                    if time.monotonic() >= deadline:
+                        raise
                 if time.monotonic() >= deadline:
                     raise AssertionError(log.read_bytes())
                 time.sleep(0.05)
