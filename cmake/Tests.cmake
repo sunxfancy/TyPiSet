@@ -184,6 +184,9 @@ endforeach()
 if(Python3_Interpreter_FOUND)
   add_test(NAME check_edition COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/edition.py" "$<TARGET_FILE:typiset>")
+  add_test(NAME check_live_preview COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/live_preview.py" "$<TARGET_FILE:typiset>")
+  set_tests_properties(check_live_preview PROPERTIES TIMEOUT 45)
   add_test(NAME check_watch COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/watch.py" "$<TARGET_FILE:typiset>")
   add_test(NAME check_reference_flow COMMAND "${Python3_EXECUTABLE}"

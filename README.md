@@ -82,6 +82,12 @@ cmake --build build --config Release --parallel 4
 
 On Windows with Visual Studio, use `build\\Release\\typiset.exe` in place of `./build/typiset`. For more build options, see the [module guide](cmake/README.md).
 
+### Live preview
+
+Run `./build/typiset preview examples/readme-paper.md --style examples/readme-paper.scss` and open the printed loopback URL in a browser with PDF support. Use **Download PDF** to save the current result. Ctrl+C stops the server. Use only trusted projects on a trusted machine. Other local users can access the preview.
+
+The default target is A4 (595×842 points). Add `--target 280x540` for a phone or `--port 8080` for a fixed port. While open, the page polls every 250 ms for changes to the manuscript and explicitly supplied input files. Each successful edit replaces the whole PDF. Errors leave the previous PDF available. Restart for changes to indirect dependencies such as images or imported styles.
+
 ## For developers
 
 The [compiler](src/compiler.cpp) parses source and produces `.typs`; the [layout engine](src/layout.cpp) selects page geometry and places content; the [PDF backend](src/pdf.cpp) writes the result. Start with the [public C++ interface](include/typiset/typiset.hpp), [architecture and module guide](cmake/README.md), and [examples](examples/README.md). Run `ctest --test-dir build -C Release --output-on-failure` after building. [CI](.github/workflows/ci.yml) covers Windows, macOS, and Linux.
