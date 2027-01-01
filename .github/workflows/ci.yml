@@ -2,6 +2,7 @@ name: Build and test
 on:
   push:
     branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
 permissions:
   contents: read
@@ -28,7 +29,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -66,6 +67,12 @@ jobs:
             -DTYPISET_REQUIRE_PYTHON_TESTS=ON
             -DTYPISET_REQUIRE_PINYIN=ON
           )
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            # Use the Windows ICU API instead of a runner-local ICU DLL.
+            cmake_args+=(-DCMAKE_DISABLE_FIND_PACKAGE_ICU=ON)
+          else
+            cmake_args+=(-DTYPISET_STATIC_ICU=ON)
+          fi
           if [[ "$RUNNER_OS" == macOS ]]; then
             cmake_args+=(-DCMAKE_PREFIX_PATH="$(brew --prefix icu4c)")
           fi
@@ -132,3 +139,56 @@ jobs:
           done
           python tests/retained_fonts.py "$compiler" "$navigation" test-fonts/NotoSerifSC.ttf
           python tests/retained_fonts.py "$compiler" "$navigation" test-fonts/NotoSerifSC.ttf --math
+
+      - name: Package and test the extracted CLI
+        run: |
+          args=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            args+=(--tag "$GITHUB_REF_NAME")
+          fi
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            args+=(--icu-license /usr/share/doc/libicu-dev/copyright)
+          elif [[ "$RUNNER_OS" == macOS ]]; then
+            prefix="$(brew --prefix icu4c)"
+            for license in "$prefix"/LICENSE* "$prefix"/share/icu/*/LICENSE*; do
+              if [[ -f "$license" ]]; then break; fi
+            done
+            test -s "$license"
+            args+=(--icu-license "$license")
+          fi
+          python tools/package_release.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ runner.os }}-${{ runner.arch }}
+          path: build/packages/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    needs: [format, test]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: packages
+      - name: Verify all three archives and publish the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: packages
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          archives=("TyPiSet-$version-linux-"*.tar.gz "TyPiSet-$version-macos-"*.tar.gz "TyPiSet-$version-windows-"*.zip)
+          test "${#archives[@]}" -eq 3
+          for archive in "${archives[@]}"; do
+            test -s "$archive"
+            sha256sum --check "$archive.sha256"
+          done
+          sha256sum "${archives[@]}" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" "${archives[@]}" SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "TyPiSet $version"

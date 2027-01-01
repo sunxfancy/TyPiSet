@@ -68,6 +68,10 @@ TyPiSet 实现的是 Markdown、Sass 和类 CSS 排版属性中已明确支持�
   <img src="assets/readme/english-paper-a4-page-5.png" alt="TyPiSet 系统介绍论文第 5 页" width="220">
 </div>
 
+## 二进制包
+
+正式版本发布后，可从 [GitHub Releases](https://github.com/sunxfancy/TyPiSet/releases) 下载对应系统和处理器架构的压缩包。对照 `SHA256SUMS` 校验后完整解压，按[快速入门](docs/QUICKSTART.md)运行。PR 和主分支的 Actions 也会生成临时测试包。系统要求和标签发布步骤见[发布指南](docs/RELEASE.md)。
+
 ## 构建与使用
 
 需要 CMake 3.28+ 和 C++20 工具链。首次配置会下载已锁定版本的依赖。在仓库根目录执行：

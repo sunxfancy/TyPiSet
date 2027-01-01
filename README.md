@@ -68,6 +68,10 @@ The [TyPiSet system paper](examples/readme-paper.md) introduces the compiler, la
   <img src="assets/readme/english-paper-a4-page-5.png" alt="TyPiSet system paper, page 5" width="220">
 </div>
 
+## Binary packages
+
+Download an archive for your OS and CPU from [GitHub Releases](https://github.com/sunxfancy/TyPiSet/releases) when available. Check it against `SHA256SUMS`, extract the whole folder and follow the [quick start](docs/QUICKSTART.md). Pull requests and pushes to main also produce temporary test packages under Actions. See the [release guide](docs/RELEASE.md) for prerequisites and the tag process.
+
 ## Build and use
 
 Requires CMake 3.28+ and a C++20 toolchain. The first configure downloads pinned dependencies. From the repository root:

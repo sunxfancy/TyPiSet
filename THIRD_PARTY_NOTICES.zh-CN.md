@@ -6,6 +6,9 @@
 
 | 组件 | 许可 | 上游声明文件 |
 |---|---|---|
+| Noto Serif SC | SIL OFL 1.1 | [OFL.txt](third_party/notoserifsc/OFL.txt) |
+| ICU (Linux, macOS) | Unicode | licenses/ICU.txt |
+| US English hyphenation | Kuiken | [Notice](third_party/hyphen/en_us.hpp) |
 | MicroTeX | MIT | [LICENSE](third_party/microtex/LICENSE) |
 | MicroTeX fonts | [Knuth](third_party/microtex/res/fonts/licences/Knuth_License.txt), [dsrom](third_party/microtex/res/fonts/licences/License_for_dsrom.txt), [OFL](third_party/microtex/res/fonts/licences/OFL.txt) | third_party/microtex/res/fonts/licences |
 | HarfBuzz / subset | Old MIT | COPYING |
