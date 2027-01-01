@@ -204,6 +204,7 @@ if(Python3_Interpreter_FOUND)
   typiset_optional_python_test(review_credits)
   add_test(NAME paper_init COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tests/paper_init.py" "$<TARGET_FILE:typiset>")
+  set_tests_properties(paper_init PROPERTIES TIMEOUT 120)
 endif()
 
 if(Python3_Interpreter_FOUND AND TYPISET_SCRIPT_FONTS)

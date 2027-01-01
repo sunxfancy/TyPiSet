@@ -758,17 +758,39 @@ int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnost
         return 0;
     }
 #ifndef TYPISET_READER_ONLY
+    if (argc == 3 && argv[1] == "init" && argv[2] == "--help") {
+        std::cout << "Usage: typiset init TEMPLATE NEW_DIRECTORY\n"
+                     "       typiset init --list\n\n"
+                  << list_paper_templates()
+                  << "\nTry: typiset init article my-article\n"
+                     "     typiset preview my-article\n";
+        return 0;
+    }
+    if (argc == 3 && argv[1] == "init" && argv[2] == "--list") {
+        std::cout << list_paper_templates();
+        return 0;
+    }
     if (argc == 4 && argv[1] == "init") {
         init_paper(path_utf8(argv[2]), argv[3]);
         std::cout << "In the new project directory, run:\n"
+                     "typiset preview .\n"
                      "typiset build paper.md paper.typs --style paper.scss\n"
-                     "typiset export paper.typs paper.pdf --target 612x792 --format pdf\n";
+                     "typiset export paper.typs paper.pdf --target 595x842 --format pdf\n";
         return 0;
     }
     const bool live = argc >= 3 && argv[1] == "preview";
     Target target{595, 842};
     int port = 0;
+    fs::path project_style;
     if (live) {
+        if (fs::is_directory(argv[2])) {
+            const auto project = argv[2];
+            argv[2] = project / "paper.md";
+            if (!fs::is_regular_file(argv[2])) {
+                throw Error(ErrorCode::argument, "expected paper.md in preview directory");
+            }
+            project_style = project / "paper.scss";
+        }
         // Share the build option parser. Live output stays in memory.
         argv.insert(argv.begin() + 3, fs::path{});
         ++argc;
@@ -809,6 +831,9 @@ int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnost
             if (flag == "--style" || flag == "--script" || flag == "--package" || flag == "--bib" ||
                 flag == "--font" || flag == "--font-bold" || flag == "--font-italic" ||
                 flag == "--font-bold-italic") {
+                if (flag == "--style") {
+                    project_style.clear();
+                }
                 inputs.push_back(argv[i + 1]);
             } else if (flag != "--trace" && flag != "--index" && flag != "--line-numbers" &&
                        flag != "--document-id" && flag != "--revision") {
@@ -817,6 +842,12 @@ int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnost
             i += 2;
         }
         if (live) {
+            if (!project_style.empty()) {
+                argv.emplace_back("--style");
+                argv.push_back(project_style);
+                inputs.push_back(project_style);
+                argc += 2;
+            }
             CompileCache cache;
             serve_preview(inputs, port, executable_directory(argv[0]), [&] {
                 Layout layout;
@@ -874,8 +905,9 @@ int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnost
         std::cerr << "Use --diagnostics=json before the command for structured errors.\n";
 #ifndef TYPISET_READER_ONLY
         std::cerr
-            << "typiset preview INPUT.md [--style FILE.scss] [--target WIDTHxHEIGHT] [--port "
-               "PORT]\n"
+            << "typiset preview INPUT.md|PROJECT_DIR [--style FILE.scss] [--target WIDTHxHEIGHT] "
+               "[--port PORT]\n"
+            << "typiset init --list\n"
             << "typiset init TEMPLATE NEW_DIRECTORY\n"
             << "typiset build INPUT.md OUTPUT.typs [--watch] [--document-id ID] [--revision REV] "
                "[--font face.ttf] "
