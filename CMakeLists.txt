@@ -100,6 +100,13 @@ if(TYPISET_READER_ONLY)
 endif()
 
 # Only the compiler parses Markdown, executes scripts and embeds document fonts.
+FetchContent_Declare(httplib SOURCE_SUBDIR no-subproject
+  URL https://codeload.github.com/yhirose/cpp-httplib/tar.gz/refs/tags/v0.73.0
+  URL_HASH SHA256=edb729bc92a6df6ccc803fca25177a051cc3263397a8e234d12ca1520651da69)
+FetchContent_MakeAvailable(httplib)
+target_include_directories(typiset SYSTEM PRIVATE "${httplib_SOURCE_DIR}")
+target_sources(typiset PRIVATE src/live_preview.cpp)
+
 include(cmake/Papers.cmake)
 typiset_embed_papers(typiset)
 typiset_embed_scripts()

@@ -35,6 +35,7 @@
 namespace fs = std::filesystem;
 #ifndef TYPISET_READER_ONLY
 #include "compiler_internal.hpp"
+#include "live_preview.hpp"
 #endif
 
 using typiset::path_utf8;
@@ -234,7 +235,8 @@ static int preview_command(int argc, const std::vector<fs::path>& argv) {
 static std::optional<std::string> build_command(int argc,
                                                 const std::vector<fs::path>& argv,
                                                 std::vector<typiset::Diagnostic>& diagnostics,
-                                                typiset::CompileCache* cache = nullptr) {
+                                                typiset::CompileCache* cache = nullptr,
+                                                std::optional<typiset::Target> preview = {}) {
     using namespace typiset;
     bool source_trace = false;
     CompileOptions options;
@@ -337,6 +339,9 @@ static std::optional<std::string> build_command(int argc,
             ir, *cache, options.root, fonts.regular, fonts.bold, fonts.italic, fonts.bold_italic);
         if (source_trace) {
             attach_trace(ir, doc, manuscript, path_utf8(argv[2].filename()), script != nullptr);
+        }
+        if (preview) {
+            return pdf(paginate(LogicalView(std::move(doc)), *preview));
         }
         return incremental_book(ir,
                                 std::move(doc),
@@ -746,12 +751,20 @@ int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnost
                      "typiset export paper.typs paper.pdf --target 612x792 --format pdf\n";
         return 0;
     }
-    if (argc >= 4 && argv[1] == "build") {
+    const bool live = argc >= 3 && argv[1] == "preview";
+    Target target{595, 842};
+    int port = 0;
+    if (live) {
+        // Share the build option parser. Live output stays in memory.
+        argv.insert(argv.begin() + 3, fs::path{});
+        ++argc;
+    }
+    if (live || (argc >= 4 && argv[1] == "build")) {
         std::vector<fs::path> inputs{argv[2]};
         bool watch = false;
         for (int i = 4; i < argc;) {
             const auto flag = path_utf8(argv[i]);
-            if (flag == "--watch") {
+            if (!live && flag == "--watch") {
                 if (watch) {
                     throw typiset::Error(typiset::ErrorCode::argument, "repeated --watch");
                 }
@@ -763,6 +776,22 @@ int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnost
             if (i + 1 == argc) {
                 throw typiset::Error(typiset::ErrorCode::argument, "missing option value");
             }
+            if (live && (flag == "--port" || flag == "--target")) {
+                if (flag == "--port") {
+                    port = number(path_utf8(argv[i + 1]));
+                    if (port < 0 || port > 65535) {
+                        throw Error(ErrorCode::argument, "invalid preview port");
+                    }
+                } else {
+                    target = dimensions(argv[i + 1]);
+                    if (target.width <= 0 || target.height <= 0) {
+                        throw Error(ErrorCode::argument, "invalid preview dimensions");
+                    }
+                }
+                argv.erase(argv.begin() + i, argv.begin() + i + 2);
+                argc -= 2;
+                continue;
+            }
             if (flag == "--style" || flag == "--script" || flag == "--package" || flag == "--bib" ||
                 flag == "--font" || flag == "--font-bold" || flag == "--font-italic" ||
                 flag == "--font-bold-italic") {
@@ -772,6 +801,13 @@ int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnost
                 throw typiset::Error(typiset::ErrorCode::argument, "unknown build flag: " + flag);
             }
             i += 2;
+        }
+        if (live) {
+            CompileCache cache;
+            serve_preview(inputs, port, [&] {
+                return build_command(argc, argv, diagnostics, &cache, target).value();
+            });
+            return 0;
         }
         if (watch) {
             watch_build(argv, inputs);
@@ -821,6 +857,8 @@ int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnost
         std::cerr << "Use --diagnostics=json before the command for structured errors.\n";
 #ifndef TYPISET_READER_ONLY
         std::cerr
+            << "typiset preview INPUT.md [--style FILE.scss] [--target WIDTHxHEIGHT] [--port "
+               "PORT]\n"
             << "typiset init TEMPLATE NEW_DIRECTORY\n"
             << "typiset build INPUT.md OUTPUT.typs [--watch] [--document-id ID] [--revision REV] "
                "[--font face.ttf] "

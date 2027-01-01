@@ -11,6 +11,7 @@
 | HarfBuzz / subset | Old MIT | COPYING |
 | SheenBidi | Apache-2.0 | LICENSE |
 | Zstandard | BSD-3-Clause option | LICENSE |
+| cpp-httplib | MIT | [LICENSE](https://github.com/yhirose/cpp-httplib/blob/v0.73.0/LICENSE) |
 | QuickJS-NG | MIT | LICENSE |
 | stb | MIT option | LICENSE |
 | TinyXML-2 | Zlib | LICENSE.txt |
