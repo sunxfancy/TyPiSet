@@ -3,8 +3,32 @@
 #include "block_layout.hpp"
 #include "grid.hpp"
 #include "paragraph.hpp"
+#include "unicode_wrap.hpp"
+#include "style_properties.hpp"
 
 namespace typiset::flow {
+static std::vector<Box> continuation(const Block& block, int width, int size, const Fonts& fonts) {
+    Block label{};
+    label.text = block.component.continuation();
+    if (label.text.empty()) {
+        const int locale = engine::extra(block.appearance, engine::Extra::locale, 1);
+        if (locale != 3 && locale != 4) {
+            return {};
+        }
+        // Older archives may not include the generated caption glyphs.
+        for (unsigned cp : {locale == 3 ? U'续' : U'續', U'表'}) {
+            if (std::ranges::none_of(fonts,
+                                     [&](const auto& f) { return cjk::lookup_glyph(f, cp); })) {
+                return {};
+            }
+        }
+        label.text = locale == 3 ? "续表" : "續表";
+    } else {
+        label.component.style = NodeStyle::emphasis;
+    }
+    return wrap(label, width, size, fonts);
+}
+
 size_t append_grid(flow::VBox& body,
                    const Document& doc,
                    const PageGeometry& page,
@@ -37,13 +61,7 @@ size_t append_grid(flow::VBox& body,
         (ink == children.end() ? children.front() : *ink).anchor = block.component.anchor;
     }
     const int caption_size = std::max(6, page.profile.size - 2);
-    std::vector<Box> caption;
-    if (!block.component.continuation().empty()) {
-        Block label{};
-        label.text = block.component.continuation();
-        label.component.style = NodeStyle::emphasis;
-        caption = wrap(label, track_width, caption_size, doc.fonts);
-    }
+    auto caption = continuation(block, track_width, caption_size, doc.fonts);
     body.append_table(std::move(table), caption_size, page.available_height, caption);
     return end;
 }
@@ -70,9 +88,10 @@ size_t append_composite(VBox& body,
         const int base = style.size ? style.size + 1 : page.profile.size;
         const int left = left_inset(style, track_width);
         const int inner = content_width(style, track_width);
+        const int split = plain_split(doc, index, inner, base);
         std::vector<Box> table;
         table.push_back(grid_row(
-            block, inner, base, false, doc.fonts, block.component.grid, &block.appearance));
+            block, inner, base, false, doc.fonts, block.component.grid, &block.appearance, split));
         size_t end = index + 1;
         while (end < doc.blocks.size() && doc.blocks[end].role == Role::table_row &&
                doc.blocks[end].component.command.empty()) {
@@ -87,7 +106,8 @@ size_t append_composite(VBox& body,
                                      false,
                                      doc.fonts,
                                      block.component.grid,
-                                     &row_block.appearance));
+                                     &row_block.appearance,
+                                     split));
         }
         for (size_t i = 0; i < table.size(); ++i) {
             Block row_scratch{};
@@ -118,7 +138,11 @@ size_t append_composite(VBox& body,
         if (table.size() == 1) {
             body.append(std::move(table.front()));
         } else {
-            body.append_table(std::move(table), std::max(6, base - 1), page.available_height);
+            const int size = std::max(6, base - 1);
+            body.append_table(std::move(table),
+                              size,
+                              page.available_height,
+                              continuation(block, track_width, size, doc.fonts));
         }
         body.float_group(group_start, style.floating, page.available_height);
         return end;

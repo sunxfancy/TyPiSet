@@ -3,6 +3,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#ifdef _WIN32
+#include <process.h>
+#endif
 #include <cstdlib>
 #include <fstream>
 #include <memory>
@@ -27,7 +30,7 @@ struct FigureOpts {
     int angle = 0; // applied here only when not a right angle
     std::string origin = "c";
     int crop_x = 0, crop_y = 0, crop_w = 0, crop_h = 0;
-    bool has_crop = false;
+    bool has_crop = false, auto_crop = false;
     bool clip = true;
     double trim_l = 0, trim_b = 0, trim_r = 0, trim_t = 0;
     bool has_trim = false;
@@ -239,6 +242,8 @@ FigureOpts parse_fragment(std::string_view fragment) {
                 opt.vp_x1 = parts[2];
                 opt.vp_y1 = parts[3];
             }
+        } else if (key == "crop" && value == "auto") {
+            opt.auto_crop = true;
         } else if (key == "crop") {
             int parts[4] = {};
             std::string storage(value);
@@ -613,19 +618,36 @@ Raster decode_svg(const std::string& data, size_t& remaining) {
 Raster decode_pdf(const std::filesystem::path& path, int page, size_t& remaining) {
     auto tmp = std::filesystem::temp_directory_path() /
                ("typiset-pdf-" + std::to_string(std::rand()) + ".png");
-    std::ostringstream cmd;
-    cmd << "python3 -c \"import fitz,sys; d=fitz.open(sys.argv[1]); p=int(sys.argv[2]);\n"
-           "import sys as s\n"
-           "assert 1<=p<=d.page_count\n"
-           "pix=d[p-1].get_pixmap(matrix=fitz.Matrix(2,2), alpha=False)\n"
-           "assert pix.width<=8192 and pix.height<=8192\n"
-           "pix.save(sys.argv[3])\" "
-        << "'" << path.string() << "' " << page << " '" << tmp.string() << "'";
-    // Paths are canonical and contain no quotes after the checks below.
-    if (path.string().find('\'') != std::string::npos) {
+    constexpr std::string_view script =
+        "import fitz,sys; d=fitz.open(sys.argv[1]); p=int(sys.argv[2]); "
+        "assert 1<=p<=d.page_count; "
+        "pix=d[p-1].get_pixmap(matrix=fitz.Matrix(2,2), alpha=False); "
+        "assert pix.width<=8192 and pix.height<=8192; pix.save(sys.argv[3])";
+#ifdef _WIN32
+    // The Windows CRT joins spawn arguments into a command line. Quote each
+    // path and the script, bypassing cmd.exe and its metacharacter expansion.
+    const auto code = L"\"" + std::wstring(script.begin(), script.end()) + L"\"";
+    const auto input = L"\"" + path.wstring() + L"\"";
+    const auto output = L"\"" + tmp.wstring() + L"\"";
+    const auto rc = _wspawnlp(_P_WAIT,
+                              L"python",
+                              L"python",
+                              L"-c",
+                              code.c_str(),
+                              input.c_str(),
+                              std::to_wstring(page).c_str(),
+                              output.c_str(),
+                              static_cast<const wchar_t*>(nullptr));
+#else
+    if (path.string().find('\'') != std::string::npos ||
+        tmp.string().find('\'') != std::string::npos) {
         throw Error(ErrorCode::source, "invalid figure path or size");
     }
-    int rc = std::system(cmd.str().c_str());
+    std::ostringstream cmd;
+    cmd << "python3 -c \"" << script << "\" '" << path.string() << "' " << page << " '"
+        << tmp.string() << "'";
+    const int rc = std::system(cmd.str().c_str());
+#endif
     std::string data;
     try {
         data = slurp(tmp);
@@ -709,6 +731,28 @@ Raster read_figure(const std::filesystem::path& root, const std::string& name, s
             throw Error(ErrorCode::source, "page= applies only to PDF figures");
         }
         out = decode_raster(slurp(path), remaining);
+    }
+    if (opt.auto_crop) {
+        // Only discard pure white. Keep a pixel of breathing room around ink.
+        int left = out.width;
+        int right = 0;
+        int top = out.height;
+        int bottom = 0;
+        for (int y = 0; y < out.height; ++y) {
+            for (int x = 0; x < out.width; ++x) {
+                const auto pixel = out.rgb.data() + 3ULL * (y * out.width + x);
+                if (pixel[0] == char(255) && pixel[1] == char(255) && pixel[2] == char(255)) {
+                    continue;
+                }
+                left = std::min(left, std::max(0, x - 1));
+                right = std::max(right, std::min(out.width, x + 2));
+                top = std::min(top, std::max(0, y - 1));
+                bottom = std::max(bottom, std::min(out.height, y + 2));
+            }
+        }
+        if (right > left && (right - left < out.width || bottom - top < out.height)) {
+            out = crop_raster(out, left, top, right - left, bottom - top, remaining);
+        }
     }
     if (opt.has_crop) {
         out = crop_raster(out, opt.crop_x, opt.crop_y, opt.crop_w, opt.crop_h, remaining);

@@ -38,7 +38,7 @@ label { font-weight: bold; }
 }
 
 h1 { typiset-appendix-position: after-references; font-variant-caps: small-caps; }
-author { typiset-author-columns: 3; typiset-author-min-width: 144pt; }
+author { typiset-author-columns: 2; typiset-author-min-width: 144pt; }
 abstract { typiset-label: "Abstract  "; }
 keywords { typiset-label: "Keywords  "; }
 @media (min-width: 540pt) { section#app-prompts > * { column-span: all; } }

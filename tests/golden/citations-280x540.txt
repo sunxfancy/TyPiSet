@@ -13,8 +13,8 @@ Hopper, Grace Murray (1952). The Education of a
 Computer. Proceedings of the 1952 ACM National
 Meeting.
 Knuth, Donald E. (1984). Literate Programming. The
-Computer Journal 27(2), 97-111. DOI
-10.1093/comjnl/27.2.97
+Computer Journal 27(2), 97-111.
+DOI 10.1093/comjnl/27.2.97
 Donald E. Knuth (1997). The Art of Computer
 Programming, Volume 1: Fundamental Algorithms.
 Addison-Wesley.

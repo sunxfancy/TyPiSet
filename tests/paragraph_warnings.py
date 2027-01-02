@@ -24,6 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     if "warning:" in line]
         assert warnings == ["typiset: warning: " + item for item in expected], result.stderr
 
+    check("$$\n\\sqrt{" + "abcdef" * 10 + "}\n$$", ["small-math on page 1"])
     row = "one two three "
     check(row * 6 + "end", ["widow on page 2", "runt on page 2"])
     check((row * 4).strip() + "\n\n" + row * 3, ["orphan on page 1"])

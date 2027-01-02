@@ -603,3 +603,38 @@ TEST_CASE("css: run-in notes can use a roman face without changing label punctua
         CHECK(block.formulas.size() == 1);
     }
 }
+
+TEST_CASE("math: optical correction shares spare descent without moving the next paragraph") {
+    using namespace typiset;
+    Stylesheet style;
+    style.css = "equation {font-size:12pt;}";
+    auto doc = compile("Before\n\n$$\nx=y\n$$\n\nAfter", {.styles = style});
+    auto& formula = doc.blocks.at(1).formulas.at(0);
+    formula.ascent = 1000;
+    formula.descent = 250;
+    const auto full = layout(doc, {360, 640}).pages.front();
+    formula.descent = 0;
+    const auto shallow = layout(doc, {360, 640}).pages.front();
+    CHECK(shallow.at(1).y == full.at(1).y + 1);
+    CHECK(shallow.at(2).y == full.at(2).y);
+}
+
+TEST_CASE("aligned padding replaces outer math clearance without changing row spacing") {
+    using namespace typiset;
+    auto render = [](const std::string& padding) {
+        Stylesheet sheet;
+        sheet.css =
+            "p {margin-top:0;} aligned {font-size:12pt; line-height:normal; margin-bottom:0;" +
+            padding + "}";
+        auto doc = compile("@import align\n\nBefore\n\n@align\n  a &= b\n  c &= d\n\nAfter",
+                           {.styles = sheet});
+        return layout(doc, {360, 640}).pages.front();
+    };
+    const auto normal = render("");
+    const auto tight = render("padding-top:0; padding-bottom:0;");
+    REQUIRE(normal.size() >= 4);
+    REQUIRE(tight.size() == normal.size());
+    CHECK(tight[1].y == normal[1].y - 3);
+    CHECK(tight[2].y == normal[2].y - 3);
+    CHECK(tight[3].y == normal[3].y - 6);
+}

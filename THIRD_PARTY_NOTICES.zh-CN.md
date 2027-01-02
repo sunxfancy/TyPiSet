@@ -2,6 +2,8 @@
 
 [English](THIRD_PARTY_NOTICES.md)
 
+第三方测试文档的来源和许可见[真实文档说明](tests/corpus/README.md)。
+
 第三方代码和字体保留各自的许可。下表列出 [CMake](CMakeLists.txt) 和[依赖配置](cmake/Dependencies.cmake)中固定版本对应的上游声明文件。分发二进制时请保留适用的上游声明，包括嵌入字体的声明。还需核对单独文件的声明及 ICU 等可选系统库的许可。ZeroErr 用于测试。此清单不替代上游许可原文。
 
 | 组件 | 许可 | 上游声明文件 |

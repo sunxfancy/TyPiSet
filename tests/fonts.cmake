@@ -19,3 +19,9 @@ fetch_adobe(source-han-sans/release/SubsetOTF/CN SourceHanSansCN-Regular e2bc8a2
 fetch_adobe(source-serif/4.005R/OTF SourceSerif4-Regular edf160d0d584deee8a3bb2c3371b2a7624ca63580fbe02c57c1f4c91e84d8787)
 fetch_adobe(source-serif/4.005R/OTF SourceSerif4-It f8062257f4693e438a8e317c9fe2b4393f0d4eed84d897edcbfd733c30a1c1a1)
 fetch_adobe(source-serif/4.005R/VAR SourceSerif4Variable-Roman 867b73c6a954a4a64616906d179f94572a748790a1d022ebeeff07f56ea0221a)
+
+# Symbol fallback for the offline paper and book corpus.
+file(DOWNLOAD "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.0/lib/matplotlib/mpl-data/fonts/ttf/DejaVuSans.ttf"
+     "test-fonts/DejaVuSans.ttf"
+     EXPECTED_HASH "SHA256=3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22"
+     TLS_VERIFY ON)

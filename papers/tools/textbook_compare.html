@@ -1,0 +1,75 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<title>教材重排对照</title>
+<style>
+body{margin:0;background:#e8eeef;color:#193642;font:16px system-ui}
+header{position:sticky;top:0;background:#153444;color:white;padding:12px 3%;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+select,input,button{font:inherit;padding:5px;border:0;border-radius:4px}
+button{cursor:pointer;background:#c9efe4}input{width:5em}
+main{display:grid;grid-template-columns:1fr 1fr;gap:2%;margin:16px 3%}
+img{display:block;width:100%;box-shadow:0 2px 8px #15344428}
+section>div{min-height:55px}#hint{font-size:14px;margin:8px 3%}
+#sheet{position:relative}#mark{position:absolute;background:#ffa90060;outline:2px solid #cd6400;pointer-events:none}
+#metrics{padding:9px 3%;background:white;line-height:2}
+#metrics button,#choices button{margin:2px;font-size:14px}
+</style>
+<header><strong>教材重排对照</strong>
+<select id="book" aria-label="教材"><option value="29785">Dickson</option><option value="38769">Hardy</option></select>
+<select id="size" aria-label="版面"><option>595x842</option><option>390x540</option></select>
+<button id="prev">上一页</button><label>重排页 <input id="target" type="number" min="1" value="1"></label>
+<span id="total"></span><button id="next">下一页</button></header>
+<p id="hint">原版按共有的四词短语匹配。页码为 PDF 文件页序，可手动切换原版页。</p>
+<div id="metrics"></div><main><section><div><label>原版 <input id="ref" type="number" min="1" value="1"></label>
+<span id="choices"></span></div><img id="left" alt="原版页面"></section>
+<section><div id="status"></div><div id="sheet"><img id="right" alt="重排页面"><div id="mark" hidden></div></div></section></main>
+<script>
+const data=/*DATA*/;
+const get=id=>document.getElementById(id);
+const book=get('book'), size=get('size'), target=get('target'), ref=get('ref');
+function setPage(input,value){input.value=Math.max(1, Math.min(+input.max,Math.floor(+value||1)))}
+function source(n){
+ setPage(ref,n);
+ get('left').src=book.value+'/source-'+ref.value+'.png';
+}
+function show(n,focus){
+ const mark=get('mark'), panel=get('metrics');
+ mark.hidden=true;panel.replaceChildren();panel.hidden=true;
+ const m=data[book.value].visual?.[size.value];
+ if(m){
+  panel.hidden=false;
+  panel.append('词距方差 '+m.variance_em2+' em²　公式上 / 下间距中位数 '+m.above_em+' / '+m.below_em+' em　');
+  const [w,h]=size.value.split('x').map(Number);
+  const jump=(label,page,x,y,width,height)=>{
+   const b=document.createElement('button');
+   b.textContent=label+' '+page+' 页';
+   b.onclick=()=>show(page,[x,y,width,height]);
+   panel.append(b);
+  };
+  for(const [p,a,b,y,z] of m.river_examples) jump('空白',p,a-2,y,b-a+4,z-y+13);
+  for(const [p,y] of m.closest.slice(0,3)) jump('公式 '+Math.round(y)+'pt ·',p,w*.25,y-6,w*.5,23);
+  if(focus){
+   const [x,y,dx,dy]=focus;
+   Object.assign(mark.style,{left:100*x/w+'%',top:100*y/h+'%',width:100*dx/w+'%',height:100*dy/h+'%'});
+   mark.hidden=false; requestAnimationFrame(()=>mark.scrollIntoView({block:'center'}));
+  }
+ }
+ const d=data[book.value], pages=d[size.value];
+ ref.max=d.pages;target.max=pages.length;setPage(target,n);
+ get('total').textContent='/ '+pages.length;
+ const hits=pages[target.value-1];
+ get('choices').replaceChildren();
+ for(const [p,count] of hits){
+  const b=document.createElement('button');
+  b.textContent=p+' 页 · '+count+' 组';b.onclick=()=>source(p);
+  get('choices').append(b);
+ }
+ if(hits.length) source(hits[0][0]);
+ else {get('left').removeAttribute('src');ref.value='';get('choices').textContent=' 缺少匹配，请手动输入页码'}
+ get('status').textContent='TyPiSet  ·  '+size.value+'  ·  第 '+target.value+' 页';
+ get('right').src=book.value+'/'+size.value+'-'+target.value+'.png';
+}
+get('prev').onclick=()=>show(+target.value-1);
+get('next').onclick=()=>show(+target.value+1);
+target.onchange=()=>show(target.value);ref.onchange=()=>source(ref.value);
+book.onchange=size.onchange=()=>show(1);
+show(1);
+</script></html>

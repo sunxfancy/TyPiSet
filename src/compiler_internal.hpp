@@ -46,7 +46,7 @@ class Diagnostics {
     }
 };
 
-void prepare_math(Document&, Diagnostics&, const CompileCache*, CompileCache&);
+void prepare_math(Document&, Diagnostics&, const CompileCache*, CompileCache&, int);
 // Requires isolated formulas. All spans in the resulting document use final byte offsets.
 void lower_links(Document& doc, Diagnostics&);
 

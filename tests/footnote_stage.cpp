@@ -283,7 +283,9 @@ TEST_CASE("footnotes: author, abstract and prose share the footer in source orde
     int a = 0;
     int b = 0;
     int c = 0;
+    int rules = 0;
     for (const auto& line : out.pages.front()) {
+        rules += line.size == 1 && !line.runs.empty();
         if (line.anchor == "fn:a") {
             a = line.y;
         }
@@ -295,6 +297,7 @@ TEST_CASE("footnotes: author, abstract and prose share the footer in source orde
         }
     }
     CHECK(a > 0);
+    CHECK(rules == 1);
     CHECK(b >= a + 8);
     CHECK(c >= b + 8);
     CHECK(c <= 396);

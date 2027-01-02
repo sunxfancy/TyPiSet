@@ -1,9 +1,20 @@
 #pragma once
 #include "boxes.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace typiset::flow {
+// Limit continuation indentation so deep nesting leaves room for identifiers.
+inline int listing_indent(std::string_view text, int columns) {
+    const auto separator = text.find("  ", text.find_first_not_of(' '));
+    const int gutter = separator < 10 ? int(separator) + 2 : 4;
+    const auto start = text.find_first_not_of(' ', separator < 10 ? gutter : 0);
+    const int indent = start == text.npos ? 0 : int(start);
+    return std::min({std::max(gutter, indent + 2), gutter + 4, columns / 3});
+}
+
 // A specified baseline already reserves space for ordinary descenders.
 // Only add external clearance when the formula exceeds the text box.
 inline void fit_inline_math(

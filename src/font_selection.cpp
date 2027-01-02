@@ -15,6 +15,7 @@ void embed_fonts(Document& doc, const FontSources& fonts) {
     auto& points = glyphs[0];
     std::set<std::vector<unsigned>> groups[6];
     bool wants_sans = false;
+    bool listings = false;
     bool required = !paths.empty() || !fonts.bold.empty() || !fonts.italic.empty() ||
                     !fonts.bold_italic.empty();
     auto collect = [&](const Block& b) {
@@ -109,6 +110,15 @@ void embed_fonts(Document& doc, const FontSources& fonts) {
     };
     for (const auto& b : doc.blocks) {
         collect(b);
+        listings |= b.component.style == NodeStyle::code;
+        if (b.role == Role::table_head && b.component.continuation().empty() && non_ascii(b.text)) {
+            const int locale = engine::extra(b.appearance, engine::Extra::locale, 1);
+            if (locale == 3 || locale == 4) {
+                Block label{};
+                label.text = locale == 3 ? "续表" : "續表";
+                collect(label);
+            }
+        }
         if (!b.component.continuation().empty()) {
             Block label{};
             label.text = b.component.continuation();
@@ -158,6 +168,32 @@ void embed_fonts(Document& doc, const FontSources& fonts) {
         for (auto& font :
              subset_fonts(*sources[style], glyphs[style], style, std::move(groups[style]))) {
             doc.fonts.push_back(std::move(font));
+        }
+    }
+    // Keep the primary text face first for ordinary prose. Code selects
+    // this fixed-pitch subset by its metrics, including after a roundtrip.
+    if (listings) {
+        for (const auto* path : {
+#ifdef _WIN32
+                 "C:/Windows/Fonts/cour.ttf",
+#elif defined(__APPLE__)
+                 "/System/Library/Fonts/Supplemental/Courier New.ttf",
+                 "/Library/Fonts/Courier New.ttf",
+#endif
+                 "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf",
+                 "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+                 "/usr/share/fonts/truetype/liberation2/LiberationMono-Regular.ttf"}) {
+            if (!std::filesystem::is_regular_file(path)) {
+                continue;
+            }
+            std::set<unsigned> ascii;
+            for (unsigned c = 32; c <= 126; ++c) {
+                ascii.insert(c);
+            }
+            for (auto& font : subset_fonts({path}, ascii, 0, {})) {
+                doc.fonts.push_back(std::move(font));
+            }
+            break;
         }
     }
     if (!glyphs[5].empty()) {

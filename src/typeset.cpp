@@ -566,6 +566,11 @@ static Layout compose_impl(const Document& doc,
     for (size_t index = prepared ? prepared->first : 0; index < limit; ++index) {
         Block scratch{};
         Block listed = resolve_style(doc.blocks[index], profile.target, scratch);
+        // Running heads are painted after pagination. Entering the body here
+        // would close the front matter before the author grid.
+        if (listed.component.anchor == "run:left" || listed.component.anchor == "run:right") {
+            continue;
+        }
         if (listed.text.starts_with("[margin]") &&
             engine::extra(listed.appearance, engine::Extra::no_margin_par, 0)) {
             continue;
@@ -683,6 +688,33 @@ static Layout compose_impl(const Document& doc,
                 }
                 pages.pending.push_back({body.size(), std::move(box)});
                 continue;
+            }
+        }
+        // Pack a spanning panel set with its bottom caption before switching
+        // flows. A split set still needs the ordinary full-width fallback.
+        if (full_width && !pages.spanning && !prepared && body.size() && !boundary &&
+            !after_policy && !style.group.keep && caption_command.empty() &&
+            block.component.style == NodeStyle::heading && index + 1 < limit &&
+            doc.blocks[index + 1].component.panel_count &&
+            block.component.command == doc.blocks[index + 1].component.command &&
+            std::ranges::none_of(block.links,
+                                 [&](const auto& link) { return notes.contains(link.target); })) {
+            Block scratch{};
+            const auto& panels = resolve_style(doc.blocks[index + 1], profile.target, scratch);
+            const auto& look = panels.appearance;
+            if (look.column_span == 2 && look.floating == 1 && !look.breaks.before &&
+                !look.breaks.after && !look.group.after && !look.group.keep &&
+                panels.component.panel_count <= limit - index - 1) {
+                flow::VBox candidate;
+                auto heading = index;
+                const auto end = append_composite(
+                    candidate, doc, panels, index + 1, page, page.content_width, 0, heading);
+                if (candidate.size() == 1 && heading == doc.blocks.size()) {
+                    pages.pending.push_back(
+                        {body.size(), std::move(candidate).take_single_float()});
+                    index = end - 1;
+                    continue;
+                }
             }
         }
         // A caption and a short spanning table can share the same top queue
@@ -808,6 +840,30 @@ static Layout compose_impl(const Document& doc,
             const auto display = [](const Block& b) {
                 return !b.formulas.empty() && b.formulas.front().display;
             };
+            // A standalone section number or a short introduction to a
+            // display needs a following row, just like a run-in heading.
+            if ((is_paragraph(block) || package_note_prose(block)) && !display(block) &&
+                index + 1 < limit && !after_policy && !block.level) {
+                const auto& next = doc.blocks[index + 1];
+                const std::string_view text = block.text;
+                const bool number = text.size() >= 2 && text.size() <= 5 && text.back() == '.' &&
+                                    text.find_first_not_of("0123456789") == text.size() - 1;
+                const auto& last = rows.back();
+                const auto& tail =
+                    last.children.empty() ? last.line.text : last.children.front().text;
+                // Inline formulae and abbreviations can occur inside an introduction.
+                // A terminal cue is still meaningful even on a wrapped final line.
+                const bool cue =
+                    text.ends_with(" that") || text.ends_with(':') || text.ends_with("：");
+                const bool short_intro = tail.size() <= 24 &&
+                                         (rows.size() == 1 || tail.find(' ') == tail.npos) &&
+                                         tail.find_first_of(".!?") == tail.npos;
+                const bool intro = display(next) && !tail.empty() && (cue || short_intro);
+                if (intro || (number && (is_paragraph(next) || next.level ||
+                                         next.component.style == NodeStyle::heading))) {
+                    rows.back().avoid_after = true;
+                }
+            }
             auto& first = rows.front();
             if (block.level >= 2) {
                 first.stretch_before = std::max(0, first.gap);
@@ -820,7 +876,19 @@ static Layout compose_impl(const Document& doc,
             auto& first = rows.front();
             auto& line = first.children.empty() ? first.line : first.children.front();
             line.heading_level = block.level - 1;
-            line.heading_text = block.text;
+            // PDF bookmarks are plain text. Preserve the TeX of each inline
+            // formula, even when the heading wraps onto multiple lines.
+            size_t start = 0;
+            for (const auto& formula : block.formulas) {
+                const auto pos = block.text.find('\x01', start);
+                if (pos == std::string::npos) {
+                    break;
+                }
+                line.heading_text.append(block.text, start, pos - start);
+                line.heading_text += formula.tex;
+                start = pos + 1;
+            }
+            line.heading_text.append(block.text, start);
             line.heading_source = index;
         }
         if (!block.component.anchor.empty()) {

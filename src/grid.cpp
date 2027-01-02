@@ -249,6 +249,7 @@ struct ColumnMetrics {
     int preferred = 0;
 
     bool automatic = false;
+    bool ideographs = false;
 
     void observe_words(std::string_view value,
                        Face face,
@@ -279,6 +280,7 @@ struct ColumnMetrics {
             unsigned previous = 0;
             for (const auto& unit : cjk::shape(cell, face, fonts, rtl)) {
                 const auto cp = unit.cp;
+                ideographs |= cjk::ideograph(cp);
                 if (cp == ' ') {
                     total += unit.advance * size;
                 }
@@ -414,6 +416,21 @@ std::vector<ColumnMetrics> column_metrics(const std::vector<Block>& blocks,
     return info;
 }
 
+int label_width(const std::vector<ColumnMetrics>& metrics, int width) {
+    // A short CJK label beside a paragraph should not take half the measure.
+    // Limit the ratio to 3:1 and keep explicit and natural tracks unchanged.
+    if (metrics[0].ideographs && metrics[1].ideographs) {
+        const int compact = metrics[0].preferred < metrics[1].preferred ? 0 : 1;
+        const int label = metrics[compact].preferred;
+        const int detail = metrics[1 - compact].preferred;
+        if (label > 0 && label * 2 < width && detail > width / 2 && detail >= 2 * label) {
+            const int share = std::max(width / 4, label);
+            return compact == 0 ? share : width - share;
+        }
+    }
+    return 0;
+}
+
 std::vector<int> boundaries(const Block& header,
                             int width,
                             int minimum,
@@ -426,6 +443,11 @@ std::vector<int> boundaries(const Block& header,
     int fixed = 0;
     int weights = 0;
     const auto spec = std::string(header.component.tracks());
+    if (!natural && spec.empty() && cols == 2) {
+        if (int split = label_width(metrics, width)) {
+            sizes = {-split, split - width};
+        }
+    }
     size_t begin = 0;
     for (int i = 0; i < cols; ++i) {
         if (spec.empty()) {
@@ -727,11 +749,12 @@ void place(Box& box, const Cell& cell, int top, int height) {
     for (auto& line : cell.lines) {
         content += line.height;
     }
+    const int padding = (cell.height - content) / 2;
     int y = top + (height - content) / 2;
     if (cell.valign == 't') {
-        y = top;
+        y = top + padding;
     } else if (cell.valign == 'b') {
-        y = top + std::max(0, height - content);
+        y = top + std::max(padding, height - content - padding);
     }
     for (auto& line : cell.lines) {
         line.place(box.children, 0, y);
@@ -991,13 +1014,46 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
 
 // Cells use the same paragraph and inline-math layout as the body.
 // The grid row stays together at a column boundary.
+int plain_split(const Document& doc, size_t index, int width, int base) {
+    if (doc.fonts.empty() || pipe_count(doc.blocks[index].text) != 3) {
+        return 0;
+    }
+    std::vector<grid::ColumnMetrics> metrics(2);
+    const int size = std::max(6, base - 1);
+    for (size_t i = index; i < doc.blocks.size(); ++i) {
+        const auto& row = doc.blocks[i];
+        if (i != index && (row.role != Role::table_row || !row.component.command.empty())) {
+            break;
+        }
+        if (pipe_count(row.text) != 3 || !row.formulas.empty()) {
+            return 0;
+        }
+        size_t cursor = 1;
+        size_t formula = 0;
+        for (auto& column : metrics) {
+            const auto end = next_pipe(row.text, cursor);
+            column.observe_words(std::string_view(row.text).substr(cursor, end - cursor),
+                                 i == index ? Face::bold : Face::roman,
+                                 size,
+                                 std::max(2, size / 3),
+                                 row,
+                                 formula,
+                                 doc.fonts);
+            cursor = end + 1;
+        }
+    }
+    int split = grid::label_width(metrics, width);
+    return std::min(split, width - split) >= 2 * size ? split : 0;
+}
+
 Box grid_row(const Block& b,
              int width,
              int base,
              bool last,
              const Fonts& fonts,
              std::string_view alignment,
-             const Appearance* table_style) {
+             const Appearance* table_style,
+             int split) {
     const bool header = b.role == Role::table_head;
     const bool plain = b.component.command.empty();
     int n = static_cast<int>(plain ? pipe_count(b.text)
@@ -1019,6 +1075,11 @@ Box grid_row(const Block& b,
     size_t link_index = 0;
     size_t formula = 0;
     for (int col = 0; col < n; col++) {
+        int offset = pitch * col;
+        if (split && n == 2) {
+            offset = col ? split : 0;
+            pitch = col ? width - split : split;
+        }
         auto end = plain ? next_pipe(b.text, cursor) : b.text.find('|', cursor);
         auto cell = table_cell(b, cursor, end, link_index);
         cursor = end + 1;
@@ -1048,7 +1109,7 @@ Box grid_row(const Block& b,
                 shift = std::max(0, pitch - 2 * padding - (measure + 999) / 1000);
             }
             line.line.color = look.color;
-            line.place(row.children, padding + pitch * col + shift, y);
+            line.place(row.children, padding + offset + shift, y);
             y += line.height;
         }
         row.height = std::max(row.height, y + vertical);

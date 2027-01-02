@@ -130,11 +130,7 @@ A <i>table</i> is a row-column representation of relations among related data co
 
 ### Image Data Collection
 
-We collected 29,689 images (26,776 figures and 2,913 tables
-
-from 2,916 conference and journal
-
-publications of the IEEE VIS conference from 1990 to 2019 ([#wide-fig-allYearsCount]).
+We collected 29,689 images (26,776 figures and 2,913 tables) from 2,916 conference and journal publications of the IEEE VIS conference from 1990 to 2019 ([#wide-fig-allYearsCount]).
 
 Our collection also includes case studies and late-breaking results from earlier years as they are included in the digital library. We do not include the more recent short papers as only 3 years of data are available. We also exclude posters as they do not appear consistently in the IEEE Xplore digital library, our primary data source for the paper PDFs.
 

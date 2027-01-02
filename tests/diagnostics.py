@@ -41,6 +41,9 @@ with tempfile.TemporaryDirectory() as directory:
     invalid = failure("build", source, output)
     assert invalid["code"] == "encoding" and invalid["byte_offset"] == 0, invalid
     source.write_text("Hello", encoding="utf-8")
+    for budget in ("0", "-1", "513"):
+        invalid = failure("build", source, output, "--math-budget-mib", budget)
+        assert invalid["code"] == "argument" and "math budget" in invalid["message"], invalid
     script = root / "build.js"
     script.write_text(r"""throw new Error('a "quote"\nnext')""", encoding="utf-8")
     error = failure("build", source, output, "--script", script)
