@@ -86,6 +86,18 @@ cmake --build build --config Release --parallel 4
 
 On Windows with Visual Studio, use `build\\Release\\typiset.exe` in place of `./build/typiset`. For more build options, see the [module guide](cmake/README.md).
 
+### Start a project
+
+Choose `article` for a single-column article, `textbook` for chapters with worked examples and exercises, or `acm` and `ieee` for conference drafts. Use a new directory. Existing directories are left untouched.
+
+```sh
+./build/typiset init --list
+./build/typiset init article my-article
+./build/typiset preview my-article
+```
+
+When given a project directory, preview opens `paper.md` and loads `paper.scss`. Use `--style` to override the stylesheet. The generated README includes build and export commands for A4 and phone layouts. Conference projects also include a review script.
+
 ### Live preview
 
 Run `./build/typiset preview examples/readme-paper.md --style examples/readme-paper.scss` and open the printed loopback URL in a recent Chrome, Edge or Firefox browser. Use **Download PDF** to save the current result. Ctrl+C stops the server. Use only trusted projects on a trusted machine. Other local users can access the preview.

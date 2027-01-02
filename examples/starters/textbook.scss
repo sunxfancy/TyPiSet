@@ -1,0 +1,16 @@
+$ink: #233c68;
+@page a4 { size: 595pt 842pt; margin: 60pt; column-count: 1; font-size: 12pt; }
+@page pocket { size: 280pt 540pt; margin: 18pt; column-count: 1; font-size: 11pt; }
+
+h1 { font-size: 24pt; text-wrap: balance; color: $ink; }
+h2 { font-size: 19pt; color: $ink; margin-bottom: 10pt; }
+h3 { font-size: 14pt; color: #09665d; margin-top: 14pt; margin-bottom: 5pt; }
+section > p, subsection > p { line-height: 1.35; text-wrap: pretty; }
+// Start subsequent chapters on fresh sheets in the print edition.
+@media (min-width: 540pt) {
+  section + section > h2 { break-before: page; }
+}
+@media (max-width: 360pt) {
+  h1 { font-size: 20pt; }
+  h2 { font-size: 16pt; }
+}

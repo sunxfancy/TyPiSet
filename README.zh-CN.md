@@ -86,6 +86,18 @@ cmake --build build --config Release --parallel 4
 
 Windows Visual Studio 构建请将 `./build/typiset` 换成 `build\\Release\\typiset.exe`。更多选项见[模块与构建指南](cmake/README.zh-CN.md)。
 
+### 创建项目
+
+单栏文章可选 `article`，带例题和练习的分章教材可选 `textbook`，会议论文草稿可选 `acm` 或 `ieee`。请指定新目录，已有目录不会被覆盖。
+
+```sh
+./build/typiset init --list
+./build/typiset init article my-article
+./build/typiset preview my-article
+```
+
+预览项目目录时，程序自动读取 `paper.md` 和 `paper.scss`，也可以用 `--style` 指定其他样式。项目中的 README 包含构建和导出 A4、手机版 PDF 的命令。会议论文项目另附审稿脚本。
+
 ### 实时预览
 
 运行 `./build/typiset preview examples/readme-paper.md --style examples/readme-paper.scss`，在新版 Chrome、Edge 或 Firefox 中打开终端打印的本机地址。点击 **Download PDF** 保存当前结果，按 Ctrl+C 停止服务。请只在可信计算机上预览可信项目，本机其他用户也可以访问预览。

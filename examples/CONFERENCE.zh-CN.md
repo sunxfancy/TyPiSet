@@ -566,4 +566,4 @@ h4 { typiset-run-in: auto; font-style: italic; }
 - `h1 { typiset-appendix-position: after-references; }` 将通过 `typiset-numbering: appendix` 标记的附录放到文献后。跨栏用 `column-span: all` 绑定到元素或章节 ID。
 - 标签内容、标签位置、编号后缀、署名合并、附录位置和行内标题影响文档结构，须在媒体查询之外声明。作者栏数与标题横线可按设备宽度覆盖。
 - 旧模板需把 `typiset-paper` 替换为对应示例中的独立声明。旧文件的编号保留用于解码，不再触发模板行为。要应用新版样式，请从源稿重新构建。
-- 新建可用 `typiset init` 初始化的模板时，在 `examples/starters/` 添加 Markdown，在 `examples/` 添加同名 SCSS，重新构建编译器即可。直接使用 `--style` 无需重新构建。
+- 新建可用 `typiset init` 初始化的模板时，在 `examples/starters/` 添加 Markdown，在同一目录添加同名 SCSS，重新构建编译器即可。没有专用样式时使用 `examples/` 下的同名 SCSS。直接使用 `--style` 无需重新构建。

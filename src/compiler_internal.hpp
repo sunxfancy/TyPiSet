@@ -14,6 +14,7 @@ DocumentIR transform(const std::string& input,
                      const std::filesystem::path& root = {},
                      SourceCache* source = nullptr);
 
+std::string list_paper_templates();
 void init_paper(std::string_view name, const std::filesystem::path& directory);
 
 Document parse_markdown(const DocumentIR& source, const std::filesystem::path& root);
