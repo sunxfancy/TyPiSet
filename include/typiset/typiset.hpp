@@ -420,6 +420,7 @@ struct Line {
     bool paragraph_start = false, paragraph_end = false, paragraph_row = false;
     bool last_line_too_short = false;
     int column_origin = 0;
+    unsigned source_line = 0; // Transient manuscript block start for live preview.
 };
 
 struct PaperMetadata {

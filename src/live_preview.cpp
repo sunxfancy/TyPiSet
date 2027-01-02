@@ -1,3 +1,5 @@
+#include "diagnostic_json.hpp"
+#include "path_utf8.hpp"
 #include "live_preview.hpp"
 #include "preview_page.hpp"
 #include <httplib.h>
@@ -13,15 +15,34 @@ namespace {
 struct Preview {
     std::string download;
     std::string manifest;
+    std::string mapping;
     std::vector<std::string> order;
     std::unordered_map<std::string, std::string> pages;
 };
 
 // Assign one persistent URL per occurrence, including identical blank pages.
 // Compare exact bytes so a font or drawing change cannot be missed.
-Preview split_pages(Layout layout, const Preview& previous, size_t& serial) {
+Preview split_pages(PreviewDocument document, const Preview& previous, size_t& serial) {
     Preview result;
+    auto& layout = document.layout;
     result.download = pdf(layout);
+    // Keep coordinates separate from PDF identity. Inserting blank source
+    // lines can change every mapping without changing a single PDF byte.
+    result.mapping = R"({"text":)" + json_string(document.source) + R"(,"rows":[)";
+    for (size_t i = 0; i < layout.pages.size(); ++i) {
+        for (const auto& line : layout.pages[i]) {
+            if (!line.source_line) {
+                continue;
+            }
+            if (result.mapping.back() == ']') {
+                result.mapping += ",";
+            }
+            result.mapping += "[" + std::to_string(line.source_line) + "," + std::to_string(i) +
+                              "," + std::to_string(line.x) + "," + std::to_string(line.y) + "," +
+                              std::to_string(line.size) + "]";
+        }
+    }
+    result.mapping += "]}";
     std::unordered_map<std::string_view, std::vector<std::string>> available;
     for (auto it = previous.order.rbegin(); it != previous.order.rend(); ++it) {
         available[previous.pages.at(*it)].push_back(*it);
@@ -58,12 +79,14 @@ Preview split_pages(Layout layout, const Preview& previous, size_t& serial) {
 void serve_preview(const std::vector<std::filesystem::path>& inputs,
                    int port,
                    const std::filesystem::path& directory,
-                   const std::function<Layout()>& render) {
+                   const std::function<PreviewDocument()>& render) {
     namespace fs = std::filesystem;
     std::mutex lock;
     Preview preview;
     size_t serial = 0;
     std::string error;
+    std::string diagnostic = "null";
+    const auto filename = path_utf8(inputs.front().filename());
     unsigned revision = 0;
     std::vector<std::pair<fs::file_time_type, std::uintmax_t>> previous;
     httplib::Server server;
@@ -103,6 +126,15 @@ void serve_preview(const std::vector<std::filesystem::path>& inputs,
                        res.set_content(module, "text/javascript");
                    });
     }
+    server.Get("/source", [&](const httplib::Request& req, httplib::Response& res) {
+        if (req.get_header_value("X-TyPiSet") != "preview") {
+            res.status = 403;
+            return;
+        }
+        std::lock_guard guard(lock);
+        res.set_header("X-Version", std::to_string(revision));
+        res.set_content(revision ? preview.mapping : "null", "application/json");
+    });
     server.Get("/pages", [&](const httplib::Request&, httplib::Response& res) {
         std::lock_guard guard(lock);
         res.set_header("X-Version", std::to_string(revision));
@@ -140,13 +172,29 @@ void serve_preview(const std::vector<std::filesystem::path>& inputs,
                 preview = split_pages(render(), preview, serial);
                 ++revision;
                 error.clear();
+                diagnostic = "null";
+            } catch (const Error& failure) {
+                auto issue = failure.diagnostic();
+                if (issue.location.source.empty() &&
+                    (issue.code == ErrorCode::source || issue.code == ErrorCode::syntax ||
+                     issue.code == ErrorCode::encoding)) {
+                    issue.location.source = filename;
+                }
+                diagnostic = diagnostic_json(issue);
+                error = failure.what();
+                std::cerr << "preview: " << error << '\n';
             } catch (const std::exception& failure) {
+                diagnostic = diagnostic_json({ErrorCode::internal, failure.what(), {}});
                 error = failure.what();
                 std::cerr << "preview: " << error << '\n';
             }
         }
         res.set_header("X-Version", std::to_string(revision));
-        res.set_content(error, "text/plain; charset=utf-8");
+        if (req.get_header_value("Accept") == "application/json") {
+            res.set_content(diagnostic, "application/json");
+        } else {
+            res.set_content(error, "text/plain; charset=utf-8");
+        }
     });
     server.Get("/preview.pdf", [&](const httplib::Request&, httplib::Response& res) {
         std::lock_guard guard(lock);

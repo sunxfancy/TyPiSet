@@ -966,6 +966,7 @@ std::vector<Box> unicode_wrap(const Block& b,
             auto& state = *active_flow;
             line.x += slot->x;
             line.y = slot->y + up;
+            line.source_line = b.source_line;
             state.cursor.byte = offset(next);
             if (!state.emit({state.cursor.occurrence,
                              state.ref.block,

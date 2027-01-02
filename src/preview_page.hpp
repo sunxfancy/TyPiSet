@@ -12,11 +12,32 @@ strong{font:700 23px Georgia,serif} a{margin-left:auto;color:#075e65}
 output{color:#11685c;white-space:pre-wrap;overflow-wrap:anywhere;max-height:25vh;overflow:auto}
 output.error{color:#a23120} main{position:relative;overflow:auto;overflow-anchor:none;flex:1;padding:16px}
 section{background:white;margin:0 auto 16px;max-width:100%;box-shadow:0 2px 8px #18334a22}
+#workspace{display:flex;flex:1;min-height:0}
+aside{width:36%;padding:12px;background:white;box-sizing:border-box}
+aside:not([hidden]){display:flex;flex-direction:column;gap:10px}
+textarea{flex:1;resize:none;border:1px solid #ccd7df;padding:8px;font:14px/22px monospace;color:inherit}
+button,input{font:inherit;color:inherit;border:1px solid #bccbd4;border-radius:5px;background:white;padding:5px 9px}
+button{cursor:pointer}button[aria-pressed=true]{background:#075e65;color:white}
+input{width:5em}form{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+section{position:relative;cursor:crosshair}
+section.selected::after{content:"";position:absolute;pointer-events:none;left:var(--x);top:var(--y);
+width:24%;height:var(--h);background:#f9b42155;border-left:3px solid #d58512}
+@media(max-width:720px){#workspace{flex-direction:column}aside{width:100%;height:34vh}
+header{gap:8px;flex-wrap:wrap}textarea{min-height:0}}
 canvas{display:block;width:100%;height:100%}
 </style>
 <header><strong>TyPiSet</strong><output>Building…</output>
+<button id="toggle" disabled aria-pressed="false">Source</button>
 <a hidden download="preview.pdf" href="/preview.pdf">Download PDF</a></header>
+<div id="workspace">
+<aside hidden>
+<form><label>Line <input required type="number" min="1" value="1"></label><button>Locate</button></form>
+<small>Last successful build · select a source line or click a rendered paragraph.</small>
+<textarea readonly wrap="off" aria-label="Markdown source" spellcheck="false"></textarea>
+<small id="selection" role="status"></small>
+</aside>
 <main aria-label="Document preview"></main>
+</div>
 <script type="module">
 import {getDocument, GlobalWorkerOptions} from '/pdf.min.mjs';
 GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
@@ -89,22 +110,115 @@ function reconcile({ids, width, height}) {
 }
 
 const statusLine = document.querySelector('output');
-let shown;
+const toggle = document.querySelector('#toggle');
+const panel = document.querySelector('aside');
+const source = document.querySelector('textarea');
+const number = document.querySelector('input');
+const selection = document.querySelector('#selection');
+let shown, mapping, dimensions;
+function clearSelection() {
+  reader.querySelector('.selected')?.classList.remove('selected');
+  selection.textContent = '';
+}
+function reveal(row, scroll) {
+  clearSelection();
+  const [line, index, x, y, size] = row;
+  const sheet = reader.children[index];
+  if (!sheet || line > mapping.starts.length) return;
+  sheet.classList.add('selected');
+  sheet.style.setProperty('--x', x / dimensions.width * 100 + '%');
+  sheet.style.setProperty('--y', (y - size) / dimensions.height * 100 + '%');
+  sheet.style.setProperty('--h', Math.max(size, 6) / dimensions.height * 100 + '%');
+  if (scroll) {
+    reader.scrollTop = sheet.offsetTop + sheet.offsetHeight * y / dimensions.height - reader.clientHeight / 2;
+  }
+  number.value = line;
+  selection.textContent = 'Line ' + line + ' · Page ' + (index + 1);
+  source.focus({preventScroll:true});
+  source.setSelectionRange(mapping.starts[line-1], (mapping.starts[line] ?? source.value.length + 1) - 1);
+  source.scrollTop = (line - 1) * 22 - source.clientHeight / 2;
+}
+function locate(line) {
+  if (!mapping) return;
+  const row = mapping.rows.find(r => r[0] === line);
+  if (row) return reveal(row, true);
+  clearSelection();
+  selection.textContent = 'No mapped block starts on this line.';
+}
+document.querySelector('form').onsubmit = event => {
+  event.preventDefault();
+  locate(Number(number.value));
+};
+source.onclick = () => locate(source.value.slice(0, source.selectionStart).split('\n').length);
+async function loadMapping() {
+  const response = await fetch('/source', {headers:{'X-TyPiSet':'preview'}});
+  if (!response.ok || response.headers.get('X-Version') !== shown) throw new Error();
+  const data = await response.json();
+  source.value = data.text;
+  const starts = [0];
+  for (const match of source.value.matchAll(/\n/g)) starts.push(match.index + 1);
+  number.max = starts.length;
+  mapping = {rows:data.rows, starts};
+}
+toggle.onclick = () => {
+  panel.hidden = !panel.hidden;
+  toggle.setAttribute('aria-pressed', String(!panel.hidden));
+  if (panel.hidden) clearSelection();
+};
+reader.onclick = event => {
+  const sheet = event.target.closest('section');
+  if (!sheet || !mapping) return;
+  const box = sheet.getBoundingClientRect();
+  const x = (event.clientX - box.left) / box.width * dimensions.width;
+  const y = (event.clientY - box.top) / box.height * dimensions.height;
+  const index = Array.prototype.indexOf.call(reader.children, sheet);
+  let nearest, distance = Infinity;
+  for (const row of mapping.rows) {
+    if (row[1] !== index) continue;
+    const dy = Math.abs(row[3] - row[4] / 2 - y);
+    if (dy > Math.max(12, row[4])) continue;
+    const score = dy + Math.abs(x - row[2]) * (x < row[2] - 4 ? 1 : 0.025);
+    if (score < distance) {
+      nearest = row;
+      distance = score;
+    }
+  }
+  if (panel.hidden) toggle.click();
+  if (nearest) reveal(nearest, false);
+  else {
+    clearSelection();
+    selection.textContent = 'No source location here.';
+  }
+};
+function describe(issue) {
+  const location = [issue.source, issue.line, issue.column].filter(Boolean).join(':');
+  return [issue.severity + ' [' + issue.code + ']', location, issue.message,
+          issue.suggestion && 'Hint: ' + issue.suggestion].filter(Boolean).join(' · ');
+}
 async function refresh() {
   try {
-    const response = await fetch('/state', {headers:{'X-TyPiSet':'preview'}});
+    const response = await fetch('/state', {headers:{'X-TyPiSet':'preview', Accept:'application/json'}});
     if (!response.ok) throw new Error();
     const version = response.headers.get('X-Version');
-    const error = await response.text();
+    const error = await response.json();
     if (version && version !== '0' && version !== shown) {
       const pages = await fetch('/pages');
       if (!pages.ok || pages.headers.get('X-Version') !== version) throw new Error();
-      reconcile(await pages.json());
+      dimensions = await pages.json();
+      reconcile(dimensions);
+      clearSelection();
+      mapping = null;
+      source.value = '';
+      toggle.disabled = true;
       document.querySelector('a').hidden = false;
       shown = version;
     }
+    if (shown && !mapping) {
+      await loadMapping();
+      toggle.disabled = false;
+    }
     statusLine.className = error ? 'error' : '';
-    statusLine.textContent = error || 'Live · revision ' + version;
+    statusLine.textContent = error ? describe(error) : 'Live · revision ' + version;
   } catch {
     statusLine.className = 'error';
     statusLine.textContent = 'Disconnected · retrying…';

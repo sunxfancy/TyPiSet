@@ -783,6 +783,13 @@ static Layout compose_impl(const Document& doc,
                                   cache,
                                   caption_notes,
                                   notes);
+        // A cached measurement can move in the manuscript without changing geometry.
+        for (auto& row : rows) {
+            row.line.source_line = block.source_line;
+            for (auto& child : row.children) {
+                child.source_line = block.source_line;
+            }
+        }
         if (is_paragraph(block) || package_note_prose(block) || block.role == Role::author ||
             block.role == Role::abstract || (block.role == Role::normal && block.level >= 2)) {
             if (is_paragraph(block) &&
