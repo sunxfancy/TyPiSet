@@ -1,0 +1,42 @@
+{
+  "29785": {
+    "390x540": {
+      "word_gaps": 28873,
+      "variance_em2": 0.00635,
+      "rivers": 0,
+      "displays": 581,
+      "above_em": 0.957,
+      "below_em": 0.99,
+      "tight": 0
+    },
+    "595x842": {
+      "word_gaps": 29276,
+      "variance_em2": 0.0045,
+      "rivers": 0,
+      "displays": 593,
+      "above_em": 0.828,
+      "below_em": 0.899,
+      "tight": 0
+    }
+  },
+  "38769": {
+    "390x540": {
+      "word_gaps": 94709,
+      "variance_em2": 0.00521,
+      "rivers": 4,
+      "displays": 1950,
+      "above_em": 1.01,
+      "below_em": 0.99,
+      "tight": 0
+    },
+    "595x842": {
+      "word_gaps": 96398,
+      "variance_em2": 0.00365,
+      "rivers": 4,
+      "displays": 2008,
+      "above_em": 0.873,
+      "below_em": 0.899,
+      "tight": 0
+    }
+  }
+}

@@ -2,6 +2,8 @@
 
 [简体中文](THIRD_PARTY_NOTICES.zh-CN.md)
 
+See the [document corpus notices](tests/corpus/README.md) for third-party test documents.
+
 Third-party code and fonts retain their original terms. This inventory identifies upstream notice files for the versions pinned in [CMake](CMakeLists.txt) and [dependencies](cmake/Dependencies.cmake). Preserve applicable upstream notices when shipping binaries, including embedded fonts. Check individual file notices and any optional system libraries such as ICU. ZeroErr is used for testing. This inventory does not replace the upstream terms.
 
 | Component | Terms | Upstream notice |

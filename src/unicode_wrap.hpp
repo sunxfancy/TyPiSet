@@ -15,6 +15,7 @@ struct Unit {
     std::vector<ShapedGlyph> glyphs;
 };
 
+bool ideograph(unsigned c);
 bool discretionary(unsigned cp);
 bool prohibited(unsigned a, unsigned b);
 bool boundary(unsigned a, unsigned b);

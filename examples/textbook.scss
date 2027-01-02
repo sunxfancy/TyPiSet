@@ -1,0 +1,38 @@
+// Reflow long prose independently of display mathematics and exercise labels.
+li, theorem > p, lemma > p, corollary > p, proposition > p, section > p, subsection > p, proof > p {
+  text-align: justify;
+  text-wrap: pretty;
+  typiset-expansion: 20;
+  hyphens: auto;
+}
+
+h2 {
+  typiset-numbering: none;
+  break-after: avoid;
+  text-wrap: balance;
+}
+section[id^="chapter-"] > h2 { break-before: page; }
+p { orphans: 3; widows: 2; }
+theorem, lemma { break-inside: avoid; break-after: avoid; }
+corollary, proposition { break-inside: avoid; }
+proof > heading, proof > p:first-of-type { break-after: avoid; }
+
+// Keep the original section numbers, including gaps for untitled paragraphs.
+h3 {
+  typiset-numbering: none;
+  font-weight: bold;
+  font-size: 12pt;
+  margin-top: 9pt;
+  margin-bottom: 3pt;
+  break-after: avoid;
+  text-wrap: balance;
+}
+
+theorem > heading, lemma > heading, proposition > heading, corollary > heading {
+  font-weight: bold;
+  margin-top: 8pt;
+  margin-bottom: 2pt;
+  break-after: avoid;
+}
+proof > heading { font-style: italic; margin-bottom: 2pt; }
+figure > heading { font-size: 9pt; caption-gap: 3pt; }

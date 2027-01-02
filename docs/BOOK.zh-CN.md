@@ -11,6 +11,8 @@ typiset export demo.typs first.pdf --target 320x600 --format pdf --page 1
 typiset export demo.typs full.pdf --target 361x600 --format pdf
 ~~~
 
+编译器默认限制公式绘制路径的累计大小为 12 MiB。公式密集的书籍可用 `typiset build INPUT.md OUTPUT.typs --math-budget-mib 128` 或设置 `CompileOptions::math_budget_mib`，取值为 1 到 512 的整数。每处公式都会计入，总内存占用可能高于该值。
+
 命令行默认写 v17。显式传入的尺寸列表决定哪些版式带索引。省略时使用文档声明的所有版式，无声明时使用 595×842 pt。索引绑定整页尺寸，页码从 1 开始。`indexes` 按行输出尺寸和页数。`--page` 只接受已索引的尺寸，越界或不匹配时报错。单页 PDF 保留页内链接，去掉指向其他页的链接。读者 API 保留原始链接数据。
 
 不指定 `--page` 时，导出会读取完整排版数据并重新排版，支持其他尺寸，以及 v1–v14 与 v16 旧文件。独立阅读器不执行 JS 或 SCSS。索引页使用构建时确定的逐页绘制结果，包含图像、表格、公式、字形位置和页码，不需要从前面的分页状态恢复。每增加一个索引尺寸都会增加构建时间和存储量。

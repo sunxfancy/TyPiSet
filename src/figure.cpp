@@ -27,7 +27,7 @@ struct FigureOpts {
     int angle = 0; // applied here only when not a right angle
     std::string origin = "c";
     int crop_x = 0, crop_y = 0, crop_w = 0, crop_h = 0;
-    bool has_crop = false;
+    bool has_crop = false, auto_crop = false;
     bool clip = true;
     double trim_l = 0, trim_b = 0, trim_r = 0, trim_t = 0;
     bool has_trim = false;
@@ -239,6 +239,8 @@ FigureOpts parse_fragment(std::string_view fragment) {
                 opt.vp_x1 = parts[2];
                 opt.vp_y1 = parts[3];
             }
+        } else if (key == "crop" && value == "auto") {
+            opt.auto_crop = true;
         } else if (key == "crop") {
             int parts[4] = {};
             std::string storage(value);
@@ -709,6 +711,25 @@ Raster read_figure(const std::filesystem::path& root, const std::string& name, s
             throw Error(ErrorCode::source, "page= applies only to PDF figures");
         }
         out = decode_raster(slurp(path), remaining);
+    }
+    if (opt.auto_crop) {
+        // Only discard pure white. Keep a pixel of breathing room around ink.
+        int left = out.width, right = 0, top = out.height, bottom = 0;
+        for (int y = 0; y < out.height; ++y) {
+            for (int x = 0; x < out.width; ++x) {
+                const auto pixel = out.rgb.data() + 3ULL * (y * out.width + x);
+                if (pixel[0] == char(255) && pixel[1] == char(255) && pixel[2] == char(255)) {
+                    continue;
+                }
+                left = std::min(left, std::max(0, x - 1));
+                right = std::max(right, std::min(out.width, x + 2));
+                top = std::min(top, std::max(0, y - 1));
+                bottom = std::max(bottom, std::min(out.height, y + 2));
+            }
+        }
+        if (right > left && (right - left < out.width || bottom - top < out.height)) {
+            out = crop_raster(out, left, top, right - left, bottom - top, remaining);
+        }
     }
     if (opt.has_crop) {
         out = crop_raster(out, opt.crop_x, opt.crop_y, opt.crop_w, opt.crop_h, remaining);

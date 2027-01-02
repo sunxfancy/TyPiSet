@@ -81,6 +81,7 @@ struct Canvas final : Graphics2D {
     // Affine transform: x' = m00*x + m01*y + tx, y' = m10*x + m11*y + ty.
     double m00 = 1, m01 = 0, m10 = 0, m11 = 1, tx = 0, ty = 0;
     std::string path, svg;
+    int ink_up = 0, ink_down = 0;
     const Box* root = nullptr;
     std::vector<typiset::MathBreak> breaks;
 
@@ -175,6 +176,11 @@ struct Canvas final : Graphics2D {
         if (!(std::abs(px) < 2000000 && std::abs(py) < 2000000) || path.size() > 8388500) {
             throw typiset::Error(typiset::ErrorCode::math, "math geometry too large");
         }
+        // Include transformed outline bounds, even for italic and fallback
+        // glyphs whose ink exceeds the nominal TeX box.
+        const int y_pt = static_cast<int>(std::lround(py));
+        ink_up = std::max(ink_up, -y_pt);
+        ink_down = std::max(ink_down, y_pt);
         auto pair = std::to_string(std::lround(px)) + " " + std::to_string(-std::lround(py)) + " ";
         path += pair;
         svg += pair;
@@ -453,6 +459,9 @@ MathResult render_math(const std::string& source, MathOptions options) {
     if (canvas.path.empty() || width <= 0) {
         throw typiset::Error(typiset::ErrorCode::math, "empty equation");
     }
+    const int down = std::max(height - up, canvas.ink_down);
+    up = std::max(up, canvas.ink_up);
+    height = up + down;
     canvas.path.pop_back();
     while (!canvas.breaks.empty() &&
            (canvas.breaks.back().x >= width || canvas.breaks.back().offset >= canvas.path.size())) {

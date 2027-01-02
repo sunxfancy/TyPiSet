@@ -273,3 +273,46 @@ foreach(area IN ITEMS biblio engine layout plots science)
     add_test(NAME coverage_${area} COMMAND ${target})
   endif()
 endforeach()
+
+if(Python3_Interpreter_FOUND AND TYPISET_TEST_FONT)
+  add_test(NAME real_articles COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tests/real_documents.py" "$<TARGET_FILE:typiset>"
+    articles --font "${TYPISET_TEST_FONT}")
+  typiset_optional_python_test(real_articles)
+  set_tests_properties(real_articles PROPERTIES LABELS corpus)
+endif()
+
+if(Python3_Interpreter_FOUND AND TYPISET_SCRIPT_FONTS)
+  find_file(TYPISET_SYMBOL_FONT DejaVuSans.ttf HINTS "${TYPISET_SCRIPT_FONTS}" /usr/share/fonts/truetype/dejavu)
+  if(TYPISET_SYMBOL_FONT)
+    add_test(NAME real_papers COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tests/real_documents.py" "$<TARGET_FILE:typiset>"
+      papers --font "${TYPISET_SCRIPT_FONTS}/NotoSerif.ttf"
+      --font "${TYPISET_SYMBOL_FONT}"
+      --font-italic "${TYPISET_SCRIPT_FONTS}/NotoSerifItalic.ttf")
+    typiset_optional_python_test(real_papers)
+    set_tests_properties(real_papers PROPERTIES LABELS corpus)
+  endif()
+endif()
+
+if(Python3_Interpreter_FOUND AND TYPISET_SCRIPT_FONTS AND TYPISET_SYMBOL_FONT)
+  function(typiset_corpus_test group cases)
+    add_test(NAME real_${group} COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tests/corpus_test.py" "$<TARGET_FILE:typiset>" "${cases}"
+      --font "${TYPISET_SCRIPT_FONTS}/NotoSerif.ttf"
+      --font "${TYPISET_SYMBOL_FONT}"
+      --font "${TYPISET_SCRIPT_FONTS}/NotoSerifSC.ttf"
+      --font "${TYPISET_SCRIPT_FONTS}/NotoSansArabic.ttf"
+      --font "${TYPISET_SCRIPT_FONTS}/NotoSansDevanagari.ttf")
+    typiset_optional_python_test(real_${group})
+    set_tests_properties(real_${group} PROPERTIES TIMEOUT 420 LABELS corpus)
+  endfunction()
+  typiset_corpus_test(joss "3009,3020,3022")
+  typiset_corpus_test(manuals "asm,go_spec")
+  typiset_corpus_test(multilingual "ar,fa,hi")
+  add_test(NAME visual_quality COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tests/test_visual_quality.py")
+  typiset_corpus_test(textbooks "29785,38769")
+  set_tests_properties(real_textbooks PROPERTIES TIMEOUT 900)
+  typiset_corpus_test(book "austen")
+endif()

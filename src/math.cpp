@@ -208,7 +208,12 @@ std::string apply_tag(std::string tex, const EquationTag& tag) {
 void prepare_math(Document& doc,
                   Diagnostics& diagnostics,
                   const CompileCache* previous,
-                  CompileCache& current) {
+                  CompileCache& current,
+                  int budget_mib) {
+    if (budget_mib < 1 || budget_mib > 512) {
+        throw Error(ErrorCode::argument, "math budget must be between 1 and 512 MiB");
+    }
+    const auto budget = static_cast<size_t>(budget_mib) * 1024 * 1024;
     Labels labels;
     auto register_label = [&](const std::string& name, std::string number, Block& block) {
         if (!labels.emplace(name, Equation{std::move(number), &block}).second) {
@@ -265,8 +270,9 @@ void prepare_math(Document& doc,
                 found = cache.emplace(id, std::move(formula)).first;
             }
             bytes += found->second.paths.size();
-            if (bytes > 12 * 1024 * 1024) {
-                throw Error(ErrorCode::math, "equation data exceeds 12 MiB");
+            if (bytes > budget) {
+                throw Error(ErrorCode::math,
+                            "equation data exceeds " + std::to_string(budget_mib) + " MiB");
             }
             b.formulas.push_back(found->second);
             b.formulas.back().number = number;
@@ -309,7 +315,18 @@ void prepare_math(Document& doc,
                     throw Error(ErrorCode::math, "multiple equation labels");
                 }
             }
-            append(apply_tag(tex, tag), true, tag.present ? 0 : number);
+            // Store a plain numeric tag in the source, outside the rendered
+            // paths. Its margin position depends on the export width.
+            if (tag.present && !tag.math && !tag.starred && tag.text.size() <= 8 &&
+                tag.text.find_first_not_of("0123456789'") == std::string::npos &&
+                tag.text.front() != '\'') {
+                append(tex, true, 0);
+                auto& source = b.formulas.back().tex;
+                source += tag.left ? " \\leqno" : "";
+                source += " \\tag{" + tag.text + "}";
+            } else {
+                append(apply_tag(tex, tag), true, tag.present ? 0 : number);
+            }
             s = "\x01";
             continue;
         }

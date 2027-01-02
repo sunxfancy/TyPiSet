@@ -232,11 +232,8 @@ We now present and analyze how much energy savings can be achieved by AgentStop.
 
 For the Qwen3-30B-A3B model, AgentStop demonstrates convincing early termination performance, with 0.6–0.7 AUC in the first 4-5 steps on both FRAMES and SimpleQA ([#fig-auc_qa]). On FRAMES, it can allow us to stop the agent as early as step 5 with more than 20% wastage reduction and less than 5% task utility drop ([#fig-qa_energy_vs_utility]a). On SimpleQA, it can further reduce energy wastage by 25% and also with <5% utility drop as early as step 3 or 4. In both datasets, AgentStop outperforms the baselines. Interestingly, the baselines on SimpleQA for step 3 onwards have a fairly competitive efficiency-utility tradeoff, but for step 3 and 4, they are outperformed by AgentStop. For the Qwen3-1.7B model, however, AgentStop does not improve over the baselines, which is consistent with the observed AUC of the classifiers ([#fig-auc_qa]).
 
-@panels #fig-qa_energy_vs_utility Energy Wastage Reduction % (y-axis) vs Task Utility Drop % (x-axis) when running AgentStop for Qwen3-30B-A3B and Qwen3-1.7B on FRAMES and SimpleQA at fixed steps of 1, 2, ..., 10 (left column), along with baselines (right column). Each line is created by varying the classification threshold.
-  figures/fig-qa_energy_vs_utility-1.png | #fig-qa_energy_vs_utility-a Qwen3-30B-A3B; FRAMES
-  figures/fig-qa_energy_vs_utility-2.png | #fig-qa_energy_vs_utility-b Qwen3-30B-A3B; SimpleQA
-  figures/fig-qa_energy_vs_utility-3.png | #fig-qa_energy_vs_utility-c Qwen3-1.7B; FRAMES
-  figures/fig-qa_energy_vs_utility-4.png | #fig-qa_energy_vs_utility-d Qwen3-1.7B; SimpleQA
+@figure #fig-qa_energy_vs_utility Energy Wastage Reduction % (y-axis) vs Task Utility Drop % (x-axis) when running AgentStop for Qwen3-30B-A3B and Qwen3-1.7B on FRAMES and SimpleQA at fixed steps of 1, 2, ..., 10 (left column), along with baselines (right column). Each line is created by varying the classification threshold.
+  figures/fig-qa_energy_vs_utility.png | width=100% | caption=bottom
 
 One interesting observation from [#fig-qa_energy_vs_utility] is that trying to stop the agents early as much as possible can even hurt the energy wastage reduction. This is because stopping successful runs causes those runs to fail, thus changing the consumed energy from beneficial to wastage. This is evident in the trade-off curve for deploying AgentStop on steps 4 and 5 of Qwen3-30B-A3B on FRAMES ([#fig-qa_energy_vs_utility]a). Therefore, in real-world deployment, it is important to calibrate the prediction threshold to avoid these negative trade-offs.
 
@@ -249,9 +246,8 @@ Using AgentStop, we can potentially reduce energy wastage by up to 18–19% with
 @figure #fig-auc_swebench AgentStop's average test AUC-ROC (with 95% CI) when deployed at fixed steps for mini-swe-agent with Qwen3-Coder-30B-A3B on SWE-Bench Verified.
   figures/fig-auc_swebench.png | width=100% | caption=bottom
 
-@panels #fig-swebench_energy_vs_utility Energy Wastage Reduction % (y-axis) vs Task Utility Drop % (x-axis) when running AgentStop for Qwen3-Coder-30B-A3B on SWE-Bench Verified at fixed steps of 1, 2, ..., 10 (left column), along with baselines (right column). Each line is created by varying the classification threshold.
-  figures/fig-swebench_energy_vs_utility-1.png | #fig-swebench_energy_vs_utility-a AgentStop
-  figures/fig-swebench_energy_vs_utility-2.png | #fig-swebench_energy_vs_utility-b Baselines
+@figure #fig-swebench_energy_vs_utility Energy Wastage Reduction % (y-axis) vs Task Utility Drop % (x-axis) when running AgentStop for Qwen3-Coder-30B-A3B on SWE-Bench Verified at fixed steps of 1, 2, ..., 10 (left column), along with baselines (right column). Each line is created by varying the classification threshold.
+  figures/fig-swebench_energy_vs_utility.png | width=100% | caption=bottom
 
 ## Discussion
 

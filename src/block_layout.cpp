@@ -383,7 +383,8 @@ static std::vector<Box> code_boxes(const Block& b, int width, int base, const Fo
     }
     if (non_ascii(b.text)) {
         int size = b.appearance.size ? b.appearance.size : std::max(7, base - 2);
-        auto rows = unicode_wrap(b, width - inset, base, size, Face::roman, false, false, fonts);
+        const auto face = b.appearance.face == 1 ? Face::roman : Face::mono;
+        auto rows = unicode_wrap(b, width - inset, base, size, face, false, false, fonts);
         for (auto& row : rows) {
             row.line.x += inset;
         }
@@ -400,12 +401,18 @@ static std::vector<Box> code_boxes(const Block& b, int width, int base, const Fo
         std::vector<Box> rows;
         const auto separator = b.text.find("  ", b.text.find_first_not_of(' '));
         const int gutter = separator < 10 ? static_cast<int>(separator) + 2 : 4;
+        const int continuation = flow::listing_indent(b.text, chars);
         for (size_t pos = 0; pos < b.text.size();) {
-            int hanging = pos ? std::min(gutter, chars / 3) : 0;
+            int hanging = pos ? continuation : 0;
             size_t length = std::min(b.text.size() - pos, size_t(chars - hanging));
             if (pos + length < b.text.size() && b.text[pos + length] != ' ') {
                 auto chunk = std::string_view(b.text).substr(pos, length);
-                const auto space = chunk.rfind(' ');
+                auto space = chunk.rfind(' ');
+                const auto delimiter = chunk.find_last_of(",;");
+                if ((space == chunk.npos || space < length / 2) && delimiter != chunk.npos &&
+                    delimiter >= length / 2) {
+                    space = delimiter;
+                }
                 const auto start = pos ? 0U : std::min(chunk.size(), size_t(gutter));
                 if (space != chunk.npos && chunk.find_first_not_of(' ', start) < space) {
                     length = space + 1;
@@ -954,10 +961,15 @@ void aligned_boxes(flow::VBox& body,
             const int ascent = int(std::ceil(up));
             const int ink = ascent + int(std::ceil(down));
             const bool explicit_height = block.appearance.paragraph.line_height != 0;
+            // Explicit padding replaces the outer clearance only. Interior
+            // rows and continuation lines keep their normal separation.
+            const auto& padding = block.appearance.padding;
+            const int above = i == begin && j == 1 && padding.top >= 0 ? 0 : size / 4;
+            const int below = i + 1 == end && last && padding.bottom >= 0 ? 0 : size / 4;
             const int height =
                 explicit_height ? std::max(ink, line_height(block.appearance, size, ink, i - begin))
-                                : ink + 2 * (size / 4);
-            const int rise = ascent + (height - ink) / 2;
+                                : ink + above + below;
+            const int rise = ascent + (explicit_height ? (height - ink) / 2 : above);
             Box row{std::move(line),
                     height,
                     j == 1 && (!explicit_height || i == begin) ? size / 3 : 0,

@@ -293,3 +293,81 @@ TEST_CASE("hyphenation uses language independently of letter spacing") {
     CHECK(expected != english_marks);
     CHECK(english::opportunities(block) == expected);
 }
+
+TEST_CASE("display: a wide matrix uses labelled column panels at full scale") {
+    using namespace typiset;
+    const std::string matrix =
+        R"(\begin{pmatrix}1234&2345&3456&4567&5678&6789&7890&8901\\1234&2345&3456&4567&5678&6789&7890&8901\end{pmatrix})";
+    auto doc = decode(encode(compile("@page 180 400 20 1 12\n\n$$\n" + matrix + "\n$$")));
+    auto result = layout(doc, {180, 400});
+    int pieces = 0, sources = 0;
+    for (const auto& page : result.pages)
+        for (const auto& line : page)
+            for (const auto& run : line.runs) {
+                if (run.scale <= 0)
+                    continue;
+                ++pieces;
+                CHECK(run.scale * 1000 >= line.size - .01);
+                if (!run.math_source.empty()) {
+                    CHECK(run.math_source == matrix);
+                    ++sources;
+                }
+            }
+    CHECK(pieces > 1);
+    CHECK(sources == 1);
+}
+
+#ifdef TYPISET_TEST_FONT
+TEST_CASE("formula scale stays fixed under paragraph expansion") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "p {text-align:justify; text-wrap:pretty; typiset-expansion:35;}";
+    auto doc = compile("@page 240 400 20 1 12\n\nFor $x$ and $y$ take the following "
+                       "values in the equation for the next iteration.",
+                       {.styles = sheet, .fonts = {.regular = {TYPISET_TEST_FONT}}});
+    int count = 0;
+    for (const auto& page : layout(doc, {240, 400}).pages) {
+        for (const auto& line : page) {
+            for (const auto& run : line.runs) {
+                if (!run.math_source.empty()) {
+                    CHECK(std::abs(run.scale * 1000 - line.size) < .001);
+                    ++count;
+                }
+            }
+        }
+    }
+    CHECK(count == 2);
+}
+#endif
+
+TEST_CASE("numeric display tags use the requested margin after archive roundtrip") {
+    using namespace typiset;
+    const auto doc = decode(encode(compile(R"(@page 240 400 20 1 12
+
+$$x=y \tag{6'}$$
+
+$$x=y \leqno \tag{42}$$
+
+$$a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t=u \tag{35}$$
+)")));
+    const auto result = layout(doc, {240, 400});
+    int found = 0;
+    int last_formula = 0;
+    for (const auto& line : result.pages.front()) {
+        for (const auto& run : line.runs) {
+            if (run.scale > 0) {
+                last_formula = line.y;
+            } else if (run.content == "(42)") {
+                CHECK(line.x + run.offset == 20);
+                ++found;
+            } else if (run.content == "(6')" || run.content == "(35)") {
+                CHECK(line.x + run.offset > 185);
+                if (run.content == "(35)") {
+                    CHECK(line.y > last_formula);
+                }
+                ++found;
+            }
+        }
+    }
+    CHECK(found == 3);
+}

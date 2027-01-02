@@ -352,6 +352,7 @@ static void validate_element(std::string fields, const std::regex& decl) {
                                                                "typiset-author-min-width",
                                                                "typiset-column-align",
                                                                "typiset-expansion",
+                                                               "typiset-protrusion",
                                                                "typiset-label",
                                                                "typiset-label-display",
                                                                "typiset-math-leading",

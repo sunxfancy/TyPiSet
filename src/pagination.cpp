@@ -56,11 +56,14 @@ void place_front_matter(const std::vector<Box>& rows,
             const int note_top = limit - row.note_height;
             const auto previous = footer.lines.size();
             const auto first = result.pages.back().size();
-            const auto extent = std::to_string(std::min(64, page.content_width / 3) * 100);
-            Line divider{page.left(result.pages.size()), note_top + 3, 1, "", Face::roman};
-            divider.runs.push_back(
-                {0, .01, "0 0 m " + extent + " 0 l " + extent + " 40 l 0 40 l h f"});
-            result.pages.back().push_back(std::move(divider));
+            // A stacked single-column footer already has a rule above its first note.
+            if (!previous || page.regions.size() > 1) {
+                const auto extent = std::to_string(std::min(64, page.content_width / 3) * 100);
+                Line divider{page.left(result.pages.size()), note_top + 3, 1, "", Face::roman};
+                divider.runs.push_back(
+                    {0, .01, "0 0 m " + extent + " 0 l " + extent + " 40 l 0 40 l h f"});
+                result.pages.back().push_back(std::move(divider));
+            }
             for (auto line : row.notes) {
                 line.x += page.left(result.pages.size());
                 line.y += note_top;
@@ -84,6 +87,7 @@ int paginate(flow::VBox& body,
              std::deque<WideFloat>& pending) {
     const int count = static_cast<int>(page.regions.size());
     flow::PaginationPass pass(memo, body, count);
+    VBox::PageSequence sequence;
     size_t at = 0;
     // A spanning top float is eligible once both columns have passed its
     // source position. Reserve its full height before balancing the next sheet.
@@ -136,8 +140,13 @@ int paginate(flow::VBox& body,
             }
             const auto end =
                 saved ? start + plan.ends[c]
-                      : body.fit_column(
-                            at, capacity, pending.empty() ? SIZE_MAX : pending.front().after_row);
+                      : body.fit_column(at,
+                                        capacity,
+                                        pending.empty() ? SIZE_MAX : pending.front().after_row,
+                                        count == 1 && pending.empty() &&
+                                                top == page.profile.margin && limit == page.bottom
+                                            ? &sequence
+                                            : nullptr);
             if (!saved && c > 0 && end == at) {
                 break;
             }
@@ -160,7 +169,8 @@ int paginate(flow::VBox& body,
                                          &footer,
                                          true,
                                          nullptr,
-                                         top + plan.balanced_height));
+                                         top + plan.balanced_height,
+                                         count > 1 || !previous_notes));
             at = end;
             if (body.page_start(at)) {
                 break;

@@ -33,6 +33,7 @@ function lengthValue(value, key) {
 
 function settings(options) {
   const seen = new Set();
+  let autoCrop = false;
   let width = 100, crop = null, top = captionSetup.position === 'top', rotate = 0;
   let height = '', totalheight = '', scale = 0, angle = 0, origin = 'c';
   let draft = false, alt = '', page = 1, format = 'a', subcaption = true;
@@ -89,6 +90,8 @@ function settings(options) {
         lt:'lt', lb:'lb', rt:'rt', rb:'rb', tl:'tl', bl:'bl', tr:'tr', br:'br'};
       if (!named[value]) throw Error('Expected a rotation origin');
       origin = named[value];
+    } else if (key === 'crop' && value === 'auto') {
+      autoCrop = true;
     } else if (key === 'crop') {
       const parts = value.split(',').map(s => s.trim());
       if (parts.length !== 4 || parts.some(s => !/^\d+$/.test(s) || Number(s) > 8192))
@@ -147,6 +150,7 @@ function settings(options) {
   if (!sawWidth && !scale && height.endsWith('%') && !widthAbs) width = Number(height.slice(0, -1));
   const turn = ((angle % 360) + 360) % 360;
   const fragment = [];
+  if (autoCrop) fragment.push('crop=auto');
   if (draft) fragment.push('draft=1');
   if (page !== 1) fragment.push('page=' + page);
   if (height) fragment.push('height=' + height);

@@ -159,7 +159,7 @@ Document lower_validated(const DocumentIR& ir,
     auto doc = parse_markdown(ir, options.root);
     validate_source(doc);
     CompileCache next;
-    prepare_math(doc, diagnostics, cache, next);
+    prepare_math(doc, diagnostics, cache, next, options.math_budget_mib);
     lower_links(doc, diagnostics);
     if (diagnostics.failed()) {
         return {};

@@ -328,3 +328,109 @@ TEST_CASE("column justification shares space with bounded margins only once") {
     CHECK(lines.at(1).y - lines.at(0).y == 26);
     CHECK(lines.at(2).y - lines.at(1).y == 25);
 }
+
+TEST_CASE("pagination: spread a nearly empty final page across legal breaks") {
+    typiset::flow::VBox body;
+    for (int i = 0; i < 21; ++i) {
+        body.append({{}, 10, 0, false});
+    }
+    CHECK(body.fit(0, 100, true) == 10);
+    typiset::flow::VBox::PageSequence plan;
+    CHECK(body.plan_pages(0, 100, plan) == 10);
+    CHECK(body.plan_pages(10, 100, plan) == 19);
+    body.append({{}, 10, 0, false});
+    body.append({{}, 10, 0, false});
+    plan = {};
+    CHECK(body.plan_pages(10, 100, plan) == 20);
+}
+
+TEST_CASE("math: optimize complete operator runs and preserve indivisible groups") {
+    typiset::Formula f;
+    f.width = 12000;
+    f.breaks = {{6000, 1, 0}, {8500, 2, 0}};
+    auto rows = typiset::flow::split(f, 100, 10);
+    REQUIRE(rows.size() == 3);
+    CHECK(rows[1].x == 6000);
+    CHECK(rows.back().x == f.width);
+    f.breaks = {{11000, 1, 0}};
+    rows = typiset::flow::split(f, 100, 10);
+    REQUIRE(rows.size() == 3);
+    CHECK(rows[1].x == 11000);
+}
+
+TEST_CASE("pagination: optimize a complete section without crossing a forced boundary") {
+    using namespace typiset::flow;
+    VBox body;
+    for (int i = 0; i < 41; ++i)
+        body.append({{}, 10, 0, false});
+    body.request_break(2);
+    body.append({{}, 10, 0, false});
+    VBox::PageSequence plan;
+    CHECK(body.plan_pages(0, 100, plan) == 10);
+    CHECK(plan.end == 41);
+    CHECK(plan.cuts.size() == 41);
+    CHECK(body.read_end() == 42);
+    CHECK(body.plan_pages(30, 100, plan) == 39);
+    CHECK(body.plan_pages(39, 100, plan) == 41);
+    CHECK(body.plan_pages(41, 100, plan) == 42);
+}
+
+TEST_CASE("pagination: an early cut reduces uneven space across four pages") {
+    using namespace typiset::flow;
+    VBox body;
+    for (int height : {80, 20, 60, 60, 40, 100}) {
+        body.append({{}, height, 0, false});
+    }
+    VBox::PageSequence plan;
+    CHECK(body.fit(0, 100, true) == 2);
+    CHECK(body.plan_pages(0, 100, plan) == 1);
+    CHECK(body.plan_pages(1, 100, plan) == 3);
+    CHECK(body.plan_pages(3, 100, plan) == 5);
+    CHECK(body.plan_pages(5, 100, plan) == 6);
+}
+
+TEST_CASE("bottom tables follow the balanced column edge only in balanced mode") {
+    using namespace typiset;
+    auto table_bottom = [&](const std::string& mode) {
+        Stylesheet style;
+        style.pages.push_back({{480, 540}, 24, 2, 12});
+        style.css = "table {float:bottom;} h1 {column-fill:" + mode + ";}";
+        auto doc = compile("@import tables\n@article\n# Study\n\nFirst.\n\n"
+                           "@table #t Counts\n  Name|Rank\n  Sample|1\n\n"
+                           "Second.\n\nThird.\n\nFourth.\n\nLast.",
+                           {.styles = style});
+        auto result = layout(doc, {480, 540});
+        REQUIRE(result.pages.size() == 1);
+        for (const auto& line : result.pages.front()) {
+            if (line.text == "Sample")
+                return line.y;
+        }
+        return -1;
+    };
+    const auto compact = table_bottom("balance");
+    CHECK(compact > 0);
+    CHECK(compact < 200);
+    CHECK(table_bottom("auto") > 480);
+}
+
+TEST_CASE("table alignment respects row padding at both edges") {
+    using namespace typiset;
+    Stylesheet sheet;
+    sheet.css = "table {table-row-padding:8pt;}";
+    auto doc = compile("@import tables\n@table #t Results\n  widths: *,*,*\n"
+                       "  First|Second|Third\n  \u200bva0=t;va2=b\u200bTop|Center|Bottom",
+                       {.styles = sheet});
+    auto result = layout(doc, {360, 440});
+    int top = 0, center = 0, bottom = 0;
+    for (const auto& line : result.pages.front()) {
+        if (line.text == "Top")
+            top = line.y;
+        if (line.text == "Center")
+            center = line.y;
+        if (line.text == "Bottom")
+            bottom = line.y;
+    }
+    CHECK(center > 0);
+    CHECK(top == center);
+    CHECK(bottom == center);
+}

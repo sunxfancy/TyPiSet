@@ -501,11 +501,73 @@ class VBox {
         return std::move(rows_.front());
     }
 
+    struct PageSequence {
+        size_t start = 0, end = 0;
+        int capacity = 0;
+        std::vector<size_t> cuts;
+    };
+
+    // Solve the entire uniform run back to front. Each suffix chooses the
+    // fewest pages, then minimizes squared unused space at legal cuts.
+    size_t plan_pages(size_t start, int capacity, PageSequence& seq) const {
+        if (start >= size() || capacity <= 0)
+            return fit(start, capacity, true);
+        if (start < seq.start || start >= seq.end || seq.capacity != capacity) {
+            seq = {start, start, capacity, {}};
+            bool simple = true;
+            while (seq.end < size() && (seq.end == start || !forced_start(seq.end))) {
+                const auto& r = rows_[seq.end++];
+                if (r.placement || r.repeat || r.foot || r.note_height || r.continuation_gap ||
+                    r.height <= 0 || r.gap < 0) {
+                    simple = false;
+                    break;
+                }
+            }
+            const size_t n = seq.end - start;
+            if (simple) {
+                struct Score {
+                    size_t pages = SIZE_MAX;
+                    double cost = 0;
+                };
+
+                std::vector<Score> best(n + 1);
+                best[n] = {0, 0};
+                seq.cuts.resize(n);
+                for (size_t i = n; i-- > 0;) {
+                    int free = capacity;
+                    for (size_t j = i; j < n; ++j) {
+                        const auto& r = rows_[start + j];
+                        free -= r.extent(i == j);
+                        if (free < 0)
+                            break;
+                        if ((j + 1 < n && r.avoid_after) || best[j + 1].pages == SIZE_MAX)
+                            continue;
+                        const double gap =
+                            j + 1 == n ? 2. * std::max(0, free - (capacity - capacity / 4)) : free;
+                        const Score candidate{best[j + 1].pages + 1, best[j + 1].cost + gap * gap};
+                        if (candidate.pages < best[i].pages ||
+                            (candidate.pages == best[i].pages && candidate.cost <= best[i].cost)) {
+                            best[i] = candidate;
+                            seq.cuts[i] = start + j + 1;
+                        }
+                    }
+                }
+            }
+        }
+        inspected_ = std::max(inspected_, std::min(size(), seq.end + 1));
+        if (!seq.cuts.empty() && seq.cuts[start - seq.start])
+            return seq.cuts[start - seq.start];
+        return fit(start, capacity, true);
+    }
+
     // When a float just misses the remaining space, fill it with following
     // prose up to a legal break. A queue of top floats may move together
     // across headings if it fits the next column and leaves no orphan heading.
-    size_t fit_column(size_t start, int capacity, size_t wide_after = SIZE_MAX) {
-        size_t stop = fit(start, capacity, true);
+    size_t fit_column(size_t start,
+                      int capacity,
+                      size_t wide_after = SIZE_MAX,
+                      PageSequence* plan = nullptr) {
+        size_t stop = plan ? plan_pages(start, capacity, *plan) : fit(start, capacity, true);
         // A later top float cannot overtake a spanning float awaiting the next
         // sheet. Let intervening prose fill this column using normal deferral.
         bool bottom_queued = false;
@@ -679,7 +741,8 @@ class VBox {
               PageFooter* footer = nullptr,
               bool emit = true,
               std::vector<PlacedRow>* placements = nullptr,
-              int justify_bottom = 0) const {
+              int justify_bottom = 0,
+              bool draw_note_rule = true) const {
         auto paint = [&](const Box& box, size_t row, int top, bool auxiliary = false) {
             if (!emit) {
                 return;
@@ -778,7 +841,10 @@ class VBox {
             }
         }
         if (floats) {
-            int cursor = bottom - height - floats;
+            // Bottom floats belong to the balanced column, while notes stay
+            // at the physical page bottom. Use the same budget as spacing.
+            const int float_bottom = justify_bottom ? std::min(bottom, justify_bottom) : bottom;
+            int cursor = float_bottom - height - floats;
             if (cursor < y) {
                 throw Error(ErrorCode::layout, "float overlaps body");
             }
@@ -815,13 +881,15 @@ class VBox {
                 break;
             }
         }
-        const auto extent = std::to_string(std::min(64, column_width / 3) * 100);
-        Line divider{x + inset, top + 3, 1, "", Face::roman};
-        divider.runs.push_back({0, .01, "0 0 m " + extent + " 0 l " + extent + " 40 l 0 40 l h f"});
         const auto first_note = page.size();
-        page.push_back(std::move(divider));
-        if (placements) {
-            placements->push_back({note_owner, page.size(), top, top + 4, true});
+        if (draw_note_rule) {
+            const auto extent = std::to_string(std::min(64, column_width / 3) * 100);
+            Line divider{x + inset, top + 3, 1, "", Face::roman};
+            divider.runs.push_back({0, .01, "0 0 m " + extent + " 0 l " + extent + " 40 l 0 40 l h f"});
+            page.push_back(std::move(divider));
+            if (placements) {
+                placements->push_back({note_owner, page.size(), top, top + 4, true});
+            }
         }
         top += leading;
         for (auto i = first; i < end; ++i) {
@@ -850,6 +918,41 @@ inline std::vector<MathBreak> split(const Formula& f, int available, int size) {
     std::vector<MathBreak> result{{0, 0, 0}};
     auto boundaries = f.breaks;
     boundaries.push_back({f.width, static_cast<int>(f.paths.size()), 0});
+    // Optimize the complete sequence of top-level relation and binary
+    // operator breaks. Bound quadratic work for adversarial formulae.
+    if (boundaries.size() <= 512 && available > 0 && size > 0 &&
+        1LL * f.width * size > 1000LL * available) {
+        struct Plan {
+            int lines = 1000000;
+            double cost = 0;
+            size_t next = 0;
+        };
+
+        const auto n = boundaries.size();
+        std::vector<Plan> plans(n + 1);
+        plans[n].lines = 0;
+        for (size_t i = n; i-- > 0;) {
+            const int left = i ? boundaries[i - 1].x : 0;
+            for (size_t j = i; j < n; ++j) {
+                const double used = double(boundaries[j].x - left) * size / (1000. * available);
+                if (used > 1 && i != j) {
+                    break;
+                }
+                const double gap = std::max(0., 1 - used);
+                const auto& rest = plans[j + 1];
+                const double cost = rest.cost + 100 * gap * gap + boundaries[j].penalty;
+                auto& best = plans[i];
+                if (1 + rest.lines < best.lines ||
+                    (1 + rest.lines == best.lines && cost <= best.cost)) {
+                    best = {1 + rest.lines, cost, j + 1};
+                }
+            }
+        }
+        for (size_t i = 0; i < n; i = plans[i].next) {
+            result.push_back(boundaries[plans[i].next - 1]);
+        }
+        return result;
+    }
     for (size_t start = 0; start < boundaries.size();) {
         HBox h{available * 1000};
         size_t best = start;
@@ -862,6 +965,12 @@ inline std::vector<MathBreak> split(const Formula& f, int available, int size) {
                 break;
             }
             int cost = (h.limit - h.used) * 10 / size / 1000 + part.penalty;
+            // Avoid a tiny final fragment when a preceding legal operator
+            // can move to the same last line without shrinking either row.
+            const auto remaining = 1LL * (f.width - end.x) * size;
+            if (remaining > 0 && remaining * 4 < h.limit) {
+                cost += int((h.limit - 4 * remaining) / (size * 100));
+            }
             if (cost <= score || next + 1 == boundaries.size()) {
                 score = cost;
                 best = next;

@@ -15,6 +15,27 @@ inline bool separator_break(unsigned left, unsigned right) {
             (right >= '0' && right <= '9'));
 }
 
+// Keep the DOI label with the identifier when a preceding break is available.
+inline bool doi_boundary(std::string_view text, size_t pos) {
+    if (pos < 4 || !text.substr(pos).starts_with("10."))
+        return false;
+    const auto label = text.substr(pos - 4, 4);
+    return (label == "DOI " || label == "doi ") && (pos == 4 || text[pos - 5] == ' ');
+}
+
+// Prefer the preceding path separator over detaching a short file extension.
+inline bool file_extension(std::string_view text, size_t pos, size_t previous) {
+    if (previous < 2 || previous >= pos || text[previous - 1] != '/' ||
+        text[previous - 2] == '/' || text[pos - 1] != '.' || pos - previous > 32)
+        return false;
+    size_t i = pos;
+    while (i < text.size() && i - pos < 6 &&
+           ((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= 'A' && text[i] <= 'Z')))
+        ++i;
+    return i > pos && i - pos <= 5 &&
+           (i == text.size() || text[i] == ' ' || text[i] == ')');
+}
+
 // Find the fewest lines first. Balance minimizes squared slack on all lines;
 // pretty scores word spacing and short tails. Units are thousandths of a point, as in HBox.
 // An empty result requests the normal streaming breaker: no partial plan

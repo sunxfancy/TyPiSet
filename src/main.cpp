@@ -177,6 +177,13 @@ static std::string checked_pdf(const typiset::Layout& layout,
         };
         for (const auto& line : layout.pages[p]) {
             if (!line.paragraph_row) {
+                for (const auto& run : line.runs) {
+                    if (!run.math_source.empty() && run.scale > 0 &&
+                        run.scale * 1000 < line.size * 0.8) {
+                        warn("small-math", line);
+                        break;
+                    }
+                }
                 continue;
             }
             const bool new_column = !previous || previous->column_origin != line.column_origin;
@@ -273,6 +280,10 @@ static std::optional<std::string> build_command(int argc,
                 throw typiset::Error(typiset::ErrorCode::argument, "empty or repeated identifier");
             }
             value = path_utf8(argv[i + 1]);
+            continue;
+        }
+        if (flag == "--math-budget-mib") {
+            options.math_budget_mib = number(path_utf8(argv[i + 1]));
             continue;
         }
         if (flag == "--index") {
@@ -788,7 +799,8 @@ int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnost
                 }
                 inputs.push_back(argv[i + 1]);
             } else if (flag != "--trace" && flag != "--index" && flag != "--line-numbers" &&
-                       flag != "--document-id" && flag != "--revision") {
+                       flag != "--document-id" && flag != "--revision" &&
+                       flag != "--math-budget-mib") {
                 throw typiset::Error(typiset::ErrorCode::argument, "unknown build flag: " + flag);
             }
             i += 2;
@@ -868,7 +880,7 @@ int run_command(int argc, char** args, bool& json, std::vector<typiset::Diagnost
                "[--package parser.mjs] "
                "[--bib references.bib] "
                "[--trace source] [--script build.js] [--line-numbers page|continuous|none] "
-               "[--style FILE.scss|FILE.sass] [--index WIDTHxHEIGHT]...\n";
+               "[--style FILE.scss|FILE.sass] [--math-budget-mib N] [--index WIDTHxHEIGHT]...\n";
 #endif
         std::cerr << "typiset extract-plan BOOK OUT\n"
                   << "typiset read-plan LIB topic|compare|evidence PLAN --target SIZE [--html FILE "

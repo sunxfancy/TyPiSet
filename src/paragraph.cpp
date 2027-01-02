@@ -8,11 +8,114 @@
 #include <numeric>
 
 namespace typiset::flow {
+// Split only a complete rectangular matrix. A determinant, augmented array,
+// nested environment or expression containing a matrix must stay atomic.
+static std::vector<Formula> matrix_panels(const Formula& f, int available, int size) {
+    if (1LL * f.width * size <= 1250LL * available)
+        return {};
+    std::string_view body = f.tex;
+    std::string open, close;
+    for (std::string name : {"matrix", "pmatrix", "bmatrix"}) {
+        open = "\\begin{" + name + "}";
+        close = "\\end{" + name + "}";
+        if (body.starts_with(open) && body.ends_with(close)) {
+            body.remove_prefix(open.size());
+            body.remove_suffix(close.size());
+            break;
+        }
+    }
+    if (body.size() == f.tex.size() || body.find("\\begin") != body.npos ||
+        body.find("\\end") != body.npos || body.find_first_of("%#") != body.npos)
+        return {};
+
+    std::vector<std::vector<std::string_view>> rows(1);
+    size_t start = 0;
+    int depth = 0;
+    for (size_t i = 0; i <= body.size(); ++i) {
+        bool end = i == body.size();
+        const char c = end ? 0 : body[i];
+        if (c == '\\' && i + 1 < body.size()) {
+            if (body[i + 1] != '\\' || depth) {
+                ++i;
+                continue;
+            }
+            if (i + 2 < body.size() && body[i + 2] == '[')
+                return {};
+        } else if (c == '{') {
+            ++depth;
+            continue;
+        } else if (c == '}') {
+            if (--depth < 0)
+                return {};
+            continue;
+        } else if (!end && (c != '&' || depth))
+            continue;
+        auto cell = body.substr(start, i - start);
+        if (cell.find_first_not_of(" \n\t\r") == cell.npos || rows.back().size() >= 64)
+            return {};
+        rows.back().push_back(cell);
+        if (c == '\\') {
+            ++i;
+            rows.emplace_back();
+        }
+        start = i + 1;
+    }
+    const size_t columns = rows.front().size();
+    if (depth || columns < 2 || rows.size() > 32)
+        return {};
+    for (const auto& row : rows)
+        if (row.size() != columns)
+            return {};
+
+    // Reduce the panel width until every panel fits at native size. Cap
+    // re-rendering and preserve the original outline if no safe cut exists.
+    for (size_t groups = 2; groups <= 16 && groups <= columns; ++groups) {
+        std::vector<Formula> panels;
+        for (size_t i = 0; i < groups; ++i) {
+            const size_t first = i * columns / groups, last = (i + 1) * columns / groups;
+            std::string tex = open;
+            for (size_t r = 0; r < rows.size(); ++r) {
+                if (r)
+                    tex += "\\\\";
+                for (size_t col = first; col < last; ++col) {
+                    if (col != first)
+                        tex += "&";
+                    tex += rows[r][col];
+                }
+            }
+            tex += close + "\\quad\\mathrm{col.}\\," + std::to_string(first + 1);
+            if (last > first + 1)
+                tex += "\\!:\\!" + std::to_string(last);
+            try {
+                auto panel = render_math(tex, {.display = true}).formula;
+                if (1LL * panel.width * size > 1000LL * available)
+                    break;
+                panels.push_back(std::move(panel));
+            } catch (const Error&) {
+                return {};
+            }
+        }
+        if (panels.size() == groups)
+            return panels;
+    }
+    return {};
+}
+
 static std::vector<Box> display_equation(const Block& b, int width, int base, int size, Face face) {
     std::vector<Box> rows;
     auto f = b.formulas.front();
     const bool multline = f.tex.find("\\begin{multline}") != std::string::npos;
     auto label = f.number ? "(" + std::to_string(f.number) + ")" : "";
+    bool left_tag = false;
+    const auto tag = f.tex.rfind(" \\tag{");
+    if (tag != std::string::npos && f.tex.ends_with('}')) {
+        label = "(" + f.tex.substr(tag + 6, f.tex.size() - tag - 7) + ")";
+        f.tex.resize(tag);
+        left_tag = f.tex.ends_with(" \\leqno");
+        if (left_tag) {
+            f.tex.resize(f.tex.size() - 7);
+        }
+    }
     int label_width = 0;
     for (char c : label) {
         label_width += advance(face, c) * size;
@@ -22,9 +125,58 @@ static std::vector<Box> display_equation(const Block& b, int width, int base, in
     if (available <= 0) {
         throw flow::FrameFitError("no room for equation number");
     }
+    const bool separate = !label.empty() && f.width * 1LL * size > available * 1000LL;
+    if (separate) {
+        available = width;
+    }
+    const double label_x = left_tag ? 0 : width - label_width;
+    auto place_label = [&](Box& row, int ascent, int descent) {
+        if (label.empty()) {
+            return;
+        }
+        // Use an independent baseline for tall matrices and for tags below
+        // a full-width display. Keep both in the same indivisible box.
+        if (separate || ascent + descent > 2 * size) {
+            row.line.y = row.rise + size;
+            int y = row.line.y + (descent - ascent) / 2 + size / 3;
+            if (separate) {
+                y = row.height + size;
+                row.height += size + size / 3;
+            }
+            Line mark{0, y, size, "", face};
+            mark.runs.push_back({label_x, 0, label});
+            row.children.push_back(std::move(row.line));
+            row.children.push_back(std::move(mark));
+        } else {
+            row.line.runs.push_back({label_x, 0, label});
+        }
+    };
     if (multline) {
         f = render_math(f.tex, {.display = true, .column_width = available, .font_size = size})
                 .formula;
+    }
+    auto panels = matrix_panels(f, available, size);
+    if (!panels.empty()) {
+        for (size_t i = 0; i < panels.size(); ++i) {
+            const auto& panel = panels[i];
+            const double scale = size / 1000.;
+            const int rise = std::max(size, int(std::ceil(panel.ascent * scale))) +
+                             (i || b.appearance.padding.top < 0 ? size / 4 : 0);
+            const bool last = i + 1 == panels.size();
+            const int bottom = std::max(size / 4, int(std::ceil(panel.descent * scale))) +
+                               (!last || b.appearance.padding.bottom < 0 ? size / 4 : 0);
+            Line line{0, 0, size, "", face};
+            line.runs.push_back(
+                {(available - panel.width * scale) / 2, scale, std::move(panels[i].paths)});
+            if (!i) {
+                line.runs.back().math_source = b.formulas.front().tex;
+                line.runs.back().math_width = panel.width * scale;
+            }
+            rows.push_back({std::move(line), rise + bottom, i ? 0 : base / 2, false, rise - size});
+            if (last)
+                place_label(rows.back(), rise, bottom);
+        }
+        return rows;
     }
     auto cuts = flow::split(f, available, size);
     for (size_t i = 1; i < cuts.size(); i++) {
@@ -38,25 +190,36 @@ static std::vector<Box> display_equation(const Block& b, int width, int base, in
         const double centered =
             std::min((width - scale * span) / 2., double(available - scale * span));
         double left = multline ? 0. : centered;
+        if (left_tag && !separate) {
+            left = multline ? width - available : width - scale * span - centered;
+        }
         line.runs.push_back(
             {left - scale * prev.x, scale, f.paths.substr(prev.offset, end.offset - prev.offset)});
         if (i == 1) {
-            line.runs.back().math_source = f.tex;
+            line.runs.back().math_source = b.formulas.front().tex;
             line.runs.back().math_width = scale * span;
-        }
-        if (i + 1 == cuts.size() && !label.empty()) {
-            line.runs.push_back({double(width - label_width), 0, label});
         }
         // Explicit outer padding is applied by apply_block_spacing.
         // Preserve the default clearance at internal line breaks.
         const int top = i == 1 && b.appearance.padding.top >= 0 ? 0 : size / 4;
         const int bottom = i + 1 == cuts.size() && b.appearance.padding.bottom >= 0 ? 0 : size / 4;
+        // Share surplus lower clearance with a crowded top, without moving
+        // low ink closer to the preceding text.
+        // Keep explicit padding, equation numbers and split baselines intact.
+        const int extra_up = std::max(0, size - up);
+        const int extra_down = std::max(0, size / 4 - down);
+        const int shift = cuts.size() == 2 && label.empty() && b.appearance.padding.top < 0 &&
+                                  b.appearance.padding.bottom < 0
+                              ? std::max(0, extra_down - extra_up) / 2
+                              : 0;
         const int rise = std::max(size, up) + top;
         rows.push_back({std::move(line),
                         rise + std::max(down, size / 4) + bottom,
                         i == 1 ? base / 2 : 0,
                         i + 1 < cuts.size(),
-                        rise - size});
+                        rise + shift - size});
+        if (i + 1 == cuts.size())
+            place_label(rows.back(), up, down);
     }
     return rows;
 }
@@ -213,8 +376,10 @@ struct LatinMeasure {
                 break;
             }
             if (atom.space) {
-                preferred = end;
-            } else if (end + 1 < planned && separator_break(c, text[end + 1])) {
+                if (b.role != Role::reference || !doi_boundary(text, end + 1))
+                    preferred = end;
+            } else if (end + 1 < planned && separator_break(c, text[end + 1]) &&
+                       !(separator > start && file_extension(text, end + 1, separator))) {
                 separator = end + 1;
             }
             ++end;

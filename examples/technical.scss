@@ -1,0 +1,12 @@
+p {
+  text-align: justify;
+  text-wrap: pretty;
+  min-last-line: 20%;
+  typiset-protrusion: auto;
+  typiset-expansion: 15;
+  orphans: 2;
+  widows: 2;
+}
+h2, h3 { break-after: avoid; }
+code > code { font-size: 9pt; line-height: 12pt; }
+code > code:first-of-type { break-after: avoid; }

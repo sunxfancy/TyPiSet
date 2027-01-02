@@ -11,6 +11,8 @@ typiset export demo.typs first.pdf --target 320x600 --format pdf --page 1
 typiset export demo.typs full.pdf --target 361x600 --format pdf
 ~~~
 
+The compiler limits the cumulative size of equation drawing paths to 12 MiB by default. For a math-heavy book, use `typiset build INPUT.md OUTPUT.typs --math-budget-mib 128` or set `CompileOptions::math_budget_mib` to an integer from 1 to 512. Each occurrence counts toward the limit. Total memory usage can be higher.
+
 The CLI writes v17 by default. Explicit targets select the indexed layouts. Otherwise, all declared profiles are indexed, falling back to 595×842 pt. Keys use full page dimensions. Pages start at 1. `indexes` prints dimensions and page counts. `--page` rejects an unindexed size or out-of-range page. Single-page PDFs omit links to other pages. The reader API retains original link data.
 
 Without `--page`, export reads the reflow data and lays out the full book. This supports new sizes and v1–v14 plus v16 files. The standalone reader executes no JS or SCSS. Indexed pages use per-page display lists generated at build time, including images, tables, equations, glyph positions and folios. No previous pagination state is needed. Each extra indexed size costs build time and storage.

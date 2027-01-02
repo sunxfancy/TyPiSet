@@ -493,6 +493,7 @@ struct CompileOptions {
     std::filesystem::path root;
     std::vector<PackageSource> packages;
     FontSources fonts;
+    int math_budget_mib = 12;
 };
 
 struct Compilation {
@@ -509,7 +510,7 @@ struct CompilationReport {
 [[nodiscard]] CompilationReport compile_report(std::string markdown,
                                                const CompileOptions& options = {});
 
-// compile_ir evaluates scripts once. lower_ir consumes only root and fonts.
+// compile_ir evaluates scripts once. lower_ir consumes root, fonts and the equation budget.
 DocumentIR compile_ir(std::string markdown, const CompileOptions& options = {});
 Document lower_ir(const DocumentIR& ir, const CompileOptions& options = {});
 Compilation compile_snapshot(std::string markdown, const CompileOptions& options = {});

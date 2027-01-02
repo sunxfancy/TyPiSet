@@ -167,6 +167,14 @@ static void embed_labels(Layout& layout) {
                 if (font.style != style) {
                     continue;
                 }
+                // Never stretch a proportional face to the aggregate width
+                // of a code line. Keep Courier if no fixed face was embedded.
+                if (face == Face::mono) {
+                    const auto* thin = cjk::lookup_glyph(font, 'i');
+                    const auto* wide = cjk::lookup_glyph(font, 'W');
+                    if (!thin || !wide || thin->advance != wide->advance)
+                        continue;
+                }
                 int64_t natural = 0;
                 for (unsigned char c : run.content) {
                     const auto* g = cjk::lookup_glyph(font, c);
