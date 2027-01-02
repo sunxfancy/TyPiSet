@@ -25,15 +25,14 @@ inline bool doi_boundary(std::string_view text, size_t pos) {
 
 // Prefer the preceding path separator over detaching a short file extension.
 inline bool file_extension(std::string_view text, size_t pos, size_t previous) {
-    if (previous < 2 || previous >= pos || text[previous - 1] != '/' ||
-        text[previous - 2] == '/' || text[pos - 1] != '.' || pos - previous > 32)
+    if (previous < 2 || previous >= pos || text[previous - 1] != '/' || text[previous - 2] == '/' ||
+        text[pos - 1] != '.' || pos - previous > 32)
         return false;
     size_t i = pos;
     while (i < text.size() && i - pos < 6 &&
            ((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= 'A' && text[i] <= 'Z')))
         ++i;
-    return i > pos && i - pos <= 5 &&
-           (i == text.size() || text[i] == ' ' || text[i] == ')');
+    return i > pos && i - pos <= 5 && (i == text.size() || text[i] == ' ' || text[i] == ')');
 }
 
 // Find the fewest lines first. Balance minimizes squared slack on all lines;

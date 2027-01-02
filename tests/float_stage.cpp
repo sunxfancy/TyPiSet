@@ -361,8 +361,9 @@ TEST_CASE("math: optimize complete operator runs and preserve indivisible groups
 TEST_CASE("pagination: optimize a complete section without crossing a forced boundary") {
     using namespace typiset::flow;
     VBox body;
-    for (int i = 0; i < 41; ++i)
+    for (int i = 0; i < 41; ++i) {
         body.append({{}, 10, 0, false});
+    }
     body.request_break(2);
     body.append({{}, 10, 0, false});
     VBox::PageSequence plan;
@@ -402,8 +403,9 @@ TEST_CASE("bottom tables follow the balanced column edge only in balanced mode")
         auto result = layout(doc, {480, 540});
         REQUIRE(result.pages.size() == 1);
         for (const auto& line : result.pages.front()) {
-            if (line.text == "Sample")
+            if (line.text == "Sample") {
                 return line.y;
+            }
         }
         return -1;
     };
@@ -421,14 +423,19 @@ TEST_CASE("table alignment respects row padding at both edges") {
                        "  First|Second|Third\n  \u200bva0=t;va2=b\u200bTop|Center|Bottom",
                        {.styles = sheet});
     auto result = layout(doc, {360, 440});
-    int top = 0, center = 0, bottom = 0;
+    int top = 0;
+    int center = 0;
+    int bottom = 0;
     for (const auto& line : result.pages.front()) {
-        if (line.text == "Top")
+        if (line.text == "Top") {
             top = line.y;
-        if (line.text == "Center")
+        }
+        if (line.text == "Center") {
             center = line.y;
-        if (line.text == "Bottom")
+        }
+        if (line.text == "Bottom") {
             bottom = line.y;
+        }
     }
     CHECK(center > 0);
     CHECK(top == center);

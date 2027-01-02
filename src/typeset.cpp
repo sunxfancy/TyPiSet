@@ -697,9 +697,8 @@ static Layout compose_impl(const Document& doc,
             block.component.style == NodeStyle::heading && index + 1 < limit &&
             doc.blocks[index + 1].component.panel_count &&
             block.component.command == doc.blocks[index + 1].component.command &&
-            std::ranges::none_of(block.links, [&](const auto& link) {
-                return notes.contains(link.target);
-            })) {
+            std::ranges::none_of(block.links,
+                                 [&](const auto& link) { return notes.contains(link.target); })) {
             Block scratch{};
             const auto& panels = resolve_style(doc.blocks[index + 1], profile.target, scratch);
             const auto& look = panels.appearance;
@@ -847,15 +846,15 @@ static Layout compose_impl(const Document& doc,
                 index + 1 < limit && !after_policy && !block.level) {
                 const auto& next = doc.blocks[index + 1];
                 const std::string_view text = block.text;
-                const bool number = text.size() >= 2 && text.size() <= 5 &&
-                                    text.back() == '.' &&
+                const bool number = text.size() >= 2 && text.size() <= 5 && text.back() == '.' &&
                                     text.find_first_not_of("0123456789") == text.size() - 1;
                 const auto& last = rows.back();
-                const auto& tail = last.children.empty() ? last.line.text : last.children.front().text;
+                const auto& tail =
+                    last.children.empty() ? last.line.text : last.children.front().text;
                 // Inline formulae and abbreviations can occur inside an introduction.
                 // A terminal cue is still meaningful even on a wrapped final line.
-                const bool cue = text.ends_with(" that") || text.ends_with(':') ||
-                                 text.ends_with("：");
+                const bool cue =
+                    text.ends_with(" that") || text.ends_with(':') || text.ends_with("：");
                 const bool short_intro = tail.size() <= 24 &&
                                          (rows.size() == 1 || tail.find(' ') == tail.npos) &&
                                          tail.find_first_of(".!?") == tail.npos;

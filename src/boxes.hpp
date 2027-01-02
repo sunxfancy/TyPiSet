@@ -885,7 +885,8 @@ class VBox {
         if (draw_note_rule) {
             const auto extent = std::to_string(std::min(64, column_width / 3) * 100);
             Line divider{x + inset, top + 3, 1, "", Face::roman};
-            divider.runs.push_back({0, .01, "0 0 m " + extent + " 0 l " + extent + " 40 l 0 40 l h f"});
+            divider.runs.push_back(
+                {0, .01, "0 0 m " + extent + " 0 l " + extent + " 40 l 0 40 l h f"});
             page.push_back(std::move(divider));
             if (placements) {
                 placements->push_back({note_owner, page.size(), top, top + 4, true});

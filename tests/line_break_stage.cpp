@@ -300,12 +300,14 @@ TEST_CASE("display: a wide matrix uses labelled column panels at full scale") {
         R"(\begin{pmatrix}1234&2345&3456&4567&5678&6789&7890&8901\\1234&2345&3456&4567&5678&6789&7890&8901\end{pmatrix})";
     auto doc = decode(encode(compile("@page 180 400 20 1 12\n\n$$\n" + matrix + "\n$$")));
     auto result = layout(doc, {180, 400});
-    int pieces = 0, sources = 0;
-    for (const auto& page : result.pages)
-        for (const auto& line : page)
+    int pieces = 0;
+    int sources = 0;
+    for (const auto& page : result.pages) {
+        for (const auto& line : page) {
             for (const auto& run : line.runs) {
-                if (run.scale <= 0)
+                if (run.scale <= 0) {
                     continue;
+                }
                 ++pieces;
                 CHECK(run.scale * 1000 >= line.size - .01);
                 if (!run.math_source.empty()) {
@@ -313,6 +315,8 @@ TEST_CASE("display: a wide matrix uses labelled column panels at full scale") {
                     ++sources;
                 }
             }
+        }
+    }
     CHECK(pieces > 1);
     CHECK(sources == 1);
 }

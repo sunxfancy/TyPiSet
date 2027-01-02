@@ -11,10 +11,12 @@ namespace typiset::flow {
 // Split only a complete rectangular matrix. A determinant, augmented array,
 // nested environment or expression containing a matrix must stay atomic.
 static std::vector<Formula> matrix_panels(const Formula& f, int available, int size) {
-    if (1LL * f.width * size <= 1250LL * available)
+    if (1LL * f.width * size <= 1250LL * available) {
         return {};
+    }
     std::string_view body = f.tex;
-    std::string open, close;
+    std::string open;
+    std::string close;
     for (std::string name : {"matrix", "pmatrix", "bmatrix"}) {
         open = "\\begin{" + name + "}";
         close = "\\end{" + name + "}";
@@ -25,34 +27,39 @@ static std::vector<Formula> matrix_panels(const Formula& f, int available, int s
         }
     }
     if (body.size() == f.tex.size() || body.find("\\begin") != body.npos ||
-        body.find("\\end") != body.npos || body.find_first_of("%#") != body.npos)
+        body.find("\\end") != body.npos || body.find_first_of("%#") != body.npos) {
         return {};
+    }
 
     std::vector<std::vector<std::string_view>> rows(1);
     size_t start = 0;
     int depth = 0;
     for (size_t i = 0; i <= body.size(); ++i) {
         bool end = i == body.size();
-        const char c = end ? 0 : body[i];
+        const char c = end ? '\0' : body[i];
         if (c == '\\' && i + 1 < body.size()) {
             if (body[i + 1] != '\\' || depth) {
                 ++i;
                 continue;
             }
-            if (i + 2 < body.size() && body[i + 2] == '[')
+            if (i + 2 < body.size() && body[i + 2] == '[') {
                 return {};
+            }
         } else if (c == '{') {
             ++depth;
             continue;
         } else if (c == '}') {
-            if (--depth < 0)
+            if (--depth < 0) {
                 return {};
+            }
             continue;
-        } else if (!end && (c != '&' || depth))
+        } else if (!end && (c != '&' || depth)) {
             continue;
+        }
         auto cell = body.substr(start, i - start);
-        if (cell.find_first_not_of(" \n\t\r") == cell.npos || rows.back().size() >= 64)
+        if (cell.find_first_not_of(" \n\t\r") == cell.npos || rows.back().size() >= 64) {
             return {};
+        }
         rows.back().push_back(cell);
         if (c == '\\') {
             ++i;
@@ -61,42 +68,51 @@ static std::vector<Formula> matrix_panels(const Formula& f, int available, int s
         start = i + 1;
     }
     const size_t columns = rows.front().size();
-    if (depth || columns < 2 || rows.size() > 32)
+    if (depth || columns < 2 || rows.size() > 32) {
         return {};
-    for (const auto& row : rows)
-        if (row.size() != columns)
+    }
+    for (const auto& row : rows) {
+        if (row.size() != columns) {
             return {};
+        }
+    }
 
     // Reduce the panel width until every panel fits at native size. Cap
     // re-rendering and preserve the original outline if no safe cut exists.
     for (size_t groups = 2; groups <= 16 && groups <= columns; ++groups) {
         std::vector<Formula> panels;
         for (size_t i = 0; i < groups; ++i) {
-            const size_t first = i * columns / groups, last = (i + 1) * columns / groups;
+            const size_t first = i * columns / groups;
+            const size_t last = (i + 1) * columns / groups;
             std::string tex = open;
             for (size_t r = 0; r < rows.size(); ++r) {
-                if (r)
+                if (r) {
                     tex += "\\\\";
+                }
                 for (size_t col = first; col < last; ++col) {
-                    if (col != first)
+                    if (col != first) {
                         tex += "&";
+                    }
                     tex += rows[r][col];
                 }
             }
             tex += close + "\\quad\\mathrm{col.}\\," + std::to_string(first + 1);
-            if (last > first + 1)
+            if (last > first + 1) {
                 tex += "\\!:\\!" + std::to_string(last);
+            }
             try {
                 auto panel = render_math(tex, {.display = true}).formula;
-                if (1LL * panel.width * size > 1000LL * available)
+                if (1LL * panel.width * size > 1000LL * available) {
                     break;
+                }
                 panels.push_back(std::move(panel));
             } catch (const Error&) {
                 return {};
             }
         }
-        if (panels.size() == groups)
+        if (panels.size() == groups) {
             return panels;
+        }
     }
     return {};
 }
@@ -173,8 +189,9 @@ static std::vector<Box> display_equation(const Block& b, int width, int base, in
                 line.runs.back().math_width = panel.width * scale;
             }
             rows.push_back({std::move(line), rise + bottom, i ? 0 : base / 2, false, rise - size});
-            if (last)
+            if (last) {
                 place_label(rows.back(), rise, bottom);
+            }
         }
         return rows;
     }
@@ -218,8 +235,9 @@ static std::vector<Box> display_equation(const Block& b, int width, int base, in
                         i == 1 ? base / 2 : 0,
                         i + 1 < cuts.size(),
                         rise + shift - size});
-        if (i + 1 == cuts.size())
+        if (i + 1 == cuts.size()) {
             place_label(rows.back(), up, down);
+        }
     }
     return rows;
 }
@@ -376,8 +394,9 @@ struct LatinMeasure {
                 break;
             }
             if (atom.space) {
-                if (b.role != Role::reference || !doi_boundary(text, end + 1))
+                if (b.role != Role::reference || !doi_boundary(text, end + 1)) {
                     preferred = end;
+                }
             } else if (end + 1 < planned && separator_break(c, text[end + 1]) &&
                        !(separator > start && file_extension(text, end + 1, separator))) {
                 separator = end + 1;

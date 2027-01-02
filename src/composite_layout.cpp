@@ -12,12 +12,15 @@ static std::vector<Box> continuation(const Block& block, int width, int size, co
     label.text = block.component.continuation();
     if (label.text.empty()) {
         const int locale = engine::extra(block.appearance, engine::Extra::locale, 1);
-        if (locale != 3 && locale != 4)
+        if (locale != 3 && locale != 4) {
             return {};
+        }
         // Older archives may not include the generated caption glyphs.
         for (unsigned cp : {locale == 3 ? U'续' : U'續', U'表'}) {
-            if (std::ranges::none_of(fonts, [&](const auto& f) { return cjk::lookup_glyph(f, cp); }))
+            if (std::ranges::none_of(fonts,
+                                     [&](const auto& f) { return cjk::lookup_glyph(f, cp); })) {
                 return {};
+            }
         }
         label.text = locale == 3 ? "续表" : "續表";
     } else {
@@ -136,7 +139,9 @@ size_t append_composite(VBox& body,
             body.append(std::move(table.front()));
         } else {
             const int size = std::max(6, base - 1);
-            body.append_table(std::move(table), size, page.available_height,
+            body.append_table(std::move(table),
+                              size,
+                              page.available_height,
                               continuation(block, track_width, size, doc.fonts));
         }
         body.float_group(group_start, style.floating, page.available_height);

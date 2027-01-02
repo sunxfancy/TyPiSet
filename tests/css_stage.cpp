@@ -623,7 +623,9 @@ TEST_CASE("aligned padding replaces outer math clearance without changing row sp
     using namespace typiset;
     auto render = [](const std::string& padding) {
         Stylesheet sheet;
-        sheet.css = "p {margin-top:0;} aligned {font-size:12pt; line-height:normal; margin-bottom:0;" + padding + "}";
+        sheet.css =
+            "p {margin-top:0;} aligned {font-size:12pt; line-height:normal; margin-bottom:0;" +
+            padding + "}";
         auto doc = compile("@import align\n\nBefore\n\n@align\n  a &= b\n  c &= d\n\nAfter",
                            {.styles = sheet});
         return layout(doc, {360, 640}).pages.front();

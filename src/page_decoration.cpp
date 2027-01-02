@@ -172,8 +172,9 @@ static void embed_labels(Layout& layout) {
                 if (face == Face::mono) {
                     const auto* thin = cjk::lookup_glyph(font, 'i');
                     const auto* wide = cjk::lookup_glyph(font, 'W');
-                    if (!thin || !wide || thin->advance != wide->advance)
+                    if (!thin || !wide || thin->advance != wide->advance) {
                         continue;
+                    }
                 }
                 int64_t natural = 0;
                 for (unsigned char c : run.content) {

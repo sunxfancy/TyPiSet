@@ -3,6 +3,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#ifdef _WIN32
+#include <process.h>
+#endif
 #include <cstdlib>
 #include <fstream>
 #include <memory>
@@ -615,19 +618,36 @@ Raster decode_svg(const std::string& data, size_t& remaining) {
 Raster decode_pdf(const std::filesystem::path& path, int page, size_t& remaining) {
     auto tmp = std::filesystem::temp_directory_path() /
                ("typiset-pdf-" + std::to_string(std::rand()) + ".png");
-    std::ostringstream cmd;
-    cmd << "python3 -c \"import fitz,sys; d=fitz.open(sys.argv[1]); p=int(sys.argv[2]);\n"
-           "import sys as s\n"
-           "assert 1<=p<=d.page_count\n"
-           "pix=d[p-1].get_pixmap(matrix=fitz.Matrix(2,2), alpha=False)\n"
-           "assert pix.width<=8192 and pix.height<=8192\n"
-           "pix.save(sys.argv[3])\" "
-        << "'" << path.string() << "' " << page << " '" << tmp.string() << "'";
-    // Paths are canonical and contain no quotes after the checks below.
-    if (path.string().find('\'') != std::string::npos) {
+    constexpr std::string_view script =
+        "import fitz,sys; d=fitz.open(sys.argv[1]); p=int(sys.argv[2]); "
+        "assert 1<=p<=d.page_count; "
+        "pix=d[p-1].get_pixmap(matrix=fitz.Matrix(2,2), alpha=False); "
+        "assert pix.width<=8192 and pix.height<=8192; pix.save(sys.argv[3])";
+#ifdef _WIN32
+    // The Windows CRT joins spawn arguments into a command line. Quote each
+    // path and the script, bypassing cmd.exe and its metacharacter expansion.
+    const auto code = L"\"" + std::wstring(script.begin(), script.end()) + L"\"";
+    const auto input = L"\"" + path.wstring() + L"\"";
+    const auto output = L"\"" + tmp.wstring() + L"\"";
+    const auto rc = _wspawnlp(_P_WAIT,
+                              L"python",
+                              L"python",
+                              L"-c",
+                              code.c_str(),
+                              input.c_str(),
+                              std::to_wstring(page).c_str(),
+                              output.c_str(),
+                              static_cast<const wchar_t*>(nullptr));
+#else
+    if (path.string().find('\'') != std::string::npos ||
+        tmp.string().find('\'') != std::string::npos) {
         throw Error(ErrorCode::source, "invalid figure path or size");
     }
-    int rc = std::system(cmd.str().c_str());
+    std::ostringstream cmd;
+    cmd << "python3 -c \"" << script << "\" '" << path.string() << "' " << page << " '"
+        << tmp.string() << "'";
+    const int rc = std::system(cmd.str().c_str());
+#endif
     std::string data;
     try {
         data = slurp(tmp);
@@ -714,7 +734,10 @@ Raster read_figure(const std::filesystem::path& root, const std::string& name, s
     }
     if (opt.auto_crop) {
         // Only discard pure white. Keep a pixel of breathing room around ink.
-        int left = out.width, right = 0, top = out.height, bottom = 0;
+        int left = out.width;
+        int right = 0;
+        int top = out.height;
+        int bottom = 0;
         for (int y = 0; y < out.height; ++y) {
             for (int x = 0; x < out.width; ++x) {
                 const auto pixel = out.rgb.data() + 3ULL * (y * out.width + x);

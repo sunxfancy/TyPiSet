@@ -1015,17 +1015,21 @@ std::vector<Box> advanced_grid(const std::vector<Block>& blocks,
 // Cells use the same paragraph and inline-math layout as the body.
 // The grid row stays together at a column boundary.
 int plain_split(const Document& doc, size_t index, int width, int base) {
-    if (doc.fonts.empty() || pipe_count(doc.blocks[index].text) != 3)
+    if (doc.fonts.empty() || pipe_count(doc.blocks[index].text) != 3) {
         return 0;
+    }
     std::vector<grid::ColumnMetrics> metrics(2);
     const int size = std::max(6, base - 1);
     for (size_t i = index; i < doc.blocks.size(); ++i) {
         const auto& row = doc.blocks[i];
-        if (i != index && (row.role != Role::table_row || !row.component.command.empty()))
+        if (i != index && (row.role != Role::table_row || !row.component.command.empty())) {
             break;
-        if (pipe_count(row.text) != 3 || !row.formulas.empty())
+        }
+        if (pipe_count(row.text) != 3 || !row.formulas.empty()) {
             return 0;
-        size_t cursor = 1, formula = 0;
+        }
+        size_t cursor = 1;
+        size_t formula = 0;
         for (auto& column : metrics) {
             const auto end = next_pipe(row.text, cursor);
             column.observe_words(std::string_view(row.text).substr(cursor, end - cursor),

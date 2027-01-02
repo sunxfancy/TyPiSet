@@ -47,7 +47,8 @@ inline std::vector<size_t> justified_breaks(const std::vector<Unit>& units,
     constexpr double infinity = 1e30;
     std::vector<Stop> stops{{0, 0, 0, 0, 0, false}};
     long long width = 0;
-    std::vector<long long> space_at, math_at;
+    std::vector<long long> space_at;
+    std::vector<long long> math_at;
     long long fixed = 0;
     int spaces = 0;
     int space = 0;
@@ -75,8 +76,9 @@ inline std::vector<size_t> justified_breaks(const std::vector<Unit>& units,
         }
         if (!soft) {
             width += u.advance * size;
-            if (u.font < 0)
+            if (u.font < 0) {
                 fixed += u.advance * size;
+            }
         }
         if (!last && !soft && u.cp != ' ' && u.cp != '-') {
             continue;
@@ -100,7 +102,7 @@ inline std::vector<size_t> justified_breaks(const std::vector<Unit>& units,
             const double glue = double(gaps) * space;
             // Estimate the same horizontal compression used when placing
             // shaped runs. Word glue can shrink after glyph compression.
-            const double flexible = used - (fixed - prev.fixed);
+            const double flexible = used - double(fixed - prev.fixed);
             const double compression = flexible * (expansion / 1000.);
             const double shrink = glue / 3 + compression;
             if (slack < -shrink) {
@@ -152,8 +154,8 @@ inline std::vector<size_t> justified_breaks(const std::vector<Unit>& units,
             if (gap >= .27 && gaps >= 3 && gaps <= 64) {
                 size_t k = 0;
                 for (int g = 0; g < gaps; ++g) {
-                    const double x = ((space_at[prev.spaces + g] - prev.width) * scale +
-                                      (math_at[prev.spaces + g] - prev.fixed) * (1 - scale)) /
+                    const double x = (double(space_at[prev.spaces + g] - prev.width) * scale +
+                                      double(math_at[prev.spaces + g] - prev.fixed) * (1 - scale)) /
                                          em +
                                      g * adjust - measure / em;
                     Channel current{x, x + gap, 1};
@@ -608,19 +610,22 @@ struct UnicodeMeasure {
                     fallback = scan;
                     if (!code && visible == scan && separator_break(prev, cp)) {
                         if (separator == start ||
-                            !file_extension(block.text, units[scan].byte, units[separator].byte))
+                            !file_extension(block.text, units[scan].byte, units[separator].byte)) {
                             separator = scan;
+                        }
                     } else if (visible < scan || cjk::boundary(prev, cp) || prev == ' ' ||
                                (code && (prev == ',' || prev == ';'))) {
                         // In mixed source strings, prefer a nearby space over
                         // splitting the first few characters of a CJK word.
                         const bool after_space = code && preferred > start &&
-                            scan - preferred <= 3 && units[preferred - 1].cp == ' ' &&
-                            cjk::ideograph(prev) && cjk::ideograph(cp);
+                                                 scan - preferred <= 3 &&
+                                                 units[preferred - 1].cp == ' ' &&
+                                                 cjk::ideograph(prev) && cjk::ideograph(cp);
                         const bool doi = block.role == Role::reference && visible < scan &&
                                          doi_boundary(block.text, units[scan].byte);
-                        if (!after_space && !doi)
+                        if (!after_space && !doi) {
                             preferred = scan;
+                        }
                     }
                 }
             }
@@ -823,11 +828,12 @@ std::vector<Box> unicode_wrap(const Block& b,
                              b.appearance.paragraph.balance == 2};
     const bool optimize = tail.pretty || tail.minimum > 0;
     int hanging = code ? (single_line ? 0 : std::min(width / 4, 2 * size))
-                             : continuation_indent(b.appearance, ref, base, width, size);
+                       : continuation_indent(b.appearance, ref, base, width, size);
     const bool fixed_code = code && face == Face::mono && !rtl && !single_line &&
                             b.appearance.spans.empty() && !b.text.starts_with("| ");
-    if (fixed_code)
+    if (fixed_code) {
         hanging = flow::listing_indent(b.text, width * 10 / (size * 6)) * size * 6 / 10;
+    }
     // CSS lengths are already resolved to thousandths of a point.
     const int tracking_mpt = b.appearance.font.letter_spacing
                                  ? b.appearance.font.letter_spacing
@@ -929,8 +935,9 @@ std::vector<Box> unicode_wrap(const Block& b,
         };
         auto measure = [&](size_t i) {
             const auto& u = units[i];
-            if (fixed_code && u.cp >= 32 && u.cp < 127 && u.glyphs.size() == 1)
+            if (fixed_code && u.cp >= 32 && u.cp < 127 && u.glyphs.size() == 1) {
                 return size * .6;
+            }
             double w = u.advance * (size / 1000.) * (u.font < 0 ? 1. : glyph_scale);
             if (u.cp == ' ') {
                 w += spacing / 10.0;
@@ -977,8 +984,9 @@ std::vector<Box> unicode_wrap(const Block& b,
                 continue;
             }
             used += tracking(i) + measure(i);
-            if (units[i].font < 0)
+            if (units[i].font < 0) {
                 fixed_width += measure(i);
+            }
             if (i > start) {
                 elasticity += cjk::weight(units[i - 1].cp, units[i].cp);
             }
